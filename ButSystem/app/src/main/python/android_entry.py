@@ -84,6 +84,16 @@ def _register_android_routes(bs):
             or host.startswith("[::1]:")
         )
 
+    if "android_runtime_status" not in bs.app.view_functions:
+        @bs.app.route("/android/status")
+        def android_runtime_status():
+            if not _android_local_request():
+                return bs.jsonify({"ok": False, "error": "Local Android app only."}), 403
+            out = dict(_status)
+            out["ok"] = True
+            out["server_ready"] = bool(_started)
+            return bs.jsonify(out)
+
     if "android_biometric_enroll" not in bs.app.view_functions:
         @bs.app.route("/android/biometric/enroll", methods=["POST"])
         @bs.login_required
