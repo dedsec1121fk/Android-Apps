@@ -38,7 +38,7 @@ jobs:
         if: github.event_name == 'workflow_run'
         uses: actions/download-artifact@v4
         with:
-          name: ButSystem-v1.0.0-signed
+          name: ButSystem-signed
           path: /tmp/butsystem-signed
           github-token: ${{ github.token }}
           run-id: ${{ github.event.workflow_run.id }}
@@ -49,8 +49,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/butsystem-test
-          test -s /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk
-          cp /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk /tmp/butsystem-test/ButSystem.apk
+          shopt -s nullglob
+          universal=(/tmp/butsystem-signed/ButSystem-v*-universal.apk)
+          shopt -u nullglob
+          test "${#universal[@]}" -eq 1
+          test -s "${universal[0]}"
+          cp "${universal[0]}" /tmp/butsystem-test/ButSystem.apk
 
       - name: Stage repository APK for manual run
         if: github.event_name != 'workflow_run'
@@ -67,8 +71,8 @@ jobs:
         run: |
           set -euo pipefail
           test -s ButSystem/ButSystem.apk
-          test -s /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk
-          cmp ButSystem/ButSystem.apk /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk
+          test -s /tmp/butsystem-test/ButSystem.apk
+          cmp ButSystem/ButSystem.apk /tmp/butsystem-test/ButSystem.apk
           test -d ButSystem/Maintenance
           test ! -e "Apk's"
           python3 - <<'PY'
