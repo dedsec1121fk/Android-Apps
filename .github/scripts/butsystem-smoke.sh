@@ -37,6 +37,12 @@ grep -q "but_theme_mode" /tmp/butsystem-home.html
 grep -q "light-theme" /tmp/butsystem-home.html
 grep -q "butterfly_logo_light.jpg" /tmp/butsystem-home.html
 
+# Verify offline Face Detector runtime assets are actually inside the APK and served locally.
+curl -fsSL --max-time 10   http://127.0.0.1:16970/android-static/mediapipe/face_mesh/face_mesh.js   -o /tmp/face_mesh.js
+test -s /tmp/face_mesh.js
+curl -fsSL --max-time 15   http://127.0.0.1:16970/android-static/mediapipe/face_mesh/face_mesh_solution_simd_wasm_bin.wasm   -o /tmp/face_mesh.wasm
+test "$(stat -c%s /tmp/face_mesh.wasm)" -gt 5000000
+
 pid="$(adb shell pidof com.dedsec.butsystem | tr -d '\r' || true)"
 test -n "$pid"
 echo "ButSystem PID: $pid"
