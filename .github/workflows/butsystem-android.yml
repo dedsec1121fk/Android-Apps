@@ -251,6 +251,7 @@ jobs:
           git add -- "Apk's"
           if ! git diff --cached --quiet; then
             git commit -m "Publish signed ButSystem v1.0.0 APKs"
+            git reset --hard HEAD
             git pull --rebase origin main
             git push origin HEAD:main
           fi
