@@ -3,19 +3,124 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_ROOT="$ROOT/app/src/main/jniLibs"
-PATCH_FILE="$ROOT/cloudflared/android-dns.patch"
 TAG="${CLOUDFLARED_TAG:-2026.9.3}"
 NDK_ROOT="${ANDROID_NDK_HOME:-${ANDROID_HOME:-}/ndk/27.1.12297006}"
 
 command -v git >/dev/null
 command -v go >/dev/null
+command -v python3 >/dev/null
+command -v gofmt >/dev/null
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 SRC="$WORK/cloudflared"
 
 git clone --quiet --depth 1 --branch "$TAG" https://github.com/cloudflare/cloudflared.git "$SRC"
-git -C "$SRC" apply --3way "$PATCH_FILE"
+
+# Android does not expose a normal /etc/resolv.conf to app processes. Inject
+# Android-only DNS resolver shims instead of applying a fragile source patch.
+cat > "$SRC/cmd/cloudflared/dns_android.go" <<'EOF'
+//go:build android
+
+package main
+
+import (
+    "context"
+    "net"
+    "time"
+)
+
+var androidNameservers = []string{
+    "1.1.1.1:53",
+    "1.0.0.1:53",
+    "8.8.8.8:53",
+}
+
+func init() {
+    net.DefaultResolver = &net.Resolver{
+        PreferGo: true,
+        Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+            var lastErr error
+            for _, ns := range androidNameservers {
+                d := net.Dialer{Timeout: 5 * time.Second}
+                conn, err := d.DialContext(ctx, network, ns)
+                if err == nil {
+                    return conn, nil
+                }
+                lastErr = err
+                if ctx.Err() != nil {
+                    break
+                }
+            }
+            return nil, lastErr
+        },
+    }
+}
+EOF
+
+python3 - "$SRC/ingress/origins/dns.go" <<'PY'
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+s = p.read_text()
+
+old = '''	defaultResolverAddr = netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), defaultResolverPort)
+)'''
+new = '''	defaultResolverAddr = netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), defaultResolverPort)
+
+	resolverDialFunc netDial = net.Dial
+)'''
+if old not in s:
+    raise SystemExit("cloudflared dns.go resolver var layout changed")
+s = s.replace(old, new, 1)
+
+old = '&resolver{dialFunc: net.Dial}'
+new = '&resolver{dialFunc: resolverDialFunc}'
+if old not in s:
+    raise SystemExit("cloudflared dns.go resolver constructor layout changed")
+s = s.replace(old, new, 1)
+
+p.write_text(s)
+PY
+
+cat > "$SRC/ingress/origins/dns_android.go" <<'EOF'
+//go:build android
+
+package origins
+
+import (
+    "net"
+    "net/netip"
+)
+
+func init() {
+    defaultResolverAddr = netip.AddrPortFrom(
+        netip.MustParseAddr("1.1.1.1"),
+        defaultResolverPort,
+    )
+    resolverDialFunc = func(network, address string) (net.Conn, error) {
+        if isUnusableAndroidResolver(address) {
+            address = defaultResolverAddr.String()
+        }
+        return net.Dial(network, address)
+    }
+}
+
+func isUnusableAndroidResolver(address string) bool {
+    host, _, err := net.SplitHostPort(address)
+    if err != nil {
+        return true
+    }
+    addr, err := netip.ParseAddr(host)
+    if err != nil {
+        return true
+    }
+    return addr.IsLoopback() || addr.IsUnspecified()
+}
+EOF
+
+gofmt -w   "$SRC/cmd/cloudflared/dns_android.go"   "$SRC/ingress/origins/dns.go"   "$SRC/ingress/origins/dns_android.go"
 
 build_pure() {
   local abi="$1"
