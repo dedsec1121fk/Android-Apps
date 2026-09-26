@@ -1,0 +1,42 @@
+{
+  "workflow": [
+    "Inspect Python imports, shell calls, filesystem assumptions, server startup and interactive terminal code.",
+    "Remove or guard runtime package installation and Termux-specific commands.",
+    "Create an Android entry module callable from Java/Kotlin.",
+    "Use an Android foreground service to initialize Python and host any local server.",
+    "Use WebView as the UI host when the Python project already has a substantial web UI.",
+    "Add Android permission bridges for camera, microphone, location and files.",
+    "Bundle offline assets required for core local features.",
+    "Build architecture-specific and universal release APKs.",
+    "Sign all release APKs with the persistent app certificate.",
+    "Run apksigner verification and record the certificate SHA-256.",
+    "Install the signed APK on API 26 and the current target API emulator.",
+    "Test local server startup, first-run setup, key routes, public tunnel creation and fatal-crash absence.",
+    "Only then publish the final APK."
+  ],
+  "gradle": {
+    "preferred_plugins": [
+      "com.android.application",
+      "com.chaquo.python"
+    ],
+    "repositories": [
+      "google()",
+      "mavenCentral()"
+    ],
+    "compatibility_note": "Pin AGP/Gradle/Chaquopy versions which are known to work together; change one component at a time."
+  },
+  "python": {
+    "avoid": [
+      "runtime pip install",
+      "Termux pkg install",
+      "hard-coded /storage/emulated/0 paths",
+      "terminal input() for required setup"
+    ],
+    "prefer": [
+      "app-private HOME",
+      "SQLite",
+      "Android-callable start() function",
+      "explicit route-based setup"
+    ]
+  }
+}
