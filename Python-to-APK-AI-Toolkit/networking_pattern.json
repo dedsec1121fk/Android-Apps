@@ -1,0 +1,28 @@
+{
+  "local_offline": {
+    "purpose": "Same-Wi-Fi operation without internet.",
+    "pattern": "Bind the app server to 0.0.0.0 for LAN and a separate 127.0.0.1 listener for the WebView/tunnels.",
+    "requirements": [
+      "INTERNET permission",
+      "correct Wi-Fi IPv4 discovery",
+      "HTTPS or trusted secure context for browser media/location features"
+    ]
+  },
+  "worldwide_https": {
+    "preferred": "Cloudflare Quick Tunnel",
+    "implementation": "Bundle an Android-native cloudflared binary for every supported ABI and point it to the loopback server.",
+    "verification": [
+      "Wait for a trycloudflare.com URL",
+      "request the URL from CI and verify real app content returns",
+      "restart tunnel with backoff if it exits"
+    ]
+  },
+  "optional_private_transport": {
+    "technology": "Tor v3 onion service",
+    "notes": [
+      "Treat Tor as optional transport unless user requires it.",
+      "Verify an actual 56-character v3 onion hostname, not only service binding."
+    ]
+  },
+  "test_rule": "A URL appearing in logs is not enough; test end-to-end traffic."
+}
