@@ -1,10 +1,7 @@
 package com.dedsec.butsystem;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.app.DownloadManager;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -14,7 +11,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
@@ -27,9 +23,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.biometric.BiometricManager;
@@ -47,12 +41,10 @@ public class MainActivity extends FragmentActivity {
     private static final int REQ_WEB_PERMS = 4101;
     private static final int REQ_FILE = 4102;
     private static final int REQ_NOTIFICATIONS = 4103;
+    private static final int REQ_STORAGE = 4104;
 
     private WebView web;
     private LinearLayout rootLayout;
-    private LinearLayout topBar;
-    private Button linksButton;
-    private TextView status;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingWebPermission;
     private GeolocationPermissions.Callback geoCallback;
@@ -81,42 +73,24 @@ public class MainActivity extends FragmentActivity {
         rootLayout.setOrientation(LinearLayout.VERTICAL);
         rootLayout.setBackgroundColor(Color.rgb(10, 7, 16));
 
-        topBar = new LinearLayout(this);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(12), dp(7), dp(8), dp(7));
-        topBar.setBackgroundColor(Color.rgb(18, 12, 26));
-
-        status = new TextView(this);
-        status.setText("Starting ButSystem…");
-        status.setTextColor(Color.rgb(220, 200, 235));
-        status.setTextSize(13);
-        status.setSingleLine(true);
-        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        topBar.addView(status, new LinearLayout.LayoutParams(0, dp(42), 1f));
-
-        linksButton = new Button(this);
-        linksButton.setText("Links");
-        linksButton.setAllCaps(false);
-        linksButton.setOnClickListener(v -> showLinks());
-        topBar.addView(linksButton, new LinearLayout.LayoutParams(dp(82), dp(44)));
-
-        rootLayout.addView(topBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-
         web = new WebView(this);
         configureWebView(web);
+        web.setBackgroundColor(Color.rgb(10, 7, 16));
         rootLayout.addView(web, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f));
-
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(rootLayout);
 
+        String version = getString(R.string.app_version_display);
         String splash =
-                "<html><body style='margin:0;background:#0a0710;color:#d7b7ef;font-family:sans-serif;display:flex;height:100vh;align-items:center;justify-content:center'>" +
-                "<div style='text-align:center;padding:24px'><img src='file:///android_res/drawable/butterfly_logo.jpg' style='width:45vw;max-width:280px;border-radius:26px'>" +
-                "<h2>ButSystem</h2><p>Starting secure local server…</p><small>v1.0.0 • by dedsec1121fk</small></div></body></html>";
+                "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>" +
+                "<style>html,body{margin:0;height:100%;background:#0a0710;color:#eee;font-family:system-ui,-apple-system,sans-serif}" +
+                "body{display:grid;place-items:center}.card{text-align:center;padding:28px;max-width:520px}" +
+                "img{width:42vw;max-width:220px;border-radius:28px;box-shadow:0 18px 60px rgba(0,0,0,.35)}" +
+                ".spin{width:34px;height:34px;margin:22px auto 14px;border:3px solid #392b50;border-top-color:#b98cff;border-radius:50%;animation:s .85s linear infinite}" +
+                "@keyframes s{to{transform:rotate(360deg)}}p{color:#c8bdd3;line-height:1.45}small{color:#897b98}</style></head>" +
+                "<body><div class='card'><img src='file:///android_res/drawable/butterfly_logo.jpg' alt='ButSystem'>" +
+                "<h2>ButSystem</h2><div class='spin'></div><p id='bootStatus'>Loading Python, database and offline assets…</p>" +
+                "<small>v" + version + " • by dedsec1121fk</small></div></body></html>";
         web.loadDataWithBaseURL("file:///android_res/", splash, "text/html", "UTF-8", null);
     }
 
@@ -134,7 +108,7 @@ public class MainActivity extends FragmentActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         }
-        s.setUserAgentString(s.getUserAgentString() + " ButSystemAndroid/1.0.0");
+        s.setUserAgentString(s.getUserAgentString() + " ButSystemAndroid/" + getString(R.string.app_version_display));
 
         w.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
@@ -208,6 +182,13 @@ public class MainActivity extends FragmentActivity {
 
         w.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
             try {
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
+                        && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQ_STORAGE);
+                    Toast.makeText(this, "Allow storage access, then tap Export again.", Toast.LENGTH_LONG).show();
+                    return;
+                }
                 DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
                 String cookies = CookieManager.getInstance().getCookie(url);
                 if (cookies != null) r.addRequestHeader("Cookie", cookies);
@@ -217,14 +198,7 @@ public class MainActivity extends FragmentActivity {
                 r.setTitle(name);
                 r.setNotificationVisibility(
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                } else {
-                    r.setDestinationInExternalFilesDir(
-                            MainActivity.this,
-                            Environment.DIRECTORY_DOWNLOADS,
-                            name);
-                }
+                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
                 ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
                 Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
             } catch (Throwable t) {
@@ -310,9 +284,7 @@ public class MainActivity extends FragmentActivity {
 
     private void applyNativeTheme(boolean light) {
         int background = light ? Color.rgb(248, 246, 250) : Color.rgb(10, 7, 16);
-        int bar = light ? Color.rgb(255, 255, 255) : Color.rgb(18, 12, 26);
-        int foreground = light ? Color.rgb(45, 34, 52) : Color.rgb(220, 200, 235);
-
+        int bar = light ? Color.rgb(255, 255, 255) : Color.rgb(10, 7, 16);
         getWindow().setStatusBarColor(bar);
         getWindow().setNavigationBarColor(background);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -322,8 +294,6 @@ public class MainActivity extends FragmentActivity {
             getWindow().getDecorView().setSystemUiVisibility(flags);
         }
         if (rootLayout != null) rootLayout.setBackgroundColor(background);
-        if (topBar != null) topBar.setBackgroundColor(bar);
-        if (status != null) status.setTextColor(foreground);
         if (web != null) web.setBackgroundColor(background);
     }
 
@@ -412,83 +382,23 @@ public class MainActivity extends FragmentActivity {
         @Override
         public void run() {
             if (ServerState.error != null && !ServerState.error.isEmpty()) {
-                status.setText("Startup error");
                 String safe = android.text.TextUtils.htmlEncode(ServerState.error);
-                web.loadData(
-                        "<html><body style='background:#0a0710;color:#eee;font-family:monospace;padding:24px'><h2>ButSystem failed to start</h2><pre>" +
-                                safe + "</pre></body></html>",
-                        "text/html",
-                        "UTF-8");
+                web.loadData("<html><body style='background:#0a0710;color:#eee;font-family:monospace;padding:24px'><h2>ButSystem failed to start</h2><pre>" +
+                        safe + "</pre></body></html>", "text/html", "UTF-8");
                 return;
             }
-
-            if (ServerState.ready
-                    && ServerState.localUrl != null
-                    && !ServerState.localUrl.isEmpty()) {
-                if (ServerState.cloudflareUrl != null && !ServerState.cloudflareUrl.isEmpty()) {
-                    status.setText("Worldwide HTTPS + Wi-Fi ready");
-                } else if (ServerState.onionUrl != null && !ServerState.onionUrl.isEmpty()) {
-                    status.setText("Tor + Wi-Fi ready • HTTPS starting");
-                } else {
-                    status.setText("Wi-Fi ready • worldwide links starting");
-                }
-
+            if (ServerState.ready && ServerState.localUrl != null && !ServerState.localUrl.isEmpty()) {
                 if (!localPageLoaded) {
                     localPageLoaded = true;
                     web.loadUrl(ServerState.localUrl + "/");
                 }
                 handler.postDelayed(this, 2000);
             } else {
-                status.setText("Starting ButSystem…");
+                if (web != null) web.evaluateJavascript("(function(){var e=document.getElementById('bootStatus');if(e)e.textContent='Starting Python services and secure links…';})();", null);
                 handler.postDelayed(this, 500);
             }
         }
     };
-
-    private void showLinks() {
-        String lan = (ServerState.lanUrl == null || ServerState.lanUrl.isEmpty())
-                ? "Starting…"
-                : ServerState.lanUrl;
-        String cloudflare = (ServerState.cloudflareUrl == null || ServerState.cloudflareUrl.isEmpty())
-                ? "Starting normal HTTPS tunnel…"
-                : ServerState.cloudflareUrl;
-        String onion = (ServerState.onionUrl == null || ServerState.onionUrl.isEmpty())
-                ? "Starting Tor private link…"
-                : ServerState.onionUrl;
-
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(6), dp(20), 0);
-
-        TextView info = new TextView(this);
-        info.setText(
-                "Same Wi-Fi / offline LAN\n" + lan +
-                "\n\nWorldwide HTTPS / Cloudflare\n" + cloudflare +
-                "\n\nWorldwide private Tor link\n" + onion +
-                "\n\nThe Cloudflare link opens in normal browsers from anywhere while this phone is online. " +
-                "The Tor link works in Tor Browser. Same-Wi-Fi access does not require internet.");
-        info.setTextIsSelectable(true);
-        info.setTextSize(15);
-        box.addView(info);
-
-        new AlertDialog.Builder(this)
-                .setTitle("ButSystem v1.0.0 • dedsec1121fk")
-                .setView(box)
-                .setPositiveButton("Copy HTTPS", (d, which) -> copy(ServerState.cloudflareUrl))
-                .setNeutralButton("Copy Wi-Fi", (d, which) -> copy(ServerState.lanUrl))
-                .setNegativeButton("Close", null)
-                .show();
-    }
-
-    private void copy(String text) {
-        if (text == null || text.isEmpty()) {
-            Toast.makeText(this, "Link is still starting", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("ButSystem link", text));
-        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
-    }
 
     private void handleWebPermissionRequest(PermissionRequest request) {
         List<String> need = new ArrayList<>();
