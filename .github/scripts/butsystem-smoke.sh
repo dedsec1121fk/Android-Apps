@@ -1,8 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APK="/tmp/butsystem-test/ButSystem.apk"
-test -s "$APK"
+APK="${BUTSYSTEM_APK:-/tmp/butsystem-test/ButSystem.apk}"
+if [ ! -s "$APK" ]; then
+  shopt -s nullglob
+  apk_candidates=(/tmp/butsystem-test/*.apk)
+  shopt -u nullglob
+  if [ "${#apk_candidates[@]}" -eq 1 ] && [ -s "${apk_candidates[0]}" ]; then
+    APK="${apk_candidates[0]}"
+  else
+    echo "ButSystem smoke APK not found or staging is ambiguous."
+    echo "Expected: /tmp/butsystem-test/ButSystem.apk"
+    echo "Staged files:"
+    ls -lah /tmp/butsystem-test 2>/dev/null || true
+    exit 1
+  fi
+fi
+echo "Using smoke-test APK: $APK"
 
 adb wait-for-device
 adb logcat -c >/dev/null 2>&1 || true
