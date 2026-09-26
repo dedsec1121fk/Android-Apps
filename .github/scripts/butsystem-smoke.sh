@@ -101,6 +101,108 @@ curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   "$BASE/upload" -o /tmp/butsystem-files-after-upload.html
 grep -q "butsystem-smoke-upload.txt" /tmp/butsystem-files-after-upload.html
 
+# Exercise core data mutation flows: account approval, direct chat, groups,
+# reports, profiler entries, and stories.
+SIGNUP_COOKIE="/tmp/butsystem-signup-cookies.txt"
+curl -fsSL -c "$SIGNUP_COOKIE" "$BASE/signup" -o /tmp/butsystem-signup.html
+SIGNUP_CSRF="$(python3 - <<'PY'
+import re
+html=open("/tmp/butsystem-signup.html","r",encoding="utf-8").read()
+m=re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+if not m:
+    raise SystemExit("CSRF token not found on signup page")
+print(m.group(1))
+PY
+)"
+curl -fsSL -b "$SIGNUP_COOKIE" -c "$SIGNUP_COOKIE" \
+  --data-urlencode "csrf_token=$SIGNUP_CSRF" \
+  --data-urlencode "u1=smokeuser" \
+  --data-urlencode "u2=smokeuser" \
+  --data-urlencode "p1=Rt8#nK3!vQ5@" \
+  --data-urlencode "p2=Rt8#nK3!vQ5@" \
+  "$BASE/signup" -o /tmp/butsystem-signup-result.html
+
+curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  --data-urlencode "username=smokeuser" \
+  "$BASE/android/admin/signups/approve" -o /tmp/butsystem-approve-result.html
+
+# Direct message to the newly approved user.
+DM_CODE="$(curl -sS -o /tmp/butsystem-dm-send.html -w '%{http_code}' \
+  -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  --data-urlencode "body=ButSystem smoke direct message" \
+  "$BASE/chat/smokeuser/send")"
+case "$DM_CODE" in 302|303) ;; *) echo "DM send failed: HTTP $DM_CODE"; exit 1 ;; esac
+curl -fsSL -L -b "$COOKIE_JAR" "$BASE/chat/smokeuser" -o /tmp/butsystem-dm.html
+grep -q "ButSystem smoke direct message" /tmp/butsystem-dm.html
+
+# Group creation plus group text message.
+curl -sS -D /tmp/butsystem-group-headers.txt -o /tmp/butsystem-group-create.html \
+  -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  --data-urlencode "name=ButSystem Smoke Group" \
+  --data-urlencode "members=smokeuser" \
+  "$BASE/groups/create"
+GROUP_PATH="$(awk 'BEGIN{IGNORECASE=1} /^Location:/{gsub("\r",""); print $2}' /tmp/butsystem-group-headers.txt | tail -n1)"
+if [[ ! "$GROUP_PATH" =~ ^/groups/[0-9]+/chat$ ]]; then
+  echo "Could not determine created group URL: $GROUP_PATH"
+  cat /tmp/butsystem-group-headers.txt
+  exit 1
+fi
+GID="$(printf '%s' "$GROUP_PATH" | sed -E 's#^/groups/([0-9]+)/chat$#\1#')"
+GROUP_SEND_CODE="$(curl -sS -o /tmp/butsystem-group-send.html -w '%{http_code}' \
+  -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  --data-urlencode "body=ButSystem smoke group message" \
+  "$BASE/groups/$GID/send")"
+case "$GROUP_SEND_CODE" in 302|303) ;; *) echo "Group send failed: HTTP $GROUP_SEND_CODE"; exit 1 ;; esac
+curl -fsSL -L -b "$COOKIE_JAR" "$BASE/groups/$GID/chat" -o /tmp/butsystem-group-chat.html
+grep -q "ButSystem smoke group message" /tmp/butsystem-group-chat.html
+
+# Encrypted report create/read.
+REPORT_CODE="$(curl -sS -o /tmp/butsystem-report-create.html -w '%{http_code}' \
+  -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  --data-urlencode "title=Smoke Report" \
+  --data-urlencode "subject=Android runtime" \
+  --data-urlencode "text=Encrypted report smoke content" \
+  "$BASE/reports/create")"
+case "$REPORT_CODE" in 302|303) ;; *) echo "Report create failed: HTTP $REPORT_CODE"; exit 1 ;; esac
+curl -fsSL -L -b "$COOKIE_JAR" "$BASE/reports" -o /tmp/butsystem-reports.html
+grep -q "Smoke Report" /tmp/butsystem-reports.html
+grep -q "Encrypted report smoke content" /tmp/butsystem-reports.html
+
+# Profiler create/read.
+PROFILER_CODE="$(curl -sS -o /tmp/butsystem-profiler-create.html -w '%{http_code}' \
+  -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  --data-urlencode "first=Smoke" \
+  --data-urlencode "last=Profile" \
+  --data-urlencode "info=Android profiler smoke content" \
+  "$BASE/profiler/create")"
+case "$PROFILER_CODE" in 302|303) ;; *) echo "Profiler create failed: HTTP $PROFILER_CODE"; exit 1 ;; esac
+curl -fsSL -L -b "$COOKIE_JAR" "$BASE/profiler" -o /tmp/butsystem-profiler.html
+grep -q "Smoke" /tmp/butsystem-profiler.html
+grep -q "Profile" /tmp/butsystem-profiler.html
+
+# Story image upload/read with a tiny valid PNG.
+python3 - <<'PY'
+import base64
+png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n3sAAAAASUVORK5CYII="
+open("/tmp/butsystem-story.png","wb").write(base64.b64decode(png))
+PY
+STORY_CODE="$(curl -sS -o /tmp/butsystem-story-upload.html -w '%{http_code}' \
+  -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  -F "csrf_token=$CSRF" \
+  -F "story=@/tmp/butsystem-story.png;type=image/png" \
+  "$BASE/stories/upload")"
+case "$STORY_CODE" in 302|303) ;; *) echo "Story upload failed: HTTP $STORY_CODE"; exit 1 ;; esac
+curl -fsSL -L -b "$COOKIE_JAR" "$BASE/stories/view/smokeadmin" -o /tmp/butsystem-story-view.html
+grep -qi "Story" /tmp/butsystem-story-view.html
+
+echo "Core data mutation flows passed."
+
 # Exercise the loopback-only biometric enrollment server path. The hardware
 # BiometricPrompt itself is covered on a physical device because CI emulators
 # do not have a real enrolled face/fingerprint.
