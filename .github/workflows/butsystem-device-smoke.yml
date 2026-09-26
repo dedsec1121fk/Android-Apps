@@ -6,6 +6,8 @@ on:
     branches: [ main ]
     paths:
       - '.github/workflows/butsystem-device-smoke.yml'
+      - 'ButSystem/**'
+      - "Apk's/ButSystem-v1.0.0-x86_64.apk"
   workflow_dispatch:
 
 jobs:
