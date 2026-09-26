@@ -1,0 +1,15 @@
+{
+  "edit_source_at": "Python-to-APK-AI-Toolkit/projects/ButSystem",
+  "generic_ai_guide": "Python-to-APK-AI-Toolkit",
+  "build_workflow": ".github/workflows/butsystem-android.yml",
+  "smoke_workflow": ".github/workflows/butsystem-device-smoke.yml",
+  "release_tag": "ButSystem-v1.0.0",
+  "steps_for_update": [
+    "Modify source under the toolkit project folder.",
+    "Increase versionCode for an installable update; change versionName when releasing a new named version.",
+    "Push to main and let the build workflow create and sign APKs.",
+    "Require the Android 26 and Android 36 runtime smoke tests to pass.",
+    "Test hardware-dependent features on at least one physical Android device.",
+    "Keep only the universal signed APK and JSON maintenance metadata in the ButSystem folder."
+  ]
+}

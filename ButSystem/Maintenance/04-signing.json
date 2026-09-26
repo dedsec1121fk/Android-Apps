@@ -1,0 +1,8 @@
+{
+  "signed": true,
+  "format": "APK Signature Scheme verified by apksigner",
+  "signing_alias": "butsystem",
+  "certificate_sha256": "F0:A1:D5:63:58:48:2B:3D:7B:9B:BF:7E:B1:2B:7B:94:B9:2F:D4:25:77:A7:50:B1:39:4B:A5:58:65:7D:66:27",
+  "keystore_private_material_committed_to_source": false,
+  "update_rule": "Future releases must reuse this signing identity and increase versionCode."
+}
