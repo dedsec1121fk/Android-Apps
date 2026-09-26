@@ -1,0 +1,10 @@
+{
+  "purpose": "Optional passwordless re-login using Android fingerprint or face.",
+  "android_api": "androidx.biometric.BiometricPrompt",
+  "storage": "Encrypt the local bearer token with a key stored in Android Keystore; never store the plaintext token in SharedPreferences.",
+  "server_side": "Store only SHA-256 token hashes and map them to an existing user account.",
+  "enrollment": "Require a successful biometric prompt while the user is already authenticated.",
+  "login": "Require a fresh biometric prompt before submitting the local token to the loopback-only login endpoint.",
+  "scope": "Biometric endpoints must reject non-loopback requests.",
+  "fallback": "Password login must remain available."
+}
