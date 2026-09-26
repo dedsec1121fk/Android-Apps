@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+
+SMOKE_STAGE="startup"
+smoke_failure() {
+  rc=$?
+  trap - ERR
+  echo "ButSystem smoke failed during: $SMOKE_STAGE (exit $rc)"
+  echo "Recent Android/Python diagnostics:"
+  adb logcat -d 2>/dev/null | grep -Ei 'ButSystem|python|chaquopy|traceback|exception|werkzeug|flask|sqlite|error' | tail -n 1400 || true
+  exit "$rc"
+}
+trap smoke_failure ERR
 
 APK="${BUTSYSTEM_APK:-/tmp/butsystem-test/ButSystem.apk}"
 if [ ! -s "$APK" ]; then
@@ -18,6 +29,7 @@ if [ ! -s "$APK" ]; then
 fi
 echo "Using smoke-test APK: $APK"
 
+SMOKE_STAGE="APK installation"
 adb wait-for-device
 adb logcat -c >/dev/null 2>&1 || true
 adb install -r "$APK"
@@ -26,9 +38,11 @@ adb install -r "$APK"
 adb shell dumpsys package com.dedsec.butsystem > /tmp/butsystem-package.txt
 grep -q "versionName=1.0.0" /tmp/butsystem-package.txt
 
+SMOKE_STAGE="app launch"
 adb shell am start -W -n com.dedsec.butsystem/.MainActivity
 adb forward tcp:16970 tcp:6970
 
+SMOKE_STAGE="local server health check"
 ok=0
 for i in $(seq 1 90); do
   if curl -fsSL --max-time 5 http://127.0.0.1:16970/ -o /tmp/butsystem-home.html; then
@@ -47,13 +61,16 @@ if [ "$ok" -ne 1 ]; then
 fi
 
 # Verify the original theme system is present in the Android-hosted UI.
+SMOKE_STAGE="theme markers"
 grep -q "but_theme_mode" /tmp/butsystem-home.html
 grep -q "light-theme" /tmp/butsystem-home.html
 grep -q "butterfly_logo_light.jpg" /tmp/butsystem-home.html
 
 # Verify offline Face Detector runtime assets are actually inside the APK and served locally.
+SMOKE_STAGE="Face Mesh JavaScript asset"
 curl -fsSL --max-time 10   http://127.0.0.1:16970/android-static/mediapipe/face_mesh/face_mesh.js   -o /tmp/face_mesh.js
 test -s /tmp/face_mesh.js
+SMOKE_STAGE="Face Mesh SIMD WASM asset"
 curl -fsSL --max-time 15   http://127.0.0.1:16970/android-static/mediapipe/face_mesh/face_mesh_solution_simd_wasm_bin.wasm   -o /tmp/face_mesh.wasm
 test "$(stat -c%s /tmp/face_mesh.wasm)" -gt 5000000
 
@@ -62,6 +79,7 @@ test "$(stat -c%s /tmp/face_mesh.wasm)" -gt 5000000
 # the same in-app route used on a fresh installation, then render the major modules.
 BASE="http://127.0.0.1:16970"
 COOKIE_JAR="/tmp/butsystem-cookies.txt"
+SMOKE_STAGE="Creator setup page"
 curl -fsSL -c "$COOKIE_JAR" "$BASE/android/setup" -o /tmp/butsystem-setup.html
 CSRF="$(python3 - <<'PY'
 import re
