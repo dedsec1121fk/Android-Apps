@@ -1,0 +1,41 @@
+{
+  "purpose": "Persistent build context for future AI-assisted Python-to-Android conversions in this repository.",
+  "owner": "dedsec1121fk",
+  "principles": [
+    "Prefer a normal Android Activity/WebView shell with a real classes.dex over hand-built Dalvik for substantial apps.",
+    "For Python apps, bundle the interpreter and packages with Chaquopy rather than requiring Termux or runtime pip installs.",
+    "Keep app data in Android app-private storage unless the user explicitly chooses shared storage.",
+    "Translate terminal input/setup flows into in-app screens or local web routes.",
+    "Bridge camera, microphone, geolocation, file chooser, downloads and biometrics through Android APIs.",
+    "Use a foreground service when a phone-hosted server must remain reachable in the background.",
+    "Keep same-Wi-Fi access independent of internet; use a tunnel such as Cloudflare for public HTTPS.",
+    "Build ABI-specific APKs plus a universal APK when dependencies support all Android ABIs.",
+    "Never claim success only from compilation; install the signed APK on emulators and verify real runtime behavior.",
+    "Do not expose or commit signing private keys. Persist only certificate fingerprints and non-secret signing metadata."
+  ],
+  "default_android": {
+    "min_sdk": 26,
+    "target_sdk": 36,
+    "java": 17,
+    "python": "3.11",
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ]
+  },
+  "artifact_policy": {
+    "output_folder_pattern": "<AppName>/",
+    "final_folder_should_contain": [
+      "signed final APK",
+      "Maintenance/*.json"
+    ],
+    "source_location": "Python-to-APK-AI-Toolkit/projects/<AppName>/",
+    "release_signing_required": true,
+    "emulator_runtime_tests": [
+      "API 26",
+      "latest configured API"
+    ]
+  }
+}
