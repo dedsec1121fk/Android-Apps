@@ -20,7 +20,7 @@ _status = {
 
 
 def _register_android_routes(bs):
-    from flask import request, redirect, url_for, render_template_string, flash, session, send_from_directory
+    from flask import request, redirect, url_for, render_template_string, flash, session, abort, Response
 
     if "android_static" not in bs.app.view_functions:
         @bs.app.route("/android-static/<path:name>")
@@ -47,7 +47,7 @@ def _register_android_routes(bs):
                 abort(404)
 
             mime = mimetypes.guess_type(clean)[0] or "application/octet-stream"
-            resp = bs.Response(data, mimetype=mime)
+            resp = Response(data, mimetype=mime)
             resp.headers["Cache-Control"] = "public, max-age=86400"
             return resp
 
