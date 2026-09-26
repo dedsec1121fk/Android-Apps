@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Python to APK project manifest",
+  "type": "object",
+  "required": [
+    "app_name",
+    "package_name",
+    "version_name",
+    "version_code",
+    "author",
+    "min_sdk",
+    "target_sdk",
+    "python_version",
+    "abis"
+  ],
+  "properties": {
+    "app_name": {
+      "type": "string"
+    },
+    "package_name": {
+      "type": "string"
+    },
+    "version_name": {
+      "type": "string"
+    },
+    "version_code": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "author": {
+      "type": "string"
+    },
+    "min_sdk": {
+      "type": "integer",
+      "minimum": 21
+    },
+    "target_sdk": {
+      "type": "integer"
+    },
+    "python_version": {
+      "type": "string"
+    },
+    "abis": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ]
+      }
+    },
+    "needs_background_server": {
+      "type": "boolean"
+    },
+    "needs_worldwide_https": {
+      "type": "boolean"
+    },
+    "needs_biometrics": {
+      "type": "boolean"
+    },
+    "offline_core_required": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": true
+}
