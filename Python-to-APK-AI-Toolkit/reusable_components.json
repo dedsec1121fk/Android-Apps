@@ -1,0 +1,50 @@
+{
+  "components": {
+    "WebView shell": {
+      "reference": "projects/ButSystem/app/src/main/java/com/dedsec/butsystem/MainActivity.java",
+      "reusable_for": [
+        "web-based Python apps",
+        "camera/microphone/location permissions",
+        "file picker",
+        "downloads",
+        "theme bridge"
+      ]
+    },
+    "foreground Python server": {
+      "reference": "projects/ButSystem/app/src/main/java/com/dedsec/butsystem/ServerService.java",
+      "reusable_for": [
+        "Flask/FastAPI-like phone-hosted servers",
+        "background availability",
+        "LAN/tunnel startup"
+      ]
+    },
+    "Android Python entry": {
+      "reference": "projects/ButSystem/app/src/main/python/android_entry.py",
+      "reusable_for": [
+        "HOME remapping",
+        "noninteractive startup",
+        "Android-only routes",
+        "loopback status endpoints"
+      ]
+    },
+    "biometric secure token": {
+      "references": [
+        "projects/ButSystem/app/src/main/java/com/dedsec/butsystem/SecureTokenStore.java",
+        "projects/ButSystem/app/src/main/java/com/dedsec/butsystem/MainActivity.java"
+      ],
+      "reusable_for": [
+        "optional fingerprint/face login"
+      ]
+    },
+    "Android cloudflared": {
+      "references": [
+        "projects/ButSystem/cloudflared/build-android.sh",
+        "projects/ButSystem/cloudflared/android-dns.patch"
+      ],
+      "reusable_for": [
+        "normal-browser worldwide HTTPS without router port forwarding"
+      ]
+    }
+  },
+  "reuse_rule": "Copy patterns, not package names. Replace app/package/version/permissions/features for each new project and rerun all tests."
+}
