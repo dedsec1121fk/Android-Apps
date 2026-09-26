@@ -170,6 +170,32 @@ if [ "$cf_ok" -ne 1 ]; then
   exit 1
 fi
 
+# Prove a real user can authenticate through the worldwide HTTPS endpoint.
+PUBLIC_COOKIE="/tmp/butsystem-public-cookies.txt"
+curl -fsSL -c "$PUBLIC_COOKIE" "$cf_url/login" -o /tmp/butsystem-public-login.html
+PUBLIC_CSRF="$(python3 - <<'PY'
+import re
+html = open("/tmp/butsystem-public-login.html", "r", encoding="utf-8").read()
+m = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+if not m:
+    raise SystemExit("CSRF token not found on public login page")
+print(m.group(1))
+PY
+)"
+PUBLIC_LOGIN_CODE="$(curl -sS -o /tmp/butsystem-public-login-post.html -w '%{http_code}' \
+  -b "$PUBLIC_COOKIE" -c "$PUBLIC_COOKIE" \
+  --data-urlencode "csrf_token=$PUBLIC_CSRF" \
+  --data-urlencode "username=smokeadmin" \
+  --data-urlencode "password=Qa9!mP2#xL7@" \
+  "$cf_url/login")"
+case "$PUBLIC_LOGIN_CODE" in
+  302|303) ;;
+  *) echo "Worldwide HTTPS login returned unexpected HTTP $PUBLIC_LOGIN_CODE"; cat /tmp/butsystem-public-login-post.html; exit 1 ;;
+esac
+curl -fsSL -L -b "$PUBLIC_COOKIE" -c "$PUBLIC_COOKIE" "$cf_url/profiler" -o /tmp/butsystem-public-profiler.html
+grep -qi "Profiler" /tmp/butsystem-public-profiler.html
+echo "Worldwide HTTPS login passed."
+
 # Public tunnel must not expose Android-only status/biometric control endpoints.
 PUBLIC_STATUS_CODE="$(curl -sS --max-time 10 -o /tmp/butsystem-public-status.json -w '%{http_code}' "$cf_url/android/status")"
 if [ "$PUBLIC_STATUS_CODE" != "403" ]; then
