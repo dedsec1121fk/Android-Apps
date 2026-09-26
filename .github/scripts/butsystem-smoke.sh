@@ -92,6 +92,7 @@ PY
 )"
 test -n "$CSRF"
 
+SMOKE_STAGE="Creator account creation"
 SETUP_CODE="$(curl -sS -o /tmp/butsystem-setup-post.html -w '%{http_code}' \
   -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   --data-urlencode "csrf_token=$CSRF" \
@@ -104,6 +105,7 @@ case "$SETUP_CODE" in
   *) echo "Creator setup returned unexpected HTTP $SETUP_CODE"; cat /tmp/butsystem-setup-post.html; exit 1 ;;
 esac
 
+SMOKE_STAGE="authenticated core routes"
 for route in \
   /profiler \
   /files \
@@ -124,6 +126,7 @@ do
 done
 
 # Exercise the file manager with a real multipart upload.
+SMOKE_STAGE="file manager upload"
 printf 'ButSystem Android smoke upload\n' > /tmp/butsystem-smoke-upload.txt
 curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   -F "csrf_token=$CSRF" \
@@ -135,6 +138,7 @@ grep -q "butsystem-smoke-upload.txt" /tmp/butsystem-files-after-upload.html
 
 # Exercise core data mutation flows: account approval, direct chat, groups,
 # reports, profiler entries, and stories.
+SMOKE_STAGE="secondary user signup"
 SIGNUP_COOKIE="/tmp/butsystem-signup-cookies.txt"
 curl -fsSL -c "$SIGNUP_COOKIE" "$BASE/signup" -o /tmp/butsystem-signup.html
 SIGNUP_CSRF="$(python3 - <<'PY'
@@ -154,12 +158,14 @@ curl -fsSL -b "$SIGNUP_COOKIE" -c "$SIGNUP_COOKIE" \
   --data-urlencode "p2=Rt8#nK3!vQ5@" \
   "$BASE/signup" -o /tmp/butsystem-signup-result.html
 
+SMOKE_STAGE="secondary user approval"
 curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   --data-urlencode "csrf_token=$CSRF" \
   --data-urlencode "username=smokeuser" \
   "$BASE/android/admin/signups/approve" -o /tmp/butsystem-approve-result.html
 
 # Direct message to the newly approved user.
+SMOKE_STAGE="direct messaging"
 DM_CODE="$(curl -sS -o /tmp/butsystem-dm-send.html -w '%{http_code}' \
   -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   --data-urlencode "csrf_token=$CSRF" \
@@ -170,6 +176,7 @@ curl -fsSL -L -b "$COOKIE_JAR" "$BASE/chat/smokeuser" -o /tmp/butsystem-dm.html
 grep -q "ButSystem smoke direct message" /tmp/butsystem-dm.html
 
 # Group creation plus group text message.
+SMOKE_STAGE="group creation and messaging"
 curl -sS -D /tmp/butsystem-group-headers.txt -o /tmp/butsystem-group-create.html \
   -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   --data-urlencode "csrf_token=$CSRF" \
@@ -193,6 +200,7 @@ curl -fsSL -L -b "$COOKIE_JAR" "$BASE/groups/$GID/chat" -o /tmp/butsystem-group-
 grep -q "ButSystem smoke group message" /tmp/butsystem-group-chat.html
 
 # Encrypted report create/read.
+SMOKE_STAGE="encrypted reports"
 REPORT_CODE="$(curl -sS -o /tmp/butsystem-report-create.html -w '%{http_code}' \
   -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   --data-urlencode "csrf_token=$CSRF" \
@@ -206,6 +214,7 @@ grep -q "Smoke Report" /tmp/butsystem-reports.html
 grep -q "Encrypted report smoke content" /tmp/butsystem-reports.html
 
 # Profiler create/read.
+SMOKE_STAGE="profiler mutation"
 PROFILER_CODE="$(curl -sS -o /tmp/butsystem-profiler-create.html -w '%{http_code}' \
   -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   --data-urlencode "csrf_token=$CSRF" \
@@ -219,6 +228,7 @@ grep -q "Smoke" /tmp/butsystem-profiler.html
 grep -q "Profile" /tmp/butsystem-profiler.html
 
 # Story image upload/read with a tiny valid PNG.
+SMOKE_STAGE="story upload"
 python3 - <<'PY'
 import base64
 png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n3sAAAAASUVORK5CYII="
@@ -238,6 +248,7 @@ echo "Core data mutation flows passed."
 # Exercise the loopback-only biometric enrollment server path. The hardware
 # BiometricPrompt itself is covered on a physical device because CI emulators
 # do not have a real enrolled face/fingerprint.
+SMOKE_STAGE="biometric enrollment server path"
 curl -fsSL -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   --data-urlencode "csrf_token=$CSRF" \
   "$BASE/android/biometric/enroll" -o /tmp/butsystem-biometric-enroll.json
@@ -251,6 +262,7 @@ print("Biometric enrollment server path passed.")
 PY
 
 # Verify the LAN HTTPS listener independently of the in-app loopback listener.
+SMOKE_STAGE="LAN HTTPS listener"
 curl -fsSL "$BASE/android/status" -o /tmp/butsystem-status.json
 LAN_PORT="$(python3 - <<'PY'
 import json
@@ -264,11 +276,13 @@ curl -kfsSL --max-time 10 https://127.0.0.1:16969/ -o /tmp/butsystem-lan-https.h
 grep -q "ButSystem" /tmp/butsystem-lan-https.html
 echo "Authenticated routes, file manager, biometric server path, and LAN HTTPS passed."
 
+SMOKE_STAGE="app process liveness"
 pid="$(adb shell pidof com.dedsec.butsystem | tr -d '\r' || true)"
 test -n "$pid"
 echo "ButSystem PID: $pid"
 
 # Wait for an actual Cloudflare Quick Tunnel URL from the embedded Android binary.
+SMOKE_STAGE="Cloudflare quick tunnel creation"
 cf_url=""
 for i in $(seq 1 120); do
   adb logcat -d -s ButSystemServer:I '*:S' > /tmp/butsystem-server.log || true
@@ -287,6 +301,7 @@ if [ -z "$cf_url" ]; then
 fi
 
 # Verify the public HTTPS tunnel carries real traffic back to this emulator.
+SMOKE_STAGE="Cloudflare end-to-end traffic"
 cf_ok=0
 for i in $(seq 1 60); do
   if curl -fsSL --max-time 10 "$cf_url/" -o /tmp/butsystem-cloudflare.html; then
@@ -305,6 +320,7 @@ if [ "$cf_ok" -ne 1 ]; then
 fi
 
 # Prove a real user can authenticate through the worldwide HTTPS endpoint.
+SMOKE_STAGE="worldwide HTTPS login"
 PUBLIC_COOKIE="/tmp/butsystem-public-cookies.txt"
 curl -fsSL -c "$PUBLIC_COOKIE" "$cf_url/login" -o /tmp/butsystem-public-login.html
 PUBLIC_CSRF="$(python3 - <<'PY'
@@ -331,6 +347,7 @@ grep -qi "Profiler" /tmp/butsystem-public-profiler.html
 echo "Worldwide HTTPS login passed."
 
 # Public tunnel must not expose Android-only status/biometric control endpoints.
+SMOKE_STAGE="public Android-endpoint isolation"
 PUBLIC_STATUS_CODE="$(curl -sS --max-time 10 -o /tmp/butsystem-public-status.json -w '%{http_code}' "$cf_url/android/status")"
 if [ "$PUBLIC_STATUS_CODE" != "403" ]; then
   echo "Android-only status endpoint was unexpectedly reachable through Cloudflare: HTTP $PUBLIC_STATUS_CODE"
@@ -340,6 +357,7 @@ fi
 
 # Verify the Tor hidden service itself, not just a ServiceConnection log line.
 # Tor can need a few minutes to bootstrap on a fresh emulator/network.
+SMOKE_STAGE="Tor hidden service"
 tor_url=""
 for i in $(seq 1 150); do
   if curl -fsSL --max-time 5 http://127.0.0.1:16970/android/status -o /tmp/butsystem-status.json; then
@@ -370,6 +388,7 @@ if [[ ! "$tor_url" =~ ^http://[a-z2-7]{56}\.onion$ ]]; then
   exit 1
 fi
 
+SMOKE_STAGE="final crash check"
 if adb logcat -d | grep -A5 -B3 "FATAL EXCEPTION" | grep -q "com.dedsec.butsystem"; then
   echo "ButSystem crashed during smoke test."
   adb logcat -d | tail -n 1600
