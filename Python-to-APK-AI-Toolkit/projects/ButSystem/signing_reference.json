@@ -1,0 +1,9 @@
+{
+  "app": "ButSystem",
+  "signing_alias": "butsystem",
+  "certificate_sha256": "F0:A1:D5:63:58:48:2B:3D:7B:9B:BF:7E:B1:2B:7B:94:B9:2F:D4:25:77:A7:50:B1:39:4B:A5:58:65:7D:66:27",
+  "key_storage": "Private GitHub prerelease asset tagged butsystem-signing-key-v1",
+  "private_key_in_source": false,
+  "update_requirement": "Reuse this exact signing identity for every future ButSystem update and increment versionCode.",
+  "safety_note": "Do not copy the keystore into the public source tree or expose its password in user-facing files."
+}
