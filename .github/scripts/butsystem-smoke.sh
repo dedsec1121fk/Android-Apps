@@ -7,8 +7,12 @@ test -s "$APK"
 adb wait-for-device
 adb logcat -c >/dev/null 2>&1 || true
 adb install -r "$APK"
-adb shell am start -W -n com.dedsec.butsystem/.MainActivity
 
+# Package metadata and minimum runtime contract.
+adb shell dumpsys package com.dedsec.butsystem > /tmp/butsystem-package.txt
+grep -q "versionName=1.0.0" /tmp/butsystem-package.txt
+
+adb shell am start -W -n com.dedsec.butsystem/.MainActivity
 adb forward tcp:16970 tcp:6970
 
 ok=0
@@ -24,37 +28,75 @@ done
 
 if [ "$ok" -ne 1 ]; then
   echo "ButSystem local Flask server did not become healthy."
-  adb logcat -d | tail -n 800
+  adb logcat -d | tail -n 1000
   exit 1
 fi
+
+# Verify the original theme system is present in the Android-hosted UI.
+grep -q "but_theme_mode" /tmp/butsystem-home.html
+grep -q "light-theme" /tmp/butsystem-home.html
+grep -q "butterfly_logo_light.jpg" /tmp/butsystem-home.html
 
 pid="$(adb shell pidof com.dedsec.butsystem | tr -d '\r' || true)"
 test -n "$pid"
 echo "ButSystem PID: $pid"
 
-cf=0
-for i in $(seq 1 90); do
+# Wait for an actual Cloudflare Quick Tunnel URL from the embedded Android binary.
+cf_url=""
+for i in $(seq 1 120); do
   adb logcat -d -s ButSystemServer:I '*:S' > /tmp/butsystem-server.log || true
-  if grep -Eq 'https://[A-Za-z0-9-]+\.trycloudflare\.com' /tmp/butsystem-server.log; then
-    cf=1
-    grep -Eo 'https://[A-Za-z0-9-]+\.trycloudflare\.com' /tmp/butsystem-server.log | tail -n 1
+  cf_url="$(grep -Eo 'https://[A-Za-z0-9-]+\.trycloudflare\.com' /tmp/butsystem-server.log | tail -n 1 || true)"
+  if [ -n "$cf_url" ]; then
+    echo "Cloudflare URL: $cf_url"
     break
   fi
   sleep 2
 done
 
-if [ "$cf" -ne 1 ]; then
+if [ -z "$cf_url" ]; then
   echo "Cloudflare quick tunnel did not become ready."
-  adb logcat -d | tail -n 1000
+  adb logcat -d | tail -n 1200
   exit 1
 fi
 
-adb logcat -d -s ButSystemServer:I '*:S' > /tmp/butsystem-server.log || true
-grep -q "Embedded Tor service connected" /tmp/butsystem-server.log
+# Verify the public HTTPS tunnel carries real traffic back to this emulator.
+cf_ok=0
+for i in $(seq 1 60); do
+  if curl -fsSL --max-time 10 "$cf_url/" -o /tmp/butsystem-cloudflare.html; then
+    if grep -q "ButSystem" /tmp/butsystem-cloudflare.html; then
+      cf_ok=1
+      break
+    fi
+  fi
+  sleep 3
+done
+
+if [ "$cf_ok" -ne 1 ]; then
+  echo "Cloudflare URL was created, but end-to-end HTTPS traffic failed."
+  adb logcat -d | tail -n 1400
+  exit 1
+fi
+
+# Tor is a separate embedded transport. Verify the Android Tor service binds
+# successfully and that the app doesn't report an immediate Tor startup error.
+tor_ok=0
+for i in $(seq 1 60); do
+  adb logcat -d -s ButSystemServer:I ButSystemServer:E '*:S' > /tmp/butsystem-server.log || true
+  if grep -q "Embedded Tor service connected" /tmp/butsystem-server.log; then
+    tor_ok=1
+    break
+  fi
+  sleep 2
+done
+if [ "$tor_ok" -ne 1 ] || grep -q "Tor startup failed" /tmp/butsystem-server.log; then
+  echo "Embedded Tor service did not start cleanly."
+  adb logcat -d | tail -n 1400
+  exit 1
+fi
 
 if adb logcat -d | grep -A5 -B3 "FATAL EXCEPTION" | grep -q "com.dedsec.butsystem"; then
   echo "ButSystem crashed during smoke test."
-  adb logcat -d | tail -n 1200
+  adb logcat -d | tail -n 1600
   exit 1
 fi
 
