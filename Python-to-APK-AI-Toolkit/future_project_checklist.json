@@ -1,0 +1,27 @@
+{
+  "intake": [
+    "Original Python source attached or accessible.",
+    "App name/package/version/author confirmed.",
+    "Launcher/splash artwork available.",
+    "Minimum Android version confirmed.",
+    "Which features must work offline vs online identified.",
+    "Whether public worldwide access is required identified."
+  ],
+  "conversion": [
+    "Map imports and dependencies to Android-compatible wheels/libraries.",
+    "Map subprocess/shell dependencies to bundled binaries or Android APIs.",
+    "Map filesystem paths to Android storage.",
+    "Map terminal interaction to UI.",
+    "Add permission bridges.",
+    "Add persistent service only if needed.",
+    "Add offline assets for core features."
+  ],
+  "release": [
+    "Build all required ABIs.",
+    "Sign with persistent certificate.",
+    "Verify signature.",
+    "Run emulator smoke tests.",
+    "Run at least one real-device acceptance test for hardware-dependent features.",
+    "Publish only the final signed artifact and maintenance metadata in the app's top-level folder."
+  ]
+}
