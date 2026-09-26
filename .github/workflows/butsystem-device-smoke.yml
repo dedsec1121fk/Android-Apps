@@ -26,10 +26,8 @@ jobs:
         api-level: [26, 36]
 
     steps:
-      - name: Checkout tested source
+      - name: Checkout smoke-test scripts
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Download exact signed APK artifact
         if: github.event_name == 'workflow_run'
