@@ -396,6 +396,31 @@ def _register_android_routes(bs):
     except Exception:
         pass
 
+    if "android_profiler_export_download" not in bs.app.view_functions:
+        @bs.app.route("/android/profiler/export/download/<path:name>")
+        @bs.login_required
+        def android_profiler_export_download(name):
+            safe = os.path.basename(name or "")
+            if safe != name or not safe.startswith("Profiler") or not safe.lower().endswith(".zip"):
+                abort(404)
+            path = os.path.realpath(os.path.join(bs.downloads_dir(), safe))
+            root = os.path.realpath(bs.downloads_dir())
+            try:
+                if os.path.commonpath((root, path)) != root:
+                    abort(404)
+            except ValueError:
+                abort(404)
+            if not os.path.isfile(path):
+                abort(404)
+            return send_file(
+                path,
+                mimetype="application/zip",
+                as_attachment=True,
+                download_name=safe,
+                conditional=True,
+                max_age=0,
+            )
+
     original_profiler_export = bs.app.view_functions.get("profiler_export")
     if original_profiler_export and not getattr(original_profiler_export, "_android_download_wrapped", False):
         def android_profiler_export():
@@ -406,7 +431,7 @@ def _register_android_routes(bs):
             fresh = [p for p in (set(glob.glob(os.path.join(ddir, "Profiler*.zip"))) - before) if os.path.isfile(p)]
             if fresh:
                 newest = max(fresh, key=os.path.getmtime)
-                return send_file(newest, mimetype="application/zip", as_attachment=True, download_name=os.path.basename(newest), conditional=True, max_age=0)
+                return redirect(url_for("android_profiler_export_download", name=os.path.basename(newest)))
             return response
         android_profiler_export = bs.login_required(android_profiler_export)
         android_profiler_export._android_download_wrapped = True
