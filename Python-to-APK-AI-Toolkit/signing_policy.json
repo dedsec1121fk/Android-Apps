@@ -1,0 +1,11 @@
+{
+  "rule": "Final deliverables must be release-signed and signature-verified.",
+  "private_key_policy": "Never commit private keys, keystore bytes or passwords to the repository.",
+  "persistence": "Reuse one signing identity for future versions so Android can update the installed app.",
+  "ci": [
+    "Load signing material from protected CI secrets or a protected artifact store.",
+    "Run apksigner verify --verbose --print-certs after signing.",
+    "Record certificate SHA-256 in build metadata."
+  ],
+  "versioning": "Increase versionCode for installable updates even when versionName changes only slightly."
+}
