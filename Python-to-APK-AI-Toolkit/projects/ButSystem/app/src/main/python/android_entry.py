@@ -25,10 +25,10 @@ def _register_android_routes(bs):
     if "android_static" not in bs.app.view_functions:
         @bs.app.route("/android-static/<path:name>")
         def android_static(name):
-            # Chaquopy stores Python sources and package data inside app.imy, so
-            # filesystem-only helpers such as send_from_directory can fail on a
-            # real device. Read package data through importlib.resources instead.
-            import importlib.resources as resources
+            # Chaquopy stores Python sources and package data inside app.imy.
+            # pkgutil.get_data works with zip/importer-backed packages and avoids
+            # assuming that these files exist on the Android filesystem.
+            import pkgutil
             import mimetypes
 
             clean = (name or "").replace("\\", "/").strip("/")
@@ -37,13 +37,10 @@ def _register_android_routes(bs):
                 abort(404)
 
             try:
-                target = resources.files("android_static")
-                for part in parts:
-                    target = target.joinpath(part)
-                if not target.is_file():
-                    abort(404)
-                data = target.read_bytes()
+                data = pkgutil.get_data("android_static", "/".join(parts))
             except Exception:
+                data = None
+            if data is None:
                 abort(404)
 
             mime = mimetypes.guess_type(clean)[0] or "application/octet-stream"
