@@ -1,0 +1,108 @@
+diff --git a/cmd/cloudflared/dns_android.go b/cmd/cloudflared/dns_android.go
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/cmd/cloudflared/dns_android.go
+@@ -0,0 +1,42 @@
++//go:build android
++
++package main
++
++import (
++	"context"
++	"net"
++	"time"
++)
++
++// Android doesn't provide the traditional /etc/resolv.conf expected by Go's
++// pure-Go resolver. cloudflared Quick Tunnels need DNS before they can connect
++// to Cloudflare's edge, so Android builds use explicit public resolvers.
++var androidNameservers = []string{
++	"1.1.1.1:53",
++	"1.0.0.1:53",
++	"8.8.8.8:53",
++}
++
++func init() {
++	net.DefaultResolver = &net.Resolver{
++		PreferGo: true,
++		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
++			var lastErr error
++			for _, ns := range androidNameservers {
++				d := net.Dialer{Timeout: 5 * time.Second}
++				conn, err := d.DialContext(ctx, network, ns)
++				if err == nil {
++					return conn, nil
++				}
++				lastErr = err
++				if ctx.Err() != nil {
++					break
++				}
++			}
++			return nil, lastErr
++		},
++	}
++}
+diff --git a/ingress/origins/dns.go b/ingress/origins/dns.go
+index c09c581..2222222 100644
+--- a/ingress/origins/dns.go
++++ b/ingress/origins/dns.go
+@@ -39,6 +39,8 @@ var (
+ 	VirtualDNSServiceAddr = netip.AddrPortFrom(netip.MustParseAddr("2606:4700:0cf1:2000:0000:0000:0000:0001"), 53)
+ 
+ 	defaultResolverAddr = netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), defaultResolverPort)
++
++	resolverDialFunc netDial = net.Dial
+ )
+ 
+ type netDial func(network string, address string) (net.Conn, error)
+@@ -58,7 +60,7 @@ func NewDNSResolverService(dialer ingress.OriginDialer, logger *zerolog.Logger,
+ 	return &DNSResolverService{
+ 		addresses: []netip.AddrPort{defaultResolverAddr},
+ 		dialer:    dialer,
+-		resolver:  &resolver{dialFunc: net.Dial},
++		resolver:  &resolver{dialFunc: resolverDialFunc},
+ 		logger:    logger,
+ 		metrics:   metrics,
+ 	}
+diff --git a/ingress/origins/dns_android.go b/ingress/origins/dns_android.go
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/ingress/origins/dns_android.go
+@@ -0,0 +1,36 @@
++//go:build android
++
++package origins
++
++import (
++	"net"
++	"net/netip"
++)
++
++// The local-resolver discovery logic also assumes a conventional resolv.conf.
++// On Android, point its fallback at a real resolver instead of loopback.
++func init() {
++	defaultResolverAddr = netip.AddrPortFrom(
++		netip.MustParseAddr("1.1.1.1"),
++		defaultResolverPort,
++	)
++	resolverDialFunc = func(network, address string) (net.Conn, error) {
++		if isUnusableAndroidResolver(address) {
++			address = defaultResolverAddr.String()
++		}
++		return net.Dial(network, address)
++	}
++}
++
++func isUnusableAndroidResolver(address string) bool {
++	host, _, err := net.SplitHostPort(address)
++	if err != nil {
++		return true
++	}
++	addr, err := netip.ParseAddr(host)
++	if err != nil {
++		return true
++	}
++	return addr.IsLoopback() || addr.IsUnspecified()
++}
