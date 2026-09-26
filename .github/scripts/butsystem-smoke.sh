@@ -60,12 +60,6 @@ if [ "$ok" -ne 1 ]; then
   exit 1
 fi
 
-# Verify the original theme system is present in the Android-hosted UI.
-SMOKE_STAGE="theme markers"
-grep -q "but_theme_mode" /tmp/butsystem-home.html
-grep -q "light-theme" /tmp/butsystem-home.html
-grep -q "butterfly_logo_light.jpg" /tmp/butsystem-home.html
-
 # Verify offline Face Detector runtime assets are actually inside the APK and served locally.
 SMOKE_STAGE="Face Mesh JavaScript asset"
 curl -fsSL --max-time 10   http://127.0.0.1:16970/android-static/mediapipe/face_mesh/face_mesh.js   -o /tmp/face_mesh.js
@@ -79,6 +73,11 @@ test "$(stat -c%s /tmp/face_mesh.wasm)" -gt 5000000
 # the same in-app route used on a fresh installation, then render the major modules.
 BASE="http://127.0.0.1:16970"
 COOKIE_JAR="/tmp/butsystem-cookies.txt"
+SMOKE_PASSWORD="$(python3 - <<'PY'
+import secrets
+print("S9!" + secrets.token_hex(12) + "aA")
+PY
+)"
 SMOKE_STAGE="Creator setup page"
 curl -fsSL -c "$COOKIE_JAR" "$BASE/android/setup" -o /tmp/butsystem-setup.html
 CSRF="$(python3 - <<'PY'
@@ -97,13 +96,21 @@ SETUP_CODE="$(curl -sS -o /tmp/butsystem-setup-post.html -w '%{http_code}' \
   -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   --data-urlencode "csrf_token=$CSRF" \
   --data-urlencode "username=smokeadmin" \
-  --data-urlencode "password=Qa9!mP2#xL7@" \
-  --data-urlencode "confirm=Qa9!mP2#xL7@" \
+  --data-urlencode "password=$SMOKE_PASSWORD" \
+  --data-urlencode "confirm=$SMOKE_PASSWORD" \
   "$BASE/android/setup")"
 case "$SETUP_CODE" in
   302|303) ;;
   *) echo "Creator setup returned unexpected HTTP $SETUP_CODE"; cat /tmp/butsystem-setup-post.html; exit 1 ;;
 esac
+
+# The first-run setup page is deliberately self-contained. Verify the full
+# production theme only after authentication on a normal base.html page.
+SMOKE_STAGE="authenticated theme markers"
+curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR"   "$BASE/profiler" -o /tmp/butsystem-auth-theme.html
+grep -q "but_theme_mode" /tmp/butsystem-auth-theme.html
+grep -q "light-theme" /tmp/butsystem-auth-theme.html
+grep -q "butterfly_logo_light.jpg" /tmp/butsystem-auth-theme.html
 
 SMOKE_STAGE="authenticated core routes"
 for route in \
@@ -336,7 +343,7 @@ PUBLIC_LOGIN_CODE="$(curl -sS -o /tmp/butsystem-public-login-post.html -w '%{htt
   -b "$PUBLIC_COOKIE" -c "$PUBLIC_COOKIE" \
   --data-urlencode "csrf_token=$PUBLIC_CSRF" \
   --data-urlencode "username=smokeadmin" \
-  --data-urlencode "password=Qa9!mP2#xL7@" \
+  --data-urlencode "password=$SMOKE_PASSWORD" \
   "$cf_url/login")"
 case "$PUBLIC_LOGIN_CODE" in
   302|303) ;;
