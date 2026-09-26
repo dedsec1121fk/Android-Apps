@@ -2,7 +2,7 @@
   "android_shell": "FragmentActivity + WebView",
   "python_runtime": "Chaquopy embedded Python",
   "server": "Flask hosted inside a foreground Android service",
-  "storage": "Android app-private HOME with SQLite and existing ButSystem data model",
+  "storage": "Android app-private HOME with SQLite and existing ButSystem data model; preserved across same-package signed upgrades",
   "local_network": "same-Wi-Fi HTTPS listener",
   "worldwide_https": "Cloudflare Quick Tunnel to loopback server",
   "worldwide_private": "Tor v3 onion service",
