@@ -45,14 +45,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "Apk's"
+          mkdir -p /tmp/butsystem-test
           test -s /tmp/butsystem-signed/ButSystem-v1.0.0-x86_64.apk
-          cp /tmp/butsystem-signed/ButSystem-v1.0.0-x86_64.apk "Apk's/ButSystem-v1.0.0-x86_64.apk"
+          cp /tmp/butsystem-signed/ButSystem-v1.0.0-x86_64.apk /tmp/butsystem-test/ButSystem-v1.0.0-x86_64.apk
 
-      - name: Verify manual-run APK exists
+      - name: Stage repository APK for manual run
         if: github.event_name == 'workflow_dispatch'
         shell: bash
-        run: test -s "Apk's/ButSystem-v1.0.0-x86_64.apk"
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/butsystem-test
+          test -s ButSystem/ButSystem.apk
+          cp ButSystem/ButSystem.apk /tmp/butsystem-test/ButSystem-v1.0.0-x86_64.apk
 
       - name: Enable KVM
         run: |
