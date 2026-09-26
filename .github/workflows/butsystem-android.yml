@@ -75,6 +75,30 @@ jobs:
           curl -L --fail --retry 3             'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/White%20Purple%20Butterfly%20Logo.jpeg'             -o ButSystem/app/src/main/python/android_static/butterfly_logo_light.jpg
           cp ButSystem/app/src/main/python/android_static/butterfly_logo.jpg             ButSystem/app/src/main/res/drawable/butterfly_logo.jpg
 
+      - name: Bundle MediaPipe Face Mesh for offline use
+        shell: bash
+        run: |
+          set -euo pipefail
+          MP="ButSystem/app/src/main/python/android_static/mediapipe"
+          FM="$MP/face_mesh"
+          mkdir -p "$FM"
+
+          curl -L --fail --retry 3             https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js             -o "$MP/camera_utils.js"
+          curl -L --fail --retry 3             https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js             -o "$MP/drawing_utils.js"
+
+          base="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619"
+          for name in             face_mesh.js             face_mesh.binarypb             face_mesh_solution_packed_assets.data             face_mesh_solution_packed_assets_loader.js             face_mesh_solution_simd_wasm_bin.data             face_mesh_solution_simd_wasm_bin.js             face_mesh_solution_simd_wasm_bin.wasm             face_mesh_solution_wasm_bin.js             face_mesh_solution_wasm_bin.wasm
+          do
+            curl -L --fail --retry 3 "$base/$name" -o "$FM/$name"
+          done
+
+          test -s "$MP/camera_utils.js"
+          test -s "$MP/drawing_utils.js"
+          test -s "$FM/face_mesh.js"
+          test -s "$FM/face_mesh_solution_packed_assets.data"
+          test -s "$FM/face_mesh_solution_simd_wasm_bin.wasm"
+          test -s "$FM/face_mesh_solution_wasm_bin.wasm"
+
       - name: Build Android-native cloudflared for every supported ABI
         shell: bash
         env:
