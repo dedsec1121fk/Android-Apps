@@ -9998,3 +9998,10533 @@ TEMPLATES["face_detector.html"] = r"""
     <label class="btn btn-ghost mb-0 fd-ctrl" for="fdUpload">{{ _("Upload photo/video") }}</label>
     <input id="fdUpload" type="file" accept="image/*,video/*" hidden>
     <button class="btn btn-accent fd-ctrl" type="button" id="fdSave">{{ _("Save result") }}</button>
+    <button class="btn btn-ghost fd-ctrl" type="button" id="fdBackLive">{{ _("Back to live camera") }}</button>
+    {% if is_admin and fd_bounty_refs %}
+      <select class="form-control fd-ctrl fd-select" id="fdRefSelect">
+        <option value="">{{ _("Bounty reference photo") }}</option>
+        {% for ref in fd_bounty_refs %}
+          <option value="{{ ref.preview_url }}">#{{ ref.id }} • {{ ref.first }} {{ ref.last }}{% if ref.bounty_price_display %} • {{ ref.bounty_price_display }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-ghost fd-ctrl" type="button" id="fdClearRef">{{ _("Clear reference") }}</button>
+      <div class="fd-ctrl fd-ref-note small-muted">{{ _("Manual side-by-side review only.") }}</div>
+    {% endif %}
+  </div>
+
+  <div class="fd-review-layout{% if not (is_admin and fd_bounty_refs) %} no-ref{% endif %}">
+    <div class="fd-stage-wrap">
+      <div class="fd-stage">
+        <video id="fdVideo" playsinline muted autoplay></video>
+        <canvas id="fdCanvas"></canvas>
+      </div>
+    </div>
+
+    {% if is_admin and fd_bounty_refs %}
+    <aside class="fd-ref-panel">
+      <div class="fd-ref-head">{{ _("Bounty reference") }}</div>
+      <div class="fd-ref-box" id="fdRefBox">
+        <img id="fdRefImg" alt="{{ _("Reference photo") }}" hidden>
+        <div class="small-muted" id="fdRefEmpty">{{ _("Select a bounty profile photo to review beside the live camera. No automatic face matching is performed.") }}</div>
+      </div>
+    </aside>
+    {% endif %}
+  </div>
+</div>
+
+<style>
+.fd-root{position:relative;}
+.fd-top-info{display:inline-flex;flex-direction:column;gap:4px;background:rgba(12,12,12,.55);border:1px solid var(--border);border-radius:16px;padding:10px 14px;backdrop-filter:blur(8px)}
+.fd-status-line{font-weight:800;letter-spacing:.04em;color:var(--accent)}
+.fd-sub-line{font-size:.86rem;color:var(--text-muted)}
+.fd-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}
+.fd-controls .fd-ctrl{display:flex;align-items:center;justify-content:center;min-height:46px;padding:.55rem .75rem;font-size:.95rem;text-align:center;line-height:1.2;white-space:normal}
+.fd-select{appearance:auto;justify-content:flex-start!important}
+.fd-ref-note{border:1px dashed var(--border);border-radius:14px;padding:.55rem .75rem;background:rgba(255,255,255,.02)}
+.fd-review-layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(280px,.85fr);gap:14px;align-items:stretch}
+.fd-review-layout.no-ref{grid-template-columns:minmax(0,1fr)}
+.fd-stage-wrap{min-width:0}
+.fd-stage{position:relative;width:100%;max-width:1200px;margin:0 auto;min-height:460px;aspect-ratio:16/10;overflow:hidden;border:1px solid var(--border);border-radius:18px;background:#000}
+.fd-stage video,.fd-stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:18px}
+.fd-stage video{z-index:1;background:#000;visibility:visible;transform:scaleX(-1)}
+.fd-stage canvas{z-index:2;pointer-events:none;transform:scaleX(-1)}
+.fd-ref-panel{display:flex;flex-direction:column;gap:10px;border:1px solid var(--border);border-radius:18px;padding:12px;background:rgba(255,255,255,.02);min-height:460px}
+.fd-ref-head{font-weight:700;color:var(--accent)}
+.fd-ref-box{position:relative;flex:1;min-height:380px;border:1px solid var(--border);border-radius:16px;overflow:hidden;background:#080808;display:flex;align-items:center;justify-content:center;padding:12px}
+.fd-ref-box img{display:block;width:100%;height:100%;object-fit:contain;border-radius:12px;background:#000}
+@media (min-width: 768px){
+  .fd-controls .fd-ctrl{min-height:48px;font-size:1rem}
+  .fd-stage{min-height:600px;aspect-ratio:16/10}
+}
+@media (max-width: 900px){
+  .fd-review-layout{grid-template-columns:1fr}
+  .fd-ref-panel{min-height:unset}
+  .fd-ref-box{min-height:260px}
+}
+@media (max-width: 520px){
+  .fd-controls .fd-ctrl{padding:.5rem .45rem;font-size:.86rem}
+}
+</style>
+
+<script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+<script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+<script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script nonce="{{ csp_nonce }}">
+(function(){
+  const I18N = {{ fd_i18n|tojson }};
+  const videoEl = document.getElementById('fdVideo');
+  const canvasEl = document.getElementById('fdCanvas');
+  const ctx = canvasEl.getContext('2d');
+  const uploadEl = document.getElementById('fdUpload');
+  const btnStart = document.getElementById('fdStart');
+  const btnSwitch = document.getElementById('fdSwitch');
+  const btnSave = document.getElementById('fdSave');
+  const btnBackLive = document.getElementById('fdBackLive');
+  const statusEl = document.getElementById('fdStatus');
+  const serverStatusEl = document.getElementById('fdServerStatus');
+  const sourceStatusEl = document.getElementById('fdSourceStatus');
+  const refSelect = document.getElementById('fdRefSelect');
+  const refImg = document.getElementById('fdRefImg');
+  const refEmpty = document.getElementById('fdRefEmpty');
+  const btnClearRef = document.getElementById('fdClearRef');
+
+  videoEl.muted = true;
+  videoEl.setAttribute('muted', '');
+  videoEl.setAttribute('playsinline', '');
+  videoEl.setAttribute('webkit-playsinline', '');
+
+  let currentFacing = 'user';
+  let cameraActive = null;
+  let stream = null;
+  let sourceMode = 'camera';
+  let uploadedImage = null;
+  let uploadedVideo = null;
+  let uploadLoop = null;
+  let liveLoop = null;
+  let processing = false;
+  let lastSource = null;
+  let currentFaceBoxes = [];
+  let currentUploadName = '';
+
+  function setStatus(msg){ statusEl.textContent = msg || ''; }
+  function setServer(msg){ serverStatusEl.textContent = msg || ''; }
+  function setSource(msg){ sourceStatusEl.textContent = msg || ''; }
+  function sleep(ms){ return new Promise(r=>setTimeout(r, ms)); }
+  function showReference(url){
+    if(!refImg || !refEmpty) return;
+    if(!url){
+      refImg.hidden = true; refImg.removeAttribute('src');
+      refEmpty.hidden = false;
+      setStatus(I18N.referenceCleared || 'Reference photo cleared.');
+      return;
+    }
+    refImg.onload = ()=>{ refImg.hidden = false; refEmpty.hidden = true; setStatus(I18N.referenceLoaded || 'Reference photo loaded.'); };
+    refImg.onerror = ()=>{ refImg.hidden = true; refEmpty.hidden = false; setStatus('Could not load the selected reference photo.'); };
+    refImg.src = url;
+  }
+  function updateSourceLabel(extra=''){
+    let label = I18N.sourceLive || 'SOURCE: LIVE CAMERA';
+    if(sourceMode === 'upload-image') label = I18N.sourcePhoto || 'SOURCE: UPLOADED PHOTO';
+    else if(sourceMode === 'upload-video') label = I18N.sourceVideo || 'SOURCE: UPLOADED VIDEO';
+    if(extra) label += ' | ' + extra;
+    setSource(label);
+  }
+  function sizeCanvasFrom(source){
+    const w = source.videoWidth || source.naturalWidth || source.width || 1280;
+    const h = source.videoHeight || source.naturalHeight || source.height || 720;
+    canvasEl.width = w; canvasEl.height = h;
+  }
+  function stopLive(){
+    if(liveLoop){ cancelAnimationFrame(liveLoop); liveLoop = null; }
+    try{ if(cameraActive && typeof cameraActive.stop === 'function'){ cameraActive.stop(); } }catch(e){}
+    cameraActive = null;
+    if(stream){ try{ stream.getTracks().forEach(t=>t.stop()); }catch(e){} }
+    stream = null;
+    if(videoEl.srcObject){ try{ videoEl.srcObject.getTracks().forEach(t=>t.stop()); }catch(e){} }
+    videoEl.srcObject = null;
+    try{ videoEl.pause(); }catch(e){}
+  }
+  function stopUploadMedia(){
+    if(uploadLoop){ cancelAnimationFrame(uploadLoop); uploadLoop = null; }
+    if(uploadedVideo){ try{ uploadedVideo.pause(); }catch(e){} if(uploadedVideo.src && uploadedVideo.src.startsWith('blob:')){ try{ URL.revokeObjectURL(uploadedVideo.src); }catch(e){} } }
+    if(uploadedImage && uploadedImage.src && uploadedImage.src.startsWith('blob:')){ try{ URL.revokeObjectURL(uploadedImage.src); }catch(e){} }
+    uploadedImage = null; uploadedVideo = null;
+  }
+  function calcDist(p1, p2) { return Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2)); }
+  function calcAngle(p1, p2) { return Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180 / Math.PI; }
+  function getEmotion(landmarks, faceWidth, faceHeight) {
+      const mouthOpen = calcDist(landmarks[13], landmarks[14]) / faceHeight;
+      const mouthWidth = calcDist(landmarks[61], landmarks[291]) / faceWidth;
+      const browInnerDist = calcDist(landmarks[55], landmarks[285]) / faceWidth;
+      const eyeOpen = (calcDist(landmarks[159], landmarks[145]) + calcDist(landmarks[386], landmarks[374])) / (2 * faceHeight);
+      if (mouthOpen > 0.08 && eyeOpen > 0.045) return (I18N.emotionSurprised || 'SURPRISED') + ' 😲';
+      if (mouthWidth > 0.40 && mouthOpen > 0.02) return (I18N.emotionHappy || 'HAPPY') + ' 😊';
+      if (browInnerDist < 0.22 && eyeOpen < 0.035) return (I18N.emotionAngry || 'ANGRY') + ' 😠';
+      if (mouthWidth < 0.32 && mouthOpen < 0.02) return (I18N.emotionSad || 'SAD') + ' 😔';
+      return (I18N.emotionNeutral || 'NEUTRAL') + ' 😐';
+  }
+
+  if (typeof FaceMesh === 'undefined') { setStatus('MediaPipe failed to load. Refresh the page and try again.'); return; }
+  const faceMesh = new FaceMesh({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}` });
+  faceMesh.setOptions({ maxNumFaces: 3, refineLandmarks: true, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+  faceMesh.onResults((results) => {
+    const source = results.image; if(!source) return;
+    lastSource = source; sizeCanvasFrom(source); currentFaceBoxes = [];
+    ctx.save();
+    ctx.clearRect(0,0,canvasEl.width,canvasEl.height);
+    ctx.drawImage(source, 0, 0, canvasEl.width, canvasEl.height);
+    const faces = results.multiFaceLandmarks || [];
+    if (faces.length) {
+      setServer((I18N.serverAnalyzing || 'SERVER: ANALYZING'));
+      let faceCount = 0;
+      for (const landmarks of faces) {
+        faceCount++;
+        const xs = landmarks.map(p => p.x), ys = landmarks.map(p => p.y);
+        const minX = Math.max(0, Math.min(...xs) - 0.04), maxX = Math.min(1, Math.max(...xs) + 0.04);
+        const minY = Math.max(0, Math.min(...ys) - 0.06), maxY = Math.min(1, Math.max(...ys) + 0.06);
+        currentFaceBoxes.push({
+          x: Math.round(minX * canvasEl.width), y: Math.round(minY * canvasEl.height),
+          width: Math.round((maxX - minX) * canvasEl.width), height: Math.round((maxY - minY) * canvasEl.height)
+        });
+
+        if (typeof drawConnectors !== 'undefined' && typeof drawLandmarks !== 'undefined') {
+          try{ drawConnectors(ctx, landmarks, FACEMESH_TESSELATION, {color: '#B57EDC44', lineWidth: 0.5}); }catch(e){}
+          try{ drawConnectors(ctx, landmarks, FACEMESH_FACE_OVAL, {color: '#B57EDC', lineWidth: 1.5}); }catch(e){}
+          try{ drawConnectors(ctx, landmarks, FACEMESH_RIGHT_EYEBROW, {color: '#B57EDC', lineWidth: 1.5}); }catch(e){}
+          try{ drawConnectors(ctx, landmarks, FACEMESH_LEFT_EYEBROW, {color: '#B57EDC', lineWidth: 1.5}); }catch(e){}
+          try{ drawConnectors(ctx, landmarks, FACEMESH_RIGHT_EYE, {color: '#B57EDC', lineWidth: 1.5}); }catch(e){}
+          try{ drawConnectors(ctx, landmarks, FACEMESH_LEFT_EYE, {color: '#B57EDC', lineWidth: 1.5}); }catch(e){}
+          try{ drawConnectors(ctx, landmarks, FACEMESH_LIPS, {color: '#B57EDC', lineWidth: 1.5}); }catch(e){}
+          try{ drawConnectors(ctx, landmarks, FACEMESH_RIGHT_IRIS, {color: '#B57EDC', lineWidth: 2}); }catch(e){}
+          try{ drawConnectors(ctx, landmarks, FACEMESH_LEFT_IRIS, {color: '#B57EDC', lineWidth: 2}); }catch(e){}
+          try{ drawLandmarks(ctx, landmarks, {color: '#B57EDC', fillColor: '#FFF', lineWidth: 0.5, radius: 0.8}); }catch(e){}
+        }
+
+        const pTop = landmarks[10], pBottom = landmarks[152], pLeft = landmarks[234], pRight = landmarks[454];
+        const faceHeight = calcDist(pTop, pBottom); const faceWidth = calcDist(pLeft, pRight);
+        const roll = -calcAngle(landmarks[33], landmarks[263]);
+        const noseOffsetX = ((landmarks[1].x - pLeft.x) / (pRight.x - pLeft.x)) - 0.5;
+        const noseOffsetY = ((landmarks[1].y - pTop.y) / (pBottom.y - pTop.y)) - 0.5;
+        const yaw = noseOffsetX * 100; const pitch = noseOffsetY * 100;
+        const jawWidth = calcDist(landmarks[132], landmarks[361]) / faceWidth;
+        const noseWidth = calcDist(landmarks[129], landmarks[358]) / faceWidth;
+        let shapeStr = (faceHeight / faceWidth > 1.35) ? (I18N.long || 'LONG') : ((faceHeight / faceWidth < 1.25) ? (I18N.round || 'ROUND') : (I18N.oval || 'OVAL'));
+        let jawStr = (jawWidth > 0.8) ? (I18N.broad || 'BROAD') : (I18N.narrow || 'NARROW');
+        const leftEyeOpen = calcDist(landmarks[159], landmarks[145]) / faceHeight * 100;
+        const rightEyeOpen = calcDist(landmarks[386], landmarks[374]) / faceHeight * 100;
+        const eyeSpacing = calcDist(landmarks[159], landmarks[386]) / faceWidth;
+        let eyeSetStr = (eyeSpacing > 0.44) ? (I18N.wide || 'WIDE') : ((eyeSpacing < 0.4) ? (I18N.close || 'CLOSE') : (I18N.avg || 'AVG'));
+        let gaze = I18N.center || 'CENTER';
+        if (landmarks[468]) {
+            const irisL_offset = (landmarks[468].x - landmarks[33].x) / (landmarks[133].x - landmarks[33].x);
+            if (irisL_offset < 0.4) gaze = I18N.right || 'RIGHT';
+            else if (irisL_offset > 0.6) gaze = I18N.left || 'LEFT';
+            else if (landmarks[468].y < landmarks[159].y + 0.01) gaze = I18N.up || 'UP';
+        }
+        const browL = calcDist(landmarks[52], landmarks[159]) / faceHeight;
+        const browR = calcDist(landmarks[282], landmarks[386]) / faceHeight;
+        const browLStr = browL > 0.12 ? (I18N.raise || 'RAISE') : (browL < 0.08 ? (I18N.furrow || 'FURROW') : (I18N.neut || 'NEUT'));
+        const browRStr = browR > 0.12 ? (I18N.raise || 'RAISE') : (browR < 0.08 ? (I18N.furrow || 'FURROW') : (I18N.neut || 'NEUT'));
+        const mouthOpen = calcDist(landmarks[13], landmarks[14]) / faceHeight * 100;
+        const mouthW = calcDist(landmarks[61], landmarks[291]) / faceWidth * 100;
+        const asymEye = Math.abs(leftEyeOpen - rightEyeOpen);
+        const asymBrow = Math.abs(browL - browR) * 100;
+        const totalAsym = (asymEye + asymBrow).toFixed(2);
+        const emotion = getEmotion(landmarks, faceWidth, faceHeight);
+
+        ctx.scale(-1, 1); ctx.translate(-canvasEl.width, 0);
+        const faceLeftPx = (1 - pLeft.x) * canvasEl.width;
+        const faceRightPx = (1 - pRight.x) * canvasEl.width;
+        const faceTopPx = pTop.y * canvasEl.height;
+        const lines = [
+            `[ ${I18N.faceId || 'ID'}: ${faceCount} | ${emotion} ]`,
+            `${I18N.pose || 'POSE'}  | Yaw:${yaw.toFixed(1)}° Pch:${pitch.toFixed(1)}° Rol:${roll.toFixed(1)}°`,
+            `${I18N.shape || 'SHAPE'} | Face:${shapeStr} Jaw:${jawStr} NoseW:${(noseWidth*100).toFixed(1)}%`,
+            `${I18N.eyes || 'EYES'}  | ${eyeSetStr} Set | Gaze: ${gaze}`,
+            `      | Opn L:${leftEyeOpen.toFixed(2)} R:${rightEyeOpen.toFixed(2)}`,
+            `${I18N.brows || 'BROWS'} | L:${browLStr} R:${browRStr}`,
+            `${I18N.mouth || 'MOUTH'} | Wdh:${mouthW.toFixed(1)}% Opn:${mouthOpen.toFixed(2)}%`,
+            `${I18N.asym || 'ASYM'}  | Score: ${totalAsym}%`
+        ];
+        ctx.font = 'bold 11px monospace'; ctx.strokeStyle='black'; ctx.lineWidth=2.5; ctx.lineJoin='round';
+        const blockWidth = 210, blockHeight = lines.length * 16;
+        let textX = faceLeftPx + 15; if (textX + blockWidth > canvasEl.width) textX = faceRightPx - blockWidth - 15;
+        textX = Math.max(10, Math.min(textX, canvasEl.width - blockWidth - 10));
+        let startY = faceTopPx - blockHeight - 10; if (startY < 15) startY = faceTopPx + (faceHeight * canvasEl.height) + 20;
+        startY = Math.max(15, Math.min(startY, canvasEl.height - blockHeight - 10));
+        lines.forEach((line, idx) => {
+          const y = startY + (idx * 16);
+          ctx.strokeText(line, textX, y);
+          if (idx === 0) ctx.fillStyle = '#00FFCC';
+          else if (line.includes(I18N.asym || 'ASYM') && Number(totalAsym) > 5) ctx.fillStyle = '#FF4444';
+          else ctx.fillStyle = 'white';
+          ctx.fillText(line, textX, y);
+        });
+        ctx.translate(canvasEl.width, 0); ctx.scale(-1, 1);
+      }
+      const sourceTag = (sourceMode === 'camera') ? (I18N.live || 'LIVE') : (I18N.upload || 'UPLOAD');
+      setStatus(`${I18N.analyzing || 'ANALYZING'} ${sourceTag} ${faceCount} FACE(S)`);
+    } else {
+      const sourceTag = (sourceMode === 'camera') ? (I18N.live || 'LIVE') : (I18N.upload || 'UPLOAD');
+      setStatus(`${sourceTag} ${I18N.ready || 'READY'} | ${I18N.noFaceDetected || 'No face detected.'}`);
+      setServer(I18N.serverStandby || 'SERVER: STANDBY');
+    }
+    ctx.restore();
+  });
+
+  async function acquireCameraStream(){
+    const seq = [
+      { video: { facingMode: { exact: currentFacing } }, audio: false },
+      { video: { facingMode: { ideal: currentFacing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+      { video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+      { video: true, audio: false }
+    ];
+    let lastErr = null;
+    for (const constraints of seq){
+      try { return await navigator.mediaDevices.getUserMedia(constraints); }
+      catch(err){ lastErr = err; }
+    }
+    throw lastErr || new Error('camera_failed');
+  }
+
+  async function waitForVideo(){
+    if(videoEl.readyState >= 2 && videoEl.videoWidth > 0) return;
+    await new Promise((resolve, reject) => {
+      let done = false;
+      const ok = () => { if(done) return; done = true; cleanup(); resolve(); };
+      const bad = () => { if(done) return; done = true; cleanup(); reject(new Error('video_not_ready')); };
+      const cleanup = () => { videoEl.removeEventListener('loadedmetadata', ok); videoEl.removeEventListener('canplay', ok); clearTimeout(timer); };
+      videoEl.addEventListener('loadedmetadata', ok, {once:true});
+      videoEl.addEventListener('canplay', ok, {once:true});
+      const timer = setTimeout(bad, 6000);
+    });
+  }
+
+  async function startCamera(){
+    stopUploadMedia();
+    stopLive();
+    sourceMode = 'camera';
+    updateSourceLabel(currentFacing === 'environment' ? 'BACK CAMERA' : 'FRONT CAMERA');
+    setStatus(I18N.startingCamera || 'Starting camera...');
+    try{
+      if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ throw new Error('media_unsupported'); }
+      await sleep(220);
+      stream = await acquireCameraStream();
+      videoEl.srcObject = stream;
+      videoEl.style.visibility = 'visible';
+      try{ await videoEl.play(); }catch(e){}
+      await waitForVideo();
+      sizeCanvasFrom(videoEl);
+
+      if(typeof Camera !== 'undefined'){
+        cameraActive = new Camera(videoEl, {
+          onFrame: async () => {
+            if(sourceMode !== 'camera' || processing) return;
+            processing = true;
+            try{ await faceMesh.send({ image: videoEl }); }catch(err){ console.error(err); }
+            processing = false;
+          },
+          width: videoEl.videoWidth || 1280,
+          height: videoEl.videoHeight || 720
+        });
+        await cameraActive.start();
+      }else{
+        const loop = async () => {
+          if(sourceMode !== 'camera') return;
+          if(videoEl.readyState >= 2 && !processing){
+            processing = true;
+            try{ await faceMesh.send({ image: videoEl }); }catch(e){ console.error(e); }
+            processing = false;
+          }
+          liveLoop = requestAnimationFrame(loop);
+        };
+        liveLoop = requestAnimationFrame(loop);
+      }
+      setStatus(I18N.liveCamera || 'Live camera ready.');
+    }catch(err){
+      console.error(err);
+      const msg = `${I18N.cameraError || 'Failed to acquire camera feed.'} ${err && err.name ? err.name + ': ' : ''}${err && err.message ? err.message : ''}`.trim();
+      setStatus(msg);
+      try{ alert(msg); }catch(e){}
+    }
+  }
+
+  async function backToLiveCamera(){ currentFacing = 'user'; await startCamera(); }
+
+  async function handleUpload(file){
+    if(!file) return;
+    currentUploadName = file.name || 'uploaded_media';
+    stopLive(); stopUploadMedia();
+    if(file.type.startsWith('image/')){
+      sourceMode = 'upload-image'; updateSourceLabel(currentUploadName);
+      const url = URL.createObjectURL(file); const img = new Image();
+      img.onload = async () => { uploadedImage = img; setStatus(I18N.analyzingUpload || 'Analyzing uploaded media...'); try{ await faceMesh.send({ image: img }); }catch(err){ console.error(err); setStatus(I18N.uploadFailed || 'Upload analysis failed.'); } };
+      img.src = url; return;
+    }
+    if(file.type.startsWith('video/')){
+      sourceMode = 'upload-video'; updateSourceLabel(currentUploadName);
+      const url = URL.createObjectURL(file); const v = document.createElement('video');
+      v.src = url; v.playsInline = true; v.muted = true; v.loop = true; v.autoplay = true;
+      v.onloadeddata = async () => {
+        uploadedVideo = v;
+        try{
+          await uploadedVideo.play(); setStatus(I18N.analyzingUpload || 'Analyzing uploaded media...');
+          const loop = async () => {
+            if(sourceMode !== 'upload-video' || !uploadedVideo) return;
+            if(uploadedVideo.readyState >= 2 && !uploadedVideo.paused && !uploadedVideo.ended && !processing){
+              processing = true; try{ await faceMesh.send({ image: uploadedVideo }); }catch(e){} processing = false;
+            }
+            uploadLoop = requestAnimationFrame(loop);
+          };
+          uploadLoop = requestAnimationFrame(loop);
+        }catch(err){ console.error(err); setStatus(I18N.videoPlaybackBlocked || 'Video playback blocked.'); }
+      };
+      try{ v.load(); }catch(e){}
+      return;
+    }
+    setStatus(I18N.unsupportedFile || 'Please choose a photo or video file.');
+  }
+
+  async function saveResult(){
+    if(!canvasEl.width || !canvasEl.height){ setStatus(I18N.nothingToSave || 'Nothing to save yet.'); return; }
+    setStatus(I18N.serverUploading || 'SERVER: UPLOADING...');
+    try{
+      const filename = `FaceDetector_Result_${Date.now()}.png`;
+      const dataUrl = canvasEl.toDataURL('image/png');
+      const resp = await fetch("{{ url_for('face_detector_save') }}", { method:'POST', headers:{ 'Content-Type':'application/json', 'X-CSRF-Token': {{ csrf_token|tojson }} }, body: JSON.stringify({ filename, filedata: dataUrl }) });
+      const data = await resp.json(); if(!resp.ok || !data.ok) throw new Error(data.error || 'save_failed');
+      setServer(I18N.serverSaved || 'SERVER: SAVED');
+      setStatus((I18N.savedTo || 'Saved to') + ': ' + (data.path || filename));
+      setTimeout(()=>setServer(I18N.serverStandby || 'SERVER: STANDBY'), 2500);
+    }catch(err){ console.error(err); setServer(I18N.serverDisconnected || 'SERVER: DISCONNECTED'); setStatus(I18N.saveFailed || 'Could not save the result.'); }
+  }
+
+  btnStart.addEventListener('click', ()=>{ startCamera(); });
+  btnSwitch.addEventListener('click', async ()=>{ if(sourceMode !== 'camera'){ await backToLiveCamera(); return; } currentFacing = (currentFacing === 'user') ? 'environment' : 'user'; await startCamera(); });
+  btnSave.addEventListener('click', saveResult);
+  btnBackLive.addEventListener('click', backToLiveCamera);
+  uploadEl.addEventListener('change', (ev)=>{ const f = ev.target.files && ev.target.files[0]; handleUpload(f); ev.target.value=''; });
+  if(refSelect){ refSelect.addEventListener('change', ()=>{ showReference(refSelect.value || ''); }); }
+  if(btnClearRef){ btnClearRef.addEventListener('click', ()=>{ if(refSelect) refSelect.value=''; showReference(''); }); }
+})();
+</script>
+{% endblock %}
+"""
+
+app.jinja_loader = DictLoader(TEMPLATES)
+
+@app.context_processor
+def inject_ctx():
+    """inject_ctx.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    def child_path(rel, name):
+        """child_path.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    rel: Parameter.
+    name: Parameter.
+
+Returns:
+    Varies.
+"""
+        rel = (rel or "").strip("/")
+        return f"{rel}/{name}" if rel else name
+    u = current_user()
+    prefs = get_user_prefs(u) if u else dict(DEFAULT_PREFS)
+    but_css = BUT_CSS + prefs_css(prefs)
+    try:
+        story_users = _story_active_usernames() if u else set()
+    except Exception:
+        story_users = set()
+    def has_active_story(username):
+        try:
+            return bool(username and (username in story_users))
+        except Exception:
+            return False
+    return dict(
+        but_css=but_css,
+        user=u,
+        user_prefs=prefs,
+        my_profile=getattr(g, "my_profile", None),
+        child_path=child_path,
+        request=request,
+        is_admin=user_is_admin(current_user()),
+        has_active_story=has_active_story,
+        story_active_users=story_users,
+        log_path=LOG_PATH,
+        app_data_dir=BASE_DIR,
+        watermark=WATERMARK,
+        notifications=getattr(g, "notifs", None),
+    )
+
+@app.before_request
+def _attach_profile_and_presence():
+    # Presence is scoped by the host used to reach the app (local vs cloudflared vs tor).
+    """_attach_profile_and_presence.
+
+Internal helper function.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    # Presence is scoped by the host used to reach the app (local vs cloudflared vs tor).
+    g.scope = current_scope()
+    u = current_user()
+    if u:
+        g.my_profile = type("Obj", (), get_profile(u))()
+        mark_online(u, g.scope)
+
+        # Notifications (numbered indicators)
+        dm_total, dm_by = dm_unread_counts(u)
+        g.notifs = type("Obj", (), {
+            "dm_total": dm_total,
+            "dm_by_sender": dm_by,
+        })()
+    else:
+        g.my_profile = None
+        g.notifs = type("Obj", (), {
+            "dm_total": 0,
+            "dm_by_sender": {},
+        })()
+
+# ---------------------------
+# Auth / abuse rate limiting
+# ---------------------------
+
+_login_fail = {}
+_login_lock = threading.Lock()
+_action_hits = {}
+_action_lock = threading.Lock()
+
+def _rl_key(bucket: str, ident: str) -> str:
+    return f"{bucket}:{ident or '?'}"
+
+def _rate_limit_hit(bucket: str, ident: str, limit: int, window_sec: int) -> bool:
+    """Sliding-window rate limiter stored in memory for this process.
+
+Used for abusive login / signup / recovery / admin bursts.
+"""
+    now = time.time()
+    key = _rl_key(bucket, ident)
+    with _action_lock:
+        hits = [t for t in _action_hits.get(key, []) if (now - t) <= window_sec]
+        if len(hits) >= limit:
+            _action_hits[key] = hits
+            return True
+        hits.append(now)
+        _action_hits[key] = hits
+        return False
+
+def _too_many_attempts(ip: str, username: str = "") -> bool:
+    """Return True when login/2FA attempts should be temporarily blocked."""
+    user = (username or "").strip().lower()
+    with _login_lock:
+        now = time.time()
+        checks = [ip]
+        if user:
+            checks.extend([f"user:{user}", f"combo:{ip}|{user}"])
+        for key in checks:
+            rec = _login_fail.get(key, {"n": 0, "t": now})
+            if now - rec["t"] > 10 * 60:
+                _login_fail[key] = {"n": 0, "t": now}
+                continue
+            if rec["n"] >= 10:
+                return True
+        return False
+
+def _mark_fail(ip: str, username: str = ""):
+    """Record a failed login/2FA attempt by IP and, when known, by username."""
+    user = (username or "").strip().lower()
+    with _login_lock:
+        now = time.time()
+        keys = [ip]
+        if user:
+            keys.extend([f"user:{user}", f"combo:{ip}|{user}"])
+        for key in keys:
+            rec = _login_fail.get(key, {"n": 0, "t": now})
+            if now - rec["t"] > 10 * 60:
+                rec = {"n": 0, "t": now}
+            rec["n"] += 1
+            _login_fail[key] = rec
+
+def _clear_fail(ip: str, username: str = ""):
+    user = (username or "").strip().lower()
+    with _login_lock:
+        for key in [ip, f"user:{user}" if user else "", f"combo:{ip}|{user}" if user else ""]:
+            if key:
+                _login_fail.pop(key, None)
+
+def _password_strength_error(password: str, username: str = "") -> Optional[str]:
+    pw = str(password or "")
+    if len(pw) < 10:
+        return "Password must be at least 10 characters."
+    if len(pw) > 256:
+        return "Password is too long."
+    low = pw.lower()
+    u = (username or "").strip().lower()
+    if u and u in low:
+        return "Password must not contain your username."
+    score = 0
+    score += bool(re.search(r"[a-z]", pw))
+    score += bool(re.search(r"[A-Z]", pw))
+    score += bool(re.search(r"\d", pw))
+    score += bool(re.search(r"[^A-Za-z0-9]", pw))
+    if score < 3:
+        return "Password must include at least 3 of these: lowercase, uppercase, number, symbol."
+    common = {"password", "123456", "12345678", "qwerty", "letmein", "admin", "dedsec", "welcome"}
+    if any(c in low for c in common):
+        return "Password is too easy to guess."
+    return None
+
+def _host_is_allowed(hostname: str) -> bool:
+    host = (hostname or "").strip().lower()
+    if not host:
+        return False
+    if host in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    if host.endswith(".trycloudflare.com") or host.endswith(".onion"):
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        return bool(ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local)
+    except Exception:
+        pass
+    # Allow normal domain names used by reverse proxies / custom domains.
+    if re.fullmatch(r"[a-z0-9.-]{1,253}", host) and "." in host:
+        return True
+    return False
+
+# ---------------------------
+# Public-link QR generation
+# ---------------------------
+
+CURRENT_LOCAL_URL = None
+CURRENT_LOCALHOST_URL = None
+
+
+def _qr_placeholder_data_uri() -> str:
+    """Return a non-crashing placeholder if the qrcode package is unavailable."""
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">'
+        '<rect width="240" height="240" fill="white"/>'
+        '<rect x="16" y="16" width="208" height="208" rx="16" fill="none" stroke="#111" stroke-width="6"/>'
+        '<text x="120" y="112" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#111">QR unavailable</text>'
+        '<text x="120" y="140" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#444">Use the text link below</text>'
+        '</svg>'
+    )
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
+
+
+def _link_barcode_data_uri(link: str) -> str:
+    """Generate a fresh SVG QR image for one URL without writing temporary files."""
+    value = str(link or "").strip()
+    if not value:
+        return _qr_placeholder_data_uri()
+    try:
+        if qrcode is None:
+            raise RuntimeError("Python package 'qrcode' is unavailable")
+        qr = qrcode.QRCode(
+            version=None,
+            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            box_size=8,
+            border=3,
+        )
+        qr.add_data(value)
+        qr.make(fit=True)
+        image = qr.make_image(image_factory=qrcode.image.svg.SvgPathImage)
+        output = io.BytesIO()
+        image.save(output)
+        return "data:image/svg+xml;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+    except Exception as exc:
+        log.error(
+            "QR generation failed for %s: %s",
+            value,
+            exc,
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
+        return _qr_placeholder_data_uri()
+
+
+def _login_link_cards():
+    """Build freshly generated QR cards for every currently available link."""
+    cards = []
+    seen = set()
+
+    def add(label, url):
+        clean = str(url or "").strip().rstrip("/")
+        if not clean or clean in seen:
+            return
+        seen.add(clean)
+        cards.append({
+            "label": str(label),
+            "url": clean,
+            "barcode_data_uri": _link_barcode_data_uri(clean),
+        })
+
+    # Stable/generated links first so the label describes the actual transport.
+    add("Local", globals().get("CURRENT_LOCAL_URL"))
+    add("Localhost", globals().get("CURRENT_LOCALHOST_URL"))
+    add("Cloudflared", globals().get("CLOUDFLARED_URL"))
+    onion = globals().get("TOR_ONION")
+    add("Tor", ("http://" + str(onion).strip()) if onion else None)
+
+    # Also include the URL currently used by the visitor when it is not already listed.
+    try:
+        add("Current link", request.url_root)
+    except Exception as exc:
+        log.error("Could not read current request URL for QR list: %s", exc)
+
+    return cards
+
+
+# ---------------------------
+# Routes: auth/home
+# ---------------------------
+
+@app.route("/landing")
+def landing():
+    return index()
+
+@app.route("/")
+def index():
+    """index.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    if is_logged_in():
+        return redirect(url_for("profiler"))
+    return render_template("landing.html", title="ButSystem", login_link_cards=_login_link_cards())
+
+@app.route("/home")
+@login_required
+def home():
+    """Deprecated landing/dashboard page.
+
+    The prior dashboard page shown after login was removed per request.
+    We keep the route to avoid breaking old bookmarks, but redirect users
+    to Profiler (the new landing page).
+    """
+    return redirect(url_for("profiler"))
+
+@app.route("/loading")
+@login_required
+def loading():
+    """Small loading screen shown right after login.
+
+    This prevents the user from briefly seeing intermediate pages while the
+    session, profile row, and other bootstrap data is prepared.
+    """
+    me = current_user()
+    try:
+        prof = get_profile(me)
+        display_name = (prof.get("nickname") or "").strip() or me
+    except Exception:
+        display_name = me
+
+    return render_template("loading.html", title="Loading", display_name=display_name)
+
+@app.route("/api/bootstrap")
+@login_required
+def api_bootstrap():
+    """Lightweight bootstrap endpoint used by the loading screen."""
+    me = current_user()
+    try:
+        prof = get_profile(me)
+    except Exception:
+        prof = {"nickname": me, "bio": "", "links": []}
+    return jsonify({"ok": True, "me": me, "profile": {"nickname": prof.get("nickname") or me}})
+
+# ---------------------------
+# Weather (Open-Meteo; no API key)
+# ---------------------------
+_WEATHER_CACHE: Dict[Tuple[float, float], Tuple[float, Dict[str, Any]]] = {}
+_WEATHER_SEARCH_CACHE: Dict[Tuple[str, str], Tuple[float, List[Dict[str, Any]]]] = {}
+_WEATHER_LOCK = threading.RLock()
+_WEATHER_TTL = 10 * 60
+_WEATHER_SEARCH_TTL = 60 * 60
+
+
+def _weather_json(url: str, timeout: int = 12) -> Dict[str, Any]:
+    req = urllib.request.Request(url, headers={"User-Agent": "ButSystem/Weather 1.0", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        raw = response.read(4 * 1024 * 1024)
+    data = json.loads(raw.decode("utf-8", errors="replace"))
+    if not isinstance(data, dict):
+        raise ValueError("invalid weather response")
+    return data
+
+
+def _weather_code(code: Any, lang: str, is_day: bool = True) -> Tuple[str, str]:
+    try:
+        code = int(code)
+    except Exception:
+        code = -1
+    labels_en = {
+        0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+        45: "Fog", 48: "Rime fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle",
+        56: "Freezing drizzle", 57: "Heavy freezing drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain",
+        66: "Freezing rain", 67: "Heavy freezing rain", 71: "Light snow", 73: "Snow", 75: "Heavy snow",
+        77: "Snow grains", 80: "Light showers", 81: "Showers", 82: "Heavy showers",
+        85: "Snow showers", 86: "Heavy snow showers", 95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Severe thunderstorm with hail",
+    }
+    labels_el = {
+        0: "Καθαρός ουρανός", 1: "Κυρίως αίθριος", 2: "Λίγες νεφώσεις", 3: "Συννεφιά",
+        45: "Ομίχλη", 48: "Παγωμένη ομίχλη", 51: "Ασθενής ψιχάλα", 53: "Ψιχάλα", 55: "Έντονη ψιχάλα",
+        56: "Παγωμένη ψιχάλα", 57: "Έντονη παγωμένη ψιχάλα", 61: "Ασθενής βροχή", 63: "Βροχή", 65: "Ισχυρή βροχή",
+        66: "Παγωμένη βροχή", 67: "Ισχυρή παγωμένη βροχή", 71: "Ασθενής χιονόπτωση", 73: "Χιονόπτωση", 75: "Ισχυρή χιονόπτωση",
+        77: "Κόκκοι χιονιού", 80: "Ασθενείς μπόρες", 81: "Μπόρες", 82: "Ισχυρές μπόρες",
+        85: "Μπόρες χιονιού", 86: "Ισχυρές μπόρες χιονιού", 95: "Καταιγίδα", 96: "Καταιγίδα με χαλάζι", 99: "Ισχυρή καταιγίδα με χαλάζι",
+    }
+    if code == 0:
+        icon = "☀️" if is_day else "🌙"
+    elif code in (1, 2):
+        icon = "🌤️" if is_day else "☁️"
+    elif code == 3:
+        icon = "☁️"
+    elif code in (45, 48):
+        icon = "🌫️"
+    elif code in (51, 53, 55, 56, 57):
+        icon = "🌦️"
+    elif code in (61, 63, 65, 66, 67, 80, 81, 82):
+        icon = "🌧️"
+    elif code in (71, 73, 75, 77, 85, 86):
+        icon = "🌨️"
+    elif code in (95, 96, 99):
+        icon = "⛈️"
+    else:
+        icon = "🌡️"
+    labels = labels_el if lang == "el" else labels_en
+    return labels.get(code, "Άγνωστες συνθήκες" if lang == "el" else "Unknown conditions"), icon
+
+
+def _weather_daily_rows(raw: Dict[str, Any], lang: str) -> List[Dict[str, Any]]:
+    daily = raw.get("daily") if isinstance(raw.get("daily"), dict) else {}
+    dates = daily.get("time") or []
+    rows: List[Dict[str, Any]] = []
+    def at(key: str, idx: int, default=None):
+        values = daily.get(key) or []
+        return values[idx] if idx < len(values) else default
+    for idx, date in enumerate(dates[:14]):
+        code = at("weather_code", idx, -1)
+        description, icon = _weather_code(code, lang, True)
+        rows.append({
+            "date": date,
+            "weather_code": code,
+            "description": description,
+            "icon": icon,
+            "max_temperature": at("temperature_2m_max", idx),
+            "min_temperature": at("temperature_2m_min", idx),
+            "max_apparent_temperature": at("apparent_temperature_max", idx),
+            "min_apparent_temperature": at("apparent_temperature_min", idx),
+            "sunrise": at("sunrise", idx),
+            "sunset": at("sunset", idx),
+            "precipitation_sum": at("precipitation_sum", idx, 0),
+            "precipitation_probability": at("precipitation_probability_max", idx, 0),
+            "wind_speed_max": at("wind_speed_10m_max", idx, 0),
+            "wind_gusts_max": at("wind_gusts_10m_max", idx, 0),
+            "uv_index_max": at("uv_index_max", idx),
+        })
+    return rows
+
+
+@app.route("/weather")
+@login_required
+def weather_page():
+    return render_template("weather.html", title=_("Weather"))
+
+
+@app.route("/api/weather/search")
+@login_required
+def api_weather_search():
+    lang = (request.args.get("lang") or get_lang()).strip().lower()
+    lang = "el" if lang == "el" else "en"
+    query = (request.args.get("q") or "").strip()
+    if len(query) < 2 or len(query) > 100:
+        return jsonify({"ok": False, "error": "invalid_search"}), 400
+    if _rate_limit_hit("weather_search", _client_ip() or "?", limit=40, window_sec=60):
+        return jsonify({"ok": False, "error": "rate_limited"}), 429
+    key = (lang, query.casefold())
+    now = time.time()
+    with _WEATHER_LOCK:
+        cached = _WEATHER_SEARCH_CACHE.get(key)
+        if cached and now - cached[0] < _WEATHER_SEARCH_TTL:
+            return jsonify({"ok": True, "results": cached[1], "cached": True})
+    params = urllib.parse.urlencode({"name": query, "count": 10, "language": lang, "format": "json"})
+    try:
+        raw = _weather_json("https://geocoding-api.open-meteo.com/v1/search?" + params)
+        results = []
+        for item in (raw.get("results") or [])[:10]:
+            try:
+                lat, lon = float(item.get("latitude")), float(item.get("longitude"))
+            except Exception:
+                continue
+            name = str(item.get("name") or "").strip()
+            parts = [str(item.get(k) or "").strip() for k in ("admin1", "country")]
+            parts = [part for part in parts if part and part.casefold() != name.casefold()]
+            detail = ", ".join(parts)
+            label = ", ".join([part for part in (name, detail) if part])
+            results.append({"name": name or label, "detail": detail, "label": label, "latitude": lat, "longitude": lon, "timezone": item.get("timezone") or ""})
+        with _WEATHER_LOCK:
+            _WEATHER_SEARCH_CACHE[key] = (time.time(), results)
+        return jsonify({"ok": True, "results": results})
+    except Exception as exc:
+        log.exception("Weather location search failed: %s", exc)
+        return jsonify({"ok": False, "error": "weather_search_unavailable"}), 502
+
+
+@app.route("/api/weather/forecast", methods=["POST"])
+@login_required
+def api_weather_forecast():
+    if _rate_limit_hit("weather_forecast", _client_ip() or "?", limit=60, window_sec=60):
+        return jsonify({"ok": False, "error": "rate_limited"}), 429
+    payload = request.get_json(silent=True) or {}
+    try:
+        latitude = float(payload.get("latitude"))
+        longitude = float(payload.get("longitude"))
+    except Exception:
+        return jsonify({"ok": False, "error": "invalid_coordinates"}), 400
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return jsonify({"ok": False, "error": "invalid_coordinates"}), 400
+    lang = "el" if str(payload.get("lang") or get_lang()).lower() == "el" else "en"
+    label = str(payload.get("label") or ("Τρέχουσα τοποθεσία" if lang == "el" else "Current location")).strip()[:160]
+    cache_key = (round(latitude, 4), round(longitude, 4))
+    now = time.time()
+    raw: Dict[str, Any]
+    with _WEATHER_LOCK:
+        cached = _WEATHER_CACHE.get(cache_key)
+        raw = cached[1] if cached and now - cached[0] < _WEATHER_TTL else {}
+    if not raw:
+        params = {
+            "latitude": f"{latitude:.6f}", "longitude": f"{longitude:.6f}", "timezone": "auto", "forecast_days": 14,
+            "temperature_unit": "celsius", "wind_speed_unit": "kmh", "precipitation_unit": "mm",
+            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max",
+        }
+        try:
+            raw = _weather_json("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(params))
+            with _WEATHER_LOCK:
+                _WEATHER_CACHE[cache_key] = (time.time(), raw)
+                if len(_WEATHER_CACHE) > 250:
+                    oldest = sorted(_WEATHER_CACHE.items(), key=lambda item: item[1][0])[:50]
+                    for old_key, _ in oldest:
+                        _WEATHER_CACHE.pop(old_key, None)
+        except Exception as exc:
+            log.exception("Weather forecast failed: %s", exc)
+            return jsonify({"ok": False, "error": "weather_unavailable"}), 502
+    current = raw.get("current") if isinstance(raw.get("current"), dict) else {}
+    description, icon = _weather_code(current.get("weather_code"), lang, bool(current.get("is_day", 1)))
+    normalized_current = {
+        "time": current.get("time"), "temperature": current.get("temperature_2m"), "apparent_temperature": current.get("apparent_temperature"),
+        "humidity": current.get("relative_humidity_2m"), "precipitation": current.get("precipitation"), "rain": current.get("rain"),
+        "showers": current.get("showers"), "snowfall": current.get("snowfall"), "cloud_cover": current.get("cloud_cover"),
+        "pressure": current.get("surface_pressure"), "wind_speed": current.get("wind_speed_10m"), "wind_direction": current.get("wind_direction_10m"),
+        "wind_gusts": current.get("wind_gusts_10m"), "weather_code": current.get("weather_code"), "description": description, "icon": icon,
+    }
+    return jsonify({
+        "ok": True,
+        "location": {"label": label, "latitude": latitude, "longitude": longitude, "timezone": raw.get("timezone") or "", "elevation": raw.get("elevation")},
+        "current": normalized_current,
+        "daily": _weather_daily_rows(raw, lang),
+        "generated_at": now_z(),
+        "source": "Open-Meteo",
+    })
+
+
+# ---------------------------
+# World News (RSS aggregation; cached)
+# ---------------------------
+
+# Cache is per-language (English/Greek), refreshed every _NEWS_TTL seconds.
+_NEWS_CACHE = {"ts": {"en": 0.0, "el": 0.0}, "items": {"en": [], "el": []}}  # in-memory cache
+_NEWS_LOCK = threading.Lock()
+_NEWS_TTL = 20 * 60  # seconds
+
+# Topics the user asked for (plus similar). We use Google News RSS search to get "worldwide" coverage.
+NEWS_TOPICS = [
+    ("cybersecurity", {"en": "Cybersecurity", "el": "Κυβερνοασφάλεια"},
+     {"en": "cybersecurity OR infosec OR \"data breach\"", "el": "κυβερνοασφάλεια OR ασφάλεια πληροφοριών OR \"διαρροή δεδομένων\""}),
+
+    ("hacking", {"en": "Hacking", "el": "Χάκινγκ"},
+     {"en": "hacking OR hacker OR \"zero day\"", "el": "χάκινγκ OR χάκερ OR \"μηδενικής ημέρας\""}),
+
+    ("termux", {"en": "Termux", "el": "Termux"},
+     {"en": "Termux", "el": "Termux"}),
+
+    ("dedsec", {"en": "DedSec Project", "el": "DedSec Project"},
+     {"en": "\"DedSec\" OR \"DedSec Project\"", "el": "\"DedSec\" OR \"DedSec Project\""}),
+
+    ("internet", {"en": "Internet", "el": "Ίντερνετ"},
+     {"en": "internet (privacy OR security OR scam)", "el": "διαδίκτυο (ιδιωτικότητα OR ασφάλεια OR απάτη)"}),
+
+    ("crypto", {"en": "Crypto", "el": "Κρύπτο"},
+     {"en": "cryptocurrency OR crypto OR bitcoin OR ethereum", "el": "κρυπτονόμισμα OR crypto OR bitcoin OR ethereum"}),
+
+    # Extra categories (10+)
+    ("privacy", {"en": "Privacy", "el": "Ιδιωτικότητα"},
+     {"en": "privacy OR tracking OR surveillance OR \"data protection\"", "el": "ιδιωτικότητα OR παρακολούθηση OR επιτήρηση OR \"προστασία δεδομένων\""}),
+
+    ("ransomware", {"en": "Ransomware", "el": "Ransomware"},
+     {"en": "ransomware OR cyber extortion", "el": "ransomware OR \"εκβιαστικό λογισμικό\" OR εκβιασμός"}),
+
+    ("malware", {"en": "Malware", "el": "Κακόβουλο λογισμικό"},
+     {"en": "malware OR trojan OR botnet OR spyware", "el": "κακόβουλο λογισμικό OR trojan OR botnet OR spyware"}),
+
+    ("vulnerabilities", {"en": "Vulnerabilities", "el": "Ευπάθειες"},
+     {"en": "CVE OR vulnerability OR security patch", "el": "CVE OR ευπάθεια OR \"ενημέρωση ασφαλείας\""}),
+
+    ("phishing", {"en": "Phishing & Scams", "el": "Phishing & Απάτες"},
+     {"en": "phishing OR scam OR social engineering", "el": "phishing OR απάτη OR \"κοινωνική μηχανική\""}),
+
+    ("mobile", {"en": "Mobile Security", "el": "Ασφάλεια Κινητών"},
+     {"en": "Android security OR iOS security OR mobile malware", "el": "ασφάλεια Android OR ασφάλεια iOS OR κακόβουλο λογισμικό κινητών"}),
+
+    ("ai_security", {"en": "AI Security", "el": "Ασφάλεια AI"},
+     {"en": "AI security OR LLM security OR prompt injection OR jailbreak", "el": "ασφάλεια AI OR \"ασφάλεια τεχνητής νοημοσύνης\" OR LLM OR \"prompt injection\" OR jailbreak"}),
+
+    ("devsecops", {"en": "DevSecOps", "el": "DevSecOps"},
+     {"en": "DevSecOps OR supply chain security OR CI/CD security", "el": "DevSecOps OR \"ασφάλεια εφοδιαστικής αλυσίδας\" OR ασφάλεια CI/CD"}),
+
+    ("osint", {"en": "OSINT", "el": "OSINT"},
+     {"en": "OSINT OR \"open source intelligence\"", "el": "OSINT OR \"πληροφορίες ανοιχτών πηγών\""}),
+
+    ("darkweb", {"en": "Dark Web", "el": "Dark Web"},
+     {"en": "dark web OR darknet OR onion", "el": "dark web OR darknet OR onion"}),
+
+    ("world", {"en": "World", "el": "Κόσμος"},
+     {"en": "world news OR international news", "el": "παγκόσμια νέα OR διεθνείς ειδήσεις"}),
+    ("greece", {"en": "Greece", "el": "Ελλάδα"},
+     {"en": "Greece Greek news", "el": "Ελλάδα ελληνικές ειδήσεις"}),
+    ("technology", {"en": "Technology", "el": "Τεχνολογία"},
+     {"en": "technology news OR consumer technology", "el": "τεχνολογία OR τεχνολογικά νέα"}),
+    ("artificial_intelligence", {"en": "Artificial Intelligence", "el": "Τεχνητή Νοημοσύνη"},
+     {"en": "artificial intelligence OR generative AI OR machine learning", "el": "τεχνητή νοημοσύνη OR generative AI OR μηχανική μάθηση"}),
+    ("science", {"en": "Science", "el": "Επιστήμη"},
+     {"en": "science research discovery", "el": "επιστήμη έρευνα ανακάλυψη"}),
+    ("space", {"en": "Space", "el": "Διάστημα"},
+     {"en": "space NASA ESA astronomy", "el": "διάστημα NASA ESA αστρονομία"}),
+    ("business", {"en": "Business", "el": "Επιχειρήσεις"},
+     {"en": "business companies industry", "el": "επιχειρήσεις εταιρείες βιομηχανία"}),
+    ("economy", {"en": "Economy", "el": "Οικονομία"},
+     {"en": "economy inflation interest rates employment", "el": "οικονομία πληθωρισμός επιτόκια εργασία"}),
+    ("markets", {"en": "Markets", "el": "Αγορές"},
+     {"en": "stock market investing markets", "el": "χρηματιστήριο επενδύσεις αγορές"}),
+    ("jobs", {"en": "Jobs & Careers", "el": "Εργασία & Καριέρα"},
+     {"en": "jobs careers hiring workplace", "el": "εργασία καριέρα προσλήψεις εργασιακά"}),
+    ("health", {"en": "Health", "el": "Υγεία"},
+     {"en": "health medicine public health", "el": "υγεία ιατρική δημόσια υγεία"}),
+    ("environment", {"en": "Environment", "el": "Περιβάλλον"},
+     {"en": "environment climate nature pollution", "el": "περιβάλλον κλίμα φύση ρύπανση"}),
+    ("energy", {"en": "Energy", "el": "Ενέργεια"},
+     {"en": "energy electricity renewable energy oil gas", "el": "ενέργεια ηλεκτρισμός ανανεώσιμες πετρέλαιο φυσικό αέριο"}),
+    ("gaming", {"en": "Gaming", "el": "Gaming"},
+     {"en": "video games gaming PlayStation Xbox Nintendo PC mobile", "el": "βιντεοπαιχνίδια gaming PlayStation Xbox Nintendo PC κινητά"}),
+    ("android", {"en": "Android", "el": "Android"},
+     {"en": "Android phones apps updates", "el": "Android κινητά εφαρμογές ενημερώσεις"}),
+    ("linux", {"en": "Linux", "el": "Linux"},
+     {"en": "Linux open source Ubuntu Debian", "el": "Linux ανοιχτό λογισμικό Ubuntu Debian"}),
+    ("programming", {"en": "Programming", "el": "Προγραμματισμός"},
+     {"en": "software development programming Python JavaScript GitHub", "el": "ανάπτυξη λογισμικού προγραμματισμός Python JavaScript GitHub"}),
+    ("gadgets", {"en": "Gadgets", "el": "Gadgets"},
+     {"en": "smartphones laptops gadgets wearables", "el": "smartphones laptops gadgets wearables"}),
+    ("startups", {"en": "Startups", "el": "Startups"},
+     {"en": "startup funding venture capital entrepreneurs", "el": "startup χρηματοδότηση επιχειρηματικότητα"}),
+    ("robotics", {"en": "Robotics", "el": "Ρομποτική"},
+     {"en": "robotics robots automation", "el": "ρομποτική ρομπότ αυτοματισμός"}),
+    ("social_media", {"en": "Social Media", "el": "Κοινωνικά Δίκτυα"},
+     {"en": "social media TikTok Facebook Instagram X platform", "el": "κοινωνικά δίκτυα TikTok Facebook Instagram X πλατφόρμα"}),
+    ("telecom", {"en": "Telecom", "el": "Τηλεπικοινωνίες"},
+     {"en": "telecommunications 5G mobile networks broadband", "el": "τηλεπικοινωνίες 5G δίκτυα κινητής ευρυζωνικότητα"}),
+    ("transport", {"en": "Cars & Transport", "el": "Αυτοκίνητα & Μεταφορές"},
+     {"en": "cars electric vehicles transport aviation", "el": "αυτοκίνητα ηλεκτρικά οχήματα μεταφορές αεροπορία"}),
+    ("travel", {"en": "Travel", "el": "Ταξίδια"},
+     {"en": "travel tourism destinations airlines", "el": "ταξίδια τουρισμός προορισμοί αεροπορικές"}),
+    ("entertainment", {"en": "Entertainment", "el": "Ψυχαγωγία"},
+     {"en": "movies television music entertainment", "el": "ταινίες τηλεόραση μουσική ψυχαγωγία"}),
+    ("sports", {"en": "Sports", "el": "Αθλητισμός"},
+     {"en": "sports football basketball Formula 1 tennis", "el": "αθλητισμός ποδόσφαιρο μπάσκετ Formula 1 τένις"}),
+    ("education", {"en": "Education", "el": "Εκπαίδευση"},
+     {"en": "education schools universities students", "el": "εκπαίδευση σχολεία πανεπιστήμια μαθητές φοιτητές"}),
+]
+
+
+def _google_news_rss(query: str, lang: str) -> str:
+    """Build a Google News RSS search URL for the requested UI language."""
+    lang = "el" if lang == "el" else "en"
+    if lang == "el":
+        hl, gl, ceid = "el", "GR", "GR:el"
+    else:
+        hl, gl, ceid = "en-US", "US", "US:en"
+    q = urllib.parse.quote_plus(query)
+    return f"https://news.google.com/rss/search?q={q}&hl={hl}&gl={gl}&ceid={ceid}"
+
+def _news_feeds_for_lang(lang: str) -> List[Tuple[str, str, str, str, bool]]:
+    """Return a list of feeds: (source_label, url, topic_key, topic_label, is_google)."""
+    lang = "el" if lang == "el" else "en"
+    feeds: List[Tuple[str, str, str, str, bool]] = []
+
+    # Direct feeds for English (fast + high quality).
+    if lang == "en":
+        feeds.extend([
+            ("The Hacker News", "https://feeds.feedburner.com/TheHackersNews?format=xml", "cybersecurity", "Cybersecurity", False),
+            ("BleepingComputer", "https://www.bleepingcomputer.com/feed/", "cybersecurity", "Cybersecurity", False),
+            ("KrebsOnSecurity", "https://krebsonsecurity.com/feed/", "cybersecurity", "Cybersecurity", False),
+            ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml", "crypto", "Crypto", False),
+        ])
+
+    # Google News RSS searches for worldwide coverage + the specific topics.
+    for key, labels, queries in NEWS_TOPICS:
+        topic_label = labels.get(lang, labels["en"])
+        q = queries.get(lang, queries["en"])
+        feeds.append(("Google News", _google_news_rss(q, lang), key, topic_label, True))
+
+    return feeds
+
+def _norm_space(s: str) -> str:
+    return re.sub(r"\s+", " ", (s or "")).strip()
+
+def _parse_rss_items(xml_bytes: bytes, source: str, topic_key: str, topic_label: str, is_google: bool) -> List[Dict[str, str]]:
+    """Parse RSS/Atom bytes into a list of items: {title,url,source,topic_key,topic,published}."""
+    out: List[Dict[str, str]] = []
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(xml_bytes)
+    except Exception:
+        return out
+
+    def txt(el):
+        if el is None:
+            return ""
+        return _norm_space("".join(el.itertext()))
+
+    def norm_title(t: str) -> Tuple[str, str]:
+        """For Google News RSS, try to split 'Title - Publisher'."""
+        if not is_google:
+            return t, source
+        t = (t or "").strip()
+        if " - " in t:
+            a, b = t.rsplit(" - ", 1)
+            if a.strip() and b.strip():
+                return a.strip(), b.strip()
+        return t, source
+
+    def push_item(title: str, link: str, pub: str):
+        if not link:
+            return
+        t, s = norm_title(title or "Untitled")
+        out.append({
+            "title": t or "Untitled",
+            "url": link,
+            "source": s or source,
+            "topic_key": topic_key,
+            "topic": topic_label,
+            "published": pub or "",
+        })
+
+    # RSS 2.0
+    try:
+        channel = root.find("channel")
+        if channel is not None:
+            for item in channel.findall("item")[:35]:
+                title = txt(item.find("title")) or "Untitled"
+                link = txt(item.find("link"))
+                pub = txt(item.find("pubDate")) or txt(item.find("date"))
+                push_item(title, link, pub)
+            if out:
+                return out
+    except Exception:
+        pass
+
+    # Atom
+    try:
+        ns = {"a": "http://www.w3.org/2005/Atom"}
+        for entry in root.findall("a:entry", ns)[:35]:
+            title = txt(entry.find("a:title", ns)) or "Untitled"
+            link_el = entry.find("a:link", ns)
+            link = ""
+            if link_el is not None:
+                link = link_el.get("href") or ""
+            pub = txt(entry.find("a:updated", ns)) or txt(entry.find("a:published", ns))
+            push_item(title, link, pub)
+    except Exception:
+        pass
+
+    return out
+
+def _fetch_url(url: str, timeout: int = 7) -> bytes:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "ButSystem/1.1 (+RSS)",
+            "Accept": "application/xml,text/xml,application/rss+xml,application/atom+xml,*/*",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+def _fetch_news_uncached(lang: str) -> List[Dict[str, str]]:
+    feeds = _news_feeds_for_lang(lang)
+    items: List[Dict[str, str]] = []
+
+    def fetch_one(feed):
+        source, url, tkey, tlabel, is_google = feed
+        try:
+            xmlb = _fetch_url(url, timeout=7)
+            return _parse_rss_items(xmlb, source, tkey, tlabel, is_google)
+        except Exception:
+            return []
+
+    # More interests means many feeds. Fetch concurrently so News does not become dramatically slower.
+    workers = min(12, max(4, len(feeds)))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ButSystemNews") as pool:
+        futures = [pool.submit(fetch_one, feed) for feed in feeds]
+        for future in as_completed(futures):
+            try:
+                items.extend(future.result())
+            except Exception:
+                continue
+
+    def parse_dt(published: str) -> float:
+        published = (published or "").strip()
+        if not published:
+            return 0.0
+        try:
+            from email.utils import parsedate_to_datetime
+            return parsedate_to_datetime(published).timestamp()
+        except Exception:
+            pass
+        try:
+            return datetime.fromisoformat(published.replace("Z", "+00:00")).timestamp()
+        except Exception:
+            return 0.0
+
+    items.sort(key=lambda it: parse_dt(it.get("published") or ""), reverse=True)
+
+    # Deduplicate and keep enough stories from every interest instead of letting popular topics crowd out niche ones.
+    seen = set()
+    per_topic: Dict[str, int] = {}
+    balanced: List[Dict[str, str]] = []
+    for item in items:
+        url = (item.get("url") or "").strip()
+        topic_key = str(item.get("topic_key") or "other")
+        if not url or url in seen or per_topic.get(topic_key, 0) >= 25:
+            continue
+        seen.add(url)
+        per_topic[topic_key] = per_topic.get(topic_key, 0) + 1
+        balanced.append(item)
+        if len(balanced) >= 800:
+            break
+    return balanced
+
+def get_news_items(lang: str, force: bool = False) -> List[Dict[str, str]]:
+    """Return cached news items (per-language)."""
+    lang = "el" if lang == "el" else "en"
+    now = time.time()
+    with _NEWS_LOCK:
+        ts = float(_NEWS_CACHE["ts"].get(lang, 0.0) or 0.0)
+        cached = list(_NEWS_CACHE["items"].get(lang, []) or [])
+        if cached and not force and (now - ts) < _NEWS_TTL:
+            return cached
+
+    # Refresh outside lock (avoid blocking other requests)
+    try:
+        fresh = _fetch_news_uncached(lang)
+    except Exception:
+        fresh = []
+
+    with _NEWS_LOCK:
+        _NEWS_CACHE["ts"][lang] = time.time()
+        _NEWS_CACHE["items"][lang] = fresh
+
+    return list(fresh)
+
+@app.route("/news")
+@login_required
+def news():
+    """News page: worldwide headlines by topic, in EN/EL based on the UI language."""
+    lang = get_lang()
+    # UI topics list with labels in the current language
+    topics = [{"key": "all", "label": ("All" if lang == "en" else "Όλα")}]
+    for key, labels, _q in NEWS_TOPICS:
+        topics.append({"key": key, "label": labels.get(lang, labels["en"])})
+    return render_template("news.html", title=_("News"), topics=topics)
+
+@app.route("/api/news")
+@login_required
+def api_news():
+    """Return worldwide headlines (RSS aggregated) in the current language."""
+    lang = (request.args.get("lang") or get_lang() or "en").strip().lower()
+    if lang not in ("en", "el"):
+        lang = get_lang()
+    force = (request.args.get("force") == "1")
+    items = []
+    try:
+        items = get_news_items(lang, force=force)
+    except Exception:
+        items = []
+    return jsonify({"ok": True, "lang": lang, "items": items})
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    """login.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    if request.method == "POST":
+        ip = _client_ip() or "?"
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+
+        if _too_many_attempts(ip, username):
+            log_security_event("login_rate_limited", detail=f"user={username or '-'} ip={ip}", level="warning")
+            flash("Too many attempts. Try again later.")
+            return render_template("login.html", title=_("Login"))
+        if _rate_limit_hit("login_post", ip, limit=20, window_sec=300):
+            flash("Too many attempts. Try again later.")
+            return render_template("login.html", title=_("Login"))
+
+        conn = db_connect()
+        row = conn.execute("SELECT pw_hash, is_admin, admin_device_id FROM users WHERE username=?", (username,)).fetchone()
+        conn.close()
+        if row and check_password_hash(row["pw_hash"], password):
+            # Block admin login from any non-local link/device to prevent remote takeovers.
+            try:
+                is_admin = bool(int(row["is_admin"]) == 1)
+            except Exception:
+                is_admin = False
+            if is_admin:
+                bound = (row["admin_device_id"] or "").strip()
+                if bound and bound != DEVICE_ID:
+                    _mark_fail(ip, username)
+                    flash("This admin profile is bound to a different device.")
+                    return render_template("login.html", title=_("Login"))
+            # Session capacity (per link/session scope): max 66 users + 1 admin.
+            try:
+                sc = current_scope()
+                if not scope_capacity_ok(username, is_admin, sc):
+                    flash("This session is full (max 66 users + 1 admin). Try again later.")
+                    return render_template("login.html", title=_("Login"))
+            except Exception:
+                pass
+
+
+
+            # If security-question 2FA is enabled, require the extra step.
+            if user_2fa_enabled(username):
+                session.pop("u", None)
+                session["pre_2fa"] = username
+                session.permanent = True
+                return redirect(url_for("two_factor"))
+
+            _clear_fail(ip, username)
+            return _complete_login_session(username, is_admin)
+        _mark_fail(ip, username)
+        flash("Invalid credentials.")
+    return render_template("login.html", title=_("Login"))
+
+@app.route("/logout")
+@login_required
+def logout():
+    """logout.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    session.pop("u", None)
+    session.pop("login_at", None)
+    flash("Logged out.")
+    return redirect(url_for("login"))
+
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+    """signup.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    if request.method == "POST":
+        ip = _client_ip() or "?"
+        if _rate_limit_hit("signup_post", ip, limit=8, window_sec=3600):
+            flash("Too many signup attempts. Try again later.")
+            return render_template("signup.html", title="Request Access")
+
+        u1 = (request.form.get("u1") or "").strip()
+        u2 = (request.form.get("u2") or "").strip()
+        p1 = request.form.get("p1") or ""
+        p2 = request.form.get("p2") or ""
+
+        if not u1 or not p1:
+            flash("Username and password are required.")
+            return render_template("signup.html", title="Request Access")
+        if u1 != u2:
+            flash("Usernames do not match.")
+            return render_template("signup.html", title="Request Access")
+        if p1 != p2:
+            flash("Passwords do not match.")
+            return render_template("signup.html", title="Request Access")
+        pw_err = _password_strength_error(p1, u1)
+        if pw_err:
+            flash(pw_err)
+            return render_template("signup.html", title="Request Access")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", u1):
+            flash("Username must be 3-32 chars: letters, numbers, _ . -")
+            return render_template("signup.html", title="Request Access")
+
+        ip = _client_ip() or "?"
+        pw_hash = generate_password_hash(p1)
+
+        conn = db_connect()
+        exists = conn.execute("SELECT 1 FROM users WHERE username=?", (u1,)).fetchone()
+        if exists:
+            conn.close()
+            flash("That username already exists. Please login.")
+            return redirect(url_for("login"))
+
+        pend = conn.execute("SELECT status FROM pending_users WHERE username=?", (u1,)).fetchone()
+        if pend:
+            conn.close()
+            if pend["status"] == "pending":
+                flash("Your request is already pending approval.")
+            elif pend["status"] == "denied":
+                flash("Your request was denied.")
+            else:
+                flash("Your request was approved. You can login now.")
+            return redirect(url_for("login"))
+
+        conn.execute(
+            "INSERT INTO pending_users(username, pw_hash, requested_ip, requested_at, status) VALUES(?,?,?,?, 'pending')",
+            (u1, pw_hash, ip, now_z())
+        )
+        conn.commit()
+        conn.close()
+
+        try:
+            PENDING_QUEUE.put_nowait(u1)
+        except Exception:
+            pass
+
+        flash("Request sent. Wait for admin approval.")
+        return redirect(url_for("login"))
+
+    return render_template("signup.html", title="Request Access")
+
+# ---------------------------
+# Device auto-login approval flow
+# ---------------------------
+
+@app.route("/device_access", methods=["GET", "POST"])
+def device_access():
+    """Request admin approval to trust this device for auto-login.
+    Works only for accounts without 2FA enabled.
+    """
+    # If already logged in, nothing to do.
+    if is_logged_in():
+        return redirect(url_for("index"))
+    admins = _admins_list()
+    status = None
+
+    fp = (request.cookies.get(DEVICE_FP_COOKIE) or "").strip()
+
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        if not username:
+            flash(_("Username is required."))
+            resp = redirect(url_for("device_access"))
+            _ensure_device_fp_cookie(resp)
+            return resp
+
+        # 2FA users must use normal login.
+        if user_2fa_enabled(username):
+            flash(_("Auto‑login is disabled because 2FA is enabled on this account. Please sign in normally."))
+            resp = redirect(url_for("login"))
+            _ensure_device_fp_cookie(resp)
+            return resp
+
+        # Ensure device fp exists.
+        resp = redirect(url_for("device_access"))
+        if not fp:
+            fp = secrets.token_urlsafe(24)
+            resp.set_cookie(DEVICE_FP_COOKIE, fp, max_age=180*24*3600, httponly=True, samesite="Lax", secure=False)
+
+        # If this device is already trusted for that user, do nothing.
+        try:
+            conn = db_connect()
+            row = conn.execute("SELECT 1 FROM trusted_devices WHERE username=? AND device_fp=? AND status='approved' LIMIT 1", (username, fp)).fetchone()
+            conn.close()
+            if row:
+                flash(_("This device is already approved for auto‑login."))
+                return resp
+        except Exception:
+            pass
+
+        ip = _client_ip() or "?"
+        ua = (request.headers.get("User-Agent") or "")[:500]
+        try:
+            conn = db_connect()
+            # avoid duplicates: keep most recent request
+            conn.execute(
+                "INSERT INTO device_access_requests(username, device_fp, requested_ip, user_agent, requested_at, status) VALUES(?,?,?,?,?, 'pending')",
+                (username, fp, ip, ua, now_z())
+            )
+            conn.commit()
+            conn.close()
+            flash(_("Request sent to admin."))
+        except Exception:
+            flash(_("Request failed. Please try again."))
+
+        return resp
+
+    # GET: show latest status for this device fp (if any)
+    try:
+        if fp:
+            conn = db_connect()
+            row = conn.execute(
+                "SELECT status FROM device_access_requests WHERE device_fp=? ORDER BY id DESC LIMIT 1",
+                (fp,)
+            ).fetchone()
+            conn.close()
+            if row:
+                status = row["status"]
+    except Exception:
+        status = None
+
+    resp = render_template("device_access.html", title=_("Device auto‑login"), admins=admins, status=status)
+    return resp
+
+@app.route("/device_access/poll")
+def device_access_poll():
+    """Client polls this endpoint for approval.
+    When approved, it issues a trusted device token cookie and logs the user in (if 2FA is not enabled).
+    """
+    if is_logged_in():
+        return jsonify({"ok": True, "status": "approved", "logged_in": True})
+    fp = (request.cookies.get(DEVICE_FP_COOKIE) or "").strip()
+    if not fp:
+        return jsonify({"ok": True, "status": "none", "logged_in": False})
+
+    conn = db_connect()
+    row = conn.execute(
+        "SELECT id, username, status, approved_by FROM device_access_requests WHERE device_fp=? ORDER BY id DESC LIMIT 1",
+        (fp,)
+    ).fetchone()
+    conn.close()
+    if not row:
+        return jsonify({"ok": True, "status": "none", "logged_in": False})
+
+    status = row["status"]
+    if status != "approved":
+        return jsonify({"ok": True, "status": status, "logged_in": False})
+
+    username = row["username"]
+    # If 2FA enabled, do not auto-login.
+    if user_2fa_enabled(username):
+        return jsonify({"ok": True, "status": "approved", "logged_in": False, "needs_login": True})
+
+    # issue token and login
+    try:
+        token = _issue_trusted_device(username, fp, approved_by=(row["approved_by"] or None))
+        session["u"] = username
+        session.permanent = True
+        session["login_at"] = now_z()
+        ensure_profile_row(username)
+        resp = jsonify({"ok": True, "status": "approved", "logged_in": True})
+        _set_device_token_cookie(resp, token)
+        return resp
+    except Exception:
+        return jsonify({"ok": False, "status": "error", "logged_in": False}), 500
+
+
+# ---------------------------
+# User profile (encrypted)
+# ---------------------------
+
+@app.route("/profile")
+@login_required
+def profile():
+    """Show how your profile looks to other users.
+
+    This is a read-only *public view* of your profile (within the app), matching
+    what others will see when viewing you.
+    """
+    me = current_user()
+    prof = get_profile(me)
+    # Only show the public fields here to avoid accidentally exposing private info.
+    public = {
+        "username": me,
+        "nickname": prof.get("nickname") or me,
+        "bio": prof.get("bio") or "",
+        "links": prof.get("links") or [],
+    }
+    return render_template("profile_view.html", title="My Profile", public=public)
+
+@app.route("/profile/edit")
+@login_required
+def profile_edit():
+    """Edit your profile fields."""
+    return render_template("profile.html", title="Edit Profile")
+
+@app.route("/profile/save", methods=["POST"])
+@login_required
+
+def profile_save():
+    """profile_save.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    nickname = (request.form.get("nickname") or "").strip()
+    bio = (request.form.get("bio") or "").strip()
+    links_raw = (request.form.get("links") or "").strip()
+
+    links: List[str] = []
+    for line in links_raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if not (line.startswith("http://") or line.startswith("https://") or line.startswith("mailto:")):
+            continue
+        links.append(line[:300])
+
+    # Optional fields
+    def _lines10(val: str) -> str:
+        """_lines10.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    val: Parameter.
+
+Returns:
+    Varies.
+"""
+        items = []
+        for line in (val or "").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            items.append(line[:120])
+            if len(items) >= 10:
+                break
+        return "\n".join(items)
+
+    extras = {
+        "email": (request.form.get("email") or "").strip(),
+        "phone": (request.form.get("phone") or "").strip(),
+        "car_model": (request.form.get("car_model") or "").strip(),
+        "license_plate": (request.form.get("license_plate") or "").strip(),
+        "id_number": (request.form.get("id_number") or "").strip(),
+        "tax_number": (request.form.get("tax_number") or "").strip(),
+        "height": (request.form.get("height") or "").strip(),
+        "weight": (request.form.get("weight") or "").strip(),
+        "eye_color": (request.form.get("eye_color") or "").strip(),
+        "hair_color": (request.form.get("hair_color") or "").strip(),
+        "job": (request.form.get("job") or "").strip(),
+        "country": (request.form.get("country") or "").strip(),
+        "state": (request.form.get("state") or "").strip(),
+        "town": (request.form.get("town") or "").strip(),
+        "city": (request.form.get("city") or "").strip(),
+        "address": (request.form.get("address") or "").strip(),
+        "family_members": _lines10(request.form.get("family_members") or ""),
+        "close_friends": _lines10(request.form.get("close_friends") or ""),
+    }
+
+    # Basic length limits (keep DB small)
+    for k in list(extras.keys()):
+        extras[k] = extras[k][:200]
+
+    set_profile(current_user(), nickname, bio[:800], links, extras=extras)
+    flash("Profile saved.")
+    return redirect(url_for("profile"))
+
+
+# ---------------------------
+# Account security: password change + security questions 2FA + recovery
+# ---------------------------
+
+def _norm_answer(s: str) -> str:
+    """_norm_answer.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    s: Parameter.
+
+Returns:
+    Varies.
+"""
+    return (s or "").strip().lower()
+
+def get_user_security(username: str) -> dict:
+    """get_user_security.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    username: Parameter.
+
+Returns:
+    Varies.
+"""
+    conn = db_connect()
+    row = conn.execute("SELECT * FROM user_security WHERE username=?", (username,)).fetchone()
+    conn.close()
+    if not row:
+        return {"enabled": 0, "q1": "", "q2": "", "q3": ""}
+    return {
+        "enabled": int(row["enabled"] or 0),
+        "q1": row["q1"] or "",
+        "q2": row["q2"] or "",
+        "q3": row["q3"] or "",
+    }
+
+def user_2fa_enabled(username: str) -> bool:
+    """user_2fa_enabled.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    username: Parameter.
+
+Returns:
+    Varies.
+"""
+    try:
+        sec = get_user_security(username)
+        return bool(int(sec.get("enabled") or 0) == 1 and sec.get("q1") and sec.get("q2") and sec.get("q3"))
+    except Exception:
+        return False
+
+def set_user_security(username: str, q1: str, q2: str, q3: str, a1: str, a2: str, a3: str, enabled: bool):
+    """set_user_security.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    username: Parameter.
+    q1: Parameter.
+    q2: Parameter.
+    q3: Parameter.
+    a1: Parameter.
+    a2: Parameter.
+    a3: Parameter.
+    enabled: Parameter.
+
+Returns:
+    Varies.
+"""
+    q1, q2, q3 = (q1 or "").strip()[:120], (q2 or "").strip()[:120], (q3 or "").strip()[:120]
+    # Store hashed answers (PBKDF2 via werkzeug)
+    a1h = generate_password_hash(_norm_answer(a1)) if a1 else None
+    a2h = generate_password_hash(_norm_answer(a2)) if a2 else None
+    a3h = generate_password_hash(_norm_answer(a3)) if a3 else None
+    en = 1 if enabled else 0
+
+    conn = db_connect()
+    conn.execute(
+        """INSERT INTO user_security(username,q1,q2,q3,a1_hash,a2_hash,a3_hash,enabled,updated_at)
+             VALUES(?,?,?,?,?,?,?,?,?)
+             ON CONFLICT(username) DO UPDATE SET
+               q1=excluded.q1, q2=excluded.q2, q3=excluded.q3,
+               a1_hash=COALESCE(excluded.a1_hash, user_security.a1_hash),
+               a2_hash=COALESCE(excluded.a2_hash, user_security.a2_hash),
+               a3_hash=COALESCE(excluded.a3_hash, user_security.a3_hash),
+               enabled=excluded.enabled,
+               updated_at=excluded.updated_at
+        """,
+        (username, q1, q2, q3, a1h, a2h, a3h, en, now_z())
+    )
+    conn.commit()
+    conn.close()
+
+def verify_security_answers(username: str, answers: dict) -> bool:
+    """verify_security_answers.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    username: Parameter.
+    answers: Parameter.
+
+Returns:
+    Varies.
+"""
+    conn = db_connect()
+    row = conn.execute("SELECT a1_hash,a2_hash,a3_hash FROM user_security WHERE username=?", (username,)).fetchone()
+    conn.close()
+    if not row:
+        return False
+    for k, col in (("a1", "a1_hash"), ("a2", "a2_hash"), ("a3", "a3_hash")):
+        if k in answers:
+            h = row[col]
+            if not h or not check_password_hash(h, _norm_answer(answers.get(k, ""))):
+                return False
+    return True
+
+@app.route("/settings", methods=["GET"])
+@login_required
+def settings_root():
+    """Main settings entry point."""
+    return redirect(url_for("settings_security"))
+
+@app.route("/settings/security", methods=["GET"])
+@login_required
+def settings_security():
+    """Security settings page (2FA security questions, UI preferences)."""
+    u = current_user()
+
+    # Defensive defaults to prevent 500s if DB isn't ready yet
+    sec = {"enabled": 0, "q1": "", "q2": "", "q3": ""}
+    prefs = dict(DEFAULT_PREFS)
+
+    try:
+        if u:
+            sec = get_user_security(u) or sec
+            prefs = get_user_prefs(u) or prefs
+    except Exception as e:
+        try:
+            app.logger.exception("settings_security failed: %s", e)
+        except Exception:
+            pass
+
+    return render_template(
+        "settings_security.html",
+        title="Settings",
+        sec=sec,
+        prefs=prefs,
+        accent_choices=ACCENT_CHOICES,
+        font_choices=FONT_CHOICES,
+        ui_theme_choices=UI_THEME_CHOICES,
+    )
+
+@app.route("/settings/password", methods=["POST"])
+@login_required
+def settings_change_password():
+    """settings_change_password.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    cur_pw = request.form.get("current_password") or ""
+    new_pw = request.form.get("new_password") or ""
+    new_pw2 = request.form.get("new_password2") or ""
+    if not new_pw or new_pw != new_pw2:
+        flash("Passwords do not match.")
+        return redirect(url_for("settings_security"))
+    pw_err = _password_strength_error(new_pw, me)
+    if pw_err:
+        flash(pw_err)
+        return redirect(url_for("settings_security"))
+
+    conn = db_connect()
+    row = conn.execute("SELECT pw_hash FROM users WHERE username=?", (me,)).fetchone()
+    if not row or not check_password_hash(row["pw_hash"], cur_pw):
+        conn.close()
+        flash("Wrong current password.")
+        return redirect(url_for("settings_security"))
+
+    conn.execute("UPDATE users SET pw_hash=? WHERE username=?", (generate_password_hash(new_pw), me))
+    conn.commit()
+    conn.close()
+    flash("Password changed.")
+    return redirect(url_for("settings_security"))
+
+@app.route("/settings/security_questions", methods=["POST"])
+@login_required
+def settings_security_questions():
+    """settings_security_questions.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    q1 = request.form.get("q1") or ""
+    q2 = request.form.get("q2") or ""
+    q3 = request.form.get("q3") or ""
+    a1 = request.form.get("a1") or ""
+    a2 = request.form.get("a2") or ""
+    a3 = request.form.get("a3") or ""
+    enabled = (request.form.get("enable_2fa") == "1")
+
+    # Require all questions, and require answers when enabling for the first time.
+    existing = get_user_security(me)
+    need_answers = enabled and (not existing.get("q1") or not existing.get("q2") or not existing.get("q3"))
+    if enabled and (not q1 or not q2 or not q3):
+        flash("All fields required.")
+        return redirect(url_for("settings_security"))
+    if need_answers and (not a1 or not a2 or not a3):
+        flash("All fields required.")
+        return redirect(url_for("settings_security"))
+
+    set_user_security(me, q1, q2, q3, a1, a2, a3, enabled)
+    flash("Saved.")
+    return redirect(url_for("settings_security"))
+
+@app.route("/two_factor", methods=["GET", "POST"])
+def two_factor():
+    """two_factor.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Returns:
+    Varies.
+"""
+    # Only reachable right after password verification
+    u = session.get("pre_2fa")
+    if not u:
+        return redirect(url_for("login"))
+
+    ip = _client_ip() or "?"
+    if request.method == "POST" and _too_many_attempts(ip, u):
+        flash("Too many attempts. Try again later.")
+        session.pop("pre_2fa", None)
+        session.pop("two_factor_idxs", None)
+        return redirect(url_for("login"))
+
+    conn = db_connect()
+    row = conn.execute("SELECT q1,q2,q3 FROM user_security WHERE username=?", (u,)).fetchone()
+    conn.close()
+    if not row:
+        session.pop("pre_2fa", None)
+        return redirect(url_for("login"))
+
+    questions = [row["q1"] or "", row["q2"] or "", row["q3"] or ""]
+    # Choose 2 questions per login attempt
+    if request.method == "GET":
+        idxs = sorted(secrets.choice([[0,1],[0,2],[1,2]]))
+        session["two_factor_idxs"] = idxs
+        qs = [(i, questions[i]) for i in idxs]
+        return render_template("two_factor.html", title="2FA", username=u, qs=qs)
+
+    idxs = session.get("two_factor_idxs") or [0, 1]
+    answers = {}
+    for i in idxs:
+        answers[f"a{i+1}"] = request.form.get(f"a{i+1}") or ""
+    if not verify_security_answers(u, answers):
+        _mark_fail(ip, u)
+        flash("Invalid credentials.")
+        return redirect(url_for("two_factor"))
+
+        # Session capacity (per link/session scope): max 66 users + 1 admin.
+    try:
+        sc = current_scope()
+        is_admin = user_is_admin(u)
+        if not scope_capacity_ok(u, is_admin, sc):
+            flash("This session is full (max 66 users + 1 admin). Try again later.")
+            session.pop("pre_2fa", None)
+            session.pop("two_factor_idxs", None)
+            return redirect(url_for("login"))
+    except Exception:
+        pass
+
+# Success: finalize login
+    session.pop("pre_2fa", None)
+    session.pop("two_factor_idxs", None)
+    _clear_fail(ip, u)
+    flash("Logged in.")
+    return _complete_login_session(u, user_is_admin(u))
+
+
+
+@app.route("/settings/appearance", methods=["GET"])
+@login_required
+def settings_appearance_page():
+    u = current_user()
+    prefs = dict(DEFAULT_PREFS)
+    try:
+        if u:
+            prefs = get_user_prefs(u) or prefs
+    except Exception:
+        pass
+    return render_template(
+        "settings_appearance.html",
+        title="Settings",
+        prefs=prefs,
+        accent_choices=ACCENT_CHOICES,
+        font_choices=FONT_CHOICES,
+        ui_theme_choices=UI_THEME_CHOICES,
+    )
+
+@app.route("/settings/appearance", methods=["POST"])
+@login_required
+def settings_appearance():
+    """Update UI appearance settings (theme style, accent color, font) for the current user."""
+    me = current_user()
+    accent = (request.form.get("accent") or "").strip()
+    font = (request.form.get("font") or "").strip()
+    ui_theme = (request.form.get("ui_theme") or "").strip()
+    set_user_prefs(me, accent, font, ui_theme)
+    flash("Appearance updated.")
+    return redirect(url_for("settings_appearance_page"))
+
+@app.route("/recover", methods=["GET", "POST"])
+def recover():
+    """recover.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Returns:
+    Varies.
+"""
+    # Password recovery using security questions
+    if request.method == "GET":
+        return render_template("recover.html", title="Recover")
+
+    ip = _client_ip() or "?"
+    if _rate_limit_hit("recover_post", ip, limit=10, window_sec=1800):
+        flash("Too many recovery attempts. Try again later.")
+        return render_template("recover.html", title="Recover")
+
+    step = request.form.get("step") or "user"
+    username = (request.form.get("username") or "").strip()
+
+    if step == "user":
+        if not username:
+            flash("Username is required.")
+            return render_template("recover.html", title="Recover")
+        conn = db_connect()
+        row = conn.execute("SELECT q1,q2,q3,enabled FROM user_security WHERE username=?", (username,)).fetchone()
+        conn.close()
+        if not row or not (row["q1"] and row["q2"] and row["q3"]):
+            flash("Recovery is not set up for this user.")
+            return render_template("recover.html", title="Recover")
+        qs = [(1, row["q1"]), (2, row["q2"]), (3, row["q3"])]
+        return render_template("recover.html", title="Recover", username=username, qs=qs, ask=True)
+
+    # step == 'reset'
+    new_pw = request.form.get("new_password") or ""
+    new_pw2 = request.form.get("new_password2") or ""
+    if not username or not new_pw or new_pw != new_pw2:
+        flash("Passwords do not match.")
+        return render_template("recover.html", title="Recover")
+    pw_err = _password_strength_error(new_pw, username)
+    if pw_err:
+        flash(pw_err)
+        return render_template("recover.html", title="Recover")
+
+    answers = {
+        "a1": request.form.get("a1") or "",
+        "a2": request.form.get("a2") or "",
+        "a3": request.form.get("a3") or "",
+    }
+    if not verify_security_answers(username, answers):
+        flash("Invalid credentials.")
+        return render_template("recover.html", title="Recover")
+
+    conn = db_connect()
+    conn.execute("UPDATE users SET pw_hash=? WHERE username=?", (generate_password_hash(new_pw), username))
+    conn.commit()
+    conn.close()
+    flash("Password changed.")
+    return redirect(url_for("login"))
+
+@app.route("/profile/pic/upload", methods=["POST"])
+@login_required
+def profile_pic_upload():
+    """profile_pic_upload.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    f = request.files.get("pic")
+    if not f or not f.filename:
+        flash("No picture selected.")
+        return redirect(url_for("profile"))
+    try:
+        mime = _validate_profile_pic_upload(f)
+    except ValueError:
+        flash("Only images allowed.")
+        return redirect(url_for("profile"))
+    try:
+        set_profile_pic(current_user(), f.stream, mime)
+        flash("Profile picture updated.")
+    except ValueError as ve:
+        if str(ve) == "pfp_too_large":
+            flash("Picture too large (max 10MB).")
+        else:
+            flash("Upload failed.")
+    except Exception as e:
+        log.exception("PFP upload failed: %s", e)
+        flash("Upload failed.")
+    return redirect(url_for("profile"))
+
+@app.route("/profile/pic/remove", methods=["POST"])
+@login_required
+def profile_pic_remove():
+    """profile_pic_remove.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    try:
+        remove_profile_pic(current_user())
+        flash("Profile picture removed.")
+    except Exception:
+        flash("Remove failed.")
+    return redirect(url_for("profile"))
+
+@app.route("/profile/pic/<username>")
+@login_required
+def profile_pic(username: str):
+    """Serve a user's profile picture.
+
+    New uploads are stored plaintext. If an older encrypted blob exists, we
+    decrypt it on the fly for backwards compatibility.
+    """
+    ensure_profile_row(username)
+    conn = db_connect()
+    row = conn.execute("SELECT pic_path, pic_mime FROM profiles WHERE username=?", (username,)).fetchone()
+    conn.close()
+    if not row or not row["pic_path"] or not os.path.exists(row["pic_path"]):
+        abort(404)
+
+    mime = row["pic_mime"] or "image/jpeg"
+    sp = row["pic_path"]
+
+    try:
+        if is_encrypted_file(sp):
+            gen = aesgcm_decrypt_generator(sp)
+            resp = Response(gen, mimetype=mime)
+        else:
+            from flask import send_file
+            resp = send_file(sp, mimetype=mime, as_attachment=False, conditional=True, max_age=0)
+    except Exception:
+        abort(404)
+
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+# ---------------------------
+# Files (advanced private per-user vault; stored plaintext)
+# ---------------------------
+
+FILE_CATEGORIES = (
+    ("all", "All"), ("folders", "Folders"), ("documents", "Documents"),
+    ("images", "Images"), ("videos", "Videos"), ("audio", "Audio"),
+    ("archives", "Archives"), ("code", "Code"), ("apps", "Applications"),
+    ("other", "Other"),
+)
+_FILE_DOC_EXTS = {".pdf", ".txt", ".md", ".rtf", ".doc", ".docx", ".odt", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".csv", ".epub"}
+_FILE_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".avif", ".svg"}
+_FILE_VIDEO_EXTS = {".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v", ".3gp", ".mpeg", ".mpg"}
+_FILE_AUDIO_EXTS = {".mp3", ".wav", ".ogg", ".oga", ".m4a", ".aac", ".flac", ".opus", ".wma"}
+_FILE_ARCHIVE_EXTS = {".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".tgz", ".apk", ".jar"}
+_FILE_CODE_EXTS = {".py", ".js", ".ts", ".html", ".css", ".json", ".xml", ".yaml", ".yml", ".sh", ".bash", ".java", ".c", ".h", ".cpp", ".hpp", ".cs", ".go", ".rs", ".php", ".sql", ".ini", ".toml"}
+_FILE_APP_EXTS = {".apk", ".exe", ".msi", ".appimage", ".deb", ".rpm", ".dmg", ".ipa"}
+FILE_UPLOAD_CHUNK_BYTES = 16 * 1024 * 1024
+FILE_STORAGE_MAX_RATIO = 0.85
+FILE_META_LOCK = threading.RLock()
+
+
+def _file_category(path_or_name: str, is_dir: bool = False) -> str:
+    if is_dir:
+        return "folders"
+    ext = pathlib.Path(path_or_name).suffix.lower()
+    mime = guess_mime(path_or_name).lower()
+    if ext in _FILE_APP_EXTS:
+        return "apps"
+    if ext in _FILE_IMAGE_EXTS or mime.startswith("image/"):
+        return "images"
+    if ext in _FILE_VIDEO_EXTS or mime.startswith("video/"):
+        return "videos"
+    if ext in _FILE_AUDIO_EXTS or mime.startswith("audio/"):
+        return "audio"
+    if ext in _FILE_ARCHIVE_EXTS:
+        return "archives"
+    if ext in _FILE_CODE_EXTS:
+        return "code"
+    if ext in _FILE_DOC_EXTS or mime.startswith("text/"):
+        return "documents"
+    return "other"
+
+
+def _category_label(key: str) -> str:
+    return dict(FILE_CATEGORIES).get(key, key.title())
+
+
+def _validate_entry_name(value: str) -> str:
+    name = (value or "").strip()
+    if not name or name in (".", "..") or len(name) > 255:
+        raise ValueError("bad_name")
+    if any(ch in name for ch in ("/", "\\", "\x00", "\n", "\r")):
+        raise ValueError("bad_name")
+    return name
+
+
+def _unique_destination(directory: str, filename: str) -> str:
+    candidate = os.path.join(directory, filename)
+    if not os.path.exists(candidate):
+        return candidate
+    p = pathlib.Path(filename)
+    stem, suffix = p.stem or p.name, p.suffix
+    idx = 2
+    while True:
+        candidate = os.path.join(directory, f"{stem} ({idx}){suffix}")
+        if not os.path.exists(candidate):
+            return candidate
+        idx += 1
+
+
+def _disk_allows_upload(target_dir: str, expected_total: int, already_written: int = 0) -> bool:
+    try:
+        usage = shutil.disk_usage(target_dir)
+        remaining = max(0, int(expected_total) - max(0, int(already_written)))
+        predicted = int(usage.used) + remaining
+        return usage.total > 0 and (predicted / usage.total) < FILE_STORAGE_MAX_RATIO and usage.free >= remaining
+    except Exception:
+        return False
+
+
+def _storage_stats(username: str) -> Dict[str, Any]:
+    root = user_root(username)
+    usage = shutil.disk_usage(root)
+    percent = round((usage.used / usage.total) * 100, 1) if usage.total else 0
+    return {"total": usage.total, "used": usage.used, "free": usage.free, "total_h": human_size(usage.total), "used_h": human_size(usage.used), "free_h": human_size(usage.free), "percent": percent}
+
+
+def _folder_size(path: str) -> int:
+    total = 0
+    for root, dirs, files_ in os.walk(path, followlinks=False):
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+        for name in files_:
+            fp = os.path.join(root, name)
+            try:
+                if not os.path.islink(fp):
+                    total += os.path.getsize(fp)
+            except Exception:
+                pass
+    return total
+
+
+def _sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while True:
+            block = fh.read(8 * 1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _all_user_folders(username: str, exclude_rel: str = "") -> List[str]:
+    root = user_root(username)
+    exclude_rel = safe_relpath(exclude_rel)
+    output = []
+    for current, dirs, _files in os.walk(root, followlinks=False):
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(current, d))]
+        rel = os.path.relpath(current, root).replace(os.sep, "/")
+        rel = "" if rel == "." else rel
+        if rel and not (exclude_rel and (rel == exclude_rel or rel.startswith(exclude_rel + "/"))):
+            output.append(rel)
+    return sorted(output, key=str.casefold)
+
+
+def _log_file_activity(owner: str, action: str, relpath: str, detail: str = "", actor: Optional[str] = None) -> None:
+    try:
+        conn = db_connect()
+        conn.execute("INSERT INTO file_activity(owner, actor, action, relpath, detail, created_at) VALUES(?,?,?,?,?,?)", (owner, actor or owner, action, safe_relpath(relpath), str(detail or "")[:2000], now_z()))
+        # Keep a useful history without allowing the SQLite table to grow forever.
+        conn.execute("DELETE FROM file_activity WHERE owner=? AND id NOT IN (SELECT id FROM file_activity WHERE owner=? ORDER BY id DESC LIMIT 5000)", (owner, owner))
+        conn.commit(); conn.close()
+    except Exception:
+        pass
+
+
+def _delete_file_metadata(owner: str, relpath: str) -> None:
+    relpath = safe_relpath(relpath)
+    like = relpath + "/%"
+    with FILE_META_LOCK:
+        conn = db_connect()
+        conn.execute("DELETE FROM file_comments WHERE owner=? AND (relpath=? OR relpath LIKE ?)", (owner, relpath, like))
+        conn.execute("UPDATE file_shares SET revoked=1 WHERE owner=? AND (relpath=? OR relpath LIKE ?)", (owner, relpath, like))
+        conn.commit(); conn.close()
+
+
+def _remap_file_metadata(owner: str, old_rel: str, new_rel: str) -> None:
+    old_rel, new_rel = safe_relpath(old_rel), safe_relpath(new_rel)
+    with FILE_META_LOCK:
+        conn = db_connect()
+        for table in ("file_comments", "file_shares"):
+            rows = conn.execute(f"SELECT id, relpath FROM {table} WHERE owner=? AND (relpath=? OR relpath LIKE ?)", (owner, old_rel, old_rel + "/%")).fetchall()
+            for row in rows:
+                suffix = row["relpath"][len(old_rel):]
+                conn.execute(f"UPDATE {table} SET relpath=? WHERE id=?", (new_rel + suffix, row["id"]))
+        conn.commit(); conn.close()
+
+
+def _parse_date_start(value: str) -> Optional[float]:
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").timestamp() if value else None
+    except Exception:
+        return None
+
+
+def _parse_date_end(value: str) -> Optional[float]:
+    try:
+        return (datetime.strptime(value, "%Y-%m-%d") + timedelta(days=1)).timestamp() if value else None
+    except Exception:
+        return None
+
+
+def list_dir_entries(username: str, rel: str, sort: str = "name", order: str = "asc", query: str = "", category: str = "all", size_min: int = 0, size_max: Optional[int] = None, date_from_ts: Optional[float] = None, date_to_ts: Optional[float] = None):
+    rel = safe_relpath(rel)
+    base = abs_user_path(username, rel)
+    os.makedirs(base, exist_ok=True)
+    if not os.path.isdir(base):
+        raise ValueError("Not a directory")
+    query_cf = (query or "").strip().casefold()
+    rows = []
+    if query_cf:
+        iterator = []
+        for current, dirs, files_ in os.walk(base, followlinks=False):
+            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(current, d))]
+            for name in dirs + files_:
+                iterator.append((current, name))
+    else:
+        iterator = [(base, name) for name in os.listdir(base)]
+    user_base = user_root(username)
+    for current, name in iterator:
+        full = os.path.join(current, name)
+        try:
+            if os.path.islink(full):
+                continue
+            st = os.stat(full)
+        except Exception:
+            continue
+        is_dir = os.path.isdir(full)
+        item_rel = os.path.relpath(full, user_base).replace(os.sep, "/")
+        parent_rel = os.path.dirname(item_rel).replace(os.sep, "/")
+        cat = _file_category(name, is_dir)
+        if query_cf and query_cf not in name.casefold() and query_cf not in item_rel.casefold():
+            continue
+        if category != "all" and cat != category:
+            continue
+        if not is_dir:
+            if st.st_size < max(0, int(size_min or 0)):
+                continue
+            if size_max is not None and st.st_size > int(size_max):
+                continue
+        if date_from_ts is not None and st.st_mtime < date_from_ts:
+            continue
+        if date_to_ts is not None and st.st_mtime >= date_to_ts:
+            continue
+        rows.append({"name": name, "relpath": item_rel, "display_parent": parent_rel if query_cf else "", "is_dir": is_dir, "category": cat, "kind": "Folder" if is_dir else guess_mime(name), "size": st.st_size, "mtime": st.st_mtime})
+    reverse = order == "desc"
+    key_map = {
+        "mtime": lambda e: (0 if e["is_dir"] else 1, e["mtime"], e["name"].casefold()),
+        "size": lambda e: (0 if e["is_dir"] else 1, e["size"], e["name"].casefold()),
+        "type": lambda e: (0 if e["is_dir"] else 1, e["category"], e["name"].casefold()),
+        "name": lambda e: (0 if e["is_dir"] else 1, e["name"].casefold()),
+    }
+    rows.sort(key=key_map.get(sort, key_map["name"]), reverse=reverse)
+    class Obj: pass
+    out = []
+    for e in rows:
+        o = Obj()
+        for key, value in e.items(): setattr(o, key, value)
+        o.category_label = _category_label(e["category"])
+        o.size_h = "—" if e["is_dir"] else human_size(int(e["size"]))
+        o.mtime_h = datetime.fromtimestamp(e["mtime"]).isoformat(sep=" ", timespec="seconds")
+        out.append(o)
+    return out
+
+
+@app.route("/files")
+@login_required
+def files():
+    rel = request.args.get("p", "") or ""
+    sort = (request.args.get("sort") or "name").lower()
+    order = (request.args.get("order") or "asc").lower()
+    query = (request.args.get("q") or "").strip()
+    category = (request.args.get("category") or "all").lower()
+    if sort not in ("name", "mtime", "size", "type"): sort = "name"
+    if order not in ("asc", "desc"): order = "asc"
+    if category not in dict(FILE_CATEGORIES): category = "all"
+    try: size_min_mb = max(0, int(request.args.get("size_min") or 0))
+    except Exception: size_min_mb = 0
+    try:
+        raw_max = request.args.get("size_max")
+        size_max_mb = max(0, int(raw_max)) if raw_max not in (None, "") else None
+    except Exception: size_max_mb = None
+    date_from, date_to = request.args.get("date_from", ""), request.args.get("date_to", "")
+    try:
+        rel = safe_relpath(rel)
+        entries = list_dir_entries(current_user(), rel, sort, order, query, category, size_min_mb * 1024 * 1024, None if size_max_mb is None else size_max_mb * 1024 * 1024, _parse_date_start(date_from), _parse_date_end(date_to))
+    except Exception:
+        rel, entries = "", list_dir_entries(current_user(), "", sort, order)
+        flash("Could not open that folder.")
+    parent = "/".join(rel.split("/")[:-1]) if rel else ""
+    return render_template("files.html", entries=entries, relpath=rel, parent_relpath=parent, sort=sort, order=order, query=query, category=category, categories=FILE_CATEGORIES, size_min=size_min_mb or "", size_max="" if size_max_mb is None else size_max_mb, date_from=date_from, date_to=date_to, folder_choices=_all_user_folders(current_user()), storage=_storage_stats(current_user()))
+
+
+@app.route("/mkdir", methods=["POST"])
+@login_required
+def mkdir():
+    rel = request.form.get("p", "") or ""
+    try:
+        rel = safe_relpath(rel); name = _validate_entry_name(request.form.get("name", "")); target = os.path.join(abs_user_path(current_user(), rel), name)
+        if os.path.exists(target): raise FileExistsError
+        os.makedirs(target)
+        item_rel = safe_relpath(f"{rel}/{name}" if rel else name)
+        _log_file_activity(current_user(), "folder_created", item_rel)
+        flash("Folder created.")
+    except FileExistsError: flash("Folder already exists.")
+    except Exception: flash("Could not create folder.")
+    return redirect(url_for("files", p=rel))
+
+
+@app.route("/upload", methods=["POST"])
+@login_required
+def upload():
+    rel = request.form.get("p", "") or ""; conflict = (request.form.get("conflict") or "keep").lower()
+    uploads = request.files.getlist("files") or request.files.getlist("file")
+    successes = 0
+    try: rel = safe_relpath(rel); dest_dir = abs_user_path(current_user(), rel); os.makedirs(dest_dir, exist_ok=True)
+    except Exception: flash("Upload failed."); return redirect(url_for("files"))
+    for f in uploads:
+        if not f or not f.filename: continue
+        try:
+            name = _validate_vault_upload_filename(f.filename, getattr(f, "mimetype", None)); size = _filestorage_size(f)
+            if size is not None and size > FILES_MAX_BYTES: raise ValueError("too_large")
+            original = os.path.join(dest_dir, name)
+            if os.path.exists(original):
+                if conflict == "cancel": continue
+                destination = original if conflict == "replace" else _unique_destination(dest_dir, name)
+            else: destination = original
+            if size is not None and not _disk_allows_upload(dest_dir, size): raise ValueError("storage")
+            written = _save_plain_upload(f, destination)
+            if written > FILES_MAX_BYTES: os.remove(destination); raise ValueError("too_large")
+            item_rel = os.path.relpath(destination, user_root(current_user())).replace(os.sep, "/")
+            _log_file_activity(current_user(), "file_uploaded", item_rel, human_size(written)); successes += 1
+        except ValueError as exc:
+            if str(exc) == "too_large": flash("File too large (maximum 10 GB).")
+            elif str(exc) == "storage": flash("Upload stopped because storage would reach 85% usage.")
+            else: flash("Upload failed.")
+        except Exception as exc: log.exception("Upload failed: %s", exc); flash("Upload failed.")
+    if successes: flash(f"Uploaded {successes} file(s).")
+    return redirect(url_for("files", p=rel))
+
+
+UPLOAD_LOCK = threading.RLock()
+
+def _upload_meta_path(upload_id: str) -> str: return os.path.join(TMP_UPLOAD_DIR, f"{upload_id}.json")
+def _upload_tmp_path(upload_id: str) -> str: return os.path.join(TMP_UPLOAD_DIR, f"{upload_id}.part")
+
+def _cleanup_stale_file_uploads(max_age: int = 24 * 60 * 60) -> None:
+    cutoff = time.time() - max_age
+    os.makedirs(TMP_UPLOAD_DIR, exist_ok=True)
+    for name in os.listdir(TMP_UPLOAD_DIR):
+        if not (name.endswith(".part") or name.endswith(".json") or name.startswith("vault-download-")): continue
+        path = os.path.join(TMP_UPLOAD_DIR, name)
+        try:
+            if os.path.getmtime(path) < cutoff: os.remove(path)
+        except Exception: pass
+
+
+@app.route("/api/upload/init", methods=["POST"])
+@login_required
+def api_upload_init():
+    _cleanup_stale_file_uploads()
+    data = request.get_json(silent=True) or {}
+    try:
+        rel = safe_relpath(data.get("p", "") or ""); filename = _validate_vault_upload_filename((data.get("filename") or "").strip()); total = int(data.get("total_chunks") or 0); total_size = int(data.get("total_size") or 0)
+    except Exception: return jsonify({"ok": False, "error": "bad_request"}), 400
+    conflict = (data.get("conflict") or "keep").lower()
+    if conflict not in ("keep", "replace", "cancel"): conflict = "keep"
+    expected = max(1, (total_size + FILE_UPLOAD_CHUNK_BYTES - 1) // FILE_UPLOAD_CHUNK_BYTES)
+    if not filename or total != expected or total > 5000 or total_size < 0: return jsonify({"ok": False, "error": "bad_request"}), 400
+    if total_size > FILES_MAX_BYTES: return jsonify({"ok": False, "error": "too_large", "max": FILES_MAX_BYTES}), 413
+    dest_dir = abs_user_path(current_user(), rel); os.makedirs(dest_dir, exist_ok=True)
+    original = os.path.join(dest_dir, filename)
+    if os.path.exists(original):
+        if conflict == "cancel": return jsonify({"ok": False, "error": "exists"}), 409
+        destination = original if conflict == "replace" else _unique_destination(dest_dir, filename)
+    else: destination = original
+    if not _disk_allows_upload(dest_dir, total_size): return jsonify({"ok": False, "error": "storage_full"}), 507
+    upload_id = secrets.token_urlsafe(24)
+    meta = {"u": current_user(), "p": rel, "filename": os.path.basename(destination), "destination": destination, "replace": conflict == "replace", "total_chunks": total, "total_size": total_size, "received": 0, "created_at": now_z()}
+    os.makedirs(TMP_UPLOAD_DIR, exist_ok=True)
+    temp_meta = _upload_meta_path(upload_id) + ".tmp"
+    with open(temp_meta, "w", encoding="utf-8") as fh: json.dump(meta, fh)
+    os.replace(temp_meta, _upload_meta_path(upload_id))
+    return jsonify({"ok": True, "upload_id": upload_id, "filename": meta["filename"]})
+
+
+@app.route("/api/upload/cancel", methods=["POST"])
+@login_required
+def api_upload_cancel():
+    data = request.get_json(silent=True) or {}
+    upload_id = (data.get("upload_id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", upload_id):
+        return jsonify({"ok": False, "error": "bad_request"}), 400
+    meta_path = _upload_meta_path(upload_id)
+    with UPLOAD_LOCK:
+        try:
+            meta = json.loads(open(meta_path, "r", encoding="utf-8").read())
+        except Exception:
+            meta = None
+        if meta and meta.get("u") != current_user():
+            return jsonify({"ok": False, "error": "forbidden"}), 403
+        for fp in (_upload_tmp_path(upload_id), meta_path, meta_path + ".tmp"):
+            try:
+                if os.path.exists(fp):
+                    os.remove(fp)
+            except Exception:
+                pass
+    return jsonify({"ok": True})
+
+
+@app.route("/api/upload/chunk", methods=["POST"])
+@login_required
+def api_upload_chunk():
+    upload_id = (request.form.get("upload_id") or "").strip()
+    try: idx = int(request.form.get("index") or 0); total = int(request.form.get("total") or 0)
+    except Exception: return jsonify({"ok": False, "error": "bad_request"}), 400
+    chunk = request.files.get("chunk")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,128}", upload_id or "") or chunk is None: return jsonify({"ok": False, "error": "bad_request"}), 400
+    meta_path = _upload_meta_path(upload_id)
+    with UPLOAD_LOCK:
+        try: meta = json.loads(open(meta_path, "r", encoding="utf-8").read())
+        except Exception: return jsonify({"ok": False, "error": "not_found"}), 404
+        if meta.get("u") != current_user(): return jsonify({"ok": False, "error": "forbidden"}), 403
+        if total != int(meta.get("total_chunks") or 0) or idx != int(meta.get("received") or 0): return jsonify({"ok": False, "error": "out_of_order", "expected": int(meta.get("received") or 0)}), 409
+        tmp_path = _upload_tmp_path(upload_id); mode = "ab" if os.path.exists(tmp_path) else "wb"
+        with open(tmp_path, mode) as out: shutil.copyfileobj(chunk.stream, out, length=8 * 1024 * 1024)
+        written = os.path.getsize(tmp_path)
+        if written > int(meta.get("total_size") or 0) or written > FILES_MAX_BYTES or not _disk_allows_upload(os.path.dirname(meta["destination"]), int(meta["total_size"]), written):
+            for fp in (tmp_path, meta_path):
+                try: os.remove(fp)
+                except Exception: pass
+            return jsonify({"ok": False, "error": "storage_or_size"}), 507
+        meta["received"] = idx + 1
+        temp_meta = meta_path + ".tmp"
+        with open(temp_meta, "w", encoding="utf-8") as fh: json.dump(meta, fh)
+        os.replace(temp_meta, meta_path)
+        done = meta["received"] >= total
+        if done:
+            if written != int(meta.get("total_size") or 0): return jsonify({"ok": False, "error": "size_mismatch"}), 400
+            destination = meta["destination"]
+            if os.path.exists(destination) and not meta.get("replace"):
+                destination = _unique_destination(os.path.dirname(destination), os.path.basename(destination))
+            os.replace(tmp_path, destination); os.remove(meta_path)
+            item_rel = os.path.relpath(destination, user_root(current_user())).replace(os.sep, "/")
+            _log_file_activity(current_user(), "file_uploaded", item_rel, human_size(written))
+        return jsonify({"ok": True, "done": done, "received": meta["received"], "total": total})
+
+
+@app.route("/files/rename", methods=["GET", "POST"])
+@login_required
+def file_rename():
+    rel = request.values.get("p", "") or ""
+    try:
+        rel = safe_relpath(rel); source = abs_user_path(current_user(), rel)
+        if not rel or not os.path.exists(source): raise ValueError
+    except Exception: abort(404)
+    parent = "/".join(rel.split("/")[:-1])
+    if request.method == "POST":
+        try:
+            new_name = _validate_entry_name(request.form.get("new_name", "")); destination = os.path.join(os.path.dirname(source), new_name)
+            if os.path.exists(destination): raise FileExistsError
+            os.rename(source, destination); new_rel = safe_relpath(f"{parent}/{new_name}" if parent else new_name); _remap_file_metadata(current_user(), rel, new_rel); _log_file_activity(current_user(), "entry_renamed", new_rel, f"from /{rel}"); flash("Entry renamed."); return redirect(url_for("files", p=parent))
+        except FileExistsError: flash("An entry with that name already exists.")
+        except Exception: flash("Rename failed.")
+    return render_template("file_rename.html", relpath=rel, parent_relpath=parent, name=os.path.basename(source))
+
+
+@app.route("/files/move", methods=["GET", "POST"])
+@login_required
+def file_move():
+    rel = request.values.get("p", "") or ""
+    try:
+        rel = safe_relpath(rel); source = abs_user_path(current_user(), rel)
+        if not rel or not os.path.exists(source): raise ValueError
+    except Exception: abort(404)
+    parent = "/".join(rel.split("/")[:-1])
+    if request.method == "POST":
+        try:
+            destination_rel = safe_relpath(request.form.get("destination", "") or ""); destination_dir = abs_user_path(current_user(), destination_rel)
+            if not os.path.isdir(destination_dir): raise ValueError
+            if os.path.isdir(source) and (destination_dir == source or destination_dir.startswith(source + os.sep)): raise ValueError("inside_self")
+            destination = os.path.join(destination_dir, os.path.basename(source))
+            if os.path.exists(destination): raise FileExistsError
+            shutil.move(source, destination); new_rel = safe_relpath(f"{destination_rel}/{os.path.basename(source)}" if destination_rel else os.path.basename(source)); _remap_file_metadata(current_user(), rel, new_rel); _log_file_activity(current_user(), "entry_moved", new_rel, f"from /{rel}"); flash("Entry moved."); return redirect(url_for("files", p=destination_rel))
+        except FileExistsError: flash("An entry with that name already exists in the destination.")
+        except Exception: flash("Move failed.")
+    return render_template("file_move.html", relpath=rel, parent_relpath=parent, folder_choices=_all_user_folders(current_user(), rel if os.path.isdir(source) else ""))
+
+
+@app.route("/delete", methods=["POST"])
+@login_required
+def delete():
+    rel = request.form.get("p", "") or ""; parent = ""
+    try:
+        rel = safe_relpath(rel); parent = "/".join(rel.split("/")[:-1]) if rel else ""
+        if not rel: raise ValueError("root")
+        target = abs_user_path(current_user(), rel)
+        if os.path.isdir(target): shutil.rmtree(target)
+        else: os.remove(target)
+        _delete_file_metadata(current_user(), rel); _log_file_activity(current_user(), "entry_deleted", rel); flash("Entry deleted.")
+    except Exception: flash("Delete failed.")
+    return redirect(url_for("files", p=parent))
+
+
+def _zip_paths(owner: str, relpaths: List[str], archive_label: str) -> str:
+    os.makedirs(TMP_UPLOAD_DIR, exist_ok=True)
+    estimated = 0
+    for rel in relpaths:
+        target = abs_user_path(owner, safe_relpath(rel))
+        if os.path.isdir(target):
+            estimated += _folder_size(target)
+        elif os.path.isfile(target):
+            estimated += os.path.getsize(target)
+    usage = shutil.disk_usage(TMP_UPLOAD_DIR)
+    # ZIP creation needs temporary local space. Use a conservative source-size estimate.
+    if estimated > usage.free or (usage.total and ((usage.used + estimated) / usage.total) >= 0.95):
+        raise OSError("Not enough temporary storage to create ZIP")
+    fd, zip_path = tempfile.mkstemp(prefix="vault-download-", suffix=".zip", dir=TMP_UPLOAD_DIR); os.close(fd)
+    root = user_root(owner)
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
+        for rel in relpaths:
+            rel = safe_relpath(rel); target = abs_user_path(owner, rel)
+            if not os.path.exists(target): continue
+            if os.path.isfile(target):
+                arcname = rel or os.path.basename(target)
+                if is_encrypted_file(target):
+                    with archive.open(arcname, "w") as out:
+                        for block in aesgcm_decrypt_generator(target): out.write(block)
+                else: archive.write(target, arcname=arcname)
+            else:
+                base_parent = os.path.dirname(target)
+                for current, dirs, files_ in os.walk(target, followlinks=False):
+                    dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(current, d))]
+                    for name in files_:
+                        fp = os.path.join(current, name)
+                        if os.path.islink(fp): continue
+                        arcname = os.path.relpath(fp, base_parent).replace(os.sep, "/")
+                        if is_encrypted_file(fp):
+                            with archive.open(arcname, "w") as out:
+                                for block in aesgcm_decrypt_generator(fp): out.write(block)
+                        else: archive.write(fp, arcname=arcname)
+    return zip_path
+
+
+def _send_temporary_zip(zip_path: str, download_name: str):
+    response = send_file(zip_path, as_attachment=True, download_name=download_name, conditional=True, max_age=0)
+    response.headers["Cache-Control"] = "no-store"
+    def cleanup():
+        try:
+            if os.path.exists(zip_path):
+                os.remove(zip_path)
+        except Exception:
+            pass
+    response.call_on_close(cleanup)
+    return response
+
+
+@app.route("/files/bulk", methods=["POST"])
+@login_required
+def file_bulk_action():
+    entries = list(dict.fromkeys(request.form.getlist("entry")))[:500]; action = request.form.get("action", "download"); return_p = safe_relpath(request.form.get("return_p", "") or "")
+    if not entries: flash("Select at least one entry."); return redirect(url_for("files", p=return_p))
+    if action == "download":
+        try:
+            path = _zip_paths(current_user(), entries, "selected")
+        except Exception:
+            flash("Not enough temporary storage to create the ZIP archive.")
+            return redirect(url_for("files", p=return_p))
+        _log_file_activity(current_user(), "bulk_download", return_p, f"{len(entries)} entries")
+        return _send_temporary_zip(path, "ButSystem-selected-files.zip")
+    if action == "delete":
+        count = 0
+        for rel in entries:
+            try:
+                rel = safe_relpath(rel); target = abs_user_path(current_user(), rel)
+                if os.path.isdir(target): shutil.rmtree(target)
+                else: os.remove(target)
+                _delete_file_metadata(current_user(), rel); count += 1
+            except Exception: pass
+        _log_file_activity(current_user(), "bulk_delete", return_p, f"{count} entries"); flash(f"Deleted {count} entries."); return redirect(url_for("files", p=return_p))
+    if action == "move":
+        destination_rel = safe_relpath(request.form.get("destination", "") or ""); destination_dir = abs_user_path(current_user(), destination_rel); count = 0
+        if not os.path.isdir(destination_dir): flash("Invalid destination."); return redirect(url_for("files", p=return_p))
+        for rel in entries:
+            try:
+                rel = safe_relpath(rel); source = abs_user_path(current_user(), rel)
+                if os.path.isdir(source) and (destination_dir == source or destination_dir.startswith(source + os.sep)): continue
+                destination = _unique_destination(destination_dir, os.path.basename(source)); shutil.move(source, destination); new_rel = os.path.relpath(destination, user_root(current_user())).replace(os.sep, "/"); _remap_file_metadata(current_user(), rel, new_rel); count += 1
+            except Exception: pass
+        _log_file_activity(current_user(), "bulk_move", destination_rel, f"{count} entries"); flash(f"Moved {count} entries."); return redirect(url_for("files", p=destination_rel))
+    flash("Unknown bulk action."); return redirect(url_for("files", p=return_p))
+
+
+@app.route("/download")
+@login_required
+def download():
+    rel = request.args.get("p", "") or ""
+    try:
+        rel = safe_relpath(rel); target = abs_user_path(current_user(), rel)
+        if not rel or not os.path.exists(target): abort(404)
+        if os.path.isdir(target):
+            zip_path = _zip_paths(current_user(), [rel], os.path.basename(target)); _log_file_activity(current_user(), "folder_downloaded", rel); return _send_temporary_zip(zip_path, os.path.basename(target) + ".zip")
+        mime = guess_mime(os.path.basename(target)); _log_file_activity(current_user(), "file_downloaded", rel, human_size(os.path.getsize(target)))
+        if is_encrypted_file(target):
+            response = Response(aesgcm_decrypt_generator(target), mimetype=mime); response.headers["Content-Disposition"] = f'attachment; filename="{os.path.basename(target)}"'
+        else: response = send_file(target, mimetype=mime, as_attachment=True, download_name=os.path.basename(target), conditional=True, max_age=0)
+        response.headers["Cache-Control"] = "no-store"; return response
+    except Exception as exc:
+        if getattr(exc, "code", None) == 404: raise
+        log.exception("Download failed: %s", exc); flash("Download failed."); return redirect(url_for("files"))
+
+
+@app.route("/files/details")
+@login_required
+def file_details():
+    rel = request.args.get("p", "") or ""
+    try:
+        rel = safe_relpath(rel); target = abs_user_path(current_user(), rel); st = os.stat(target)
+        if not rel: raise ValueError
+    except Exception: abort(404)
+    is_dir = os.path.isdir(target); size = _folder_size(target) if is_dir else st.st_size; category = _file_category(target, is_dir)
+    checksum = _sha256_file(target) if request.args.get("checksum") == "1" and not is_dir else ""
+    conn = db_connect(); comments = conn.execute("SELECT id, author, body, created_at FROM file_comments WHERE owner=? AND relpath=? ORDER BY id DESC", (current_user(), rel)).fetchall(); shares_rows = conn.execute("SELECT id, token, pw_hash, expires_at FROM file_shares WHERE owner=? AND relpath=? AND revoked=0 ORDER BY id DESC", (current_user(), rel)).fetchall(); conn.close()
+    now = datetime.now(timezone.utc)
+    shares = []
+    for row in shares_rows:
+        expired = False
+        try: expired = bool(row["expires_at"] and datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")) <= now)
+        except Exception: expired = False
+        if not expired: shares.append(type("Obj", (), {"id": row["id"], "url": url_for("public_share", token=row["token"], _external=True), "protected": bool(row["pw_hash"]), "expires_at": row["expires_at"]})())
+    info = type("Obj", (), {"name": os.path.basename(target), "is_dir": is_dir, "kind": "Folder" if is_dir else "File", "category": _category_label(category), "mime": "inode/directory" if is_dir else guess_mime(target), "size": size, "size_h": human_size(size), "created": datetime.fromtimestamp(getattr(st, "st_birthtime", st.st_ctime)).isoformat(sep=" ", timespec="seconds"), "modified": datetime.fromtimestamp(st.st_mtime).isoformat(sep=" ", timespec="seconds")})()
+    return render_template("file_details.html", relpath=rel, parent_relpath="/".join(rel.split("/")[:-1]), info=info, checksum=checksum, comments=comments, shares=shares)
+
+
+@app.route("/files/comments/add", methods=["POST"])
+@login_required
+def file_comment_add():
+    rel = safe_relpath(request.form.get("p", "") or ""); body = (request.form.get("body") or "").strip()
+    try:
+        if not body or len(body) > 2000 or not os.path.exists(abs_user_path(current_user(), rel)): raise ValueError
+        conn = db_connect(); conn.execute("INSERT INTO file_comments(owner, relpath, author, body, created_at) VALUES(?,?,?,?,?)", (current_user(), rel, current_user(), body, now_z())); conn.commit(); conn.close(); _log_file_activity(current_user(), "comment_added", rel); flash("Comment added.")
+    except Exception: flash("Could not add comment.")
+    return redirect(url_for("file_details", p=rel))
+
+
+@app.route("/files/comments/<int:cid>/delete", methods=["POST"])
+@login_required
+def file_comment_delete(cid: int):
+    rel = safe_relpath(request.form.get("p", "") or ""); conn = db_connect(); conn.execute("DELETE FROM file_comments WHERE id=? AND owner=?", (cid, current_user())); conn.commit(); conn.close(); _log_file_activity(current_user(), "comment_deleted", rel); flash("Comment deleted."); return redirect(url_for("file_details", p=rel))
+
+
+@app.route("/files/share/create", methods=["POST"])
+@login_required
+def file_share_create():
+    rel = safe_relpath(request.form.get("p", "") or "")
+    try:
+        if not rel or not os.path.exists(abs_user_path(current_user(), rel)): raise ValueError
+        hours = max(1, min(720, int(request.form.get("hours") or 24))); password = request.form.get("password") or ""; token = secrets.token_urlsafe(32); expires = (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat(timespec="seconds").replace("+00:00", "Z")
+        conn = db_connect(); conn.execute("INSERT INTO file_shares(token, owner, relpath, pw_hash, expires_at, created_at, revoked) VALUES(?,?,?,?,?,?,0)", (token, current_user(), rel, generate_password_hash(password) if password else None, expires, now_z())); conn.commit(); conn.close(); _log_file_activity(current_user(), "share_created", rel, f"expires {expires}"); flash("Share link created.")
+    except Exception: flash("Could not create share link.")
+    return redirect(url_for("file_details", p=rel))
+
+
+@app.route("/files/share/<int:sid>/revoke", methods=["POST"])
+@login_required
+def file_share_revoke(sid: int):
+    conn = db_connect(); row = conn.execute("SELECT relpath FROM file_shares WHERE id=? AND owner=?", (sid, current_user())).fetchone(); conn.execute("UPDATE file_shares SET revoked=1 WHERE id=? AND owner=?", (sid, current_user())); conn.commit(); conn.close(); rel = row["relpath"] if row else ""; _log_file_activity(current_user(), "share_revoked", rel); flash("Share link revoked."); return redirect(url_for("file_details", p=rel) if rel else url_for("files"))
+
+
+def _load_public_share(token: str):
+    conn = db_connect(); row = conn.execute("SELECT * FROM file_shares WHERE token=? AND revoked=0", (token,)).fetchone(); conn.close()
+    if not row: return None
+    try:
+        if row["expires_at"] and datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")) <= datetime.now(timezone.utc): return None
+        target = abs_user_path(row["owner"], row["relpath"])
+        if not os.path.exists(target): return None
+    except Exception: return None
+    return row, target
+
+
+@app.route("/s/<token>", methods=["GET", "POST"])
+def public_share(token: str):
+    loaded = _load_public_share(token)
+    if not loaded: abort(404)
+    row, target = loaded; access_key = "share:" + token
+    locked = bool(row["pw_hash"] and not session.get(access_key))
+    if request.method == "POST" and locked:
+        try:
+            limited = _rate_limit_hit("share_password", f"{token}:{_client_ip()}", 10, 10 * 60)
+        except Exception:
+            limited = False
+        if limited:
+            abort(429)
+        if check_password_hash(row["pw_hash"], request.form.get("password") or ""):
+            session[access_key] = True
+            locked = False
+        else:
+            flash("Incorrect password.")
+    size = _folder_size(target) if os.path.isdir(target) else os.path.getsize(target)
+    return render_template("public_share.html", locked=locked, token=token, name=os.path.basename(target), kind="Folder" if os.path.isdir(target) else "File", size_h=human_size(size), expires_at=row["expires_at"])
+
+
+@app.route("/s/<token>/download")
+def public_share_download(token: str):
+    loaded = _load_public_share(token)
+    if not loaded: abort(404)
+    row, target = loaded
+    if row["pw_hash"] and not session.get("share:" + token): return redirect(url_for("public_share", token=token))
+    if os.path.isdir(target):
+        path = _zip_paths(row["owner"], [row["relpath"]], os.path.basename(target)); _log_file_activity(row["owner"], "share_folder_downloaded", row["relpath"], actor="public"); return _send_temporary_zip(path, os.path.basename(target) + ".zip")
+    _log_file_activity(row["owner"], "share_file_downloaded", row["relpath"], actor="public")
+    if is_encrypted_file(target):
+        response = Response(aesgcm_decrypt_generator(target), mimetype=guess_mime(target)); response.headers["Content-Disposition"] = f'attachment; filename="{os.path.basename(target)}"'; return response
+    return send_file(target, as_attachment=True, download_name=os.path.basename(target), conditional=True, max_age=0)
+
+
+@app.route("/files/activity")
+@login_required
+def file_activity():
+    conn = db_connect(); activity = conn.execute("SELECT action, relpath, detail, created_at FROM file_activity WHERE owner=? ORDER BY id DESC LIMIT 300", (current_user(),)).fetchall(); conn.close(); return render_template("file_activity.html", activity=activity)
+
+
+@app.route("/view")
+@login_required
+def view_file():
+    rel = request.args.get("p", "") or ""
+    try:
+        rel = safe_relpath(rel); target = abs_user_path(current_user(), rel)
+        if os.path.isdir(target) or not os.path.exists(target): abort(404)
+        filename = os.path.basename(target); mime = guess_mime(filename); inline_ok = is_inline_safe(mime, filename)
+        if is_encrypted_file(target): response = Response(aesgcm_decrypt_generator(target), mimetype=mime if inline_ok else "application/octet-stream")
+        else: response = send_file(target, mimetype=mime if inline_ok else "application/octet-stream", as_attachment=not inline_ok, conditional=True, max_age=0)
+        response.headers["Content-Disposition"] = f'{"inline" if inline_ok else "attachment"}; filename="{filename}"'; response.headers["Cache-Control"] = "no-store"; return response
+    except Exception as exc:
+        if getattr(exc, "code", None) == 404: raise
+        log.exception("View failed: %s", exc); flash("Open failed."); return redirect(url_for("files"))
+
+
+# ---------------------------
+# Admin panel (kick / delete users)
+# ---------------------------
+
+@app.route("/admin")
+@login_required
+def admin_panel():
+    """admin_panel.
+
+Admin-only route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    require_admin()
+    conn = db_connect()
+    rows = conn.execute("SELECT username, is_admin, created_at FROM users ORDER BY is_admin DESC, username ASC").fetchall()
+    devreq = conn.execute("SELECT id, username, device_fp, requested_ip, requested_at, status FROM device_access_requests WHERE status='pending' ORDER BY id DESC LIMIT 200").fetchall()
+    conn.close()
+    class Obj:
+        def __init__(self, d):
+            """__init__.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    self: Parameter.
+    d: Parameter.
+
+Returns:
+    Varies.
+"""
+            self.__dict__.update(d)
+    return render_template("admin.html", title="Admin", users=[Obj(dict(r)) for r in rows], devreq=[Obj(dict(r)) for r in (devreq or [])], me=current_user())
+
+@app.route("/admin/logs")
+@login_required
+def admin_logs():
+    require_admin()
+    selected_name = os.path.basename((request.args.get("name") or "").strip())
+    files = []
+    try:
+        for name in sorted(os.listdir(LOG_DIR)):
+            path = os.path.join(LOG_DIR, name)
+            if os.path.isfile(path):
+                files.append({"name": name, "size": os.path.getsize(path)})
+    except Exception:
+        files = []
+    selected_content = ""
+    if selected_name:
+        path = os.path.join(LOG_DIR, selected_name)
+        if os.path.isfile(path):
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as f:
+                    selected_content = f.read()[-200000:]
+            except Exception as e:
+                selected_content = f"Could not read log: {e}"
+    return render_template("admin_logs.html", title="Admin logs", files=files, selected_name=selected_name, selected_content=selected_content)
+
+
+
+
+@app.route("/admin/device_approve", methods=["POST"])
+@login_required
+def admin_device_approve():
+    require_admin()
+    try:
+        log_security_event("admin_action", detail="approve_device_request", username=current_user(), level="info")
+    except Exception:
+        pass
+    rid = (request.form.get("req_id") or "").strip()
+    if not rid.isdigit():
+        return redirect(url_for("admin_panel"))
+    conn = db_connect()
+    row = conn.execute("SELECT id, username, device_fp, status FROM device_access_requests WHERE id=?", (int(rid),)).fetchone()
+    if not row:
+        conn.close()
+        flash("Request not found.")
+        return redirect(url_for("admin_panel"))
+    if row["status"] != "pending":
+        conn.close()
+        flash("Request already handled.")
+        return redirect(url_for("admin_panel"))
+    conn.execute(
+        "UPDATE device_access_requests SET status='approved', approved_by=?, approved_at=? WHERE id=?",
+        (current_user(), now_z(), int(rid))
+    )
+    conn.commit()
+    conn.close()
+    flash(f"Approved device request for @{row['username']}.")
+    return redirect(url_for("admin_panel"))
+
+@app.route("/admin/device_deny", methods=["POST"])
+@login_required
+def admin_device_deny():
+    require_admin()
+    try:
+        log_security_event("admin_action", detail="deny_device_request", username=current_user(), level="info")
+    except Exception:
+        pass
+    rid = (request.form.get("req_id") or "").strip()
+    if not rid.isdigit():
+        return redirect(url_for("admin_panel"))
+    conn = db_connect()
+    row = conn.execute("SELECT id, username, status FROM device_access_requests WHERE id=?", (int(rid),)).fetchone()
+    if not row:
+        conn.close()
+        flash("Request not found.")
+        return redirect(url_for("admin_panel"))
+    if row["status"] != "pending":
+        conn.close()
+        flash("Request already handled.")
+        return redirect(url_for("admin_panel"))
+    conn.execute(
+        "UPDATE device_access_requests SET status='denied', approved_by=?, approved_at=? WHERE id=?",
+        (current_user(), now_z(), int(rid))
+    )
+    conn.commit()
+    conn.close()
+    flash(f"Denied device request for @{row['username']}.")
+    return redirect(url_for("admin_panel"))
+
+@app.route("/admin/promote", methods=["POST"])
+@login_required
+def admin_promote():
+    """admin_promote.
+
+Admin-only route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    require_admin()
+    try:
+        log_security_event("admin_action", detail="promote_user", username=current_user(), level="info")
+    except Exception:
+        pass
+    u = (request.form.get("username") or "").strip()
+    if not u:
+        return redirect(url_for("admin_panel"))
+    # Do not promote self redundantly
+    conn = db_connect()
+    row = conn.execute("SELECT is_admin FROM users WHERE username=?", (u,)).fetchone()
+    if not row:
+        conn.close()
+        flash("User not found.")
+        return redirect(url_for("admin_panel"))
+    if int(row["is_admin"]) == 1:
+        conn.close()
+        flash("User is already an admin.")
+        return redirect(url_for("admin_panel"))
+
+    # Promote + bind to this device (admin actions are allowed only locally on the host device)
+    conn.execute("UPDATE users SET is_admin=1, admin_device_id=? WHERE username=?", (DEVICE_ID, u))
+    conn.commit()
+    conn.close()
+    flash(f"Promoted @{u} to admin.")
+    return redirect(url_for("admin_panel"))
+
+@app.route("/admin/demote", methods=["POST"])
+@login_required
+def admin_demote():
+    """admin_demote.
+
+Admin-only route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    require_admin()
+    try:
+        log_security_event("admin_action", detail="demote_user", username=current_user(), level="info")
+    except Exception:
+        pass
+    u = (request.form.get("username") or "").strip()
+    if not u:
+        return redirect(url_for("admin_panel"))
+    if u == current_user():
+        flash("You cannot demote yourself here.")
+        return redirect(url_for("admin_panel"))
+
+    conn = db_connect()
+    # Ensure we don't remove the last admin
+    admins = conn.execute("SELECT COUNT(*) AS c FROM users WHERE is_admin=1").fetchone()
+    if admins and int(admins["c"]) <= 1:
+        conn.close()
+        flash("Refusing to remove the last admin.")
+        return redirect(url_for("admin_panel"))
+
+    row = conn.execute("SELECT is_admin FROM users WHERE username=?", (u,)).fetchone()
+    if not row:
+        conn.close()
+        flash("User not found.")
+        return redirect(url_for("admin_panel"))
+    if int(row["is_admin"]) != 1:
+        conn.close()
+        flash("User is not an admin.")
+        return redirect(url_for("admin_panel"))
+
+    conn.execute("UPDATE users SET is_admin=0, admin_device_id=NULL WHERE username=?", (u,))
+    conn.commit()
+    conn.close()
+    flash(f"Removed admin from @{u}.")
+    return redirect(url_for("admin_panel"))
+
+@app.route("/admin/kick", methods=["POST"])
+@login_required
+def admin_kick_user():
+    """admin_kick_user.
+
+Admin-only route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    require_admin()
+    try:
+        log_security_event("admin_action", detail="kick_user", username=current_user(), level="info")
+    except Exception:
+        pass
+    u = (request.form.get("username") or "").strip()
+    if not u or u == current_user():
+        return redirect(url_for("admin_panel"))
+    conn = db_connect()
+    conn.execute("UPDATE users SET logout_at=? WHERE username=?", (now_z(), u))
+    conn.commit()
+    conn.close()
+    flash(f"Kicked @{u} (forced logout).")
+    return redirect(url_for("admin_panel"))
+
+@app.route("/admin/delete", methods=["POST"])
+@login_required
+def admin_delete_user():
+    """admin_delete_user.
+
+Admin-only route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    require_admin()
+    try:
+        log_security_event("admin_action", detail="delete_user", username=current_user(), level="info")
+    except Exception:
+        pass
+    u = (request.form.get("username") or "").strip()
+    if not u or u == current_user():
+        return redirect(url_for("admin_panel"))
+
+    conn = db_connect()
+    # Prevent deleting the last admin
+    if user_is_admin(u):
+        row = conn.execute("SELECT COUNT(*) AS c FROM users WHERE is_admin=1").fetchone()
+        if row and int(row["c"]) <= 1:
+            conn.close()
+            flash("Cannot delete the last admin.")
+            return redirect(url_for("admin_panel"))
+
+    # Remove account + public profile + memberships
+    conn.execute("DELETE FROM profiles WHERE username=?", (u,))
+    conn.execute("DELETE FROM group_members WHERE username=?", (u,))
+    conn.execute("DELETE FROM users WHERE username=?", (u,))
+    conn.commit()
+    conn.close()
+
+    # Also remove their vault directory (encrypted files)
+    try:
+        shutil.rmtree(user_root(u), ignore_errors=True)
+    except Exception:
+        pass
+
+    flash(f"Deleted @{u}.")
+    return redirect(url_for("admin_panel"))
+
+
+
+
+@app.route("/admin/delete_me", methods=["POST"])
+@login_required
+def admin_delete_me():
+    """Delete the currently logged-in admin account (keeps files)."""
+    require_admin()
+    try:
+        log_security_event("admin_action", detail="delete_self_admin", username=current_user(), level="info")
+    except Exception:
+        pass
+    me = current_user()
+    password = request.form.get("password") or ""
+
+    conn = db_connect()
+    row = conn.execute("SELECT pw_hash FROM users WHERE username=?", (me,)).fetchone()
+    if not row or not check_password_hash(row["pw_hash"], password):
+        conn.close()
+        flash("Wrong password.")
+        return redirect(url_for("admin_panel"))
+
+    # Remove login + public profile + memberships (DO NOT delete files on disk)
+    conn.execute("DELETE FROM profiles WHERE username=?", (me,))
+    conn.execute("DELETE FROM group_members WHERE username=?", (me,))
+    conn.execute("DELETE FROM users WHERE username=?", (me,))
+    conn.commit()
+    conn.close()
+
+    session.clear()
+    flash("Admin account deleted. If no admins remain, restart to create a new admin.")
+    return redirect(url_for("login"))
+
+@app.route("/admin/self_destruct", methods=["POST"])
+@login_required
+def admin_self_destruct():
+    """Delete all ButSystem data from storage. Admin-only, requires creds."""
+    require_admin()
+    try:
+        log_security_event("admin_action", detail="self_destruct_attempt", username=current_user(), level="info")
+    except Exception:
+        pass
+    u = (request.form.get("username") or "").strip()
+    p = request.form.get("password") or ""
+    me = current_user()
+
+    if not u or u != me:
+        flash("Username must match your current session.")
+        return redirect(url_for("admin_panel"))
+
+    conn = db_connect()
+    row = conn.execute("SELECT pw_hash, is_admin FROM users WHERE username=?", (u,)).fetchone()
+    conn.close()
+    if not row or not int(row["is_admin"]) or not check_password_hash(row["pw_hash"], p):
+        flash("Invalid credentials.")
+        return redirect(url_for("admin_panel"))
+
+    # Safety: only delete our own app folder
+    target = os.path.abspath(BASE_DIR)
+    if os.path.basename(target) != "ButSystem" or target in ("/", "/storage", "/storage/emulated", "/storage/emulated/0", os.path.abspath(HOMEWORK_ROOT)):
+        flash("Refusing to delete an unsafe path.")
+        return redirect(url_for("admin_panel"))
+
+    try:
+        shutil.rmtree(target, ignore_errors=True)
+        try:
+            shutil.rmtree(os.path.abspath(TOR_DIR), ignore_errors=True)
+        except Exception:
+            pass
+
+    except Exception:
+        pass
+
+    session.clear()
+    flash("ButSystem deleted from storage. Server shutting down.")
+
+    # Best-effort shutdown (Werkzeug)
+    try:
+        func = request.environ.get("werkzeug.server.shutdown")
+        if func:
+            func()
+    except Exception:
+        pass
+
+    # If shutdown func isn't available, exit hard after responding.
+    def _exit_soon():
+        """_exit_soon.
+
+Internal helper function.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+        try:
+            time.sleep(1.0)
+        finally:
+            os._exit(0)
+
+    threading.Thread(target=_exit_soon, daemon=True).start()
+    return redirect(url_for("login"))
+
+
+# ---------------------------
+# Chats (DM)
+# ---------------------------
+
+def _local_time_str(utc_iso: Optional[str]) -> Optional[str]:
+    """_local_time_str.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    utc_iso: Parameter.
+
+Returns:
+    Varies.
+"""
+    if not utc_iso:
+        return None
+    try:
+        # display as-is (UTC) but friendly; device local could vary; keep consistent
+        dt = datetime.fromisoformat(utc_iso.replace("Z",""))
+        return dt.strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return utc_iso
+
+def _dm_store_voice(dm_id: int, file_storage) -> Tuple[int, str]:
+    """Store a DM voice message (plaintext on disk)."""
+    mime = _validate_chat_voice_upload(file_storage)
+    conn = db_connect()
+    cur = conn.cursor()
+    cur.execute("INSERT INTO dm_voice(dm_id, mime, stored_path, created_at) VALUES(?,?,?,?)",
+                (dm_id, mime, "PENDING", now_z()))
+    vid = cur.lastrowid
+
+    stored_path = os.path.join(ATT_DIR, f"dm_voice_{vid}.bin")
+    size = 0
+    try:
+        size = _save_plain_upload(file_storage, stored_path)
+    except Exception:
+        # Keep DB row; caller will show error.
+        conn.close()
+        raise
+
+    # Store final path immediately (no background encryption step).
+    conn.execute("UPDATE dm_voice SET stored_path=? WHERE id=?", (stored_path, vid))
+    conn.execute("UPDATE dm_messages SET has_voice=1 WHERE id=?", (dm_id,))
+    conn.commit()
+    conn.close()
+    return vid, mime
+
+
+    _save_plain_upload(file_storage, tmp_plain)
+
+    def finalize(ok: bool, err: Optional[str]):
+        """finalize.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    ok: Parameter.
+    err: Parameter.
+
+Returns:
+    Varies.
+"""
+        c = db_connect()
+        if ok and os.path.exists(stored_path):
+            c.execute("UPDATE dm_voice SET stored_path=? WHERE id=?", (stored_path, vid))
+        c.commit()
+        c.close()
+
+    _bg_encrypt_file(tmp_plain, stored_path, finalize)
+
+    conn.execute("UPDATE dm_messages SET has_voice=1 WHERE id=?", (dm_id,))
+    conn.commit()
+    conn.close()
+    return vid, mime
+
+
+def _dm_store_file(dm_id: int, file_storage) -> Dict[str, str]:
+    """Store a regular DM attachment (plaintext on disk)."""
+    filename, mime = _validate_chat_file_upload(file_storage)
+
+    conn = db_connect()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO dm_files(dm_id, filename, mime, stored_path, size, created_at) VALUES(?,?,?,?,?,?)",
+        (dm_id, filename, mime, "PENDING", 0, now_z())
+    )
+    fid = cur.lastrowid
+
+    stored_path = os.path.join(DM_FILES_DIR, f"dm_file_{fid}.bin")
+
+    # Save upload bytes directly (no background encryption).
+    size = _save_plain_upload(file_storage, stored_path)
+    if int(size) > CHAT_MAX_BYTES:
+        try:
+            os.remove(stored_path)
+        except Exception:
+            pass
+        conn.execute("DELETE FROM dm_files WHERE id=?", (fid,))
+        conn.execute("UPDATE dm_messages SET has_file=0 WHERE id=?", (dm_id,))
+        conn.commit()
+        conn.close()
+        raise ValueError("too_large")
+
+    conn.execute("UPDATE dm_files SET stored_path=?, size=? WHERE id=?", (stored_path, int(size), fid))
+    conn.execute("UPDATE dm_messages SET has_file=1 WHERE id=?", (dm_id,))
+    conn.commit()
+    conn.close()
+
+    return {"id": fid, "mime": mime, "filename": filename, "size": int(size)}
+
+
+def _discussion_store_voice_tx(conn, msg_id: int, file_storage) -> Tuple[int, str, str]:
+    """Store a discussion voice message atomically within an existing DB transaction."""
+    mime = _validate_chat_voice_upload(file_storage)
+    cur = conn.cursor()
+    cur.execute("INSERT INTO discussion_voice(msg_id, mime, stored_path, created_at) VALUES(?,?,?,?)",
+                (msg_id, mime, "PENDING", now_z()))
+    vid = cur.lastrowid
+    stored_path = os.path.join(ATT_DIR, f"discussion_voice_{vid}.bin")
+    size = _save_plain_upload(file_storage, stored_path)
+    if int(size) > CHAT_MAX_BYTES:
+        try:
+            os.remove(stored_path)
+        except Exception:
+            pass
+        raise ValueError("too_large")
+    conn.execute("UPDATE discussion_voice SET stored_path=? WHERE id=?", (stored_path, vid))
+    conn.execute("UPDATE discussion_messages SET has_voice=1 WHERE id=?", (msg_id,))
+    return vid, mime, stored_path
+
+
+def _discussion_store_file_tx(conn, msg_id: int, file_storage) -> Dict[str, Any]:
+    """Store a discussion file attachment atomically within an existing DB transaction."""
+    filename, mime = _validate_chat_file_upload(file_storage)
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO discussion_files(msg_id, filename, mime, stored_path, size, created_at) VALUES(?,?,?,?,?,?)",
+        (msg_id, filename, mime, "PENDING", 0, now_z()),
+    )
+    fid = cur.lastrowid
+    stored_path = os.path.join(DISC_FILES_DIR, f"discussion_file_{fid}.bin")
+    size = _save_plain_upload(file_storage, stored_path)
+    if int(size) > CHAT_MAX_BYTES:
+        try:
+            os.remove(stored_path)
+        except Exception:
+            pass
+        raise ValueError("too_large")
+    conn.execute(
+        "UPDATE discussion_files SET stored_path=?, size=?, mime=?, filename=? WHERE id=?",
+        (stored_path, int(size), mime, filename, fid),
+    )
+    conn.execute("UPDATE discussion_messages SET has_file=1 WHERE id=?", (msg_id,))
+    return {"id": fid, "mime": mime, "filename": filename, "size": int(size), "stored_path": stored_path}
+
+
+def _discussion_store_remote_gif_tx(conn, msg_id: int, gif_url: str) -> Dict[str, Any]:
+    """Download and store a remote GIF/clip for discussion within an existing DB transaction."""
+    gif_url = (gif_url or "").strip()
+    if not gif_url:
+        raise ValueError("Empty gif url")
+    u = urllib.parse.urlparse(gif_url)
+    if u.scheme not in ("http", "https"):
+        raise ValueError("GIF url must be http(s)")
+
+    _validate_remote_media_url(gif_url)
+
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO discussion_files(msg_id, filename, mime, stored_path, size, created_at) VALUES(?,?,?,?,?,?)",
+        (msg_id, "gif.gif", "image/gif", "PENDING", 0, now_z()),
+    )
+    fid = cur.lastrowid
+    stored_path = os.path.join(DISC_FILES_DIR, f"discussion_file_{fid}.bin")
+
+    max_bytes = CHAT_MAX_BYTES  # 33 MB
+    size = 0
+    mime = "image/gif"
+    filename = "gif.gif"
+
+    req = urllib.request.Request(
+        gif_url,
+        headers={
+            "User-Agent": "ButSystem/1.0 (+https://example.invalid)",
+            "Accept": "image/gif,image/*,video/*,*/*;q=0.8",
+        },
+        method="GET",
+    )
+    with _safe_urlopen(req, timeout=12) as resp:
+        ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype:
+            mime = ctype
+        if not (mime == "image/gif" or mime.startswith("video/")):
+            path = (u.path or "").lower()
+            if not (path.endswith(".gif") or path.endswith(".mp4") or path.endswith(".webm")):
+                raise ValueError(f"Unsupported GIF mime: {mime}")
+            if path.endswith(".mp4"):
+                mime = "video/mp4"
+            elif path.endswith(".webm"):
+                mime = "video/webm"
+            else:
+                mime = "image/gif"
+
+        if mime == "image/gif":
+            filename = f"gif_{fid}.gif"
+        elif mime == "video/mp4":
+            filename = f"gif_{fid}.mp4"
+        elif mime == "video/webm":
+            filename = f"gif_{fid}.webm"
+        else:
+            filename = f"file_{fid}"
+
+        with open(stored_path, "wb") as f:
+            while True:
+                chunk = resp.read(64 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ValueError("GIF too large")
+                f.write(chunk)
+
+    conn.execute(
+        "UPDATE discussion_files SET stored_path=?, size=?, mime=?, filename=? WHERE id=?",
+        (stored_path, int(size), mime, filename, fid),
+    )
+    conn.execute("UPDATE discussion_messages SET has_file=1 WHERE id=?", (msg_id,))
+    return {"id": fid, "mime": mime, "filename": filename, "size": int(size), "stored_path": stored_path}
+
+def _dm_store_voice_tx(conn, dm_id: int, file_storage) -> Tuple[int, str, str]:
+    """Store a DM voice message using an existing DB connection/transaction.
+
+    This prevents a race where other clients can see the message before the attachment
+    is saved/linked, which previously caused "blank" voice/file rows until a refresh.
+    """
+    mime = _validate_chat_voice_upload(file_storage)
+    cur = conn.cursor()
+    cur.execute("INSERT INTO dm_voice(dm_id, mime, stored_path, created_at) VALUES(?,?,?,?)",
+                (dm_id, mime, "PENDING", now_z()))
+    vid = cur.lastrowid
+    stored_path = os.path.join(ATT_DIR, f"dm_voice_{vid}.bin")
+    size = _save_plain_upload(file_storage, stored_path)
+    if int(size) > CHAT_MAX_BYTES:
+        try:
+            os.remove(stored_path)
+        except Exception:
+            pass
+        raise ValueError("too_large")
+    conn.execute("UPDATE dm_voice SET stored_path=? WHERE id=?", (stored_path, vid))
+    conn.execute("UPDATE dm_messages SET has_voice=1 WHERE id=?", (dm_id,))
+    return vid, mime, stored_path
+
+
+def _dm_store_file_tx(conn, dm_id: int, file_storage) -> Dict[str, Any]:
+    """Store a DM attachment using an existing DB connection/transaction."""
+    filename, mime = _validate_chat_file_upload(file_storage)
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO dm_files(dm_id, filename, mime, stored_path, size, created_at) VALUES(?,?,?,?,?,?)",
+        (dm_id, filename, mime, "PENDING", 0, now_z())
+    )
+    fid = cur.lastrowid
+    stored_path = os.path.join(DM_FILES_DIR, f"dm_file_{fid}.bin")
+    size = _save_plain_upload(file_storage, stored_path)
+    if int(size) > CHAT_MAX_BYTES:
+        try:
+            os.remove(stored_path)
+        except Exception:
+            pass
+        conn.execute("DELETE FROM dm_files WHERE id=?", (fid,))
+        raise ValueError("too_large")
+    conn.execute("UPDATE dm_files SET stored_path=?, size=? WHERE id=?", (stored_path, int(size), fid))
+    conn.execute("UPDATE dm_messages SET has_file=1 WHERE id=?", (dm_id,))
+    return {"id": fid, "mime": mime, "filename": filename, "size": int(size), "stored_path": stored_path}
+
+
+
+def _validate_remote_media_url(url: str):
+    """Validate a remote media URL to reduce SSRF risk.
+
+    We block localhost/private/link-local/reserved IPs (including via DNS),
+    and we only allow http(s) URLs.
+    """
+    u = urllib.parse.urlparse((url or "").strip())
+    if u.scheme not in ("http", "https"):
+        raise ValueError("URL must be http(s)")
+    host = (u.hostname or "").strip().lower()
+    if not host:
+        raise ValueError("Missing host")
+    # Block obvious local hostnames
+    if host in ("localhost",) or host.endswith(".local") or host.endswith(".internal"):
+        raise ValueError("Local hostnames are not allowed")
+
+    def _bad_ip(ip: str) -> bool:
+        try:
+            a = ipaddress.ip_address(ip)
+            return (
+                a.is_private
+                or a.is_loopback
+                or a.is_link_local
+                or a.is_reserved
+                or a.is_multicast
+                or a.is_unspecified
+            )
+        except Exception:
+            return True
+
+    # If hostname is a literal IP, validate directly.
+    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", host) or ":" in host:
+        if _bad_ip(host.strip("[]")):
+            raise ValueError("Private IPs are not allowed")
+        return
+
+    # DNS resolve and block any non-public results.
+    try:
+        for fam, _, _, _, sockaddr in socket.getaddrinfo(host, None):
+            ip = sockaddr[0]
+            if _bad_ip(ip):
+                raise ValueError("Private IPs are not allowed")
+    except ValueError:
+        raise
+    except Exception:
+        # If we cannot resolve safely, reject.
+        raise ValueError("Unresolvable host")
+
+class _SafeHTTPRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Let urllib build the redirected request, then validate the target.
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is None:
+            return None
+        _validate_remote_media_url(new_req.full_url)
+        return new_req
+
+_safe_urlopen_opener = urllib.request.build_opener(_SafeHTTPRedirectHandler())
+
+def _safe_urlopen(req: urllib.request.Request, timeout: int = 12):
+    """urlopen with strict redirect + host checks (SSRF hardening)."""
+    _validate_remote_media_url(req.full_url)
+    return _safe_urlopen_opener.open(req, timeout=timeout)
+
+def _dm_store_remote_gif_tx(conn, dm_id: int, gif_url: str) -> Dict[str, Any]:
+    """Download and store a remote GIF using an existing DB connection/transaction."""
+    gif_url = (gif_url or "").strip()
+    if not gif_url:
+        raise ValueError("Empty gif url")
+    u = urllib.parse.urlparse(gif_url)
+    if u.scheme not in ("http", "https"):
+        raise ValueError("GIF url must be http(s)")
+
+    _validate_remote_media_url(gif_url)
+
+
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO dm_files(dm_id, filename, mime, stored_path, size, created_at) VALUES(?,?,?,?,?,?)",
+        (dm_id, "gif.gif", "image/gif", "PENDING", 0, now_z())
+    )
+    fid = cur.lastrowid
+    stored_path = os.path.join(DM_FILES_DIR, f"dm_file_{fid}.bin")
+
+    max_bytes = CHAT_MAX_BYTES  # 33 MB
+    size = 0
+    mime = "image/gif"
+    filename = "gif.gif"
+
+    req = urllib.request.Request(
+        gif_url,
+        headers={
+            "User-Agent": "ButSystem/1.0 (+https://example.invalid)",
+            "Accept": "image/gif,image/*,video/*,*/*;q=0.8",
+        },
+        method="GET",
+    )
+    with _safe_urlopen(req, timeout=12) as resp:
+        ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype:
+            mime = ctype
+        if not (mime == "image/gif" or mime.startswith("video/")):
+            path = (u.path or "").lower()
+            if not (path.endswith(".gif") or path.endswith(".mp4") or path.endswith(".webm")):
+                raise ValueError(f"Unsupported GIF mime: {mime}")
+            if path.endswith(".mp4"):
+                mime = "video/mp4"
+            elif path.endswith(".webm"):
+                mime = "video/webm"
+            else:
+                mime = "image/gif"
+
+        if mime == "image/gif":
+            filename = f"gif_{fid}.gif"
+        elif mime == "video/mp4":
+            filename = f"gif_{fid}.mp4"
+        elif mime == "video/webm":
+            filename = f"gif_{fid}.webm"
+        else:
+            filename = f"file_{fid}"
+
+        with open(stored_path, "wb") as f:
+            while True:
+                chunk = resp.read(64 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ValueError("GIF too large")
+                f.write(chunk)
+
+    conn.execute("UPDATE dm_files SET stored_path=?, size=?, mime=?, filename=? WHERE id=?",
+                 (stored_path, int(size), mime, filename, fid))
+    conn.execute("UPDATE dm_messages SET has_file=1 WHERE id=?", (dm_id,))
+    return {"id": fid, "mime": mime, "filename": filename, "size": int(size), "stored_path": stored_path}
+
+def _dm_store_remote_gif(dm_id: int, gif_url: str) -> Dict[str, str]:
+    """Download and store a remote GIF (or short MP4) as a DM attachment.
+
+    This enables an Instagram-like GIF picker that sends a URL rather than an uploaded file.
+    We keep this intentionally strict for safety:
+      - only http(s)
+      - size cap
+    """
+    gif_url = (gif_url or "").strip()
+    if not gif_url:
+        raise ValueError("Empty gif url")
+
+    try:
+        u = urllib.parse.urlparse(gif_url)
+    except Exception as e:
+        raise ValueError("Bad gif url") from e
+    if u.scheme not in ("http", "https"):
+        raise ValueError("GIF url must be http(s)")
+
+    # Insert DB row first so we have a deterministic stored_path.
+    conn = db_connect()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO dm_files(dm_id, filename, mime, stored_path, size, created_at) VALUES(?,?,?,?,?,?)",
+        (dm_id, "gif.gif", "image/gif", "PENDING", 0, now_z())
+    )
+    fid = cur.lastrowid
+    stored_path = os.path.join(DM_FILES_DIR, f"dm_file_{fid}.bin")
+    conn.commit()
+    conn.close()
+
+    # Download with a cap to avoid abuse.
+    max_bytes = CHAT_MAX_BYTES  # 33 MB
+    size = 0
+    mime = "image/gif"
+    filename = "gif.gif"
+
+    req = urllib.request.Request(
+        gif_url,
+        headers={
+            "User-Agent": "ButSystem/1.0 (+https://example.invalid)",
+            "Accept": "image/gif,image/*,video/*,*/*;q=0.8",
+        },
+        method="GET",
+    )
+    try:
+        with _safe_urlopen(req, timeout=12) as resp:
+            ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype:
+                mime = ctype
+            # Allow gif and mp4/webm (many "GIFs" are delivered as mp4)
+            if not (mime == "image/gif" or mime.startswith("video/")):
+                # Some CDNs mislabel; fall back to extension check
+                path = (u.path or "").lower()
+                if not (path.endswith(".gif") or path.endswith(".mp4") or path.endswith(".webm")):
+                    raise ValueError(f"Unsupported GIF mime: {mime}")
+                if path.endswith(".mp4"):
+                    mime = "video/mp4"
+                elif path.endswith(".webm"):
+                    mime = "video/webm"
+                else:
+                    mime = "image/gif"
+
+            if mime == "image/gif":
+                filename = f"gif_{fid}.gif"
+            elif mime == "video/mp4":
+                filename = f"gif_{fid}.mp4"
+            elif mime == "video/webm":
+                filename = f"gif_{fid}.webm"
+            else:
+                filename = f"file_{fid}"
+
+            with open(stored_path, "wb") as f:
+                while True:
+                    chunk = resp.read(64 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise ValueError("GIF too large")
+                    f.write(chunk)
+    except urllib.error.HTTPError as e:
+        # Clean up DB row on failure.
+        try:
+            c = db_connect()
+            c.execute("DELETE FROM dm_files WHERE id=?", (fid,))
+            c.execute("UPDATE dm_messages SET has_file=0 WHERE id=?", (dm_id,))
+            c.commit()
+            c.close()
+        except Exception:
+            pass
+        raise ValueError(f"GIF download failed ({e.code})") from e
+    except Exception:
+        try:
+            if os.path.exists(stored_path):
+                os.remove(stored_path)
+        except Exception:
+            pass
+        try:
+            c = db_connect()
+            c.execute("DELETE FROM dm_files WHERE id=?", (fid,))
+            c.execute("UPDATE dm_messages SET has_file=0 WHERE id=?", (dm_id,))
+            c.commit()
+            c.close()
+        except Exception:
+            pass
+        raise
+
+    # Update DB row + message flag.
+    conn = db_connect()
+    conn.execute("UPDATE dm_files SET stored_path=?, size=?, mime=?, filename=? WHERE id=?",
+                 (stored_path, int(size), mime, filename, fid))
+    conn.execute("UPDATE dm_messages SET has_file=1 WHERE id=?", (dm_id,))
+    conn.commit()
+    conn.close()
+    return {"id": fid, "mime": mime, "filename": filename, "size": int(size)}
+
+
+@app.route("/dm/file/<int:fid>")
+@login_required
+def dm_file_stream(fid: int):
+    """Inline media stream for DM attachments.
+
+    We only allow inline rendering for safe media types; active content
+    (HTML/SVG/XML) is forced to download to prevent stored XSS.
+    """
+    me = current_user()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT f.id, f.filename, f.mime, f.stored_path, m.sender, m.recipient
+        FROM dm_files f
+        JOIN dm_messages m ON m.id=f.dm_id
+        WHERE f.id=?
+    """, (fid,)).fetchone()
+    conn.close()
+    if not row or (me != row["sender"] and me != row["recipient"]):
+        abort(404)
+    peer = row["recipient"] if row["sender"] == me else row["sender"]
+    if not _chat_lock_is_unlocked(me, "dm", peer):
+        return redirect(url_for("chat_with", username=peer))
+    sp = row["stored_path"]
+    if not sp or not os.path.exists(sp):
+        abort(404)
+
+    filename = row["filename"] or f"dm-file-{fid}"
+    mime = row["mime"] or guess_mime(filename)
+    inline_ok = is_inline_safe(mime, filename)
+
+    try:
+        from flask import send_file
+        if is_encrypted_file(sp):
+            gen = aesgcm_decrypt_generator(sp)
+            resp = Response(gen, mimetype=(mime if inline_ok else "application/octet-stream"))
+        else:
+            resp = send_file(
+                sp,
+                mimetype=(mime if inline_ok else "application/octet-stream"),
+                as_attachment=(not inline_ok),
+                conditional=True,
+                max_age=0,
+            )
+    except Exception:
+        abort(404)
+
+    disp_type = "inline" if inline_ok else "attachment"
+    resp.headers["Content-Disposition"] = f'{disp_type}; filename="{filename}"'
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+@app.route("/dm/file/<int:fid>/download")
+@login_required
+def dm_file_download(fid: int):
+    """Download attachment with a filename."""
+    me = current_user()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT f.id, f.filename, f.mime, f.stored_path, m.sender, m.recipient
+        FROM dm_files f
+        JOIN dm_messages m ON m.id=f.dm_id
+        WHERE f.id=?
+    """, (fid,)).fetchone()
+    conn.close()
+    if not row or (me != row["sender"] and me != row["recipient"]):
+        abort(404)
+    peer = row["recipient"] if row["sender"] == me else row["sender"]
+    if not _chat_lock_is_unlocked(me, "dm", peer):
+        return redirect(url_for("chat_with", username=peer))
+
+    sp = row["stored_path"]
+    if not sp or not os.path.exists(sp):
+        abort(404)
+
+    filename = row["filename"] or f"file_{fid}"
+    mime = row["mime"] or "application/octet-stream"
+
+    try:
+        if is_encrypted_file(sp):
+            gen = aesgcm_decrypt_generator(sp)
+            headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+            return Response(gen, mimetype=mime, headers=headers)
+    except Exception:
+        abort(404)
+
+    from flask import send_file
+    return send_file(sp, mimetype=mime, as_attachment=True, download_name=filename)
+
+@app.route("/discussion/file/<int:fid>")
+@login_required
+def discussion_file_stream(fid: int):
+    """Inline media stream for Discussion attachments."""
+    _feature_tables_init()
+    me = current_user()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT f.id, f.filename, f.mime, f.stored_path
+        FROM discussion_files f
+        WHERE f.id=?
+    """, (fid,)).fetchone()
+    conn.close()
+    if not row:
+        abort(404)
+    sp = row["stored_path"]
+    if not sp or not os.path.exists(sp):
+        abort(404)
+
+    filename = row["filename"] or f"discussion-file-{fid}"
+    mime = row["mime"] or guess_mime(filename)
+    inline_ok = is_inline_safe(mime, filename)
+
+    try:
+        from flask import send_file
+        if is_encrypted_file(sp):
+            gen = aesgcm_decrypt_generator(sp)
+            resp = Response(gen, mimetype=(mime if inline_ok else "application/octet-stream"))
+        else:
+            resp = send_file(
+                sp,
+                mimetype=(mime if inline_ok else "application/octet-stream"),
+                as_attachment=(not inline_ok),
+                conditional=True,
+                max_age=0,
+            )
+    except Exception:
+        abort(404)
+
+    disp_type = "inline" if inline_ok else "attachment"
+    resp.headers["Content-Disposition"] = f'{disp_type}; filename="{filename}"'
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/discussion/file/<int:fid>/download")
+@login_required
+def discussion_file_download(fid: int):
+    """Download a Discussion attachment with a filename."""
+    _feature_tables_init()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT id, filename, mime, stored_path
+        FROM discussion_files
+        WHERE id=?
+    """, (fid,)).fetchone()
+    conn.close()
+    if not row:
+        abort(404)
+
+    sp = row["stored_path"]
+    if not sp or not os.path.exists(sp):
+        abort(404)
+
+    filename = row["filename"] or f"file_{fid}"
+    mime = row["mime"] or "application/octet-stream"
+
+    try:
+        if is_encrypted_file(sp):
+            gen = aesgcm_decrypt_generator(sp)
+            headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+            return Response(gen, mimetype=mime, headers=headers)
+    except Exception:
+        abort(404)
+
+    from flask import send_file
+    return send_file(sp, mimetype=mime, as_attachment=True, download_name=filename)
+
+
+@app.route("/discussion/voice/<int:vid>")
+@login_required
+def discussion_voice_stream(vid: int):
+    """Stream a Discussion voice message."""
+    _feature_tables_init()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT id, mime, stored_path
+        FROM discussion_voice
+        WHERE id=?
+    """, (vid,)).fetchone()
+    conn.close()
+    if not row:
+        abort(404)
+
+    sp = row["stored_path"]
+    if not sp or not os.path.exists(sp):
+        abort(404)
+
+    mime = row["mime"] or "audio/webm"
+    try:
+        if is_encrypted_file(sp):
+            gen = aesgcm_decrypt_generator(sp)
+            resp = Response(gen, mimetype=mime)
+        else:
+            from flask import send_file
+            resp = send_file(sp, mimetype=mime, as_attachment=False, conditional=True, max_age=0)
+    except Exception:
+        abort(404)
+
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+@app.route("/chats")
+@login_required
+def chats():
+    """chats.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    # Mark any pending incoming DMs as delivered when the user opens the Chats list.
+    # This enables 'delivered' ticks even before a chat is opened (seen).
+    try:
+        conn0 = db_connect()
+        conn0.execute(
+            "UPDATE dm_messages SET delivered_at=? WHERE recipient=? AND delivered_at IS NULL",
+            (now_z(), me),
+        )
+        conn0.commit()
+        conn0.close()
+    except Exception:
+        pass
+
+    cards, online_count, offline_count = user_cards(g.scope, exclude=me)
+    _dm_total, unread_map = dm_unread_counts(me)
+    # Self-chat ("Saved messages") is always available and should be pinned at the top.
+    # We expose `self_has_pic` so templates can show either the profile picture or a fallback avatar.
+    try:
+        ensure_profile_row(me)
+        conn = db_connect()
+        prow = conn.execute("SELECT pic_path FROM profiles WHERE username=?", (me,)).fetchone()
+        conn.close()
+        self_has_pic = bool(prow and prow["pic_path"] and os.path.exists(prow["pic_path"]))
+    except Exception:
+        self_has_pic = False
+    return render_template(
+        "chats.html",
+        title="Chats",
+        me=me,
+        users=cards,
+        self_has_pic=self_has_pic,
+        unread_map=unread_map,
+        online_count=online_count,
+        offline_count=offline_count,
+    )
+
+@app.route("/chat/<username>")
+@login_required
+def chat_with(username: str):
+    """chat_with.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    username: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    username = username.strip()
+    peer_display = username
+    is_self_chat = (username == me)
+    if is_self_chat:
+        peer_display = "Saved messages"
+
+    conn = db_connect()
+    exists = conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone()
+    if not exists:
+        conn.close()
+        flash("User not found.")
+        return redirect(url_for("chats"))
+
+    has_chat_pin = _chat_lock_exists(me, "dm", username)
+    chat_unlocked = _chat_lock_is_unlocked(me, "dm", username)
+    peer_online = (True if username == me else is_online(username, g.scope))
+    if has_chat_pin and not chat_unlocked:
+        conn.close()
+        return render_template(
+            "chat_locked.html",
+            title=f"Chat {username}",
+            me=me,
+            peer=username,
+            peer_display=peer_display,
+            is_self_chat=is_self_chat,
+            peer_online=peer_online,
+        )
+
+    try:
+        conn.execute("""
+            UPDATE dm_messages SET delivered_at=?
+            WHERE sender=? AND recipient=? AND delivered_at IS NULL
+        """, (now_z(), username, me))
+        conn.execute("""
+            UPDATE dm_messages SET read_at=?
+            WHERE sender=? AND recipient=? AND read_at IS NULL
+        """, (now_z(), username, me))
+        conn.commit()
+
+        rows = conn.execute("""
+            SELECT id, sender, recipient, body_enc, created_at, delivered_at, read_at, has_voice, has_file, edited_at, deleted_at
+            FROM dm_messages
+            WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)
+            ORDER BY id ASC
+            LIMIT 400
+        """, (me, username, username, me)).fetchall()
+    except sqlite3.OperationalError:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        try:
+            db_init()
+        except Exception:
+            pass
+        conn = db_connect()
+        try:
+            conn.execute("""
+                UPDATE dm_messages SET delivered_at=?
+                WHERE sender=? AND recipient=? AND delivered_at IS NULL
+            """, (now_z(), username, me))
+            conn.execute("""
+                UPDATE dm_messages SET read_at=?
+                WHERE sender=? AND recipient=? AND read_at IS NULL
+            """, (now_z(), username, me))
+            conn.commit()
+
+            rows = conn.execute("""
+                SELECT id, sender, recipient, body_enc, created_at, delivered_at, read_at, has_voice, has_file, edited_at, deleted_at
+                FROM dm_messages
+                WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)
+                ORDER BY id ASC
+                LIMIT 400
+            """, (me, username, username, me)).fetchall()
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            flash("Internal error opening chat. Please try again.")
+            return redirect(url_for("chats"))
+
+    msgs = []
+    last_id = 0
+    for r in rows:
+        last_id = max(last_id, int(r["id"]))
+        if r["has_voice"]:
+            v = conn.execute("SELECT id, mime FROM dm_voice WHERE dm_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+        else:
+            v = None
+        if r["has_file"]:
+            f = conn.execute("SELECT id, filename, mime, size FROM dm_files WHERE dm_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+        else:
+            f = None
+        try:
+            body = aesgcm_decrypt_text(r["body_enc"])
+        except Exception:
+            body = "[decrypt failed]"
+        msgs.append({
+            "id": r["id"],
+            "sender": r["sender"],
+            "kind": ("deleted" if r["deleted_at"] else ("voice" if r["has_voice"] else ("file" if r["has_file"] else "text"))),
+            "deleted": True if r["deleted_at"] else False,
+            "body": ("[deleted]" if r["deleted_at"] else (body if (not r["has_voice"] and not r["has_file"]) else "")),
+            "created_at_local": _local_time_str(r["created_at"]),
+            "created_at_utc": r["created_at"],
+            "delivered_at_local": _local_time_str(r["delivered_at"]) if (r["sender"] == me and r["delivered_at"]) else None,
+            "delivered_at_utc": (r["delivered_at"] if (r["sender"] == me and r["delivered_at"]) else None),
+            "delivered_at_local": _local_time_str(r["delivered_at"]) if (r["sender"] == me and r["delivered_at"]) else None,
+            "delivered_at_utc": (r["delivered_at"] if (r["sender"] == me and r["delivered_at"]) else None),
+            "read_at_local": _local_time_str(r["read_at"]) if r["sender"] == me else None,
+            "read_at_utc": r["read_at"] if r["sender"] == me else None,
+            "edited_at_local": _local_time_str(r["edited_at"]) if r["edited_at"] else None,
+            "edited_at_utc": r["edited_at"] if r["edited_at"] else None,
+            "voice_id": v["id"] if v else None,
+            "voice_mime": v["mime"] if v else "audio/webm",
+            "file_id": f["id"] if f else None,
+            "file_name": f["filename"] if f else None,
+            "file_mime": f["mime"] if f else None,
+            "file_size_h": human_size(int(f["size"])) if (f and f["size"] is not None) else "",
+            "file_is_image": True if (f and (f["mime"] or "").startswith("image/")) else False,
+            "file_is_video": True if (f and (f["mime"] or "").startswith("video/")) else False,
+            "file_is_audio": True if (f and (f["mime"] or "").startswith("audio/")) else False
+        })
+    conn.close()
+
+    return render_template(
+        "chat_page.html",
+        title=f"Chat {username}",
+        me=me,
+        peer=username,
+        peer_display=peer_display,
+        is_self_chat=is_self_chat,
+        peer_online=peer_online,
+        messages=msgs,
+        last_id=last_id,
+        has_chat_pin=has_chat_pin,
+    )
+
+
+def _dm_build_message_dict(conn, r, me: str) -> Dict[str, Any]:
+    """Build a DM message view dict (same logic as chat_with) for one dm_messages row."""
+    if r["has_voice"]:
+        v = conn.execute("SELECT id, mime FROM dm_voice WHERE dm_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+    else:
+        v = None
+    if r["has_file"]:
+        f = conn.execute("SELECT id, filename, mime, size FROM dm_files WHERE dm_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+    else:
+        f = None
+    try:
+        body = aesgcm_decrypt_text(r["body_enc"])
+    except Exception:
+        body = "[decrypt failed]"
+    msg = {
+        "id": r["id"],
+        "sender": r["sender"],
+        "kind": ("deleted" if r["deleted_at"] else ("voice" if r["has_voice"] else ("file" if r["has_file"] else "text"))),
+        "deleted": True if r["deleted_at"] else False,
+        "body": ("[deleted]" if r["deleted_at"] else (body if (not r["has_voice"] and not r["has_file"]) else "")),
+        "created_at_local": _local_time_str(r["created_at"]),
+        "created_at_utc": r["created_at"],
+        "read_at_local": _local_time_str(r["read_at"]) if r["sender"] == me else None,
+        "read_at_utc": r["read_at"] if r["sender"] == me else None,
+        "edited_at_local": _local_time_str(r["edited_at"]) if r["edited_at"] else None,
+        "voice_id": v["id"] if v else None,
+        "voice_mime": v["mime"] if v else "audio/webm",
+        "file_id": f["id"] if f else None,
+        "file_name": f["filename"] if f else None,
+        "file_mime": f["mime"] if f else None,
+        "file_size_h": human_size(int(f["size"])) if (f and f["size"] is not None) else "",
+        "file_is_image": True if (f and (f["mime"] or "").startswith("image/")) else False,
+        "file_is_video": True if (f and (f["mime"] or "").startswith("video/")) else False,
+        "file_is_audio": True if (f and (f["mime"] or "").startswith("audio/")) else False
+    }
+    return msg
+
+
+
+_DM_ROW_TEMPLATE = r"""
+<div class="msg-row {{ 'me' if m.sender==me else 'them' }}">
+  <div class="bubble {{ 'me' if m.sender==me else 'them' }}" data-mid="{{ m.id }}" data-kind="{{ m.kind }}" data-sender="{{ m.sender }}">
+    {% if m.kind == 'text' %}
+      <span class="msg-text">{{ m.body }}</span>
+      {% if m.edited_at_local %}<span class="small-muted"> (edited)</span>{% endif %}
+    {% elif m.kind == 'voice' %}
+      <audio controls preload="metadata">
+        <source src="{{ url_for('dm_voice_stream', vid=m.voice_id) }}" type="{{ m.voice_mime }}">
+      </audio>
+    {% elif m.kind == 'file' %}
+      {% if m.file_is_image %}
+        <img src="{{ url_for('dm_file_stream', fid=m.file_id) }}" alt="{{ m.file_name }}"/>
+      {% elif m.file_is_video %}
+        <video controls playsinline preload="metadata">
+          <source src="{{ url_for('dm_file_stream', fid=m.file_id) }}" type="{{ m.file_mime }}">
+        </video>
+      {% elif m.file_is_audio %}
+        <audio controls preload="metadata">
+          <source src="{{ url_for('dm_file_stream', fid=m.file_id) }}" type="{{ m.file_mime }}">
+        </audio>
+      {% else %}
+        <a class="file-chip" href="{{ url_for('dm_file_download', fid=m.file_id) }}">📎 {{ m.file_name }}</a>
+        <div class="small-muted mt-1">{{ m.file_size_h }}</div>
+      {% endif %}
+    {% elif m.kind == 'deleted' %}
+      <span class="small-muted">Deleted</span>
+    {% else %}
+      <span class="msg-text">{{ m.body }}</span>
+    {% endif %}
+  </div>
+  <div class="msg-meta">
+    <span class="ts" data-utc="{{ m.created_at_utc }}">{{ m.created_at_local }}</span>{% if m.deleted %} • deleted{% endif %}
+    {% if m.sender==me %}
+      {% if m.read_at_local %} • seen <span class="ts" data-utc="{{ m.read_at_utc }}">{{ m.read_at_local }}</span>{% else %} • sent{% endif %}
+    {% endif %}
+  </div>
+</div>
+"""
+
+_GROUP_ROW_TEMPLATE = r"""
+<div class="mb-2" data-gmid="{{ m.id }}">
+  <div class="bubble {{ 'me' if m.sender==me else 'them' }}">
+    {% if m.kind == "text" %}
+      <div class="small-muted mb-1">{{ m.sender }}</div>
+      {{ m.body }}
+    {% else %}
+      <div class="small-muted mb-1">{{ m.sender }} • Voice</div>
+      <audio controls preload="metadata" style="width:100%">
+        <source src="{{ url_for('group_voice_stream', vid=m.voice_id) }}" type="{{ m.voice_mime }}">
+      </audio>
+    {% endif %}
+  </div>
+  <div class="msg-meta {{ 'text-end' if m.sender==me else '' }}"><span class="ts" data-utc="{{ m.created_at_utc }}">{{ m.created_at_local }}</span></div>
+</div>
+"""
+
+
+def _render_dm_row_html(m: Dict[str, Any], me: str) -> str:
+    """Render one DM message row to HTML for AJAX updates."""
+    return render_template_string(_DM_ROW_TEMPLATE, m=m, me=me)
+
+
+@app.route("/chat/<username>/send", methods=["POST"])
+@login_required
+def dm_send(username: str):
+    """Send a DM message (text, file, GIF, and/or voice).
+
+    Important stability notes:
+      - The message and its attachments are committed atomically (single DB transaction),
+        so other clients never see a "blank" placeholder that requires refresh.
+      - AJAX returns a fully-rendered row for immediate DOM append (no page reload).
+    """
+    me = current_user()
+    username = (username or "").strip()
+
+    is_ajax = (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in (request.headers.get("Accept", ""))
+    )
+
+    body = (request.form.get("body") or "").strip()
+    voice = request.files.get("voice")
+    upfile = request.files.get("file")
+    gif = request.files.get("gif")
+    gif_url = (request.form.get("gif_url") or "").strip()
+
+    # Enforce per-attachment size limits (33MB) to keep chats fast/stable.
+    if voice and getattr(voice, "filename", ""):
+        vsz = _filestorage_size(voice)
+        if vsz is not None and vsz > CHAT_MAX_BYTES:
+            if is_ajax:
+                return jsonify(ok=False, error="Voice message too large (max 33MB)."), 413
+            flash("Voice message too large (max 33MB).")
+            return redirect(url_for("chat_with", username=username))
+    if upfile and getattr(upfile, "filename", ""):
+        fsz = _filestorage_size(upfile)
+        if fsz is not None and fsz > CHAT_MAX_BYTES:
+            if is_ajax:
+                return jsonify(ok=False, error="File too large (max 33MB)."), 413
+            flash("File too large (max 33MB).")
+            return redirect(url_for("chat_with", username=username))
+    if gif and getattr(gif, "filename", ""):
+        gsz = _filestorage_size(gif)
+        if gsz is not None and gsz > CHAT_MAX_BYTES:
+            if is_ajax:
+                return jsonify(ok=False, error="GIF too large (max 33MB)."), 413
+            flash("GIF too large (max 33MB).")
+            return redirect(url_for("chat_with", username=username))
+
+    # Prefer an explicit file; otherwise accept GIF as a file attachment.
+    chosen_file = (
+        upfile if (upfile and getattr(upfile, "filename", "")) else (gif if (gif and getattr(gif, "filename", "")) else None)
+    )
+
+    if voice and getattr(voice, "filename", ""):
+        try:
+            _validate_chat_voice_upload(voice)
+        except ValueError as ve:
+            msg = "Unsupported voice file type."
+            if str(ve) == "forbidden_type":
+                msg = "Forbidden file type."
+            if is_ajax:
+                return jsonify(ok=False, error=msg), 400
+            flash(msg)
+            return redirect(url_for("chat_with", username=username))
+    if chosen_file and getattr(chosen_file, "filename", ""):
+        try:
+            _validate_chat_file_upload(chosen_file)
+        except ValueError as ve:
+            msg = "Unsupported file type."
+            if str(ve) == "forbidden_type":
+                msg = "Forbidden file type."
+            if is_ajax:
+                return jsonify(ok=False, error=msg), 400
+            flash(msg)
+            return redirect(url_for("chat_with", username=username))
+
+    has_voice = bool(voice and getattr(voice, "filename", ""))
+    has_file = bool(chosen_file and getattr(chosen_file, "filename", ""))
+    has_gif_url = bool(gif_url)
+
+    if (not body) and (not has_voice) and (not has_file) and (not has_gif_url):
+        if is_ajax:
+            return jsonify(ok=False, error="Write a message or attach voice/file."), 400
+        flash("Write a message or attach voice/file.")
+        return redirect(url_for("chat_with", username=username))
+
+    conn = db_connect()
+    saved_paths = []
+    try:
+        exists = conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone()
+        if not exists:
+            raise ValueError("User not found")
+
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO dm_messages(sender, recipient, body_enc, created_at, delivered_at, read_at, has_voice, has_file) VALUES(?,?,?,?,NULL,NULL,?,?)",
+            (
+                me,
+                username,
+                aesgcm_encrypt_text(body or ""),
+                now_z(),
+                1 if has_voice else 0,
+                1 if (has_file or has_gif_url) else 0,
+            ),
+        )
+        dm_id = cur.lastrowid
+
+        # Store attachments within the SAME transaction so polling clients never see a placeholder.
+        if has_voice:
+            _, _, sp = _dm_store_voice_tx(conn, dm_id, voice)
+            saved_paths.append(sp)
+
+        if has_file:
+            info = _dm_store_file_tx(conn, dm_id, chosen_file)
+            saved_paths.append(info["stored_path"])
+
+        if (not has_file) and has_gif_url:
+            info = _dm_store_remote_gif_tx(conn, dm_id, gif_url)
+            saved_paths.append(info["stored_path"])
+
+        conn.commit()
+
+        if is_ajax:
+            r = conn.execute(
+                "SELECT id, sender, recipient, body_enc, created_at, delivered_at, read_at, has_voice, has_file, edited_at, deleted_at FROM dm_messages WHERE id=?",
+                (dm_id,),
+            ).fetchone()
+            if r is None:
+                return jsonify(ok=False, error="Message not found"), 404
+            msg = _dm_build_message_dict(conn, r, me)
+            html_row = _render_dm_row_html(msg, me)
+            return jsonify(ok=True, id=dm_id, html=html_row)
+
+        return redirect(url_for("chat_with", username=username))
+
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+
+        # Remove any files written before the failure.
+        for sp in saved_paths:
+            try:
+                if sp and os.path.exists(sp):
+                    os.remove(sp)
+            except Exception:
+                pass
+
+        log.exception("dm_send failed: %s", e)
+        if is_ajax:
+            return jsonify(ok=False, error="Send failed"), 500
+        flash("Send failed.")
+        return redirect(url_for("chat_with", username=username))
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+@app.route("/dm/voice/<int:vid>")
+@login_required
+def dm_voice_stream(vid: int):
+    """Stream a DM voice message."""
+    me = current_user()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT v.id, v.mime, v.stored_path, m.sender, m.recipient
+        FROM dm_voice v
+        JOIN dm_messages m ON m.id=v.dm_id
+        WHERE v.id=?
+    """, (vid,)).fetchone()
+    conn.close()
+    if not row or (me != row["sender"] and me != row["recipient"]):
+        abort(404)
+    peer = row["recipient"] if row["sender"] == me else row["sender"]
+    if not _chat_lock_is_unlocked(me, "dm", peer):
+        return redirect(url_for("chat_with", username=peer))
+    sp = row["stored_path"]
+    if not sp or not os.path.exists(sp):
+        abort(404)
+
+    mime = row["mime"] or "audio/webm"
+    try:
+        if is_encrypted_file(sp):
+            gen = aesgcm_decrypt_generator(sp)
+            resp = Response(gen, mimetype=mime)
+        else:
+            from flask import send_file
+            resp = send_file(sp, mimetype=mime, as_attachment=False, conditional=True, max_age=0)
+    except Exception:
+        abort(404)
+
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+# API: typeahead
+
+def _user_match_score(q: str, u: str) -> int:
+    """_user_match_score.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    q: Parameter.
+    u: Parameter.
+
+Returns:
+    Varies.
+"""
+    q = q.lower()
+    u2 = u.lower()
+    if u2.startswith(q):
+        return 0
+    if q in u2:
+        return 1
+    return 2
+
+@app.route("/api/users")
+@login_required
+def api_users():
+    """api_users.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    q = (request.args.get("q") or "").strip()
+    cards, _, _ = user_cards(g.scope, exclude=me)
+
+    if q:
+        ql = q.lower()
+        # Prefer username matches, then nickname matches
+        def score(c):
+            """score.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    c: Parameter.
+
+Returns:
+    Varies.
+"""
+            u = c["username"].lower()
+            n = str(c["nickname"]).lower()
+            # smaller is better
+            s1 = _user_match_score(q, c["username"])
+            s2 = 0 if ql in u else 3
+            s3 = 1 if ql in n else 4
+            return (s1, s2, s3, len(u), u)
+        cards.sort(key=score)
+        cards = [c for c in cards if (ql in c["username"].lower() or ql in str(c["nickname"]).lower())][:12]
+    else:
+        cards = cards[:12]
+
+    try:
+        story_users = _story_active_usernames()
+    except Exception:
+        story_users = set()
+    for c in cards:
+        try:
+            c["has_story"] = (c.get("username") in story_users)
+        except Exception:
+            c["has_story"] = False
+
+    return jsonify({"users": cards})
+
+@app.route("/api/ping", methods=["POST"])
+@login_required
+def api_ping():
+    """api_ping.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    mark_online(current_user(), g.scope)
+    return jsonify({"ok": True})
+
+@app.route("/api/dm/<peer>/since")
+@login_required
+def api_dm_since(peer: str):
+    """api_dm_since.
+
+Chat/group feature helper or route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    peer: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    peer = peer.strip()
+    if not _chat_lock_is_unlocked(me, "dm", peer):
+        return jsonify(ok=False, locked=True, error="PIN required"), 423
+    try:
+        since_id = int(request.args.get("id") or 0)
+    except Exception:
+        since_id = 0
+
+    conn = db_connect()
+    # Mark newly received messages as delivered (recipient fetched them).
+    try:
+        conn.execute(
+            "UPDATE dm_messages SET delivered_at=? WHERE sender=? AND recipient=? AND delivered_at IS NULL",
+            (now_z(), peer, me),
+        )
+        conn.commit()
+    except Exception:
+        pass
+
+    # Mark as read when the chat tab is open (this endpoint is called by the active chat view).
+    try:
+        conn.execute(
+            "UPDATE dm_messages SET read_at=? WHERE sender=? AND recipient=? AND read_at IS NULL",
+            (now_z(), peer, me),
+        )
+        conn.commit()
+    except Exception:
+        pass
+
+
+    rows = conn.execute("""
+        SELECT id, sender, recipient, body_enc, created_at, delivered_at, read_at, has_voice, has_file, edited_at, deleted_at
+        FROM dm_messages
+        WHERE id > ? AND ((sender=? AND recipient=?) OR (sender=? AND recipient=?))
+        ORDER BY id ASC
+        LIMIT 120
+    """, (since_id, me, peer, peer, me)).fetchall()
+
+    out = []
+    want_html = (request.args.get('html') == '1')
+    for r in rows:
+        if r["has_voice"]:
+            v = conn.execute("SELECT id, mime FROM dm_voice WHERE dm_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+        else:
+            v = None
+        if r["has_file"]:
+            f = conn.execute("SELECT id, filename, mime, size FROM dm_files WHERE dm_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+        else:
+            f = None
+        try:
+            body = aesgcm_decrypt_text(r["body_enc"])
+        except Exception:
+            body = "[decrypt failed]"
+        out.append({
+            "id": r["id"],
+            "sender": r["sender"],
+            "kind": ("deleted" if r["deleted_at"] else ("voice" if r["has_voice"] else ("file" if r["has_file"] else "text"))),
+            "deleted": True if r["deleted_at"] else False,
+            "body": ("[deleted]" if r["deleted_at"] else (body if (not r["has_voice"] and not r["has_file"]) else "")),
+            "created_at_local": _local_time_str(r["created_at"]),
+            "created_at_utc": r["created_at"],
+            "read_at_local": _local_time_str(r["read_at"]) if r["sender"] == me else None,
+            "read_at_utc": r["read_at"] if r["sender"] == me else None,
+            "edited_at_local": _local_time_str(r["edited_at"]) if r["edited_at"] else None,
+            "voice_id": v["id"] if v else None,
+            "voice_mime": v["mime"] if v else "audio/webm",
+            "file_id": f["id"] if f else None,
+            "file_name": f["filename"] if f else None,
+            "file_mime": f["mime"] if f else None,
+            "file_size_h": human_size(int(f["size"])) if (f and f["size"] is not None) else "",
+            "file_is_image": True if (f and (f["mime"] or "").startswith("image/")) else False,
+            "file_is_video": True if (f and (f["mime"] or "").startswith("video/")) else False,
+            "file_is_audio": True if (f and (f["mime"] or "").startswith("audio/")) else False
+        })
+        if want_html:
+            try:
+                out[-1]['html'] = _render_dm_row_html(out[-1], me)
+            except Exception:
+                pass
+    # Status updates for delivery/seen ticks (for messages I sent to this peer).
+    status_since = (request.args.get("status_since") or "").strip()
+    if not status_since:
+        status_since = "1970-01-01T00:00:00Z"
+    updates = []
+    try:
+        urows = conn.execute(
+            """
+            SELECT id, delivered_at, read_at
+            FROM dm_messages
+            WHERE sender=? AND recipient=? AND (
+              (delivered_at IS NOT NULL AND delivered_at > ?) OR
+              (read_at IS NOT NULL AND read_at > ?)
+            )
+            ORDER BY id DESC
+            LIMIT 120
+            """,
+            (me, peer, status_since, status_since),
+        ).fetchall()
+        for ur in urows:
+            updates.append({
+                "id": int(ur["id"]),
+                "delivered_at_local": _local_time_str(ur["delivered_at"]) if ur["delivered_at"] else None,
+                "delivered_at_utc": ur["delivered_at"],
+                "read_at_local": _local_time_str(ur["read_at"]) if ur["read_at"] else None,
+                "read_at_utc": ur["read_at"],
+            })
+    except Exception:
+        pass
+
+    conn.close()
+    return jsonify({"ok": True, "messages": out, "status_updates": updates, "server_now": now_z()})
+
+
+@app.route("/api/group/<int:gid>/since")
+@login_required
+def api_group_since(gid: int):
+    """Return new group messages since a given id (AJAX polling).
+
+    This endpoint lets group chats update in-place (no full page refresh)
+    when messages are sent/received.
+
+    Query params:
+        id: Last seen group message id (integer).
+        html: If '1', include pre-rendered HTML rows for easy DOM append.
+
+    Returns:
+        JSON: {ok: true, messages: [...]} where each message may include html.
+    """
+    me = current_user()
+    # Only members can poll a group's messages
+    if not group_role(gid, me):
+        abort(403)
+
+    try:
+        since_id = int(request.args.get("id") or 0)
+    except Exception:
+        since_id = 0
+
+    want_html = (request.args.get("html") == "1")
+
+    conn = db_connect()
+    rows = conn.execute(
+        """
+        SELECT id, sender, body_enc, created_at
+        FROM group_messages
+        WHERE group_id=? AND id > ?
+        ORDER BY id ASC
+        LIMIT 120
+        """,
+        (gid, since_id),
+    ).fetchall()
+
+    out = []
+    for r in rows:
+        v = conn.execute(
+            "SELECT id, mime FROM group_voice WHERE gm_id=? ORDER BY id DESC LIMIT 1",
+            (r["id"],),
+        ).fetchone()
+        has_voice = bool(v)
+        try:
+            body_txt = aesgcm_decrypt_text(r["body_enc"])
+        except Exception:
+            body_txt = "[decrypt failed]"
+
+        m = {
+            "id": r["id"],
+            "sender": r["sender"],
+            "kind": "voice" if has_voice else "text",
+            "body": body_txt if not has_voice else "",
+            "created_at_local": _local_time_str(r["created_at"]),
+            "created_at_utc": r["created_at"],
+            "voice_id": v["id"] if v else None,
+            "voice_mime": v["mime"] if v else "audio/webm",
+        }
+
+        item = dict(m)
+        if want_html:
+            try:
+                item["html"] = render_template_string(_GROUP_ROW_TEMPLATE, m=m, me=me)
+            except Exception:
+                item["html"] = ""
+
+        out.append(item)
+
+    conn.close()
+    return jsonify(ok=True, messages=out)
+
+@app.route("/api/dm/message/<int:mid>/edit", methods=["POST"])
+@login_required
+def api_dm_edit(mid: int):
+    """api_dm_edit.
+
+Chat/group feature helper or route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    mid: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    data = request.get_json(silent=True) or {}
+    body = (data.get("body") or "").strip()
+    if not body:
+        return jsonify({"ok": False, "error": "Empty message"}), 400
+
+    conn = db_connect()
+    r = conn.execute("SELECT sender, recipient, has_voice, has_file, deleted_at FROM dm_messages WHERE id=?", (mid,)).fetchone()
+    if not r or r["sender"] != me:
+        conn.close()
+        return jsonify({"ok": False, "error": "Not allowed"}), 403
+    if r["deleted_at"]:
+        conn.close()
+        return jsonify({"ok": False, "error": "Message deleted"}), 400
+    if r["has_voice"] or r["has_file"]:
+        conn.close()
+        return jsonify({"ok": False, "error": "Only text messages can be edited"}), 400
+
+    conn.execute("UPDATE dm_messages SET body_enc=?, edited_at=? WHERE id=?", (aesgcm_encrypt_text(body), now_z(), mid))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+@app.route("/api/dm/message/<int:mid>/delete", methods=["POST"])
+@login_required
+def api_dm_delete(mid: int):
+    """api_dm_delete.
+
+Chat/group feature helper or route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    mid: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    conn = db_connect()
+    r = conn.execute("SELECT sender, recipient, has_voice, has_file FROM dm_messages WHERE id=?", (mid,)).fetchone()
+    if not r or r["sender"] != me:
+        conn.close()
+        return jsonify({"ok": False, "error": "Not allowed"}), 403
+
+    # Remove attachments from disk + tables
+    if r["has_voice"]:
+        rows = conn.execute("SELECT id, stored_path FROM dm_voice WHERE dm_id=?", (mid,)).fetchall()
+        for vr in rows:
+            try:
+                if vr["stored_path"] and os.path.exists(vr["stored_path"]):
+                    os.remove(vr["stored_path"])
+            except Exception:
+                pass
+        conn.execute("DELETE FROM dm_voice WHERE dm_id=?", (mid,))
+    if r["has_file"]:
+        rows = conn.execute("SELECT id, stored_path FROM dm_files WHERE dm_id=?", (mid,)).fetchall()
+        for fr in rows:
+            try:
+                if fr["stored_path"] and os.path.exists(fr["stored_path"]):
+                    os.remove(fr["stored_path"])
+            except Exception:
+                pass
+        conn.execute("DELETE FROM dm_files WHERE dm_id=?", (mid,))
+
+    conn.execute(
+        "UPDATE dm_messages SET body_enc=?, has_voice=0, has_file=0, deleted_at=? WHERE id=?",
+        (aesgcm_encrypt_text(""), now_z(), mid)
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+# ---------------------------
+# Video call signaling (WebRTC)
+# ---------------------------
+
+@app.route("/api/call/start/<peer>", methods=["POST"])
+@login_required
+def api_call_start(peer: str):
+    """api_call_start.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    peer: Parameter.
+
+Returns:
+    Varies.
+"""
+    if not ENABLE_CALLS:
+        return jsonify({"ok": False, "error": "Calls disabled"}), 404
+    me = current_user()
+    peer = peer.strip()
+    if peer == me:
+        return jsonify({"ok": False, "error": "Invalid peer"}), 400
+    conn = db_connect()
+    exists = conn.execute("SELECT 1 FROM users WHERE username=?", (peer,)).fetchone()
+    if not exists:
+        conn.close()
+        return jsonify({"ok": False, "error": "User not found"}), 404
+
+    # Reuse any active call between the two users
+    row = conn.execute("""
+        SELECT id FROM dm_calls
+        WHERE status='active' AND ((a=? AND b=?) OR (a=? AND b=?))
+        ORDER BY id DESC LIMIT 1
+    """, (me, peer, peer, me)).fetchone()
+    if row:
+        call_id = row["id"]
+    else:
+        cur = conn.cursor()
+        cur.execute("INSERT INTO dm_calls(a,b,status,created_at) VALUES(?,?, 'active', ?)", (me, peer, now_z()))
+        call_id = cur.lastrowid
+        conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "call_id": call_id})
+
+@app.route("/api/call/peek/<peer>")
+@login_required
+def api_call_peek(peer: str):
+    """If there is an active call between me and peer, return call_id (used to start polling)."""
+    if not ENABLE_CALLS:
+        return jsonify({"ok": False, "error": "Calls disabled"}), 404
+    me = current_user()
+    peer = peer.strip()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT id FROM dm_calls
+        WHERE status='active' AND ((a=? AND b=?) OR (a=? AND b=?))
+        ORDER BY id DESC LIMIT 1
+    """, (me, peer, peer, me)).fetchone()
+    conn.close()
+    if not row:
+        return jsonify({"ok": True, "call_id": None})
+    return jsonify({"ok": True, "call_id": row["id"], "since": 0})
+
+@app.route("/api/call/<int:call_id>/signal", methods=["POST"])
+@login_required
+def api_call_signal(call_id: int):
+    """api_call_signal.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    call_id: Parameter.
+
+Returns:
+    Varies.
+"""
+    if not ENABLE_CALLS:
+        return jsonify({"ok": False, "error": "Calls disabled"}), 404
+    me = current_user()
+    data = request.get_json(silent=True) or {}
+    kind = (data.get("kind") or "").strip()
+    payload = data.get("payload")
+    if kind not in ("ring","offer","answer","ice","hangup"):
+        return jsonify({"ok": False, "error": "Bad signal"}), 400
+
+    conn = db_connect()
+    call = conn.execute("SELECT a,b,status FROM dm_calls WHERE id=?", (call_id,)).fetchone()
+    if not call or call["status"] != "active" or (me != call["a"] and me != call["b"]):
+        conn.close()
+        return jsonify({"ok": False, "error": "Not allowed"}), 403
+
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO dm_call_signals(call_id, sender, kind, payload, created_at) VALUES(?,?,?,?,?)",
+        (call_id, me, kind, payload if isinstance(payload, str) else json.dumps(payload or {}), now_z())
+    )
+    sid = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "id": sid})
+
+@app.route("/api/call/<int:call_id>/poll")
+@login_required
+def api_call_poll(call_id: int):
+    """api_call_poll.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    call_id: Parameter.
+
+Returns:
+    Varies.
+"""
+    if not ENABLE_CALLS:
+        return jsonify({"ok": False, "error": "Calls disabled"}), 404
+    me = current_user()
+    try:
+        since = int(request.args.get("since") or 0)
+    except Exception:
+        since = 0
+    conn = db_connect()
+    call = conn.execute("SELECT a,b,status FROM dm_calls WHERE id=?", (call_id,)).fetchone()
+    if not call or call["status"] != "active" or (me != call["a"] and me != call["b"]):
+        conn.close()
+        return jsonify({"ok": False, "error": "Not allowed"}), 403
+
+    rows = conn.execute("""
+        SELECT id, sender, kind, payload, created_at
+        FROM dm_call_signals
+        WHERE call_id=? AND id > ?
+        ORDER BY id ASC
+        LIMIT 120
+    """, (call_id, since)).fetchall()
+    conn.close()
+    return jsonify({"ok": True, "items": [dict(r) for r in rows]})
+
+@app.route("/api/call/<int:call_id>/end", methods=["POST"])
+@login_required
+def api_call_end(call_id: int):
+    """api_call_end.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    call_id: Parameter.
+
+Returns:
+    Varies.
+"""
+    if not ENABLE_CALLS:
+        return jsonify({"ok": False, "error": "Calls disabled"}), 404
+    me = current_user()
+    conn = db_connect()
+    call = conn.execute("SELECT a,b,status FROM dm_calls WHERE id=?", (call_id,)).fetchone()
+    if not call or call["status"] != "active" or (me != call["a"] and me != call["b"]):
+        conn.close()
+        return jsonify({"ok": False, "error": "Not allowed"}), 403
+    conn.execute("UPDATE dm_calls SET status='ended', ended_at=? WHERE id=?", (now_z(), call_id))
+    conn.execute("INSERT INTO dm_call_signals(call_id, sender, kind, payload, created_at) VALUES(?,?,?,?,?)",
+                 (call_id, me, "hangup", "{}", now_z()))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+
+
+
+# ---------------------------
+# Live location sharing
+# ---------------------------
+
+@app.route("/locations")
+@login_required
+def live_locations():
+    """live_locations.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    return render_template("live_locations.html", title="Live Locations", me=me)
+
+@app.route("/api/location/update", methods=["POST"])
+@login_required
+def api_location_update():
+    """api_location_update.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    data = request.get_json(silent=True) or {}
+    try:
+        lat = float(data.get("lat"))
+        lon = float(data.get("lon"))
+    except Exception:
+        return jsonify({"ok": False, "error": "Invalid coordinates"}), 400
+    try:
+        acc = float(data.get("accuracy")) if data.get("accuracy") is not None else None
+    except Exception:
+        acc = None
+    sharing = 1 if bool(data.get("sharing")) else 0
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return jsonify({"ok": False, "error": "Invalid coordinates"}), 400
+
+    conn = db_connect()
+    conn.execute("""
+        INSERT INTO user_locations(username, lat, lon, accuracy, sharing, updated_at)
+        VALUES(?,?,?,?,?,?)
+        ON CONFLICT(username) DO UPDATE SET
+            lat=excluded.lat, lon=excluded.lon, accuracy=excluded.accuracy,
+            sharing=excluded.sharing, updated_at=excluded.updated_at
+    """, (me, lat, lon, acc, sharing, now_z()))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+@app.route("/api/location/stop", methods=["POST"])
+@login_required
+def api_location_stop():
+    """api_location_stop.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    conn = db_connect()
+    conn.execute("UPDATE user_locations SET sharing=0, updated_at=? WHERE username=?", (now_z(), me))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True})
+
+@app.route("/api/locations")
+@login_required
+def api_locations():
+    """api_locations.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    conn = db_connect()
+    rows = conn.execute("""
+        SELECT l.username, l.lat, l.lon, l.accuracy, l.updated_at, p.nickname_enc
+        FROM user_locations l
+        LEFT JOIN profiles p ON p.username=l.username
+        WHERE l.sharing=1 AND l.lat IS NOT NULL AND l.lon IS NOT NULL
+        ORDER BY l.updated_at DESC
+        LIMIT 200
+    """).fetchall()
+    items = []
+    for r in rows:
+        nick = r["username"]
+        try:
+            if r["nickname_enc"]:
+                nick = aesgcm_decrypt_text(r["nickname_enc"]) or nick
+        except Exception:
+            nick = r["username"]
+        items.append({
+            "username": r["username"],
+            "nickname": nick,
+            "lat": float(r["lat"]),
+            "lon": float(r["lon"]),
+            "accuracy": float(r["accuracy"]) if r["accuracy"] is not None else None,
+            "updated_at": r["updated_at"]
+        })
+    conn.close()
+    return jsonify({"ok": True, "items": items})
+
+
+# ---------------------------
+# Groups (chat + admins)
+# ---------------------------
+
+def all_usernames() -> List[str]:
+    """all_usernames.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Returns:
+    Varies.
+"""
+    conn = db_connect()
+    rows = conn.execute("SELECT username FROM users ORDER BY username COLLATE NOCASE").fetchall()
+    conn.close()
+    return [r["username"] for r in rows]
+
+def group_role(gid: int, username: str) -> Optional[str]:
+    """group_role.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    gid: Parameter.
+    username: Parameter.
+
+Returns:
+    Varies.
+"""
+    conn = db_connect()
+    row = conn.execute("SELECT role FROM group_members WHERE group_id=? AND username=?", (gid, username)).fetchone()
+    conn.close()
+    return row["role"] if row else None
+
+@app.route("/groups")
+@login_required
+def groups():
+    """List groups for the current user (with auto-heal schema)."""
+    me = current_user()
+    # Ensure group tables exist even on upgraded databases
+    try:
+        db_init()
+    except Exception:
+        pass
+
+    def _fetch_rows():
+        conn = db_connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT g.id, g.name, g.owner, g.created_at, m.role AS my_role
+                FROM groups g
+                JOIN group_members m ON m.group_id=g.id
+                WHERE m.username=?
+                ORDER BY g.id DESC
+                """,
+                (me,),
+            ).fetchall()
+            return rows
+        finally:
+            conn.close()
+
+    try:
+        rows = _fetch_rows()
+    except Exception:
+        # One more attempt after ensuring schema (covers 'no such table' cases)
+        try:
+            db_init()
+        except Exception:
+            pass
+        rows = _fetch_rows()
+
+    class Obj:
+        def __init__(self, r):
+            self.__dict__.update(dict(r))
+
+    return render_template("groups.html", title="Groups", gs=[Obj(r) for r in rows])
+
+@app.route("/groups/create", methods=["POST"])
+@login_required
+def group_create():
+    """group_create.
+
+Chat/group feature helper or route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    name = (request.form.get("name") or "").strip()[:64]
+    members_raw = (request.form.get("members") or "").strip()
+    if not name:
+        flash("Group name required.")
+        return redirect(url_for("groups"))
+
+    members = set()
+    if members_raw:
+        for part in members_raw.split(","):
+            part = part.strip()
+            if part:
+                members.add(part)
+    members.add(me)
+
+    valid = set(all_usernames())
+    members = [m for m in members if m in valid]
+
+    conn = db_connect()
+    cur = conn.cursor()
+    cur.execute("INSERT INTO groups(name, owner, created_at) VALUES(?,?,?)", (name, me, now_z()))
+    gid = cur.lastrowid
+    for m in members:
+        role = "owner" if m == me else "member"
+        cur.execute("INSERT OR IGNORE INTO group_members(group_id, username, role, added_at) VALUES(?,?,?,?)",
+                    (gid, m, role, now_z()))
+    conn.commit()
+    conn.close()
+    flash("Group created.")
+    return redirect(url_for("group_chat", gid=gid))
+
+@app.route("/groups/<int:gid>/delete", methods=["POST"])
+@login_required
+def group_delete(gid: int):
+    """group_delete.
+
+Chat/group feature helper or route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    gid: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    if group_role(gid, me) != "owner":
+        abort(403)
+    conn = db_connect()
+    conn.execute("DELETE FROM groups WHERE id=?", (gid,))
+    conn.commit()
+    conn.close()
+    flash("Group deleted.")
+    return redirect(url_for("groups"))
+
+@app.route("/groups/<int:gid>/leave", methods=["POST"])
+@login_required
+def group_leave(gid: int):
+    """group_leave.
+
+Chat/group feature helper or route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    gid: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    if group_role(gid, me) == "owner":
+        flash("Owner cannot leave. Delete the group instead.")
+        return redirect(url_for("groups"))
+    conn = db_connect()
+    conn.execute("DELETE FROM group_members WHERE group_id=? AND username=?", (gid, me))
+    conn.commit()
+    conn.close()
+    flash("Left group.")
+    return redirect(url_for("groups"))
+
+@app.route("/groups/<int:gid>/members/add", methods=["POST"])
+@login_required
+def group_add_member(gid: int):
+    """group_add_member.
+
+Chat/group feature helper or route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    gid: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    role = group_role(gid, me)
+    if role not in ("owner", "admin"):
+        abort(403)
+    username = (request.form.get("username") or "").strip()
+    if not username:
+        return redirect(url_for("group_chat", gid=gid))
+    conn = db_connect()
+    exists = conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone()
+    if not exists:
+        conn.close()
+        flash("User does not exist.")
+        return redirect(url_for("group_chat", gid=gid))
+    conn.execute("INSERT OR IGNORE INTO group_members(group_id, username, role, added_at) VALUES(?,?,?,?)",
+                 (gid, username, "member", now_z()))
+    conn.commit()
+    conn.close()
+    flash("Member added.")
+    return redirect(url_for("group_chat", gid=gid))
+
+@app.route("/groups/<int:gid>/members/remove", methods=["POST"])
+@login_required
+def group_remove_member(gid: int):
+    """group_remove_member.
+
+Chat/group feature helper or route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    gid: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    role = group_role(gid, me)
+    if role not in ("owner", "admin"):
+        abort(403)
+    username = (request.form.get("username") or "").strip()
+    if not username or username == me:
+        return redirect(url_for("group_chat", gid=gid))
+    # admins cannot remove owner
+    if group_role(gid, username) == "owner":
+        flash("Cannot remove owner.")
+        return redirect(url_for("group_chat", gid=gid))
+    conn = db_connect()
+    conn.execute("DELETE FROM group_members WHERE group_id=? AND username=?", (gid, username))
+    conn.commit()
+    conn.close()
+    flash("Member removed.")
+    return redirect(url_for("group_chat", gid=gid))
+
+@app.route("/groups/<int:gid>/admins/promote", methods=["POST"])
+@login_required
+def group_promote_admin(gid: int):
+    """group_promote_admin.
+
+Admin-only route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    gid: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    if group_role(gid, me) != "owner":
+        abort(403)
+    username = (request.form.get("username") or "").strip()
+    if not username:
+        return redirect(url_for("group_chat", gid=gid))
+    if group_role(gid, username) != "member":
+        return redirect(url_for("group_chat", gid=gid))
+    conn = db_connect()
+    conn.execute("UPDATE group_members SET role='admin' WHERE group_id=? AND username=?", (gid, username))
+    conn.commit()
+    conn.close()
+    flash("Promoted to admin.")
+    return redirect(url_for("group_chat", gid=gid))
+
+@app.route("/groups/<int:gid>/admins/demote", methods=["POST"])
+@login_required
+def group_demote_admin(gid: int):
+    """group_demote_admin.
+
+Admin-only route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    gid: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    if group_role(gid, me) != "owner":
+        abort(403)
+    username = (request.form.get("username") or "").strip()
+    if not username:
+        return redirect(url_for("group_chat", gid=gid))
+    if group_role(gid, username) != "admin":
+        return redirect(url_for("group_chat", gid=gid))
+    conn = db_connect()
+    conn.execute("UPDATE group_members SET role='member' WHERE group_id=? AND username=?", (gid, username))
+    conn.commit()
+    conn.close()
+    flash("Admin removed.")
+    return redirect(url_for("group_chat", gid=gid))
+
+def _group_store_voice(gm_id: int, file_storage) -> Tuple[int, str]:
+    """Store a group voice message (plaintext on disk)."""
+    mime = _validate_chat_voice_upload(file_storage)
+    conn = db_connect()
+    cur = conn.cursor()
+    cur.execute("INSERT INTO group_voice(gm_id, mime, stored_path, created_at) VALUES(?,?,?,?)",
+                (gm_id, mime, "PENDING", now_z()))
+    vid = cur.lastrowid
+
+    stored_path = os.path.join(ATT_DIR, f"group_voice_{vid}.bin")
+    try:
+        size = _save_plain_upload(file_storage, stored_path)
+        if int(size) > CHAT_MAX_BYTES:
+            try:
+                os.remove(stored_path)
+            except Exception:
+                pass
+            conn.execute("DELETE FROM group_voice WHERE id=?", (vid,))
+            conn.commit()
+            conn.close()
+            raise ValueError("too_large")
+    except Exception:
+        conn.close()
+        raise
+
+    conn.execute("UPDATE group_voice SET stored_path=? WHERE id=?", (stored_path, vid))
+    conn.commit()
+    conn.close()
+    return vid, mime
+
+
+    _save_plain_upload(file_storage, tmp_plain)
+
+    def finalize(ok: bool, err: Optional[str]):
+        """finalize.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    ok: Parameter.
+    err: Parameter.
+
+Returns:
+    Varies.
+"""
+        c = db_connect()
+        if ok and os.path.exists(stored_path):
+            c.execute("UPDATE group_voice SET stored_path=? WHERE id=?", (stored_path, vid))
+        c.commit()
+        c.close()
+
+    _bg_encrypt_file(tmp_plain, stored_path, finalize)
+    conn.commit()
+    conn.close()
+    return vid, mime
+
+def _group_store_voice_tx(conn, gm_id: int, file_storage) -> Tuple[int, str, str]:
+    """Store a group voice message using an existing DB connection/transaction."""
+    mime = _validate_chat_voice_upload(file_storage)
+    cur = conn.cursor()
+    cur.execute("INSERT INTO group_voice(gm_id, mime, stored_path, created_at) VALUES(?,?,?,?)",
+                (gm_id, mime, "PENDING", now_z()))
+    vid = cur.lastrowid
+    stored_path = os.path.join(ATT_DIR, f"group_voice_{vid}.bin")
+    size = _save_plain_upload(file_storage, stored_path)
+    if int(size) > CHAT_MAX_BYTES:
+        try:
+            os.remove(stored_path)
+        except Exception:
+            pass
+        raise ValueError("too_large")
+    conn.execute("UPDATE group_voice SET stored_path=? WHERE id=?", (stored_path, vid))
+    return vid, mime, stored_path
+
+@app.route("/chat/<username>/lock/set", methods=["POST"])
+@login_required
+def dm_lock_set(username: str):
+    me = current_user()
+    username = (username or "").strip()
+    conn = db_connect()
+    exists = conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone()
+    conn.close()
+    if not exists:
+        flash("User not found.")
+        return redirect(url_for("chats"))
+    pin = request.form.get("pin") or ""
+    try:
+        _chat_lock_set(me, "dm", username, pin)
+        flash("Chat PIN saved.")
+    except ValueError:
+        flash("PIN must be 4 to 12 digits.")
+    return redirect(url_for("chat_with", username=username))
+
+
+@app.route("/chat/<username>/lock/unlock", methods=["POST"])
+@login_required
+def dm_lock_unlock(username: str):
+    me = current_user()
+    username = (username or "").strip()
+    pin = request.form.get("pin") or ""
+    if _chat_lock_verify_and_unlock(me, "dm", username, pin):
+        flash("Chat unlocked.")
+    else:
+        flash("Wrong PIN.")
+    return redirect(url_for("chat_with", username=username))
+
+
+@app.route("/chat/<username>/lock/remove", methods=["POST"])
+@login_required
+def dm_lock_remove(username: str):
+    me = current_user()
+    username = (username or "").strip()
+    _chat_lock_remove(me, "dm", username)
+    flash("Chat PIN removed.")
+    return redirect(url_for("chat_with", username=username))
+
+
+@app.route("/chat/<username>/lock/close", methods=["POST"])
+@login_required
+def dm_lock_close(username: str):
+    me = current_user()
+    username = (username or "").strip()
+    _chat_lock_clear_session(me, "dm", username)
+    flash("Chat locked.")
+    return redirect(url_for("chat_with", username=username))
+
+
+@app.route("/groups/<int:gid>/lock/set", methods=["POST"])
+@login_required
+def group_lock_set(gid: int):
+    me = current_user()
+    if not group_role(gid, me):
+        abort(403)
+    pin = request.form.get("pin") or ""
+    try:
+        _chat_lock_set(me, "group", gid, pin)
+        flash("Group PIN saved.")
+    except ValueError:
+        flash("PIN must be 4 to 12 digits.")
+    return redirect(url_for("group_chat", gid=gid))
+
+
+@app.route("/groups/<int:gid>/lock/unlock", methods=["POST"])
+@login_required
+def group_lock_unlock(gid: int):
+    me = current_user()
+    if not group_role(gid, me):
+        abort(403)
+    pin = request.form.get("pin") or ""
+    if _chat_lock_verify_and_unlock(me, "group", gid, pin):
+        flash("Group unlocked.")
+    else:
+        flash("Wrong PIN.")
+    return redirect(url_for("group_chat", gid=gid))
+
+
+@app.route("/groups/<int:gid>/lock/remove", methods=["POST"])
+@login_required
+def group_lock_remove(gid: int):
+    me = current_user()
+    if not group_role(gid, me):
+        abort(403)
+    _chat_lock_remove(me, "group", gid)
+    flash("Group PIN removed.")
+    return redirect(url_for("group_chat", gid=gid))
+
+
+@app.route("/groups/<int:gid>/lock/close", methods=["POST"])
+@login_required
+def group_lock_close(gid: int):
+    me = current_user()
+    if not group_role(gid, me):
+        abort(403)
+    _chat_lock_clear_session(me, "group", gid)
+    flash("Group locked.")
+    return redirect(url_for("group_chat", gid=gid))
+
+
+@app.route("/groups/<int:gid>/chat")
+@login_required
+def group_chat(gid: int):
+    """group_chat.
+
+Chat/group feature helper or route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    gid: Parameter.
+
+Returns:
+    Varies.
+"""
+    me = current_user()
+    role = group_role(gid, me)
+    if not role:
+        abort(403)
+
+    conn = db_connect()
+    g_row = conn.execute("SELECT * FROM groups WHERE id=?", (gid,)).fetchone()
+    if not g_row:
+        conn.close()
+        abort(404)
+
+    mem_rows = conn.execute("SELECT username, role FROM group_members WHERE group_id=? ORDER BY username COLLATE NOCASE", (gid,)).fetchall()
+    members = []
+    for r in mem_rows:
+        members.append({"username": r["username"], "role": r["role"], "online": is_online(r["username"], current_scope())})
+
+    has_group_pin = _chat_lock_exists(me, "group", gid)
+    group_unlocked = _chat_lock_is_unlocked(me, "group", gid)
+
+    class Obj:
+        def __init__(self, r):
+            """__init__.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    self: Parameter.
+    r: Parameter.
+
+Returns:
+    Varies.
+"""
+            self.__dict__.update(dict(r))
+
+    if has_group_pin and not group_unlocked:
+        conn.close()
+        return render_template("group_locked.html", title="Group chat",
+                               g=Obj(g_row), my_role=role, members=[type("M", (), m)() for m in members],
+                               all_users=all_usernames(), me=me)
+
+    msg_rows = conn.execute("""
+        SELECT id, sender, body_enc, created_at
+        FROM group_messages WHERE group_id=? ORDER BY id ASC LIMIT 400
+    """, (gid,)).fetchall()
+
+    messages = []
+    for r in msg_rows:
+        v = conn.execute("SELECT id, mime FROM group_voice WHERE gm_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+        has_voice = bool(v)
+        try:
+            body = aesgcm_decrypt_text(r["body_enc"])
+        except Exception:
+            body = "[decrypt failed]"
+        messages.append({
+            "id": r["id"],
+            "sender": r["sender"],
+            "kind": "voice" if has_voice else "text",
+            "body": body if not has_voice else "",
+            "created_at_local": _local_time_str(r["created_at"]),
+            "created_at_utc": r["created_at"],
+            "voice_id": v["id"] if v else None,
+            "voice_mime": v["mime"] if v else "audio/webm"
+        })
+
+    conn.close()
+
+    return render_template("group_chat.html", title="Group chat",
+                           g=Obj(g_row), my_role=role, members=[type("M", (), m)() for m in members],
+                           all_users=all_usernames(), me=me, messages=messages, has_group_pin=has_group_pin)
+
+@app.route("/groups/<int:gid>/send", methods=["POST"])
+@login_required
+def group_send(gid: int):
+    """Send a group message (text and/or voice) without forcing a page refresh when called via AJAX.
+
+    Stability:
+      - Commit the group message + voice attachment atomically (single transaction)
+        so polling clients never see a blank placeholder voice row.
+    """
+    me = current_user()
+    role = group_role(gid, me)
+    if not _chat_lock_is_unlocked(me, "group", gid):
+        return _locked_json_or_redirect("group", gid)
+    if not role:
+        abort(403)
+
+    is_ajax = (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in (request.headers.get("Accept", ""))
+    )
+
+    body = (request.form.get("body") or "").strip()
+    voice = request.files.get("voice")
+    has_voice = bool(voice and getattr(voice, "filename", ""))
+
+    if has_voice:
+        try:
+            _validate_chat_voice_upload(voice)
+        except ValueError as ve:
+            msg = "Unsupported voice file type."
+            if str(ve) == "forbidden_type":
+                msg = "Forbidden file type."
+            if is_ajax:
+                return jsonify(ok=False, error=msg), 400
+            flash(msg)
+            return redirect(url_for("group_chat", gid=gid))
+        vsz = _filestorage_size(voice)
+        if vsz is not None and vsz > CHAT_MAX_BYTES:
+            if is_ajax:
+                return jsonify(ok=False, error="Voice message too large (max 33MB)."), 413
+            flash("Voice message too large (max 33MB).")
+            return redirect(url_for("group_chat", gid=gid))
+
+    if not body and not has_voice:
+        if is_ajax:
+            return jsonify(ok=False, error="empty"), 400
+        flash("Write a message or attach voice.")
+        return redirect(url_for("group_chat", gid=gid))
+
+    conn = db_connect()
+    saved_paths = []
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO group_messages(group_id, sender, body_enc, created_at) VALUES(?,?,?,?)",
+            (gid, me, aesgcm_encrypt_text(body or ""), now_z()),
+        )
+        gm_id = cur.lastrowid
+
+        if has_voice:
+            _, _, sp = _group_store_voice_tx(conn, gm_id, voice)
+            saved_paths.append(sp)
+
+        conn.commit()
+
+        if is_ajax:
+            r = conn.execute("SELECT id, sender, body_enc, created_at FROM group_messages WHERE id=?", (gm_id,)).fetchone()
+            v = conn.execute("SELECT id, mime FROM group_voice WHERE gm_id=? ORDER BY id DESC LIMIT 1", (gm_id,)).fetchone()
+            if not r:
+                return jsonify(ok=False, error="not_found"), 404
+            has_voice2 = bool(v)
+            try:
+                body_txt = aesgcm_decrypt_text(r["body_enc"])
+            except Exception:
+                body_txt = "[decrypt failed]"
+            m = {
+                "id": r["id"],
+                "sender": r["sender"],
+                "kind": "voice" if has_voice2 else "text",
+                "body": body_txt if not has_voice2 else "",
+                "created_at_local": _local_time_str(r["created_at"]),
+                "created_at_utc": r["created_at"],
+                "voice_id": v["id"] if v else None,
+                "voice_mime": v["mime"] if v else "audio/webm",
+            }
+            html_row = render_template_string(_GROUP_ROW_TEMPLATE, m=m, me=me)
+            m["voice_url"] = (url_for("group_voice_stream", vid=m["voice_id"]) if m.get("voice_id") else None)
+            return jsonify(ok=True, id=gm_id, html=html_row, message=m)
+
+        return redirect(url_for("group_chat", gid=gid))
+
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        for sp in saved_paths:
+            try:
+                if sp and os.path.exists(sp):
+                    os.remove(sp)
+            except Exception:
+                pass
+        log.exception("group_send failed: %s", e)
+        if is_ajax:
+            return jsonify(ok=False, error="Send failed"), 500
+        flash("Send failed.")
+        return redirect(url_for("group_chat", gid=gid))
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+
+
+@app.route("/groups/<int:gid>/poll")
+@login_required
+def group_poll(gid: int):
+    """Return new group messages after a given message id (AJAX polling)."""
+    me = current_user()
+    role = group_role(gid, me)
+    if not _chat_lock_is_unlocked(me, "group", gid):
+        return jsonify(ok=False, locked=True, error="PIN required"), 423
+    if not role:
+        abort(403)
+
+    after = request.args.get("after", "0").strip()
+    try:
+        after_id = int(after)
+    except Exception:
+        after_id = 0
+
+    conn = db_connect()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, sender, body_enc, created_at
+            FROM group_messages
+            WHERE group_id=? AND id>?
+            ORDER BY id ASC
+            LIMIT 80
+            """,
+            (gid, after_id),
+        ).fetchall()
+
+        items = []
+        for r in rows:
+            v = conn.execute("SELECT id, mime FROM group_voice WHERE gm_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+            has_voice = bool(v)
+            try:
+                body_txt = aesgcm_decrypt_text(r["body_enc"])
+            except Exception:
+                body_txt = "[decrypt failed]"
+            items.append({
+                "id": int(r["id"]),
+                "sender": r["sender"],
+                "kind": "voice" if has_voice else "text",
+                "body": body_txt if not has_voice else "",
+                "created_at_local": _local_time_str(r["created_at"]),
+                "created_at_utc": r["created_at"],
+                "voice_id": v["id"] if v else None,
+                "voice_mime": v["mime"] if v else "audio/webm",
+                "voice_url": (url_for("group_voice_stream", vid=v["id"]) if v else None),
+            })
+        return jsonify(ok=True, items=items)
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+@app.route("/group/voice/<int:vid>")
+@login_required
+def group_voice_stream(vid: int):
+    """Stream a group voice message."""
+    me = current_user()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT v.id, v.mime, v.stored_path, m.group_id
+        FROM group_voice v
+        JOIN group_messages m ON m.id=v.gm_id
+        WHERE v.id=?
+    """, (vid,)).fetchone()
+    conn.close()
+    if not row:
+        abort(404)
+    if not group_role(int(row["group_id"]), me):
+        abort(403)
+    if not _chat_lock_is_unlocked(me, "group", int(row["group_id"])):
+        return redirect(url_for("group_chat", gid=int(row["group_id"])))
+
+    sp = row["stored_path"]
+    if not sp or not os.path.exists(sp):
+        abort(404)
+
+    mime = row["mime"] or "audio/webm"
+    try:
+        if is_encrypted_file(sp):
+            gen = aesgcm_decrypt_generator(sp)
+            resp = Response(gen, mimetype=mime)
+        else:
+            from flask import send_file
+            resp = send_file(sp, mimetype=mime, as_attachment=False, conditional=True, max_age=0)
+    except Exception:
+        abort(404)
+
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+# ----------
+# -----------------
+# Profiler (text encrypted; attachments plaintext)
+# ---------------------------
+
+
+# ---------------- Profiler optional fields helpers ----------------
+
+PROFILER_OPTIONAL_KEYS = [
+    "phone", "email", "car_model", "license_plate", "id_number",
+    "height_cm", "weight_kg", "eye_color", "hair_color", "job",
+    "country", "state", "town", "address", "family_members", "close_friends" ]
+
+def profiler_collect_optional(form) -> Dict[str, str]:
+    """profiler_collect_optional.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    form: Parameter.
+
+Returns:
+    Varies.
+"""
+    def clean(s: str) -> str:
+        """clean.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    s: Parameter.
+
+Returns:
+    Varies.
+"""
+        return (s or "").strip()
+
+    out: Dict[str, str] = {}
+    out["phone"] = clean(form.get("opt_phone"))
+    out["email"] = clean(form.get("opt_email"))
+    out["car_model"] = clean(form.get("opt_car_model"))
+    out["license_plate"] = clean(form.get("opt_license_plate"))
+    out["id_number"] = clean(form.get("opt_id_number"))
+    out["height_cm"] = clean(form.get("opt_height_cm"))
+    out["weight_kg"] = clean(form.get("opt_weight_kg"))
+    out["eye_color"] = clean(form.get("opt_eye_color"))
+    out["hair_color"] = clean(form.get("opt_hair_color"))
+    out["job"] = clean(form.get("opt_job"))
+    out["country"] = clean(form.get("opt_country"))
+    out["state"] = clean(form.get("opt_state"))
+    out["town"] = clean(form.get("opt_town"))
+    out["address"] = clean(form.get("opt_address"))
+
+    fam = clean(form.get("opt_family_members"))
+    if fam:
+        lines = [ln.strip() for ln in fam.replace("\r", "").split("\n") if ln.strip()]
+        out["family_members"] = "\n".join(lines[:10])
+
+    fr = clean(form.get("opt_close_friends"))
+    if fr:
+        lines = [ln.strip() for ln in fr.replace("\r", "").split("\n") if ln.strip()]
+        out["close_friends"] = "\n".join(lines[:10])
+
+    # Drop empties
+    out = {k: v for k, v in out.items() if v}
+    return out
+
+def profiler_encrypt_optional(opt: Dict[str, str]) -> str:
+    """profiler_encrypt_optional.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    opt: Parameter.
+
+Returns:
+    Varies.
+"""
+    try:
+        if not opt:
+            return ""
+        return aesgcm_encrypt_text(json.dumps(opt, ensure_ascii=False))
+    except Exception:
+        return ""
+
+def profiler_decrypt_optional(optional_enc: Optional[str]) -> Dict[str, str]:
+    """profiler_decrypt_optional.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    optional_enc: Parameter.
+
+Returns:
+    Varies.
+"""
+    if not optional_enc:
+        return {}
+    try:
+        raw = aesgcm_decrypt_text(optional_enc)
+        data = json.loads(raw) if raw else {}
+        if isinstance(data, dict):
+            # keep only known keys, but don't break older/newer
+            return {k: str(v) for k, v in data.items() if v is not None}
+        return {}
+    except Exception:
+        return {}
+
+# ---------------------------
+# Auto-sync: My Profile -> Profiler (per-user, encrypted)
+# ---------------------------
+
+_AUTOSYNC_TYPE = "user_profile"
+
+def _split_name_from_nick(nick: str, fallback_last: str) -> Tuple[str, str]:
+    """Split a nickname into first/last. Ensures last is non-empty."""
+    nick = (nick or "").strip()
+    if not nick:
+        return fallback_last, fallback_last
+    parts = [p for p in re.split(r"\s+", nick) if p]
+    if not parts:
+        return fallback_last, fallback_last
+    first = parts[0].strip()
+    last = " ".join(parts[1:]).strip()
+    if not last:
+        last = fallback_last
+    return first[:120], last[:120]
+
+def _clean_num(s: str) -> str:
+    s = (s or "").strip()
+    if not s:
+        return ""
+    # Keep digits and a dot/comma (best-effort).
+    s2 = re.sub(r"[^0-9\.,]", "", s)
+    return s2.strip()
+
+def profiler_sync_from_user_profile(username: str):
+    """Ensure a user's My Profile is mirrored into their Profiler list.
+
+    This creates (or updates) one special encrypted Profiler entry owned by the same user.
+    No username is excluded from the profile -> profiler sync.
+    """
+    if not username:
+        return
+    prof = get_profile(username) or {}
+    nick = (prof.get("nickname") or "").strip() or username
+    first, last = _split_name_from_nick(nick, fallback_last=username)
+
+    bio = (prof.get("bio") or "").strip()
+    links = prof.get("links") or []
+    # Keep info concise but useful.
+    lines = [f"Auto-synced from ButSystem My Profile (@{username})."]
+    if bio:
+        lines += ["", "Bio:", bio]
+    if links:
+        lines += ["", "Links:"]
+        for l in links:
+            if l:
+                lines.append(f"- {str(l).strip()}")
+    info = "\n".join(lines).strip()[:10000]
+
+    # Optional mapping (best-effort)
+    opt: Dict[str, str] = {}
+    def add(k: str, v: Any):
+        v = (str(v) if v is not None else "").strip()
+        if v:
+            opt[k] = v
+
+    add("phone", prof.get("phone"))
+    add("email", prof.get("email"))
+    add("car_model", prof.get("car_model"))
+    add("license_plate", prof.get("license_plate"))
+    add("id_number", prof.get("id_number"))
+    add("height_cm", _clean_num(prof.get("height")))
+    add("weight_kg", _clean_num(prof.get("weight")))
+    add("eye_color", prof.get("eye_color"))
+    add("hair_color", prof.get("hair_color"))
+    add("job", prof.get("job"))
+    add("country", prof.get("country"))
+    add("state", prof.get("state"))
+    add("town", prof.get("town"))
+    add("address", prof.get("address"))
+    add("family_members", prof.get("family_members"))
+    add("close_friends", prof.get("close_friends"))
+
+    opt["autosync_type"] = _AUTOSYNC_TYPE
+    opt["autosync_username"] = username
+
+    # Find existing autosync entry for this user.
+    conn = db_connect()
+    rows = conn.execute("SELECT id, optional_enc FROM profiler_entries WHERE owner=?", (username,)).fetchall()
+    target_id = None
+    for r in rows:
+        try:
+            o = profiler_decrypt_optional(r["optional_enc"] or "")
+            if (o.get("autosync_type") == _AUTOSYNC_TYPE) and (o.get("autosync_username") == username):
+                target_id = int(r["id"])
+                break
+        except Exception:
+            continue
+
+    first_enc = aesgcm_encrypt_text(first)
+    last_enc = aesgcm_encrypt_text(last)
+    info_enc = aesgcm_encrypt_text(info)
+    opt_enc = profiler_encrypt_optional(opt)
+
+    if target_id is None:
+        conn.execute(
+            "INSERT INTO profiler_entries(owner, first_enc, last_enc, info_enc, optional_enc, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
+            (username, first_enc, last_enc, info_enc, opt_enc, now_z(), now_z()),
+        )
+    else:
+        conn.execute(
+            "UPDATE profiler_entries SET first_enc=?, last_enc=?, info_enc=?, optional_enc=?, updated_at=? WHERE id=? AND owner=?",
+            (first_enc, last_enc, info_enc, opt_enc, now_z(), target_id, username),
+        )
+    conn.commit()
+    conn.close()
+
+
+
+def profiler_list(owner: str) -> List[Dict[str, str]]:
+    """profiler_list.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    owner: Parameter.
+
+Returns:
+    Varies.
+"""
+    conn = db_connect()
+    rows = conn.execute("""
+        SELECT id, owner, first_enc, last_enc, info_enc, created_at, updated_at,
+               bounty_price, bounty_set_by, bounty_updated_at, bounty_reason
+        FROM profiler_entries WHERE owner=? ORDER BY id DESC LIMIT 500
+    """, (owner,)).fetchall()
+    conn.close()
+
+    out = []
+    for r in rows:
+        try:
+            first = aesgcm_decrypt_text(r["first_enc"])
+        except Exception:
+            first = "[decrypt failed]"
+        try:
+            last = aesgcm_decrypt_text(r["last_enc"])
+        except Exception:
+            last = "[decrypt failed]"
+        out.append({
+            "id": r["id"],
+            "owner": r["owner"],
+            "first": first,
+            "last": last,
+            "updated_at": r["updated_at"],
+            "created_at": r["created_at"],
+            "bounty_price": (float(r["bounty_price"]) if ("bounty_price" in r.keys() and r["bounty_price"] is not None) else None),
+            "bounty_set_by": (r["bounty_set_by"] if "bounty_set_by" in r.keys() else None),
+            "bounty_updated_at": (r["bounty_updated_at"] if "bounty_updated_at" in r.keys() else None),
+            "bounty_reason": (r["bounty_reason"] if "bounty_reason" in r.keys() else None),
+            "bounty_price_display": (_fmt_bounty_price(r["bounty_price"]) if ("bounty_price" in r.keys() and r["bounty_price"] is not None) else None),
+        })
+    return out
+
+def profiler_get(owner: str, eid: int) -> Tuple[Dict[str, str], List[Dict[str, str]]]:
+    """profiler_get.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    owner: Parameter.
+    eid: Parameter.
+
+Returns:
+    Varies.
+"""
+    conn = db_connect()
+    r = conn.execute("""
+        SELECT * FROM profiler_entries WHERE id=? AND owner=?
+    """, (eid, owner)).fetchone()
+    if not r:
+        conn.close()
+        raise KeyError("not found")
+    att = conn.execute("""
+        SELECT id, entry_id, filename_enc, mime_enc, stored_path, created_at
+        FROM profiler_attachments WHERE entry_id=? ORDER BY id DESC
+    """, (eid,)).fetchall()
+    conn.close()
+
+    def dtxt(x, fallback):
+        """dtxt.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    x: Parameter.
+    fallback: Parameter.
+
+Returns:
+    Varies.
+"""
+        try: return aesgcm_decrypt_text(x)
+        except Exception: return fallback
+
+    entry = {
+        "id": r["id"],
+        "owner": r["owner"],
+        "first": dtxt(r["first_enc"], "[decrypt failed]"),
+        "last": dtxt(r["last_enc"], "[decrypt failed]"),
+        "info": dtxt(r["info_enc"], "[decrypt failed]"),
+        "opt": profiler_decrypt_optional(r["optional_enc"] if "optional_enc" in r.keys() else None),
+        "bounty_price": (float(r["bounty_price"]) if ("bounty_price" in r.keys() and r["bounty_price"] is not None) else None),
+        "bounty_set_by": (r["bounty_set_by"] if "bounty_set_by" in r.keys() else None),
+        "bounty_updated_at": (r["bounty_updated_at"] if "bounty_updated_at" in r.keys() else None),
+        "bounty_reason": (r["bounty_reason"] if "bounty_reason" in r.keys() else None),
+        "bounty_price_display": (_fmt_bounty_price(r["bounty_price"]) if ("bounty_price" in r.keys() and r["bounty_price"] is not None) else None),
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"],
+    }
+    atts = []
+    for a in att:
+        atts.append({
+            "id": a["id"],
+            "filename": dtxt(a["filename_enc"], "file"),
+            "mime": dtxt(a["mime_enc"], "application/octet-stream"),
+            "created_at": a["created_at"],
+            "stored_path": a["stored_path"],
+        })
+    return entry, atts
+
+def profiler_store_attachment(eid: int, file_storage):
+    """Store a profiler attachment (plaintext on disk).
+
+    Profiler *text fields* remain encrypted in the database; only binary attachments
+    are stored without encryption (per your request).
+    """
+    if not file_storage or not getattr(file_storage, "filename", ""):
+        return
+
+    filename, mime = _validate_report_upload(file_storage)
+
+    conn = db_connect()
+    cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO profiler_attachments(entry_id, filename_enc, mime_enc, stored_path, created_at)
+        VALUES(?,?,?,?,?)
+    """, (eid, aesgcm_encrypt_text(filename), aesgcm_encrypt_text(mime), "PENDING", now_z()))
+    aid = cur.lastrowid
+
+    stored_path = os.path.join(ATT_DIR, f"prof_att_{aid}.bin")
+    try:
+        size = _save_plain_upload(file_storage, stored_path)
+        # Keep profiler attachments reasonably bounded to avoid DoS.
+        if int(size) > CHAT_MAX_BYTES:
+            try:
+                os.remove(stored_path)
+            except Exception:
+                pass
+            conn.execute("DELETE FROM profiler_attachments WHERE id=?", (aid,))
+            conn.commit()
+            conn.close()
+            raise ValueError("too_large")
+        conn.execute("UPDATE profiler_attachments SET stored_path=? WHERE id=?", (stored_path, aid))
+        conn.commit()
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def _bounty_currency_symbol() -> str:
+    try:
+        return "€" if get_lang() == "el" else "$"
+    except Exception:
+        return "$"
+
+def _fmt_bounty_amount_plain(val: Any) -> str:
+    try:
+        f = float(val)
+    except Exception:
+        return ""
+    if f.is_integer():
+        return str(int(f))
+    s = f"{f:.2f}".rstrip("0").rstrip(".")
+    return s or "0"
+
+def _fmt_bounty_price(val: Any) -> str:
+    """Format bounty price with localized currency symbol."""
+    amt = _fmt_bounty_amount_plain(val)
+    if not amt:
+        return ""
+    return f"{_bounty_currency_symbol()}{amt}"
+
+def _complete_login_session(username: str, is_admin: bool) -> Response:
+    # Drop stale session data on successful login while keeping a fresh CSRF token.
+    try:
+        session.clear()
+    except Exception:
+        pass
+    session["u"] = username
+    session.permanent = True
+    session["login_at"] = now_z()
+    session["_csrf"] = secrets.token_urlsafe(32)
+    ensure_profile_row(username)
+    try:
+        prof = get_profile(username)
+        if prof.get("nickname") == username and not prof.get("bio") and not prof.get("links"):
+            set_profile(username, username, "", [])
+    except Exception:
+        pass
+    resp = redirect(url_for("loading"))
+    try:
+        # Auto-login on this device (trusted-device cookie)
+        fp = (request.cookies.get(DEVICE_FP_COOKIE) or "").strip()
+        if not fp:
+            fp = secrets.token_urlsafe(24)
+            resp.set_cookie(DEVICE_FP_COOKIE, fp, max_age=180*24*3600, httponly=True, samesite="Lax", secure=request.is_secure)
+        token = _issue_trusted_device(username, fp, approved_by=(username if is_admin else None))
+        _set_device_token_cookie(resp, token)
+    except Exception:
+        pass
+    return resp
+
+def profiler_all_entries_for_bounty(search_q: str = "") -> List[Dict[str, Any]]:
+    """Admin helper: list profiler entries across all owners with decrypted names + bounty info."""
+    conn = db_connect()
+    rows = conn.execute("""
+        SELECT id, owner, first_enc, last_enc, bounty_price, bounty_set_by, bounty_updated_at, bounty_reason
+        FROM profiler_entries
+        ORDER BY id DESC
+        LIMIT 5000
+    """).fetchall()
+    conn.close()
+
+    q = (search_q or "").strip().lower()
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        try:
+            first = aesgcm_decrypt_text(r["first_enc"])
+        except Exception:
+            first = "[decrypt failed]"
+        try:
+            last = aesgcm_decrypt_text(r["last_enc"])
+        except Exception:
+            last = "[decrypt failed]"
+        item = {
+            "id": r["id"],
+            "owner": r["owner"],
+            "first": first,
+            "last": last,
+            "bounty_price": (float(r["bounty_price"]) if r["bounty_price"] is not None else None),
+            "bounty_set_by": r["bounty_set_by"],
+            "bounty_updated_at": r["bounty_updated_at"],
+            "bounty_reason": (r["bounty_reason"] if "bounty_reason" in r.keys() else None),
+        }
+        item["bounty_price_display"] = _fmt_bounty_price(item["bounty_price"]) if item["bounty_price"] is not None else ""
+        item["bounty_reason"] = (item.get("bounty_reason") or "").strip()
+        if q:
+            blob = f'{item["id"]} {item["owner"]} {first} {last}'.lower()
+            if q not in blob:
+                continue
+        out.append(item)
+    return out
+
+
+
+def _face_detector_bounty_preview_source(eid: int) -> Optional[Dict[str, Any]]:
+    """Return the best available image source for a bounty profiler entry.
+
+    This is for manual side-by-side review only. It does not perform any
+    biometric comparison or matching.
+    """
+    conn = db_connect()
+    row = conn.execute(
+        "SELECT id, owner, bounty_price FROM profiler_entries WHERE id=?",
+        (eid,),
+    ).fetchone()
+    if not row or row["bounty_price"] is None:
+        conn.close()
+        return None
+
+    att_rows = conn.execute(
+        "SELECT id, filename_enc, mime_enc, stored_path FROM profiler_attachments WHERE entry_id=? ORDER BY id ASC",
+        (eid,),
+    ).fetchall()
+    conn.close()
+
+    for a in att_rows:
+        sp = a["stored_path"]
+        if not sp or not os.path.exists(sp):
+            continue
+        try:
+            mime = (aesgcm_decrypt_text(a["mime_enc"]) or "").strip().lower()
+        except Exception:
+            mime = ""
+        if mime.startswith("image/"):
+            return {"kind": "attachment", "aid": int(a["id"]), "mime": mime, "path": sp, "owner": row["owner"]}
+
+    # Fallback to the owner's profile picture when available.
+    conn = db_connect()
+    prow = conn.execute("SELECT pic_path, pic_mime FROM profiles WHERE username=?", (row["owner"],)).fetchone()
+    conn.close()
+    if prow and prow["pic_path"] and os.path.exists(prow["pic_path"]):
+        return {
+            "kind": "profile_pic",
+            "username": row["owner"],
+            "mime": (prow["pic_mime"] or "image/jpeg"),
+            "path": prow["pic_path"],
+            "owner": row["owner"],
+        }
+    return None
+
+
+def _face_detector_bounty_refs(limit: int = 120) -> List[Dict[str, Any]]:
+    """Admin-only list of bounty entries that have a previewable image."""
+    out: List[Dict[str, Any]] = []
+    for item in profiler_all_entries_for_bounty(""):
+        if item.get("bounty_price") is None:
+            continue
+        src = _face_detector_bounty_preview_source(int(item["id"]))
+        if not src:
+            continue
+        item = dict(item)
+        item["preview_url"] = url_for("face_detector_bounty_preview", eid=int(item["id"]))
+        out.append(item)
+        if len(out) >= int(limit):
+            break
+    return out
+
+def _face_detector_i18n() -> Dict[str, str]:
+    return {
+        "ready": _("Ready."),
+        "readyTapStart": _("Ready. Tap Start camera."),
+        "startingCamera": _("Starting camera..."),
+        "liveCamera": _("Live camera ready."),
+        "cameraError": _("Failed to acquire camera feed."),
+        "cameraBusyTip": _("Tip: On phones, if the camera is busy in another app, close that app first and then tap Start camera again."),
+        "analyzingUpload": _("Analyzing uploaded media..."),
+        "uploadFailed": _("Could not analyze the uploaded media."),
+        "unsupportedFile": _("Please choose a photo or video file."),
+        "nothingToSave": _("Nothing to save yet."),
+        "saveFailed": _("Could not save the result."),
+        "savedTo": _("Saved to"),
+        "serverStandby": _("SERVER: STANDBY"),
+        "serverUploading": _("SERVER: UPLOADING..."),
+        "serverSaved": _("SERVER: SAVED"),
+        "serverDisconnected": _("SERVER: DISCONNECTED"),
+        "serverAnalyzing": _("SERVER: ANALYZING"),
+        "sourceLive": _("SOURCE: LIVE CAMERA"),
+        "sourcePhoto": _("SOURCE: UPLOADED PHOTO"),
+        "sourceVideo": _("SOURCE: UPLOADED VIDEO"),
+        "noFaceDetected": _("No face detected."),
+        "detectedFaces": _("Detected faces"),
+        "saveFacesFailed": _("No detected faces to save yet."),
+        "photoSaved": _("Photo saved."),
+        "recordingSaved": _("Recording saved."),
+        "recordingNotSupported": _("Browser does not support WebM recording."),
+        "videoPlaybackBlocked": _("Video playback blocked."),
+        "live": _("LIVE"),
+        "upload": _("UPLOAD"),
+        "analyzing": _("ANALYZING"),
+        "recording": _("RECORDING"),
+        "face": _("Face"),
+        "faceId": _("ID"),
+        "emotionHappy": _("HAPPY"),
+        "emotionSad": _("SAD"),
+        "emotionAngry": _("ANGRY"),
+        "emotionSurprised": _("SURPRISED"),
+        "emotionNeutral": _("NEUTRAL"),
+        "pose": _("POSE"),
+        "shape": _("SHAPE"),
+        "eyes": _("EYES"),
+        "brows": _("BROWS"),
+        "mouth": _("MOUTH"),
+        "asym": _("ASYM"),
+        "center": _("CENTER"),
+        "left": _("LEFT"),
+        "right": _("RIGHT"),
+        "up": _("UP"),
+        "long": _("LONG"),
+        "round": _("ROUND"),
+        "oval": _("OVAL"),
+        "broad": _("BROAD"),
+        "narrow": _("NARROW"),
+        "wide": _("WIDE"),
+        "close": _("CLOSE"),
+        "avg": _("AVG"),
+        "raise": _("RAISE"),
+        "furrow": _("FURROW"),
+        "neut": _("NEUT"),
+        "manualReview": _("MANUAL REVIEW"),
+        "referenceLoaded": _("Reference photo loaded."),
+        "referenceCleared": _("Reference photo cleared."),
+    }
+
+def _safe_face_detector_filename(name: str) -> str:
+    base = secure_filename((name or "").strip()) or f"FaceDetector_{int(time.time())}.png"
+    root, ext = os.path.splitext(base)
+    ext = ext.lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".webm", ".mp4"):
+        ext = ".png"
+    root = (root or "FaceDetector")[:80]
+    return f"{root}{ext}"
+
+@app.route("/face-detector")
+@login_required
+def face_detector_page():
+    bounty_refs = []
+    if user_is_admin(current_user()):
+        try:
+            bounty_refs = _face_detector_bounty_refs()
+        except Exception:
+            bounty_refs = []
+    return render_template(
+        "face_detector.html",
+        title=_("Face Detector"),
+        fd_i18n=_face_detector_i18n(),
+        fd_bounty_refs=bounty_refs,
+    )
+
+@app.route("/face-detector/bounty-preview/<int:eid>")
+@login_required
+def face_detector_bounty_preview(eid: int):
+    require_admin()
+    src = _face_detector_bounty_preview_source(eid)
+    if not src:
+        abort(404)
+    if src.get("kind") == "profile_pic":
+        return redirect(url_for("profile_pic", username=src["username"]))
+    aid = int(src.get("aid") or 0)
+    if not aid:
+        abort(404)
+    row_owner = src.get("owner")
+    sp = src.get("path")
+    mime = src.get("mime") or "image/jpeg"
+    if not sp or not os.path.exists(sp):
+        abort(404)
+    try:
+        if is_encrypted_file(sp):
+            resp = Response(aesgcm_decrypt_generator(sp), mimetype=mime)
+        else:
+            resp = send_file(sp, mimetype=mime, as_attachment=False, conditional=True, max_age=0)
+    except Exception:
+        abort(404)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+@app.route("/face-detector/save", methods=["POST"])
+@login_required
+def face_detector_save():
+    try:
+        data = request.get_json(silent=True) or {}
+        filename = _safe_face_detector_filename(data.get("filename") or "")
+        filedata = (data.get("filedata") or "").strip()
+        m = re.match(r"^data:((?:image/(?:png|jpeg|jpg|webp))|(?:video/(?:webm|mp4)));base64,(.+)$", filedata, flags=re.I | re.S)
+        if not m:
+            return jsonify({"ok": False, "error": "invalid_data"}), 400
+        payload = base64.b64decode(m.group(2), validate=True)
+        if not payload or len(payload) > (35 * 1024 * 1024):
+            return jsonify({"ok": False, "error": "invalid_size"}), 400
+        out_path = os.path.join(FACE_DETECTOR_DIR, filename)
+        with open(out_path, "wb") as f:
+            f.write(payload)
+        return jsonify({"ok": True, "path": out_path})
+    except Exception as e:
+        log.exception("Face detector save failed: %s", e)
+        return jsonify({"ok": False, "error": "save_failed"}), 500
+
+
+@app.route("/bounty")
+
+@login_required
+def bounty():
+    """Admin page for adding/editing/removing profiler bounties."""
+    require_admin()
+    q = (request.args.get("q") or "").strip()
+    selected_id = request.args.get("eid", type=int)
+
+    entries: List[Dict[str, Any]] = []
+    if q:
+        entries = profiler_all_entries_for_bounty(q)[:100]
+
+    selected = None
+    if selected_id is not None:
+        # fetch selected entry even when it is not shown because no search results are displayed by default
+        for e in (entries + profiler_all_entries_for_bounty("")):
+            if int(e["id"]) == int(selected_id):
+                selected = e
+                break
+
+    class Obj:
+        def __init__(self, d):
+            self.__dict__.update(d)
+
+    selected_bounty_value = ""
+    selected_reason_value = ""
+    selected_has_bounty = False
+    if selected and selected.get("bounty_price") is not None:
+        selected_bounty_value = _fmt_bounty_amount_plain(selected.get("bounty_price"))
+        selected_reason_value = (selected.get("bounty_reason") or "")[:333]
+        selected_has_bounty = True
+    elif selected:
+        selected_reason_value = (selected.get("bounty_reason") or "")[:333]
+
+    return render_template(
+        "bounty.html",
+        title=_("Bounty"),
+        q=q,
+        selected_id=selected_id,
+        selected=Obj(selected) if selected else None,
+        selected_bounty_value=selected_bounty_value,
+        selected_reason_value=selected_reason_value,
+        selected_has_bounty=selected_has_bounty,
+        entries=[Obj(e) for e in entries],
+    )
+
+@app.route("/bounty/set", methods=["POST"])
+@login_required
+def bounty_set():
+    """Add or edit a bounty price on an existing profiler entry (admin only)."""
+    require_admin()
+    eid = request.form.get("eid", type=int)
+    price_raw = (request.form.get("price") or "").strip()
+    reason = (request.form.get("reason") or "").strip()
+    if not eid:
+        flash(_("Select a profile first."))
+        return redirect(url_for("bounty"))
+    if not reason:
+        flash(_("Bounty reason is required."))
+        return redirect(url_for("bounty", eid=eid))
+    if len(reason) > 333:
+        flash(_("Bounty reason must be 333 characters or less."))
+        return redirect(url_for("bounty", eid=eid))
+    try:
+        price = float(price_raw.replace(",", ""))
+        if price < 0:
+            raise ValueError
+    except Exception:
+        flash(_("Invalid bounty price."))
+        return redirect(url_for("bounty", eid=eid))
+
+    conn = db_connect()
+    exists = conn.execute("SELECT id FROM profiler_entries WHERE id=?", (eid,)).fetchone()
+    if not exists:
+        conn.close()
+        flash(_("Profile not found."))
+        return redirect(url_for("bounty"))
+
+    conn.execute(
+        "UPDATE profiler_entries SET bounty_price=?, bounty_set_by=?, bounty_updated_at=?, bounty_reason=? WHERE id=?",
+        (price, current_user(), now_z(), reason, eid)
+    )
+    conn.commit()
+    conn.close()
+    flash(_("Bounty saved for profile") + f" #{eid}.")
+    return redirect(url_for("bounty", eid=eid))
+
+@app.route("/bounty/remove", methods=["POST"])
+@login_required
+def bounty_remove():
+    """Remove a bounty from a profiler entry (admin only)."""
+    require_admin()
+    eid = request.form.get("eid", type=int)
+    if not eid:
+        flash(_("Select a profile first."))
+        return redirect(url_for("bounty"))
+
+    conn = db_connect()
+    exists = conn.execute("SELECT id FROM profiler_entries WHERE id=?", (eid,)).fetchone()
+    if not exists:
+        conn.close()
+        flash(_("Profile not found."))
+        return redirect(url_for("bounty"))
+
+    conn.execute(
+        "UPDATE profiler_entries SET bounty_price=NULL, bounty_set_by=NULL, bounty_updated_at=?, bounty_reason=NULL WHERE id=?",
+        (now_z(), eid)
+    )
+    conn.commit()
+    conn.close()
+    flash(_("Bounty removed from profile") + f" #{eid}.")
+    return redirect(url_for("bounty", eid=eid))
+
+
+@app.route("/profiler")
+@login_required
+def profiler():
+    """profiler.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    owner = current_user()
+    q = (request.args.get("q") or "").strip().lower()
+    entries = profiler_list(owner)
+
+    # Search (decrypts locally)
+    if q:
+        filtered = []
+        conn = db_connect()
+        rows = conn.execute("SELECT id, first_enc, last_enc, info_enc, optional_enc, updated_at FROM profiler_entries WHERE owner=? ORDER BY id DESC", (owner,)).fetchall()
+        conn.close()
+        for r in rows:
+            try:
+                first = aesgcm_decrypt_text(r["first_enc"])
+                last = aesgcm_decrypt_text(r["last_enc"])
+                info = aesgcm_decrypt_text(r["info_enc"])
+            except Exception:
+                continue
+            opt = profiler_decrypt_optional(r["optional_enc"] if "optional_enc" in r.keys() else None)
+            opt_blob = " ".join([str(v) for v in opt.values()])
+            blob = f"{first} {last} {info} {opt_blob}".lower()
+            if q in blob:
+                filtered.append({"id": r["id"], "first": first, "last": last, "updated_at": r["updated_at"]})
+        entries = filtered[:200]
+
+    class Obj:
+        def __init__(self, d):
+            """__init__.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    self: Parameter.
+    d: Parameter.
+
+Returns:
+    Varies.
+"""
+            self.__dict__.update(d)
+    return render_template("profiler.html", title="Profiler", entries=[Obj(e) for e in entries], q=q)
+
+@app.route("/profiler/export", methods=["POST"])
+@login_required
+def profiler_export():
+    """profiler_export.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    owner = current_user()
+    # Export all of *your* encrypted profiles into a zip in Downloads
+    try:
+        conn = db_connect()
+        entries = conn.execute("SELECT id, first_enc, last_enc, info_enc, optional_enc, created_at, updated_at FROM profiler_entries WHERE owner=? ORDER BY id ASC", (owner,)).fetchall()
+        att_rows = conn.execute("SELECT entry_id, filename_enc, mime_enc, stored_path, created_at FROM profiler_attachments WHERE entry_id IN (SELECT id FROM profiler_entries WHERE owner=?) ORDER BY id ASC", (owner,)).fetchall()
+        conn.close()
+
+        # Build export structure
+        export = []
+        atts_by_entry = {}
+        for a in att_rows:
+            atts_by_entry.setdefault(a["entry_id"], []).append(dict(a))
+
+        tmp_dir = os.path.join(BASE_DIR, "_tmp_profiler_export")
+        if os.path.isdir(tmp_dir):
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        os.makedirs(tmp_dir, exist_ok=True)
+
+        att_out_root = os.path.join(tmp_dir, "attachments")
+        os.makedirs(att_out_root, exist_ok=True)
+
+        for r in entries:
+            try:
+                first = aesgcm_decrypt_text(r["first_enc"])
+                last = aesgcm_decrypt_text(r["last_enc"])
+                info = aesgcm_decrypt_text(r["info_enc"])
+            except Exception:
+                continue
+
+            item = {
+                "first": first,
+                "last": last,
+                "info": info,
+                "optional": profiler_decrypt_optional(r["optional_enc"] if "optional_enc" in r.keys() else None),
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+                "attachments": []
+            }
+
+            for a in atts_by_entry.get(r["id"], []):
+                try:
+                    fn = aesgcm_decrypt_text(a["filename_enc"])
+                    mime = aesgcm_decrypt_text(a["mime_enc"])
+                except Exception:
+                    fn, mime = "file", "application/octet-stream"
+                rel = f"{r['id']}/{fn}"
+                item["attachments"].append({"filename": fn, "mime": mime, "path": rel})
+
+                # Decrypt attachment into temp folder so it can be zipped
+                src = a["stored_path"]
+                dst = os.path.join(att_out_root, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                try:
+                    if is_encrypted_file(src):
+                        with open(dst, "wb") as out:
+                            for chunk in aesgcm_decrypt_generator(src):
+                                out.write(chunk)
+                    else:
+                        shutil.copy2(src, dst)
+                except Exception:
+                    pass
+
+            export.append(item)
+
+        with open(os.path.join(tmp_dir, "profiles.json"), "w", encoding="utf-8") as f:
+            json.dump({"owner": owner, "exported_at": now_z(), "profiles": export}, f, ensure_ascii=False, indent=2)
+
+        out_dir = downloads_dir()
+        os.makedirs(out_dir, exist_ok=True)
+        out_zip = os.path.join(out_dir, "Profiler.zip")
+
+        # If exists, write a new numbered zip like Profiler-1.zip etc.
+        if os.path.exists(out_zip):
+            n = 1
+            while True:
+                cand = os.path.join(out_dir, f"Profiler-{n}.zip")
+                if not os.path.exists(cand):
+                    out_zip = cand
+                    break
+                n += 1
+
+        with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            z.write(os.path.join(tmp_dir, "profiles.json"), arcname="profiles.json")
+            for root, _, files in os.walk(att_out_root):
+                for fn in files:
+                    full = os.path.join(root, fn)
+                    arc = os.path.relpath(full, tmp_dir)
+                    z.write(full, arcname=arc)
+
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        flash(f"Exported to: {out_zip}")
+    except Exception as e:
+        log.exception("Profiler export failed: %s", e)
+        flash("Export failed.")
+    return redirect(url_for("profiler"))
+
+@app.route("/profiler/combine", methods=["POST"])
+@login_required
+def profiler_combine():
+    """profiler_combine.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    owner = current_user()
+    try:
+        ddir = downloads_dir()
+        # Pick latest Profiler*.zip by mtime
+        zips = sorted(glob.glob(os.path.join(ddir, "Profiler*.zip")), key=lambda p: os.path.getmtime(p))
+        if not zips:
+            flash("No Profiler.zip found in Downloads.")
+            return redirect(url_for("profiler"))
+        latest = zips[-1]
+
+        tmp_dir = os.path.join(BASE_DIR, "_tmp_profiler_import")
+        if os.path.isdir(tmp_dir):
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        os.makedirs(tmp_dir, exist_ok=True)
+
+        with zipfile.ZipFile(latest, "r") as z:
+            z.extractall(tmp_dir)
+
+        meta_path = os.path.join(tmp_dir, "profiles.json")
+        if not os.path.isfile(meta_path):
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            flash("Invalid zip: missing profiles.json")
+            return redirect(url_for("profiler"))
+
+        meta = json.load(open(meta_path, "r", encoding="utf-8"))
+        profiles = meta.get("profiles") or []
+
+        # Existing fingerprints to avoid duplicates
+        conn = db_connect()
+        existing = conn.execute("SELECT first_enc, last_enc, info_enc FROM profiler_entries WHERE owner=?", (owner,)).fetchall()
+        existing_fp = set()
+        for r in existing:
+            try:
+                fp = (aesgcm_decrypt_text(r["first_enc"]).strip().lower(),
+                      aesgcm_decrypt_text(r["last_enc"]).strip().lower(),
+                      aesgcm_decrypt_text(r["info_enc"]).strip().lower())
+                existing_fp.add(fp)
+            except Exception:
+                pass
+
+        imported = 0
+        for p in profiles:
+            first = (p.get("first") or "").strip()
+            last = (p.get("last") or "").strip()
+            info = (p.get("info") or "").strip()
+            opt = p.get("optional") or {}
+            if not isinstance(opt, dict):
+                opt = {}
+            if not (first or last or info):
+                continue
+            fp = (first.lower(), last.lower(), info.lower())
+            if fp in existing_fp:
+                continue
+
+            now = now_z()
+            cur = conn.cursor()
+            cur.execute(
+                "INSERT INTO profiler_entries(owner, first_enc, last_enc, info_enc, optional_enc, created_at, updated_at) VALUES(?,?,?,?,?,?,?)",
+                (owner, aesgcm_encrypt_text(first), aesgcm_encrypt_text(last), aesgcm_encrypt_text(info), profiler_encrypt_optional(opt), now, now)
+            )
+            entry_id = cur.lastrowid
+
+            # Attachments
+            for a in (p.get("attachments") or []):
+                rel = a.get("path") or ""
+                src = os.path.join(tmp_dir, "attachments", rel)
+                if not os.path.isfile(src):
+                    continue
+                fn = (a.get("filename") or os.path.basename(src) or "file").strip()
+                mime = (a.get("mime") or guess_mime(fn)).strip()
+
+                dst = os.path.join(PROF_ATT_DIR, owner, f"{entry_id}_{secrets.token_hex(8)}")
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+
+                # Encrypt at rest
+                with open(src, "rb") as f:
+                    aesgcm_encrypt_stream(f, dst)
+
+                cur.execute(
+                    "INSERT INTO profiler_attachments(entry_id, filename_enc, mime_enc, stored_path, created_at) VALUES(?,?,?,?,?)",
+                    (entry_id, aesgcm_encrypt_text(fn), aesgcm_encrypt_text(mime), dst, now)
+                )
+
+            conn.commit()
+            existing_fp.add(fp)
+            imported += 1
+
+        conn.close()
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        flash(f"Combined {imported} new profile(s) from {os.path.basename(latest)}")
+    except Exception as e:
+        log.exception("Profiler combine failed: %s", e)
+        flash("Combine failed.")
+    return redirect(url_for("profiler"))
+
+
+@app.route("/profiler/create", methods=["POST"])
+@login_required
+def profiler_create():
+    """profiler_create.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    owner = current_user()
+    first = (request.form.get("first") or "").strip()
+    last = (request.form.get("last") or "").strip()
+    info = (request.form.get("info") or "").strip()
+    opt = profiler_collect_optional(request.form)
+    files = request.files.getlist("att")
+
+    if not first or not last or not info:
+        flash("All fields required.")
+        return redirect(url_for("profiler"))
+
+    conn = db_connect()
+    cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO profiler_entries(owner, first_enc, last_enc, info_enc, optional_enc, created_at, updated_at)
+        VALUES(?,?,?,?,?,?,?)
+    """, (owner, aesgcm_encrypt_text(first), aesgcm_encrypt_text(last), aesgcm_encrypt_text(info), profiler_encrypt_optional(opt), now_z(), now_z()))
+    eid = cur.lastrowid
+    conn.commit()
+    conn.close()
+
+    for f in files or []:
+        if f and f.filename:
+            try:
+                profiler_store_attachment(eid, f)
+            except Exception as e:
+                log.exception("Profiler attachment failed: %s", e)
+
+    flash("Profiler entry saved.")
+    return redirect(url_for("profiler"))
+
+@app.route("/profiler/<int:eid>")
+@login_required
+def profiler_view(eid: int):
+    """profiler_view.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    eid: Parameter.
+
+Returns:
+    Varies.
+"""
+    owner = current_user()
+    try:
+        entry, atts = profiler_get(owner, eid)
+    except KeyError:
+        abort(404)
+    if entry.get("bounty_price") is not None and not entry.get("bounty_price_display"):
+        entry["bounty_price_display"] = _fmt_bounty_price(entry.get("bounty_price"))
+    if entry.get("bounty_price") is not None and not entry.get("bounty_price_display"):
+        entry["bounty_price_display"] = _fmt_bounty_price(entry.get("bounty_price"))
+    class Obj:
+        def __init__(self, d):
+            """__init__.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    self: Parameter.
+    d: Parameter.
+
+Returns:
+    Varies.
+"""
+            self.__dict__.update(d)
+    return render_template("profiler_view.html", title="Profiler entry", e=Obj(entry), attachments=[Obj(a) for a in atts])
+
+
+@app.route("/profiler/<int:eid>/view")
+@login_required
+def profiler_view_only(eid: int):
+    """profiler_view_only.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    eid: Parameter.
+
+Returns:
+    Varies.
+"""
+    owner = current_user()
+    try:
+        entry, atts = profiler_get(owner, eid)
+    except KeyError:
+        abort(404)
+    class Obj:
+        def __init__(self, d):
+            """__init__.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    self: Parameter.
+    d: Parameter.
+
+Returns:
+    Varies.
+"""
+            self.__dict__.update(d)
+    return render_template(
+        "profiler_view_only.html",
+        title="Profiler view",
+        e=Obj(entry),
+        attachments=[Obj(a) for a in atts],
+    )
+
+@app.route("/profiler/<int:eid>/update", methods=["POST"])
+@login_required
+def profiler_update(eid: int):
+    """profiler_update.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    eid: Parameter.
+
+Returns:
+    Varies.
+"""
+    owner = current_user()
+    first = (request.form.get("first") or "").strip()
+    last = (request.form.get("last") or "").strip()
+    info = (request.form.get("info") or "").strip()
+    opt = profiler_collect_optional(request.form)
+    att = request.files.get("att")
+
+    conn = db_connect()
+    row = conn.execute("SELECT 1 FROM profiler_entries WHERE id=? AND owner=?", (eid, owner)).fetchone()
+    if not row:
+        conn.close()
+        abort(404)
+
+    conn.execute("""
+        UPDATE profiler_entries SET first_enc=?, last_enc=?, info_enc=?, optional_enc=?, updated_at=?
+        WHERE id=? AND owner=?
+    """, (aesgcm_encrypt_text(first), aesgcm_encrypt_text(last), aesgcm_encrypt_text(info), profiler_encrypt_optional(opt), now_z(), eid, owner))
+    conn.commit()
+    conn.close()
+
+    if att and att.filename:
+        try:
+            profiler_store_attachment(eid, att)
+        except Exception as e:
+            log.exception("Profiler attachment failed: %s", e)
+
+    flash("Updated.")
+    return redirect(url_for("profiler"))
+
+@app.route("/profiler/<int:eid>/delete", methods=["POST"])
+@login_required
+def profiler_delete(eid: int):
+    """Delete a Profiler entry (requires typing first+last name).
+
+    Requested safety: user must type the profile's first and last name before deletion.
+    """
+    owner = current_user()
+
+    # Load entry to validate the confirmation name.
+    conn = db_connect()
+    row = conn.execute(
+        "SELECT first_enc, last_enc FROM profiler_entries WHERE id=? AND owner=?",
+        (eid, owner),
+    ).fetchone()
+    if not row:
+        conn.close()
+        abort(404)
+
+    try:
+        first = aesgcm_decrypt_text(row["first_enc"]) or ""
+        last = aesgcm_decrypt_text(row["last_enc"]) or ""
+    except Exception:
+        first, last = "", ""
+
+    expected = re.sub(r"\s+", " ", f"{first} {last}".strip()).strip()
+    typed = (request.form.get("confirm_full") or "").strip()
+    typed_n = re.sub(r"\s+", " ", typed).strip()
+
+    if not typed_n:
+        conn.close()
+        flash("Type the profile first and last name to delete it.")
+        return redirect(request.referrer or url_for("profiler_view", eid=eid))
+
+    if typed_n.casefold() != expected.casefold():
+        conn.close()
+        flash("Name doesn't match. Deletion cancelled.")
+        return redirect(request.referrer or url_for("profiler_view", eid=eid))
+
+    # Confirmed: delete.
+    conn.execute("DELETE FROM profiler_entries WHERE id=? AND owner=?", (eid, owner))
+    conn.commit()
+    conn.close()
+    flash("Deleted.")
+    return redirect(url_for("profiler"))
+
+
+
+@app.route("/profiler/att/<int:aid>/download")
+@login_required
+def profiler_att_download(aid: int):
+    """Download a profiler attachment."""
+    owner = current_user()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT a.id, a.filename_enc, a.mime_enc, a.stored_path, e.owner
+        FROM profiler_attachments a
+        JOIN profiler_entries e ON e.id=a.entry_id
+        WHERE a.id=?
+    """, (aid,)).fetchone()
+    conn.close()
+    if not row or row["owner"] != owner:
+        abort(404)
+    sp = row["stored_path"]
+    if not sp or not os.path.exists(sp):
+        abort(404)
+
+    try:
+        filename = aesgcm_decrypt_text(row["filename_enc"])
+    except Exception:
+        filename = "attachment"
+    try:
+        mime = aesgcm_decrypt_text(row["mime_enc"])
+    except Exception:
+        mime = "application/octet-stream"
+
+    try:
+        if is_encrypted_file(sp):
+            gen = aesgcm_decrypt_generator(sp)
+            resp = Response(gen, mimetype=mime)
+            resp.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+        else:
+            from flask import send_file
+            resp = send_file(
+                sp,
+                mimetype=mime,
+                as_attachment=True,
+                download_name=filename,
+                conditional=True,
+                max_age=0,
+            )
+    except Exception:
+        abort(404)
+
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+@app.route("/profiler/att/<int:aid>/delete", methods=["POST"])
+@login_required
+def profiler_att_delete(aid: int):
+    """profiler_att_delete.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    aid: Parameter.
+
+Returns:
+    Varies.
+"""
+    owner = current_user()
+    conn = db_connect()
+    row = conn.execute("""
+        SELECT a.stored_path, e.owner
+        FROM profiler_attachments a
+        JOIN profiler_entries e ON e.id=a.entry_id
+        WHERE a.id=?
+    """, (aid,)).fetchone()
+    if not row or row["owner"] != owner:
+        conn.close()
+        abort(404)
+    sp = row["stored_path"]
+    conn.execute("DELETE FROM profiler_attachments WHERE id=?", (aid,))
+    conn.commit()
+    conn.close()
+    try:
+        if sp and os.path.exists(sp):
+            os.remove(sp)
+    except Exception:
+        pass
+    flash("Attachment deleted.")
+    return redirect(url_for("profiler"))
+
+# ---------------------------
+# Admin browse user files
+# ---------------------------
+@app.route("/admin/files/<username>")
+@login_required
+def admin_user_files(username: str):
+    """admin_user_files.
+
+Admin-only route handler.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    username: Parameter.
+
+Returns:
+    Varies.
+"""
+    require_admin()
+    # ensure user exists
+    conn = db_connect()
+    exists = conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone()
+    conn.close()
+    if not exists:
+        flash("User not found.")
+        return redirect(url_for("admin_panel"))
+
+    rel = request.args.get("p", "") or ""
+    sort = (request.args.get("sort") or "name").lower()
+    order = (request.args.get("order") or "asc").lower()
+    if sort not in ("name", "mtime", "size", "type"):
+        sort = "name"
+    if order not in ("asc", "desc"):
+        order = "asc"
+
+    try:
+        # use user_root(username) to get absolute path, then apply safe_relpath
+        root = user_root(username)
+        rel = safe_relpath(rel)
+        ap = os.path.abspath(os.path.join(root, rel))
+        if not ap.startswith(os.path.abspath(root) + os.sep) and ap != os.path.abspath(root):
+            raise ValueError("Path traversal")
+        os.makedirs(ap, exist_ok=True)
+        entries = _list_dir_entries_raw(ap, sort, order)
+    except Exception as e:
+        flash(f"Cannot browse: {e}")
+        return redirect(url_for("admin_panel"))
+
+    parent = "/".join(rel.split("/")[:-1]) if rel else ""
+    return render_template("admin_user_files.html", username=username, relpath=rel, parent_relpath=parent,
+                           entries=entries, sort=sort, order=order)
+
+def _list_dir_entries_raw(ap: str, sort: str, order: str):
+    """_list_dir_entries_raw.
+
+Internal helper function.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    ap: Parameter.
+    sort: Parameter.
+    order: Parameter.
+
+Returns:
+    Varies.
+"""
+    entries = []
+    for name in os.listdir(ap):
+        full = os.path.join(ap, name)
+        try:
+            st = os.stat(full)
+        except:
+            continue
+        is_dir = os.path.isdir(full)
+        kind = "Folder" if is_dir else guess_mime(name)
+        entries.append({"name": name, "is_dir": is_dir, "kind": kind, "size": st.st_size, "mtime": st.st_mtime})
+
+    reverse = (order == "desc")
+    def k_name(e):
+        """k_name.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    e: Parameter.
+
+Returns:
+    Varies.
+"""
+        return (0 if e["is_dir"] else 1, e["name"].lower())
+    def k_mtime(e):
+        """k_mtime.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    e: Parameter.
+
+Returns:
+    Varies.
+"""
+        return (0 if e["is_dir"] else 1, e["mtime"])
+    def k_size(e):
+        """k_size.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    e: Parameter.
+
+Returns:
+    Varies.
+"""
+        return (0 if e["is_dir"] else 1, e["size"])
+    def k_type(e):
+        """k_type.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    e: Parameter.
+
+Returns:
+    Varies.
+"""
+        return (0 if e["is_dir"] else 1, e["kind"].lower(), e["name"].lower())
+
+    if sort == "mtime":
+        entries.sort(key=k_mtime, reverse=reverse)
+    elif sort == "size":
+        entries.sort(key=k_size, reverse=reverse)
+    elif sort == "type":
+        entries.sort(key=k_type, reverse=reverse)
+    else:
+        entries.sort(key=k_name, reverse=reverse)
+
+    class Obj: pass
+    out = []
+    for e in entries:
+        o = Obj()
+        o.name = e["name"]
+        o.is_dir = e["is_dir"]
+        o.kind = e["kind"]
+        o.size_h = "-" if e["is_dir"] else human_size(int(e["size"]))
+        o.mtime_h = datetime.fromtimestamp(e["mtime"]).isoformat(sep=" ", timespec="seconds")
+        out.append(o)
+    return out
+
+@app.route("/admin/files/<username>/download")
+@login_required
+def admin_user_download(username: str):
+    """Admin-only: download any user's vault file."""
+    require_admin()
+    p = request.args.get("p", "") or ""
+    try:
+        root = user_root(username)
+        rel = safe_relpath(p)
+        ap = os.path.abspath(os.path.join(root, rel))
+        root_abs = os.path.abspath(root)
+        if not ap.startswith(root_abs + os.sep) and ap != root_abs:
+            raise ValueError("Path traversal")
+        if os.path.isdir(ap):
+            flash("Cannot download a folder.")
+            return redirect(url_for("admin_user_files", username=username, p="/".join(p.split("/")[:-1])))
+
+        if not os.path.exists(ap):
+            flash("File not found.")
+            return redirect(url_for("admin_user_files", username=username, p="/".join(p.split("/")[:-1])))
+
+        filename = os.path.basename(ap)
+        mime = guess_mime(filename)
+
+        if is_encrypted_file(ap):
+            gen = aesgcm_decrypt_generator(ap)
+            resp = Response(gen, mimetype=mime)
+            resp.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+        else:
+            from flask import send_file
+            resp = send_file(
+                ap,
+                mimetype=mime,
+                as_attachment=True,
+                download_name=filename,
+                conditional=True,
+                max_age=0,
+            )
+
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+    except Exception:
+        flash("Download failed.")
+        return redirect(url_for("admin_user_files", username=username))
+
+# ---------------------------
+# Admin approval worker (Terminal prompt)
+# ---------------------------
+
+
+PENDING_QUEUE = queue.Queue()
+
+def pending_requests_bootstrap():
+    """pending_requests_bootstrap.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    try:
+        conn = db_connect()
+        rows = conn.execute("SELECT username FROM pending_users WHERE status='pending' ORDER BY id ASC").fetchall()
+        conn.close()
+        for r in rows:
+            try:
+                PENDING_QUEUE.put_nowait(r["username"])
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+def approval_prompt(username: str):
+    """Run an interactive approve/deny prompt in the *main thread*.
+
+    Termux/Android terminals can fail to show `input()` prompts reliably when they
+    happen inside background threads. This function is meant to be called from
+    the main loop so the prompt always appears.
+    """
+    if not username:
+        return
+    try:
+        conn = db_connect()
+        row = conn.execute("""SELECT username, requested_ip, requested_at, status, pw_hash
+                              FROM pending_users WHERE username=?""", (username,)).fetchone()
+        if not row or row["status"] != "pending":
+            conn.close()
+            return
+
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+        prompt = (f"[ButSystem] Signup request: '{row['username']}' from {row['requested_ip']} "
+                  f"at {row['requested_at']}  Approve? (y/N): ")
+        try:
+            ans = input(prompt).strip().lower()
+        except EOFError:
+            # No TTY / stdin closed.
+            ans = ""
+
+        if ans == "y":
+            conn.execute("INSERT OR IGNORE INTO users(username, pw_hash, is_admin, created_at) VALUES(?,?,0,?)",
+                         (row["username"], row["pw_hash"], now_z()))
+            conn.execute("UPDATE pending_users SET status='approved' WHERE username=?", (username,))
+            conn.commit()
+            user_root(username)
+            ensure_profile_row(username)
+            try:
+                set_profile(username, username, "", [])
+            except Exception:
+                pass
+            sys.stdout.write(f"[ButSystem] Approved: {username}\n")
+        else:
+            conn.execute("UPDATE pending_users SET status='denied' WHERE username=?", (username,))
+            conn.commit()
+            sys.stdout.write(f"[ButSystem] Denied: {username}\n")
+        sys.stdout.flush()
+        conn.close()
+    except Exception as e:
+        log.exception("Approval prompt error: %s", e)
+        try:
+            sys.stdout.write("[ButSystem] Approval error (see logs).\n")
+            sys.stdout.flush()
+        except Exception:
+            pass
+
+def approval_worker():
+    """Deprecated: kept for compatibility. Use approval_prompt() in main thread."""
+    while True:
+        username = PENDING_QUEUE.get()
+        approval_prompt(username)
+
+# ---------------------------
+# Links: cloudflared + tor (best-effort)
+# ---------------------------
+
+def have_cmd(cmd: str) -> bool:
+    """have_cmd.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    cmd: Parameter.
+
+Returns:
+    Varies.
+"""
+    res = _run(["bash", "-lc", f"command -v {cmd} >/dev/null 2>&1"], check=False)
+    return bool(res and res.returncode == 0)
+
+def termux_pkg_install(pkg: str) -> bool:
+    """termux_pkg_install.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Args:
+    pkg: Parameter.
+
+Returns:
+    Varies.
+"""
+    res = _run(["bash", "-lc", f"pkg install -y {pkg}"], check=False)
+    return bool(res and res.returncode == 0)
+
+def find_free_port(preferred=6969):
+    """find_free_port.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    preferred: Parameter.
+
+Returns:
+    Varies.
+"""
+    def _try(p):
+        """_try.
+
+Internal helper function.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    p: Parameter.
+
+Returns:
+    Varies.
+"""
+        s = socket.socket()
+        try:
+            s.bind(("127.0.0.1", p))
+            return True
+        except OSError:
+            return False
+        finally:
+            try:
+                s.close()
+            except Exception:
+                pass
+    if _try(preferred):
+        return preferred
+    for p in range(5000, 9000):
+        if _try(p):
+            return p
+    return 6969
+
+def local_ip():
+    """local_ip.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+CLOUDFLARED_URL = None
+CLOUDFLARED_PROC = None
+
+TOR_ONION = None
+TOR_PROC = None
+TOR_HS_DIR = None
+
+def start_cloudflared(port: int):
+    """Start a Cloudflare quick tunnel (best-effort) and set CLOUDFLARED_URL.
+
+    Uses the more robust output-parsing logic from Connections.py.
+    """
+    global CLOUDFLARED_URL, CLOUDFLARED_PROC
+    try:
+        if not have_cmd("cloudflared") and _is_termux():
+            termux_pkg_install("cloudflared")
+        if not have_cmd("cloudflared"):
+            log.warning("cloudflared not available")
+            return
+
+        cmd = ["cloudflared", "tunnel", "--url", f"https://localhost:{port}", "--no-autoupdate", "--no-tls-verify"]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        CLOUDFLARED_PROC = proc
+
+        start_time = time.time()
+        # Wait up to 180s for the public URL (some devices are slow on first run)
+        while time.time() - start_time < 180:
+            if proc.stdout is None:
+                break
+            line = proc.stdout.readline()
+            if not line:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.2)
+                continue
+            m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
+            if m:
+                CLOUDFLARED_URL = m.group(0)
+                return
+        # If we get here: tunnel may still be starting; keep proc running but URL unknown
+        log.warning("cloudflared tunnel started but URL was not detected in time")
+    except Exception as e:
+        log.exception("cloudflared start failed: %s", e)
+
+
+def start_tor_hidden_service(port: int):
+    """Start Tor with an ephemeral hidden service and set TOR_ONION.
+
+    This fixes common issues with a static HiddenServiceDir (stale keys/permissions),
+    by using a fresh directory each run (logic adapted from Connections.py).
+    """
+    global TOR_ONION, TOR_PROC, TOR_HS_DIR
+    try:
+        if not have_cmd("tor") and _is_termux():
+            termux_pkg_install("tor")
+        if not have_cmd("tor"):
+            log.warning("tor not available")
+            return
+
+        # Ensure base folder exists
+        os.makedirs(TOR_DIR, exist_ok=True)
+
+        # Fresh hidden-service + data dir each run
+        run_id = secrets.token_hex(4)
+        data_dir = os.path.join(TOR_DIR, f"data_{run_id}")
+        hs_dir = os.path.join(TOR_DIR, f"hs_{run_id}")
+        os.makedirs(data_dir, exist_ok=True)
+        os.makedirs(hs_dir, exist_ok=True)
+        TOR_HS_DIR = hs_dir
+
+        # Tor prefers 0700 perms
+        try:
+            os.chmod(data_dir, 0o700)
+            os.chmod(hs_dir, 0o700)
+        except Exception:
+            pass
+
+        torrc = os.path.join(TOR_DIR, f"torrc_{run_id}")
+        torrc_text = "\n".join([
+            f"DataDirectory {data_dir}",
+            "SocksPort 0",
+            "ControlPort 0",
+            "Log notice stdout",
+            f"HiddenServiceDir {hs_dir}",
+            f"HiddenServicePort 80 127.0.0.1:{port}",
+        ]) + "\n"
+        with open(torrc, "w", encoding="utf-8") as f:
+            f.write(torrc_text)
+
+        proc = subprocess.Popen(
+            ["tor", "-f", torrc],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1
+        )
+        TOR_PROC = proc
+
+        hostname_path = os.path.join(hs_dir, "hostname")
+        deadline = time.time() + 180
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                log.warning("Tor exited unexpectedly while starting hidden service")
+                break
+            if os.path.exists(hostname_path):
+                onion = open(hostname_path, "r", encoding="utf-8").read().strip()
+                if onion.endswith(".onion"):
+                    TOR_ONION = onion
+                    return
+            time.sleep(0.5)
+
+        log.warning("Tor started but onion hostname was not found in time")
+    except Exception as e:
+        log.exception("tor start failed: %s", e)
+# ---------------------------
+# First-run: create admin (creator)
+# ---------------------------
+
+def any_admin_exists() -> bool:
+    """any_admin_exists.
+
+Internal helper function.
+
+This docstring was added automatically to improve maintainability.
+
+Returns:
+    Varies.
+"""
+    conn = db_connect()
+    row = conn.execute("SELECT 1 FROM users WHERE is_admin=1 LIMIT 1").fetchone()
+    conn.close()
+    return bool(row)
+
+def prompt_creator_account():
+    """prompt_creator_account.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    print("[ButSystem] First run: create the CREATOR (admin) account.")
+    while True:
+        u1 = input("Admin username: ").strip()
+        u2 = input("Confirm username: ").strip()
+        if u1 != u2 or not u1:
+            print("Usernames do not match. Try again.\n")
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", u1):
+            print("Username must be 3-32 chars: letters, numbers, _ . -\n")
+            continue
+
+        p1 = input("Admin password (min 8 chars): ").strip()
+        p2 = input("Confirm password: ").strip()
+        if p1 != p2 or len(p1) < 8:
+            print("Passwords do not match / too short. Try again.\n")
+            continue
+
+        conn = db_connect()
+        try:
+            conn.execute("INSERT INTO users(username, pw_hash, is_admin, created_at, admin_device_id) VALUES(?,?,1,?,?)",
+                         (u1, generate_password_hash(p1), now_z(), DEVICE_ID))
+            conn.commit()
+            conn.close()
+            user_root(u1)
+            ensure_profile_row(u1)
+            try:
+                set_profile(u1, u1, "", [])
+            except Exception:
+                pass
+            print("[ButSystem] Admin created.\n")
+            return
+        except sqlite3.IntegrityError:
+            conn.close()
+            print("That username already exists. Try again.\n")
+
+# ---------------------------
+# WSGI server (threaded, quiet)
+# ---------------------------
+
+from wsgiref.simple_server import WSGIServer, WSGIRequestHandler, make_server
+from socketserver import ThreadingMixIn
+
+class QuietHandler(WSGIRequestHandler):
+    def log_message(self, format, *args):
+        """log_message.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Args:
+    self: Parameter.
+    format: Parameter.
+    *args: Parameter.
+
+Returns:
+    Varies.
+"""
+        return
+
+class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
+    daemon_threads = True
+
+_LOCAL_CERT_PATH = os.path.join(KEYS_DIR, "local_https_cert.pem")
+_LOCAL_KEY_PATH = os.path.join(KEYS_DIR, "local_https_key.pem")
+
+def _write_local_https_cert(cert_path: str, key_path: str, san_hosts: list[str]):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, u"ButSystem Local HTTPS")])
+    san_entries = []
+    seen = set()
+    for raw in san_hosts:
+        host = str(raw or "").strip()
+        if not host or host in seen:
+            continue
+        seen.add(host)
+        try:
+            san_entries.append(x509.IPAddress(ipaddress.ip_address(host)))
+            continue
+        except Exception:
+            pass
+        san_entries.append(x509.DNSName(host))
+    now = datetime.utcnow()
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=3650))
+        .add_extension(x509.SubjectAlternativeName(san_entries), critical=False)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(private_key=key, algorithm=hashes.SHA256())
+    )
+    with open(key_path, "wb") as f:
+        f.write(key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.TraditionalOpenSSL,
+            encryption_algorithm=serialization.NoEncryption(),
+        ))
+    with open(cert_path, "wb") as f:
+        f.write(cert.public_bytes(serialization.Encoding.PEM))
+    try:
+        os.chmod(key_path, 0o600)
+    except Exception:
+        pass
+
+
+def _ensure_local_https_material(lan_ip: str):
+    sans = ["localhost", "127.0.0.1", "::1"]
+    if lan_ip:
+        sans.append(lan_ip)
+    needs_new = True
+    try:
+        if os.path.exists(_LOCAL_CERT_PATH) and os.path.exists(_LOCAL_KEY_PATH):
+            needs_new = False
+    except Exception:
+        needs_new = True
+    if needs_new:
+        _write_local_https_cert(_LOCAL_CERT_PATH, _LOCAL_KEY_PATH, sans)
+    return _LOCAL_CERT_PATH, _LOCAL_KEY_PATH
+
+
+def start_server(host: str, port: int, use_https: bool = True, lan_ip: str = ""):
+    httpd = make_server(host, port, app, server_class=ThreadingWSGIServer, handler_class=QuietHandler)
+    if use_https:
+        cert_path, key_path = _ensure_local_https_material(lan_ip)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(certfile=cert_path, keyfile=key_path)
+        httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
+    return httpd
+
+# ---------------------------
+# Main
+# ---------------------------
+
+def clear_screen():
+    """clear_screen.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    try:
+        os.system("clear")
+    except Exception:
+        pass
+
+def main():
+    """main.
+
+Route handler or application helper.
+
+This docstring was expanded to make future maintenance easier.
+
+Returns:
+    Varies.
+"""
+    if not any_admin_exists():
+        prompt_creator_account()
+
+    pending_requests_bootstrap()
+    # approval prompts are handled in the main loop (TTY-safe)
+
+    port = find_free_port(6969)
+    host = "0.0.0.0"
+    lan = local_ip()
+    httpd = start_server(host, port, use_https=True, lan_ip=lan)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    threading.Thread(target=start_cloudflared, args=(port,), daemon=True).start()
+    threading.Thread(target=start_tor_hidden_service, args=(port,), daemon=True).start()
+
+    global CURRENT_LOCAL_URL, CURRENT_LOCALHOST_URL
+    local_url = f"https://{lan}:{port}"
+    localhost_url = f"https://127.0.0.1:{port}"
+    CURRENT_LOCAL_URL = local_url
+    CURRENT_LOCALHOST_URL = localhost_url
+
+    deadline = time.time() + 180
+    while time.time() < deadline:
+        if (CLOUDFLARED_URL is not None) and (TOR_ONION is not None):
+            break
+        time.sleep(0.2)
+
+    clear_screen()
+
+    # Print ONLY the generated links (as requested earlier)
+    print(f"LOCAL:       {local_url}")
+    print(f"LOCALHOST:   {localhost_url}")
+    print(f"CLOUDFLARED: {CLOUDFLARED_URL or ('UNAVAILABLE (see ' + LOG_PATH + ')')}")
+    print(f"TOR:         {('http://' + TOR_ONION) if TOR_ONION else ('UNAVAILABLE (see ' + LOG_PATH + ')')}")
+    print("-" * 72)
+    _activate_termux_error_monitor()
+
+    try:
+        while True:
+            # Poll for access requests and show y/N prompt in the terminal.
+            try:
+                username = PENDING_QUEUE.get_nowait()
+            except queue.Empty:
+                username = None
+            if username:
+                approval_prompt(username)
+            time.sleep(0.25)
+    except KeyboardInterrupt:
+        pass
+    try:
+        httpd.shutdown()
+    except Exception:
+        pass
+
+
+# ---------------------------
+# Reports + Discussion (added)
+# ---------------------------
+# Report upload helpers (size/path protections kept; file-type blocking disabled per request).
+_REPORT_ALLOWED_EXTS = {
+    ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp",
+    ".pdf", ".txt", ".csv",
+    ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".zip", ".rar", ".7z",
+}
+_REPORT_DENY_EXTS = {
+    ".html", ".htm", ".xhtml", ".svg", ".xml", ".js", ".mjs",
+    ".exe", ".msi", ".dll", ".bat", ".cmd", ".com", ".scr",
+    ".ps1", ".sh", ".php", ".py", ".pl", ".jar", ".apk",
+}
+_REPORT_ALLOWED_MIMES = {
+    "application/pdf", "text/plain", "text/csv",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/zip", "application/x-zip-compressed",
+    "application/x-rar-compressed", "application/vnd.rar",
+    "application/x-7z-compressed",
+}
+_REPORT_DENY_MIMES = {
+    "text/html", "application/xhtml+xml", "image/svg+xml", "application/xml", "text/xml",
+    "application/x-msdownload", "application/x-dosexec", "application/java-archive",
+    "application/x-sh", "application/x-shellscript", "text/javascript", "application/javascript",
+}
+_REPORT_MAX_ATTACH_PER_REQUEST = 10
+
+
+# Reusable validation for legacy upload endpoints (Profiler / Files / Chat / PFP).
+_CHAT_MEDIA_EXTS = {
+    ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp",
+    ".mp4", ".webm", ".mov", ".m4v", ".avi", ".mkv",
+    ".mp3", ".wav", ".ogg", ".oga", ".m4a", ".aac", ".flac", ".opus",
+}
+_CHAT_MEDIA_MIME_PREFIXES = ("image/", "audio/", "video/")
+_VOICE_ALLOWED_EXTS = {".webm", ".ogg", ".oga", ".wav", ".mp3", ".m4a", ".aac", ".flac", ".opus", ".mp4"}
+_VOICE_ALLOWED_MIMES = {
+    "audio/webm", "video/webm", "audio/ogg", "application/ogg",
+    "audio/wav", "audio/x-wav", "audio/wave",
+    "audio/mpeg", "audio/mp3",
+    "audio/mp4", "audio/x-m4a", "audio/aac",
+    "audio/flac", "audio/x-flac", "audio/opus",
+}
+_PFP_ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+_PFP_DENY_MIMES = {"image/svg+xml"}
+
+def _upload_filename_mime(file_storage, default_name: str = "file") -> Tuple[str, str, str]:
+    """Return (safe_filename, ext, normalized_mime) for an uploaded file."""
+    raw_name = (getattr(file_storage, "filename", "") or "").strip()
+    filename = secure_filename(raw_name) or default_name
+    ext = pathlib.Path(filename).suffix.lower()
+    mime = (getattr(file_storage, "mimetype", "") or "").strip().lower()
+    if not mime or mime == "application/octet-stream":
+        mime = (guess_mime(filename) or "application/octet-stream").lower()
+    return filename, ext, mime
+
+def _reject_risky_upload_type(filename: str, mime: str) -> None:
+    """File-type blocking disabled per user request; kept as a no-op hook."""
+    return None
+
+def _validate_vault_upload_filename(filename: str, mime: Optional[str] = None) -> str:
+    """Validate/sanitize a vault filename (no file-type blocking)."""
+    safe_name = secure_filename(filename or "") or "file"
+    return safe_name
+
+def _validate_chat_file_upload(file_storage) -> Tuple[str, str]:
+    """Validate a chat attachment (DM/group file/gif) and return (filename, mime)."""
+    filename, _ext, mime = _upload_filename_mime(file_storage, default_name="file")
+    # File-type blocking intentionally disabled per user request; keep filename sanitization.
+    return filename, mime
+
+def _validate_chat_voice_upload(file_storage) -> str:
+    """Validate a voice note upload and return normalized MIME."""
+    filename, ext, mime = _upload_filename_mime(file_storage, default_name="voice.webm")
+    _reject_risky_upload_type(filename, mime)
+    if not (ext in _VOICE_ALLOWED_EXTS or mime in _VOICE_ALLOWED_MIMES or mime.startswith("audio/")):
+        raise ValueError("unsupported_voice_type")
+    if mime.startswith("video/webm"):
+        mime = "audio/webm"
+    return mime
+
+def _validate_profile_pic_upload(file_storage) -> str:
+    """Validate profile picture upload type and return normalized MIME."""
+    filename, ext, mime = _upload_filename_mime(file_storage, default_name="avatar")
+    if mime in _PFP_DENY_MIMES:
+        raise ValueError("forbidden_type")
+    if not mime.startswith("image/"):
+        raise ValueError("image_only")
+    if ext and ext not in _PFP_ALLOWED_EXTS:
+        # Keep profile pics to common raster formats only (no SVG/HTML/XBM/etc).
+        raise ValueError("unsupported_type")
+    return mime
+
+def _validate_report_upload(file_storage):
+    """Validate report attachment size and return (safe_name, mime)."""
+    if not file_storage or not getattr(file_storage, "filename", ""):
+        raise ValueError("empty")
+    filename = secure_filename(getattr(file_storage, "filename", "") or "") or "attachment"
+    mime = (getattr(file_storage, "mimetype", "") or "").strip().lower()
+    if not mime or mime == "application/octet-stream":
+        mime = (guess_mime(filename) or "application/octet-stream").lower()
+    # File-type blocking intentionally disabled per user request; keep size/path protections.
+    try:
+        size = _filestorage_size(file_storage)
+        if size is not None and int(size) > CHAT_MAX_BYTES:
+            raise ValueError("too_large")
+    except ValueError:
+        raise
+    except Exception:
+        pass
+    return filename, mime
+
+def _safe_report_att_path(stored_path: str) -> Optional[str]:
+    """Return a verified absolute path for report attachments, else None."""
+    try:
+        if not stored_path:
+            return None
+        real = os.path.realpath(str(stored_path))
+        base = os.path.realpath(ATT_DIR)
+        if real == base or not real.startswith(base + os.sep):
+            return None
+        bn = os.path.basename(real)
+        if not bn.startswith("report_att_"):
+            return None
+        if not os.path.isfile(real):
+            return None
+        return real
+    except Exception:
+        return None
+
+_discussion_send_lock = threading.Lock()
+_discussion_last_send_ts = {}
+
+def _discussion_local_cooldown_ok(username: str, cooldown_s: float = 5.0):
+    """Process-local anti-race throttle for discussion sends."""
+    now = time.time()
+    with _discussion_send_lock:
+        last = float(_discussion_last_send_ts.get(username) or 0.0)
+        wait = cooldown_s - (now - last)
+        if wait > 0:
+            return False, wait
+        return True, 0.0
+
+def _discussion_mark_sent(username: str):
+    with _discussion_send_lock:
+        _discussion_last_send_ts[username] = time.time()
+
+def _feature_tables_init():
+    """Initialize optional feature tables (reports + public discussion).
+
+    This function is safe to call multiple times. It also performs lightweight
+    migrations for older installs (adds missing columns / tables).
+    """
+    conn = db_connect()
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner TEXT NOT NULL,
+                title_enc TEXT NOT NULL,
+                subject_enc TEXT NOT NULL,
+                text_enc TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS report_attachments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                report_id INTEGER NOT NULL,
+                filename_enc TEXT,
+                mime_enc TEXT,
+                stored_path TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            /* Public discussion (chat-style, like DMs but without calls) */
+            CREATE TABLE IF NOT EXISTS discussion_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender TEXT NOT NULL,
+                body_enc TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                has_voice INTEGER NOT NULL DEFAULT 0,
+                has_file INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS discussion_files (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                msg_id INTEGER NOT NULL,
+                filename TEXT,
+                mime TEXT,
+                stored_path TEXT,
+                size INTEGER,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS discussion_voice (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                msg_id INTEGER NOT NULL,
+                mime TEXT,
+                stored_path TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            """
+        )
+
+        # Lightweight migrations for older DBs (columns may be missing).
+        try:
+            conn.execute("ALTER TABLE discussion_messages ADD COLUMN has_voice INTEGER NOT NULL DEFAULT 0")
+        except Exception:
+            pass
+        try:
+            conn.execute("ALTER TABLE discussion_messages ADD COLUMN has_file INTEGER NOT NULL DEFAULT 0")
+        except Exception:
+            pass
+
+        conn.commit()
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+def _report_store_attachment(rid: int, file_storage):
+    if not file_storage or not getattr(file_storage, "filename", ""):
+        return
+    filename, mime = _validate_report_upload(file_storage)
+    conn = db_connect()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO report_attachments(report_id, filename_enc, mime_enc, stored_path, created_at) VALUES(?,?,?,?,?)",
+        (rid, aesgcm_encrypt_text(filename), aesgcm_encrypt_text(mime), "PENDING", now_z()),
+    )
+    aid = cur.lastrowid
+    sp = os.path.join(ATT_DIR, f"report_att_{aid}.bin")
+    try:
+        size = _save_plain_upload(file_storage, sp)
+        if int(size) > CHAT_MAX_BYTES:
+            try:
+                os.remove(sp)
+            except Exception:
+                pass
+            conn.execute("DELETE FROM report_attachments WHERE id=?", (aid,))
+            conn.commit()
+            raise ValueError("too_large")
+        conn.execute("UPDATE report_attachments SET stored_path=? WHERE id=?", (sp, aid))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _report_decode(row):
+    try:
+        title = aesgcm_decrypt_text(row["title_enc"])
+    except Exception:
+        title = "[decrypt failed]"
+    try:
+        subject = aesgcm_decrypt_text(row["subject_enc"])
+    except Exception:
+        subject = "[decrypt failed]"
+    try:
+        text = aesgcm_decrypt_text(row["text_enc"])
+    except Exception:
+        text = "[decrypt failed]"
+    return {
+        "id": int(row["id"]),
+        "owner": row["owner"],
+        "title": title,
+        "subject": subject,
+        "text": text,
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"] or row["created_at"],
+    }
+
+
+@app.route("/reports")
+@login_required
+def reports():
+    _feature_tables_init()
+    me = current_user()
+    q_raw = (request.args.get("q") or "").strip()
+    q = q_raw.lower()
+    conn = db_connect()
+    rows = conn.execute("SELECT * FROM reports ORDER BY id DESC LIMIT 300").fetchall()
+    items = []
+    for r in rows:
+        d = _report_decode(r)
+        if q and q not in (f"{d['title']} {d['subject']} {d['text']} {d['owner']}".lower()):
+            continue
+        att_rows = conn.execute("SELECT id FROM report_attachments WHERE report_id=? ORDER BY id ASC", (d["id"],)).fetchall()
+        d["attachments"] = [int(a["id"]) for a in att_rows]
+        d["updated_at_local"] = _local_time_str(d["updated_at"])
+        items.append(d)
+    conn.close()
+    class Obj:
+        def __init__(self, d):
+            self.__dict__.update(d)
+    return render_template("reports.html", title="Reports", items=[Obj(i) for i in items], q=q_raw, me=me)
+
+
+@app.route("/reports/create", methods=["POST"])
+@login_required
+def report_create():
+    _feature_tables_init()
+    me = current_user()
+    title = (request.form.get("title") or "").strip()[:200]
+    subject = (request.form.get("subject") or "").strip()[:300]
+    text = (request.form.get("text") or "").strip()[:20000]
+    if not title or not subject or not text:
+        flash("Report title, subject and text are required.")
+        return redirect(url_for("reports"))
+    conn = db_connect()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO reports(owner, title_enc, subject_enc, text_enc, created_at, updated_at) VALUES(?,?,?,?,?,?)",
+        (me, aesgcm_encrypt_text(title), aesgcm_encrypt_text(subject), aesgcm_encrypt_text(text), now_z(), now_z()),
+    )
+    rid = cur.lastrowid
+    conn.commit()
+    conn.close()
+    upload_errors = 0
+    upload_ok = 0
+    for idx, f in enumerate((request.files.getlist("files") or []), start=1):
+        if idx > _REPORT_MAX_ATTACH_PER_REQUEST:
+            upload_errors += 1
+            break
+        if f and f.filename:
+            try:
+                _report_store_attachment(rid, f)
+                upload_ok += 1
+            except Exception as e:
+                upload_errors += 1
+                log.warning("Report attachment rejected/failed (create): %s", e)
+    if upload_errors:
+        flash("Some attachments were rejected (type/size) or failed to upload.")
+    flash("Report created.")
+    return redirect(url_for("reports"))
+
+
+@app.route("/reports/<int:rid>/edit", methods=["POST"])
+@login_required
+def report_edit(rid: int):
+    _feature_tables_init()
+    me = current_user()
+    conn = db_connect()
+    row = conn.execute("SELECT * FROM reports WHERE id=?", (rid,)).fetchone()
+    if not row:
+        conn.close(); abort(404)
+    if row["owner"] != me and not user_is_admin(me):
+        conn.close(); abort(403)
+    title = (request.form.get("title") or "").strip()[:200]
+    subject = (request.form.get("subject") or "").strip()[:300]
+    text = (request.form.get("text") or "").strip()[:20000]
+    if not title or not subject or not text:
+        conn.close(); flash("All report fields are required."); return redirect(url_for("reports"))
+    conn.execute(
+        "UPDATE reports SET title_enc=?, subject_enc=?, text_enc=?, updated_at=? WHERE id=?",
+        (aesgcm_encrypt_text(title), aesgcm_encrypt_text(subject), aesgcm_encrypt_text(text), now_z(), rid),
+    )
+    conn.commit(); conn.close()
+    upload_errors = 0
+    upload_ok = 0
+    for idx, f in enumerate((request.files.getlist("files") or []), start=1):
+        if idx > _REPORT_MAX_ATTACH_PER_REQUEST:
+            upload_errors += 1
+            break
+        if f and f.filename:
+            try:
+                _report_store_attachment(rid, f)
+                upload_ok += 1
+            except Exception as e:
+                upload_errors += 1
+                log.warning("Report attachment rejected/failed (edit): %s", e)
+    if upload_errors:
+        flash("Some attachments were rejected (type/size) or failed to upload.")
+    flash("Report updated.")
+    return redirect(url_for("reports"))
+
+
+@app.route("/reports/<int:rid>/delete", methods=["POST"])
+@login_required
+def report_delete(rid: int):
+    _feature_tables_init()
+    if not user_is_admin(current_user()):
+        abort(403)
+    conn = db_connect()
+    rows = conn.execute("SELECT stored_path FROM report_attachments WHERE report_id=?", (rid,)).fetchall()
+    conn.execute("DELETE FROM report_attachments WHERE report_id=?", (rid,))
+    conn.execute("DELETE FROM reports WHERE id=?", (rid,))
+    conn.commit(); conn.close()
+    for r in rows:
+        try:
+            if r["stored_path"] and os.path.exists(r["stored_path"]):
+                os.remove(r["stored_path"])
+        except Exception:
+            pass
+    flash("Report deleted.")
+    return redirect(url_for("reports"))
+
+
+@app.route("/reports/att/<int:aid>/download")
+@login_required
+def report_att_download(aid: int):
+    _feature_tables_init()
+    conn = db_connect()
+    row = conn.execute(
+        "SELECT a.id, a.filename_enc, a.mime_enc, a.stored_path, a.report_id FROM report_attachments a JOIN reports r ON r.id=a.report_id WHERE a.id=?",
+        (aid,),
+    ).fetchone()
+    conn.close()
+    safe_path = _safe_report_att_path(row["stored_path"]) if row else None
+    if not row or not safe_path:
+        abort(404)
+    try:
+        filename = aesgcm_decrypt_text(row["filename_enc"])
+    except Exception:
+        filename = "attachment"
+    try:
+        mime = aesgcm_decrypt_text(row["mime_enc"])
+    except Exception:
+        mime = "application/octet-stream"
+    filename = secure_filename(filename or "attachment") or "attachment"
+    resp = send_file(safe_path, mimetype=mime, as_attachment=True, download_name=filename, conditional=True, max_age=0)
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Download-Options"] = "noopen"
+    return resp
+
+
+_DISCUSS_ROW_TEMPLATE = r"""
+<div class="msg-row {{ 'me' if m.sender==me else 'them' }}">
+  <div class="bubble {{ 'me' if m.sender==me else 'them' }}" data-mid="{{ m.id }}" data-kind="{{ m.kind }}" data-sender="{{ m.sender }}">
+    {% if m.sender!=me %}<div class="discuss-sender">@{{ m.sender }}</div>{% endif %}
+    {% if m.kind == "text" %}
+      <span class="msg-text">{{ m.body }}</span>
+    {% elif m.kind == "voice" %}
+      <audio controls preload="metadata">
+        <source src="{{ url_for('discussion_voice_stream', vid=m.voice_id) }}" type="{{ m.voice_mime }}">
+      </audio>
+    {% elif m.kind == "file" %}
+      {% if m.file_is_image %}
+        <img src="{{ url_for('discussion_file_stream', fid=m.file_id) }}" alt="{{ m.file_name }}"/>
+      {% elif m.file_is_video %}
+        <video controls playsinline preload="metadata">
+          <source src="{{ url_for('discussion_file_stream', fid=m.file_id) }}" type="{{ m.file_mime }}">
+        </video>
+      {% elif m.file_is_audio %}
+        <audio controls preload="metadata">
+          <source src="{{ url_for('discussion_file_stream', fid=m.file_id) }}" type="{{ m.file_mime }}">
+        </audio>
+      {% else %}
+        <a class="file-chip" href="{{ url_for('discussion_file_download', fid=m.file_id) }}">📎 {{ m.file_name }}</a>
+        <div class="small-muted mt-1">{{ m.file_size_h }}</div>
+      {% endif %}
+    {% else %}
+      <span class="msg-text">{{ m.body }}</span>
+    {% endif %}
+  </div>
+  <div class="msg-meta">
+    <span class="ts" data-utc="{{ m.created_at_utc }}">{{ m.created_at_local }}</span>
+  </div>
+</div>
+"""
+
+def _discussion_build_message_dict(conn, r, me: str) -> Dict[str, Any]:
+    """Build a Discussion message view dict (like DMs)."""
+    v = None
+    f = None
+    try:
+        if int(r.get("has_voice") or 0):
+            v = conn.execute("SELECT id, mime FROM discussion_voice WHERE msg_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+    except Exception:
+        v = None
+    try:
+        if int(r.get("has_file") or 0):
+            f = conn.execute("SELECT id, filename, mime, size FROM discussion_files WHERE msg_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+    except Exception:
+        f = None
+
+    try:
+        body = aesgcm_decrypt_text(r["body_enc"])
+    except Exception:
+        body = "[decrypt failed]"
+
+    kind = ("voice" if v else ("file" if f else "text"))
+
+    return {
+        "id": int(r["id"]),
+        "sender": r["sender"],
+        "kind": kind,
+        "body": body if kind == "text" else (body if body else ""),
+        "created_at_local": _local_time_str(r["created_at"]),
+        "created_at_utc": r["created_at"],
+        "voice_id": v["id"] if v else None,
+        "voice_mime": v["mime"] if v else "audio/webm",
+        "file_id": f["id"] if f else None,
+        "file_name": f["filename"] if f else None,
+        "file_mime": f["mime"] if f else None,
+        "file_size_h": human_size(int(f["size"])) if (f and f["size"] is not None) else "",
+        "file_is_image": True if (f and (f["mime"] or "").startswith("image/")) else False,
+        "file_is_video": True if (f and (f["mime"] or "").startswith("video/")) else False,
+        "file_is_audio": True if (f and (f["mime"] or "").startswith("audio/")) else False,
+    }
+
+
+def _render_discussion_row_html(m: Dict[str, Any], me: str) -> str:
+    return render_template_string(_DISCUSS_ROW_TEMPLATE, m=m, me=me)
+
+
+@app.route("/discussion")
+@login_required
+def discussion():
+    _feature_tables_init()
+    q_raw = (request.args.get("q") or "").strip()
+    q = q_raw.lower()
+    me = current_user()
+    conn = db_connect()
+    try:
+        rows = conn.execute(
+            "SELECT id, sender, body_enc, created_at, has_voice, has_file FROM discussion_messages ORDER BY id DESC LIMIT 300"
+        ).fetchall()
+        items = []
+        for r in rows:
+            rr = dict(r)
+            msg = _discussion_build_message_dict(conn, rr, me)
+            # server-side filter for initial page render
+            if q:
+                hay = f"{msg.get('sender','')} {msg.get('body','')}".lower()
+                if q not in hay:
+                    continue
+            items.append(msg)
+        items.reverse()
+    finally:
+        conn.close()
+
+    class Obj:
+        def __init__(self, d):
+            self.__dict__.update(d)
+
+    return render_template(
+        "discussion.html",
+        title="Discussion",
+        items=[Obj(x) for x in items],
+        q=q_raw,
+        me=me,
+    )
+
+
+@app.route("/discussion/send", methods=["POST"])
+@login_required
+def discussion_send():
+    """Send a discussion message (text, file, GIF, and/or voice)."""
+    _feature_tables_init()
+    me = current_user()
+
+    is_ajax = (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in (request.headers.get("Accept", ""))
+    )
+
+    body = (request.form.get("body") or "").strip()
+    voice = request.files.get("voice")
+    upfile = request.files.get("file")
+    gif = request.files.get("gif")
+    gif_url = (request.form.get("gif_url") or "").strip()
+
+    # Size limits (33MB) for chat stability.
+    if voice and getattr(voice, "filename", ""):
+        vsz = _filestorage_size(voice)
+        if vsz is not None and vsz > CHAT_MAX_BYTES:
+            if is_ajax:
+                return jsonify(ok=False, error=_("Voice message too large (max 33MB).")), 413
+            flash(_("Voice message too large (max 33MB)."))
+            return redirect(url_for("discussion"))
+    if upfile and getattr(upfile, "filename", ""):
+        fsz = _filestorage_size(upfile)
+        if fsz is not None and fsz > CHAT_MAX_BYTES:
+            if is_ajax:
+                return jsonify(ok=False, error=_("File too large (max 33MB).")), 413
+            flash(_("File too large (max 33MB)."))
+            return redirect(url_for("discussion"))
+    if gif and getattr(gif, "filename", ""):
+        gsz = _filestorage_size(gif)
+        if gsz is not None and gsz > CHAT_MAX_BYTES:
+            if is_ajax:
+                return jsonify(ok=False, error=_("GIF too large (max 33MB).")), 413
+            flash(_("GIF too large (max 33MB)."))
+            return redirect(url_for("discussion"))
+
+    chosen_file = (
+        upfile if (upfile and getattr(upfile, "filename", "")) else (gif if (gif and getattr(gif, "filename", "")) else None)
+    )
+
+    if voice and getattr(voice, "filename", ""):
+        try:
+            _validate_chat_voice_upload(voice)
+        except ValueError as ve:
+            msg = _("Unsupported voice file type.")
+            if str(ve) == "forbidden_type":
+                msg = _("Forbidden file type.")
+            if is_ajax:
+                return jsonify(ok=False, error=msg), 400
+            flash(msg)
+            return redirect(url_for("discussion"))
+
+    if chosen_file and getattr(chosen_file, "filename", ""):
+        try:
+            _validate_chat_file_upload(chosen_file)
+        except ValueError as ve:
+            msg = _("Unsupported file type.")
+            if str(ve) == "forbidden_type":
+                msg = _("Forbidden file type.")
+            if is_ajax:
+                return jsonify(ok=False, error=msg), 400
+            flash(msg)
+            return redirect(url_for("discussion"))
+
+    has_voice = bool(voice and getattr(voice, "filename", ""))
+    has_file = bool(chosen_file and getattr(chosen_file, "filename", ""))
+    has_gif_url = bool(gif_url)
+
+    if (not body) and (not has_voice) and (not has_file) and (not has_gif_url):
+        if is_ajax:
+            return jsonify(ok=False, error=_("Write a message or attach voice/file.")), 400
+        flash(_("Write a message or attach voice/file."))
+        return redirect(url_for("discussion"))
+
+    # Anti-spam cooldown (server-side). UI does not show the cooldown banner.
+    ok_local, _wait_local = _discussion_local_cooldown_ok(me, 5.0)
+    if not ok_local:
+        if is_ajax:
+            return jsonify(ok=False, error=_("Please wait 5 seconds before sending another discussion message.")), 429
+        flash(_("Please wait 5 seconds before sending another discussion message."))
+        return redirect(url_for("discussion"))
+
+    conn = db_connect()
+    saved_paths = []
+    try:
+        last = conn.execute(
+            "SELECT created_at FROM discussion_messages WHERE sender=? ORDER BY id DESC LIMIT 1",
+            (me,),
+        ).fetchone()
+        if last:
+            try:
+                dt = datetime.fromisoformat(str(last["created_at"]).replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                if (datetime.now(timezone.utc) - dt).total_seconds() < 5:
+                    if is_ajax:
+                        return jsonify(ok=False, error=_("Please wait 5 seconds before sending another discussion message.")), 429
+                    flash(_("Please wait 5 seconds before sending another discussion message."))
+                    return redirect(url_for("discussion"))
+            except Exception:
+                pass
+
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO discussion_messages(sender, body_enc, created_at, has_voice, has_file) VALUES(?,?,?,?,?)",
+            (
+                me,
+                aesgcm_encrypt_text(body or ""),
+                now_z(),
+                1 if has_voice else 0,
+                1 if (has_file or has_gif_url) else 0,
+            ),
+        )
+        msg_id = cur.lastrowid
+
+        if has_voice:
+            _, _, sp = _discussion_store_voice_tx(conn, msg_id, voice)
+            saved_paths.append(sp)
+
+        if has_file:
+            info = _discussion_store_file_tx(conn, msg_id, chosen_file)
+            saved_paths.append(info["stored_path"])
+
+        if (not has_file) and has_gif_url:
+            info = _discussion_store_remote_gif_tx(conn, msg_id, gif_url)
+            saved_paths.append(info["stored_path"])
+
+        conn.commit()
+        _discussion_mark_sent(me)
+
+        if is_ajax:
+            r = conn.execute(
+                "SELECT id, sender, body_enc, created_at, has_voice, has_file FROM discussion_messages WHERE id=?",
+                (msg_id,),
+            ).fetchone()
+            if r is None:
+                return jsonify(ok=False, error="not_found"), 404
+            msg = _discussion_build_message_dict(conn, dict(r), me)
+            html_row = _render_discussion_row_html(msg, me)
+            return jsonify(ok=True, id=msg_id, html=html_row)
+
+        return redirect(url_for("discussion"))
+
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        for sp in saved_paths:
+            try:
+                if sp and os.path.exists(sp):
+                    os.remove(sp)
+            except Exception:
+                pass
+        log.exception("discussion_send failed: %s", e)
+        if is_ajax:
+            return jsonify(ok=False, error=_("Send failed.")), 500
+        flash(_("Send failed."))
+        return redirect(url_for("discussion"))
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+@app.route("/api/discussion/since")
+@login_required
+def api_discussion_since():
+    _feature_tables_init()
+    me = current_user()
+    try:
+        since_id = int(request.args.get("id") or 0)
+    except Exception:
+        since_id = 0
+    conn = db_connect()
+    try:
+        rows = conn.execute(
+            "SELECT id, sender, body_enc, created_at, has_voice, has_file FROM discussion_messages WHERE id>? ORDER BY id ASC LIMIT 120",
+            (since_id,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            msg = _discussion_build_message_dict(conn, dict(r), me)
+            html_row = _render_discussion_row_html(msg, me)
+            out.append({"id": int(msg["id"]), "sender": msg["sender"], "html": html_row})
+    finally:
+        conn.close()
+
+    return jsonify({"ok": True, "messages": out})
+
+@app.route("/api/presence")
+@login_required
+def api_presence():
+    me = current_user()
+    scope = current_scope()
+    try:
+        online = online_usernames(scope)
+    except Exception:
+        online = set()
+    conn = db_connect()
+    rows = conn.execute("SELECT username FROM users WHERE username<>?", (me,)).fetchall()
+    conn.close()
+    items = {r["username"]: (r["username"] in online) for r in rows}
+    return jsonify({"ok": True, "items": items, "server_now": now_z()})
+
+
+TEMPLATES["reports.html"] = r"""
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3"><h3 class="mb-0">{{ _('Reports') }}</h3></div>
+<div class="row g-3">
+  <div class="col-12 col-lg-5">
+    <div class="card-soft p-3">
+      <div class="fw-semibold mb-2">{{ _('Create report') }}</div>
+      <form method="post" action="{{ url_for('report_create') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input class="form-control mb-2" name="title" placeholder="{{ _('Title') }}" required>
+        <input class="form-control mb-2" name="subject" placeholder="{{ _('Subject') }}" required>
+        <textarea class="form-control mb-2" name="text" rows="5" placeholder="{{ _('Text') }}" required></textarea>
+        <input class="form-control mb-2" type="file" name="files" multiple>
+        <button class="btn btn-accent" type="submit">{{ _('Create report') }}</button>
+      </form>
+    </div>
+  </div>
+  <div class="col-12 col-lg-7">
+    <div class="card-soft p-3">
+      <form method="get" class="d-flex gap-2 mb-3">
+        <input class="form-control" name="q" value="{{ q }}" placeholder="{{ _('Search reports...') }}">
+        <button class="btn btn-ghost" type="submit">{{ _('Search') }}</button>
+      </form>
+      {% for r in items %}
+        <div class="card-soft p-3 mb-3">
+          <div class="fw-bold">{{ r.title }}</div>
+          <div class="small-muted">{{ _('Subject') }}: {{ r.subject }}</div>
+          <div class="small-muted">{{ _('By') }} @{{ r.owner }} • {{ r.updated_at_local if r.updated_at_local is defined else r.updated_at }}</div>
+          <div class="mt-2" style="white-space:pre-wrap">{{ r.text }}</div>
+          <div class="mt-2">
+            {% for aid in r.attachments %}<a class="btn btn-sm btn-ghost me-2 mb-2" href="{{ url_for('report_att_download', aid=aid) }}">{{ _('Attachment') }} #{{ aid }}</a>{% endfor %}
+          </div>
+          {% if r.owner == me or is_admin %}
+          <details class="mt-2"><summary>{{ _('Edit report') }}</summary>
+            <form method="post" action="{{ url_for('report_edit', rid=r.id) }}" enctype="multipart/form-data" class="mt-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input class="form-control mb-2" name="title" value="{{ r.title }}" required>
+              <input class="form-control mb-2" name="subject" value="{{ r.subject }}" required>
+              <textarea class="form-control mb-2" name="text" rows="4" required>{{ r.text }}</textarea>
+              <input class="form-control mb-2" type="file" name="files" multiple>
+              <button class="btn btn-ghost btn-sm" type="submit">{{ _('Save edit') }}</button>
+            </form>
+          </details>
+          {% endif %}
+          {% if is_admin %}
+          <form method="post" action="{{ url_for('report_delete', rid=r.id) }}" class="mt-2" onsubmit="return confirm('{{ _('Delete report?') }}')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-danger btn-sm" type="submit">{{ _('Delete report') }}</button>
+          </form>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="small-muted">{{ _('No reports found.') }}</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+"""
+
+
+TEMPLATES["discussion.html"] = r"""
+{% extends "base.html" %}
+{% block content %}
+<div class="chat-page">
+  <div class="chat-top">
+    <div class="card-soft p-3 discussion-header">
+      <div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
+        <div class="min-w-0">
+          <h4 class="mb-0">{{ _('Discussion') }}</h4>
+          <div class="small-muted">{{ _('Public room (text).') }}</div>
+        </div>
+
+        <form method="get" class="d-flex gap-2 discussion-search">
+          <input class="form-control" name="q" value="{{ q }}" placeholder="{{ _('Search discussion...') }}" autocomplete="off">
+          <button class="btn btn-ghost" type="submit">{{ _('Search') }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="chat-messages" id="discussionBox" aria-live="polite">
+    {% for m in items %}
+      <div class="msg-row {{ 'me' if m.sender==me else 'them' }}">
+        <div class="bubble {{ 'me' if m.sender==me else 'them' }}" data-mid="{{ m.id }}" data-kind="{{ m.kind }}" data-sender="{{ m.sender }}">
+          {% if m.sender!=me %}<div class="discuss-sender">@{{ m.sender }}</div>{% endif %}
+
+          {% if m.kind == "text" %}
+            <span class="msg-text">{{ m.body }}</span>
+          {% elif m.kind == "voice" %}
+            <audio controls preload="metadata">
+              <source src="{{ url_for('discussion_voice_stream', vid=m.voice_id) }}" type="{{ m.voice_mime }}">
+            </audio>
+          {% elif m.kind == "file" %}
+            {% if m.file_is_image %}
+              <img src="{{ url_for('discussion_file_stream', fid=m.file_id) }}" alt="{{ m.file_name }}"/>
+            {% elif m.file_is_video %}
+              <video controls playsinline preload="metadata">
+                <source src="{{ url_for('discussion_file_stream', fid=m.file_id) }}" type="{{ m.file_mime }}">
+              </video>
+            {% elif m.file_is_audio %}
+              <audio controls preload="metadata">
+                <source src="{{ url_for('discussion_file_stream', fid=m.file_id) }}" type="{{ m.file_mime }}">
+              </audio>
+            {% else %}
+              <a class="file-chip" href="{{ url_for('discussion_file_download', fid=m.file_id) }}">📎 {{ m.file_name }}</a>
+              <div class="small-muted mt-1">{{ m.file_size_h }}</div>
+            {% endif %}
+          {% else %}
+            <span class="msg-text">{{ m.body }}</span>
+          {% endif %}
+        </div>
+
+        <div class="msg-meta">
+          <span class="ts" data-utc="{{ m.created_at_utc }}">{{ m.created_at_local }}</span>
+        </div>
+      </div>
+    {% else %}
+      <div class="small-muted text-center mt-2">{{ _('No messages yet.') }}</div>
+    {% endfor %}
+    <div id="bottomSentinel" style="height:1px"></div>
+  </div>
+
+  <div class="chat-composer">
+    <form method="post" action="{{ url_for('discussion_send') }}" enctype="multipart/form-data" id="discussionSendForm" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="gif_url" id="gifUrl" value="">
+      <div class="composer-row">
+        <textarea class="form-control msg-input" name="body" id="discussionInput" rows="1" placeholder="{{ _('Message...') }}" style="resize:none;"></textarea>
+
+        <input class="file-hidden" type="file" name="file" id="fileInput">
+        <label class="btn btn-ghost btn-sm icon-only mb-0" for="fileInput" title="{{ _('Send file') }}" aria-label="{{ _('Send file') }}">📎</label>
+
+        <button class="btn btn-ghost btn-sm gif-text-btn" type="button" id="gifBtn" title="{{ _('GIFs') }}" aria-label="{{ _('GIFs') }}">GIF</button>
+
+        <input class="file-hidden" type="file" name="voice" id="voiceInput" accept="audio/*">
+        <button class="btn btn-ghost btn-sm icon-only" type="button" id="recBtn" title="{{ _('Send voice message') }}" aria-label="{{ _('Send voice message') }}">🎙️</button>
+
+        <button class="btn btn-accent btn-send" type="submit" id="discussionSendBtn" aria-label="{{ _('Send') }}" title="{{ _('Send') }}">➡️</button>
+      </div>
+      <div class="small-muted mt-1 composer-status" id="recStatus" aria-live="polite"></div>
+    </form>
+  </div>
+</div>
+
+<!-- GIF picker modal -->
+<div class="modal fade" id="gifModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content card-soft">
+      <div class="modal-header border-0">
+        <h5 class="modal-title">{{ _('GIFs') }}</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="{{ _('Close') }}"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex gap-2 mb-2">
+          <input class="form-control" id="gifSearch" placeholder="{{ _('Search GIFs...') }}">
+          <button class="btn btn-ghost" type="button" id="gifSearchBtn">{{ _('Search') }}</button>
+        </div>
+        <div class="small-muted mb-2" id="gifHint"></div>
+        <div id="gifGrid" class="gif-grid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* Discussion polish + mobile fixes */
+  .discuss-sender{ font-size:.78rem; opacity:.85; margin-bottom:2px; }
+  .discussion-header{ padding: .9rem; }
+  .discussion-search{ flex: 1 1 auto; min-width: 240px; justify-content:flex-end; }
+  @media (max-width: 576px){
+    .chat-top{ padding: 10px 10px 0 10px; }
+    .discussion-search{ width:100%; justify-content:stretch; }
+    .discussion-search input{ flex:1 1 auto; min-width:0; }
+    .discussion-search button{ white-space:nowrap; }
+    .composer-row{ gap:.35rem; }
+    .gif-text-btn{ padding: .22rem .42rem; font-size: .78rem; }
+    .composer-row .btn{ padding: .22rem .42rem; }
+    .btn-send{ padding: .26rem .52rem; }
+  }
+  @media (min-width: 992px){
+    .bubble{ max-width: 72%; }
+  }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function(){
+  const box = document.getElementById("discussionBox");
+  const form = document.getElementById("discussionSendForm");
+  const sendBtn = document.getElementById("discussionSendBtn");
+  const bodyTa = document.getElementById("discussionInput");
+  const fileInput = document.getElementById("fileInput");
+  const voiceInput = document.getElementById("voiceInput");
+  const gifUrl = document.getElementById("gifUrl");
+  const recBtn = document.getElementById("recBtn");
+  const recStatus = document.getElementById("recStatus");
+  const bottom = document.getElementById("bottomSentinel");
+
+  const MSG_SEND_FAIL = {{ _("Send failed.")|tojson }};
+  const MSG_VOICE_UPLOAD_FAIL = {{ _("Voice upload failed.")|tojson }};
+  const MSG_RECORDING = {{ _("Recording… tap again to stop")|tojson }};
+  const MSG_RECORDING_UNSUPPORTED = {{ _("Recording not supported here. Choose an audio file.")|tojson }};
+  const MSG_RECORDED_UPLOADING = {{ _("Recorded ✓ uploading…")|tojson }};
+  const MSG_MIC_BLOCKED = {{ _("Mic blocked / not available.")|tojson }};
+
+  function nearBottom(){
+    try{
+      if(!box) return true;
+      return (box.scrollHeight - box.scrollTop - box.clientHeight) < 180;
+    }catch(e){ return true; }
+  }
+  function scrollBottom(){
+    try{
+      if(!box) return;
+      box.scrollTop = box.scrollHeight;
+    }catch(e){}
+  }
+
+  function autoGrowTa(){
+    if(!bodyTa) return;
+    bodyTa.style.height = "auto";
+    const h = Math.min(bodyTa.scrollHeight, 160);
+    bodyTa.style.height = h + "px";
+  }
+  if(bodyTa){
+    bodyTa.addEventListener("input", autoGrowTa);
+    bodyTa.addEventListener("keydown", (e)=>{
+      if(e.key === "Enter" && !e.shiftKey){
+        e.preventDefault();
+        requestSend();
+      }
+    });
+    autoGrowTa();
+  }
+
+  // Track last message id
+  let lastId = 0;
+  document.querySelectorAll('#discussionBox [data-mid]').forEach(el=>{
+    const n = parseInt(el.getAttribute('data-mid')||'0', 10);
+    if(n > lastId) lastId = n;
+  });
+
+  const activeQ = (((new URLSearchParams(window.location.search)).get('q'))||'').toLowerCase().trim();
+
+  function appendHtmlRow(html){
+    if(!html || !box) return;
+    const stick = nearBottom();
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    const node = tmp.firstElementChild;
+    if(node){
+      if(bottom && bottom.parentNode){
+        bottom.parentNode.insertBefore(node, bottom);
+      }else{
+        box.appendChild(node);
+      }
+    }
+    if(stick) scrollBottom();
+  }
+
+  async function sendFormData(fd){
+    if(!form) return;
+    try{
+      if(sendBtn) sendBtn.disabled = true;
+      const r = await fetch(form.action, {
+        method: "POST",
+        headers: {"X-Requested-With":"XMLHttpRequest", "Accept":"application/json"},
+        body: fd
+      });
+      const data = await r.json().catch(()=>null);
+      if(!r.ok || !data || !data.ok){
+        const err = (data && data.error) ? data.error : MSG_SEND_FAIL;
+        if(recStatus) recStatus.textContent = err;
+        return;
+      }
+      if(recStatus) recStatus.textContent = "";
+      if(data.html) appendHtmlRow(data.html);
+      if(typeof data.id === "number") lastId = Math.max(lastId, data.id);
+      // Clear inputs
+      if(bodyTa) bodyTa.value = "";
+      if(fileInput) fileInput.value = "";
+      if(voiceInput) voiceInput.value = "";
+      if(gifUrl) gifUrl.value = "";
+      autoGrowTa();
+      scrollBottom();
+    }catch(e){
+      if(recStatus) recStatus.textContent = MSG_SEND_FAIL;
+    }finally{
+      if(sendBtn) sendBtn.disabled = false;
+    }
+  }
+
+  function requestSend(){
+    if(!form) return;
+    const fd = new FormData(form);
+    // If this is a plain Enter send, strip empty file fields for stability on some browsers.
+    sendFormData(fd);
+  }
+
+  if(form){
+    form.addEventListener("submit", (e)=>{
+      e.preventDefault();
+      requestSend();
+    });
+  }
+
+  // Auto-send file when chosen
+  if(fileInput){
+    fileInput.addEventListener("change", ()=>{
+      if(!fileInput.files || !fileInput.files.length) return;
+      if(bodyTa) bodyTa.value = "";
+      if(voiceInput) voiceInput.value = "";
+      if(gifUrl) gifUrl.value = "";
+      requestSend();
+    });
+  }
+  // Auto-send selected voice file
+  if(voiceInput){
+    voiceInput.addEventListener("change", ()=>{
+      if(!voiceInput.files || !voiceInput.files.length) return;
+      if(bodyTa) bodyTa.value = "";
+      if(fileInput) fileInput.value = "";
+      if(gifUrl) gifUrl.value = "";
+      requestSend();
+    });
+  }
+
+  // Voice record (MediaRecorder). Sends blob directly.
+  let stream=null, mediaRec=null, chunks=[];
+  function stopAll(){
+    try{ if(mediaRec && mediaRec.state==="recording") mediaRec.stop(); }catch(e){}
+    try{ if(stream) stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+    stream=null; mediaRec=null; chunks=[];
+  }
+  async function startRec(){
+    await stopAll();
+    try{
+      if(fileInput) fileInput.value='';
+      if(gifUrl) gifUrl.value='';
+      if(bodyTa) bodyTa.value='';
+      stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      mediaRec = new MediaRecorder(stream);
+      chunks=[];
+      mediaRec.ondataavailable = e=>{ if(e.data && e.data.size) chunks.push(e.data); };
+      mediaRec.onstop = async ()=>{
+        try{
+          const mime = (mediaRec && mediaRec.mimeType) ? mediaRec.mimeType : "audio/webm";
+          const blob = new Blob(chunks, {type: mime});
+          if(recStatus) recStatus.textContent = MSG_RECORDED_UPLOADING;
+          const fd = new FormData();
+          fd.append("csrf_token", form ? (form.querySelector('input[name="csrf_token"]')||{}).value || "" : "");
+          fd.append("body", "");
+          fd.append("voice", blob, "voice.webm");
+          await sendFormData(fd);
+          if(recStatus) recStatus.textContent = "";
+        }catch(e){
+          if(recStatus) recStatus.textContent = (e && e.message) ? e.message : MSG_VOICE_UPLOAD_FAIL;
+          try{ if(voiceInput) voiceInput.click(); }catch(e2){}
+        }
+        stopAll();
+      };
+      mediaRec.start();
+      if(recStatus) recStatus.textContent = MSG_RECORDING;
+      if(recBtn) recBtn.textContent = "⏹️";
+    }catch(e){
+      if(recStatus) recStatus.textContent = MSG_MIC_BLOCKED;
+      if(recBtn) recBtn.textContent = "🎙️";
+      stopAll();
+    }
+  }
+  if(recBtn && (!window.MediaRecorder || !navigator.mediaDevices)){
+    recBtn.addEventListener("click", ()=>{
+      try{ if(voiceInput) voiceInput.click(); }catch(e){}
+      if(recStatus) recStatus.textContent = MSG_RECORDING_UNSUPPORTED;
+    });
+  }
+  if(recBtn && window.MediaRecorder && navigator.mediaDevices){
+    recBtn.addEventListener("click", async ()=>{
+      if(mediaRec && mediaRec.state==="recording"){ try{ mediaRec.stop(); }catch(e){} if(recBtn) recBtn.textContent = "🎙️"; }
+      else{ await startRec(); }
+    });
+  }
+
+  // GIF picker (Tenor demo key). Sends URL, backend downloads and stores it.
+  const gifBtn = document.getElementById("gifBtn");
+  const gifModalEl = document.getElementById("gifModal");
+  const gifGrid = document.getElementById("gifGrid");
+  const gifSearch = document.getElementById("gifSearch");
+  const gifSearchBtn = document.getElementById("gifSearchBtn");
+  const gifHint = document.getElementById("gifHint");
+  let gifModal=null;
+  try{ if(gifModalEl) gifModal = new bootstrap.Modal(gifModalEl); }catch(e){}
+
+  function renderGifs(items){
+    if(!gifGrid) return;
+    gifGrid.innerHTML = (items||[]).map(it=>{
+      const url = it && it.url;
+      const prev = it && (it.preview || it.url);
+      if(!url) return "";
+      return `<button type="button" class="gif-item" data-url="${url}"><img src="${prev}" alt="gif"/></button>`;
+    }).join("");
+  }
+
+  async function fetchTenor(q){
+    // Tenor v1 endpoints tend to have better browser CORS compatibility than v2.
+    const key = "LIVDSRZULELA"; // Tenor demo key
+    const limit = 24;
+    const url = (q && q.trim())
+      ? `https://g.tenor.com/v1/search?q=${encodeURIComponent(q.trim())}&key=${encodeURIComponent(key)}&limit=${limit}&media_filter=minimal`
+      : `https://g.tenor.com/v1/trending?key=${encodeURIComponent(key)}&limit=${limit}&media_filter=minimal`;
+
+    const r = await fetch(url, {cache:"no-store"});
+    const data = await r.json().catch(()=>null);
+    const res = (data && data.results) ? data.results : [];
+    const items = res.map(x=>{
+      try{
+        const media = (x.media && x.media[0]) ? x.media[0] : {};
+        const tiny = (media.tinygif || media.nanogif || media.gif || {});
+        const full = (media.gif || media.mediumgif || media.tinygif || {});
+        const preview = tiny.url || full.url || "";
+        const url = full.url || tiny.url || "";
+        return {url, preview};
+      }catch(e){ return null; }
+    }).filter(Boolean).filter(x=>x.url);
+    return items;
+  }
+
+  async function openGifs(q){
+    try{
+      if(gifHint) gifHint.textContent = {{ _("Loading…")|tojson }};
+      const items = await fetchTenor(q);
+      renderGifs(items);
+      if(gifHint) gifHint.textContent = items.length ? "" : {{ _("No results.")|tojson }};
+    }catch(e){
+      if(gifHint) gifHint.textContent = {{ _("GIF search failed.")|tojson }};
+    }
+  }
+
+  if(gifBtn){
+    gifBtn.addEventListener("click", ()=>{
+      if(gifModal) gifModal.show();
+      openGifs("");
+    });
+  }
+  if(gifSearchBtn){
+    gifSearchBtn.addEventListener("click", ()=>openGifs((gifSearch && gifSearch.value||"").trim()));
+  }
+  if(gifSearch){
+    gifSearch.addEventListener("keydown", (e)=>{
+      if(e.key==="Enter"){ e.preventDefault(); openGifs((gifSearch.value||"").trim()); }
+    });
+  }
+  if(gifGrid){
+    gifGrid.addEventListener("click", (e)=>{
+      const btn = e.target && e.target.closest ? e.target.closest(".gif-item") : null;
+      if(!btn) return;
+      const url = btn.getAttribute("data-url") || "";
+      if(!url) return;
+      if(gifUrl) gifUrl.value = url;
+      if(bodyTa) bodyTa.value = "";
+      if(fileInput) fileInput.value = "";
+      if(voiceInput) voiceInput.value = "";
+      if(gifModal) gifModal.hide();
+      requestSend();
+    });
+  }
+
+  // Poll for new messages
+  async function poll(){
+    try{
+      const r = await fetch(`/api/discussion/since?id=${encodeURIComponent(lastId)}`, {headers: {"Accept":"application/json"}});
+      if(!r.ok) return;
+      const data = await r.json().catch(()=>null);
+      const msgs = (data && data.messages) ? data.messages : [];
+      if(!msgs.length) return;
+
+      // remove "No messages yet"
+      const empty = box && box.querySelector(".small-muted.text-center");
+      if(empty) empty.remove();
+
+      msgs.forEach(m=>{
+        const mid = Number(m.id||0);
+        if(mid <= lastId) return;
+        lastId = Math.max(lastId, mid);
+
+        if(activeQ){
+          // best-effort filter on sender + rendered text content
+          const sender = String(m.sender||"").toLowerCase();
+          if(!sender.includes(activeQ)){
+            // if not in sender, still append (because attachment rows might not have text); keep server-side filter for initial page
+            // but for live updates we don't hide attachments unexpectedly.
+          }
+        }
+        appendHtmlRow(m.html);
+      });
+    }catch(e){}
+  }
+
+  setTimeout(scrollBottom, 80);
+  setInterval(poll, 1100);
+  setTimeout(poll, 220);
+})();
+</script>
+{% endblock %}
+"""
+
+
+
+# ---------------------------
+# Stories (24h stories, max 5/day)
+# ---------------------------
+_STORY_ACTIVE_HOURS = 24
+_STORY_DAILY_LIMIT = 5
+_STORY_MAX_BYTES = CHAT_MAX_BYTES  # reuse app attachment size limit (33MB)
+_STORY_REACTION_MAX_TEXT = 220
+_STORY_REACTION_MIN_INTERVAL_SEC = 1.5
+_STORY_REACTION_THROTTLE = {}  # (viewer, owner) -> monotonic ts
+_STORY_REACTION_THROTTLE_LOCK = threading.Lock()
+
+def _stories_tables_init():
+    try:
+        conn = db_connect()
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS stories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner TEXT NOT NULL,
+                filename TEXT,
+                mime TEXT,
+                stored_path TEXT NOT NULL,
+                size INTEGER,
+                created_at TEXT NOT NULL
+            )
+        """)
+        conn.commit()
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+def _story_cutoff_z() -> str:
+    return (datetime.utcnow() - timedelta(hours=_STORY_ACTIVE_HOURS)).isoformat(timespec="seconds") + "Z"
+
+def _story_today_start_z() -> str:
+    n = datetime.utcnow()
+    return n.strftime("%Y-%m-%dT00:00:00Z")
+
+def _story_safe_path(sp: str) -> Optional[str]:
+    try:
+        if not sp:
+            return None
+        real = os.path.realpath(str(sp))
+        base = os.path.realpath(ATT_DIR)
+        if real == base or not real.startswith(base + os.sep):
+            return None
+        bn = os.path.basename(real)
+        if not bn.startswith("story_"):
+            return None
+        if not os.path.isfile(real):
+            return None
+        return real
+    except Exception:
+        return None
+
+def _story_is_media(mime: str) -> Tuple[bool, bool]:
+    m = (mime or "").lower()
+    return m.startswith("image/"), m.startswith("video/")
+
+def _story_active_usernames() -> set:
+    _stories_tables_init()
+    conn = db_connect()
+    try:
+        rows = conn.execute(
+            "SELECT DISTINCT owner FROM stories WHERE created_at>=? ORDER BY owner COLLATE NOCASE ASC",
+            (_story_cutoff_z(),)
+        ).fetchall()
+        return {r["owner"] for r in rows}
+    except Exception:
+        return set()
+    finally:
+        conn.close()
+
+def _story_store_upload(owner: str, file_storage) -> int:
+    if not file_storage or not getattr(file_storage, "filename", ""):
+        raise ValueError("missing_file")
+    filename = secure_filename(getattr(file_storage, "filename", "") or "") or "story"
+    mime = (getattr(file_storage, "mimetype", "") or "").strip().lower()
+    if not mime or mime == "application/octet-stream":
+        mime = (guess_mime(filename) or "application/octet-stream").lower()
+
+    is_img = mime.startswith("image/")
+    is_vid = mime.startswith("video/")
+    if not (is_img or is_vid):
+        # Allow only photo/video for Stories.
+        raise ValueError("story_photo_video_only")
+
+    try:
+        size = _filestorage_size(file_storage)
+        if size is not None and int(size) > _STORY_MAX_BYTES:
+            raise ValueError("too_large")
+    except ValueError:
+        raise
+    except Exception:
+        pass
+
+    conn = db_connect()
+    try:
+        cur = conn.cursor()
+        # max 5 per UTC day
+        cnt = cur.execute(
+            "SELECT COUNT(*) AS c FROM stories WHERE owner=? AND created_at>=?",
+            (owner, _story_today_start_z())
+        ).fetchone()
+        if cnt and int(cnt["c"] or 0) >= _STORY_DAILY_LIMIT:
+            raise ValueError("story_daily_limit")
+
+        cur.execute(
+            "INSERT INTO stories(owner, filename, mime, stored_path, size, created_at) VALUES(?,?,?,?,?,?)",
+            (owner, filename, mime, "PENDING", 0, now_z())
+        )
+        sid = int(cur.lastrowid)
+        sp = os.path.join(ATT_DIR, f"story_{sid}.bin")
+        try:
+            size = int(_save_plain_upload(file_storage, sp))
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
+        if size > _STORY_MAX_BYTES:
+            try:
+                os.remove(sp)
+            except Exception:
+                pass
+            conn.execute("DELETE FROM stories WHERE id=?", (sid,))
+            conn.commit()
+            raise ValueError("too_large")
+        conn.execute("UPDATE stories SET stored_path=?, size=? WHERE id=?", (sp, size, sid))
+        conn.commit()
+        return sid
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+def _story_user_cards(scope: str, q: str = "") -> List[Dict[str, Any]]:
+    _stories_tables_init()
+    cutoff = _story_cutoff_z()
+    conn = db_connect()
+    try:
+        latest_rows = conn.execute("""
+            SELECT owner, COUNT(*) AS story_count, MAX(id) AS latest_id, MAX(created_at) AS latest_at
+            FROM stories
+            WHERE created_at>=?
+            GROUP BY owner
+            ORDER BY MAX(created_at) DESC, owner COLLATE NOCASE ASC
+        """, (cutoff,)).fetchall()
+    finally:
+        conn.close()
+    if not latest_rows:
+        return []
+    info = {r["owner"]: {"story_count": int(r["story_count"] or 0), "latest_id": int(r["latest_id"] or 0), "latest_at": r["latest_at"]} for r in latest_rows}
+    cards, _, _ = user_cards(scope, exclude=None)
+    ql = (q or "").strip().lower()
+    out = []
+    for c in cards:
+        u = c["username"]
+        if u not in info:
+            continue
+        if ql and (ql not in u.lower()) and (ql not in str(c.get("nickname") or "").lower()):
+            continue
+        d = dict(c)
+        d.update(info[u])
+        d["latest_at_local"] = _local_time_str(info[u]["latest_at"])
+        out.append(d)
+    out.sort(key=lambda x: (-(int(x.get("latest_id") or 0)), str(x.get("nickname") or x.get("username")).lower()))
+    return out
+
+def _stories_for_user(username: str) -> List[Dict[str, Any]]:
+    _stories_tables_init()
+    conn = db_connect()
+    try:
+        rows = conn.execute("""
+            SELECT id, owner, filename, mime, stored_path, size, created_at
+            FROM stories
+            WHERE owner=? AND created_at>=?
+            ORDER BY id ASC
+        """, (username, _story_cutoff_z())).fetchall()
+    finally:
+        conn.close()
+    out = []
+    for r in rows:
+        mime = (r["mime"] or "application/octet-stream")
+        is_img, is_vid = _story_is_media(mime)
+        out.append({
+            "id": int(r["id"]),
+            "owner": r["owner"],
+            "filename": r["filename"] or f"story-{r['id']}",
+            "mime": mime,
+            "size": int(r["size"] or 0),
+            "size_h": human_size(int(r["size"] or 0)),
+            "created_at": r["created_at"],
+            "created_at_local": _local_time_str(r["created_at"]),
+            "is_image": is_img,
+            "is_video": is_vid,
+        })
+    return out
+
+
+def _story_owner_visible_in_scope(owner: str, scope: str) -> bool:
+    try:
+        if not owner:
+            return False
+        cards, _, _ = user_cards(scope, exclude=None)
+        for c in cards:
+            if c.get("username") == owner:
+                return True
+        return False
+    except Exception:
+        return False
+
+
+def _story_reaction_norm_text(raw: str) -> str:
+    txt = (raw or "").replace("\x00", " ")
+    txt = re.sub(r"[\r\n\t]+", " ", txt)
+    txt = re.sub(r"\s{2,}", " ", txt).strip()
+    if len(txt) > _STORY_REACTION_MAX_TEXT:
+        txt = txt[:_STORY_REACTION_MAX_TEXT].rstrip()
+    return txt
+
+
+def _story_reaction_throttle_ok(viewer: str, owner: str) -> bool:
+    key = (str(viewer or ""), str(owner or ""))
+    now_m = time.monotonic()
+    with _STORY_REACTION_THROTTLE_LOCK:
+        prev = float(_STORY_REACTION_THROTTLE.get(key) or 0.0)
+        if prev and (now_m - prev) < float(_STORY_REACTION_MIN_INTERVAL_SEC):
+            return False
+        _STORY_REACTION_THROTTLE[key] = now_m
+        # tiny cleanup to avoid unbounded growth
+        if len(_STORY_REACTION_THROTTLE) > 4096:
+            cutoff = now_m - 3600.0
+            for k, v in list(_STORY_REACTION_THROTTLE.items()):
+                try:
+                    if float(v) < cutoff:
+                        _STORY_REACTION_THROTTLE.pop(k, None)
+                except Exception:
+                    _STORY_REACTION_THROTTLE.pop(k, None)
+        return True
+
+
+def _dm_store_existing_file_tx(conn, dm_id: int, src_path: str, filename: str, mime: str) -> Dict[str, Any]:
+    """Copy an existing server-side file into DM attachments inside an open transaction."""
+    fn = secure_filename(filename or "file") or "file"
+    mm = (mime or guess_mime(fn) or "application/octet-stream").strip().lower()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO dm_files(dm_id, filename, mime, stored_path, size, created_at) VALUES(?,?,?,?,?,?)",
+        (dm_id, fn, mm, "PENDING", 0, now_z())
+    )
+    fid = int(cur.lastrowid)
+    dst = os.path.join(DM_FILES_DIR, f"dm_file_{fid}.bin")
+    size = 0
+    try:
+        with open(src_path, "rb") as rf, open(dst, "wb") as wf:
+            while True:
+                chunk = rf.read(64 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > CHAT_MAX_BYTES:
+                    raise ValueError("too_large")
+                wf.write(chunk)
+    except Exception:
+        try:
+            if os.path.exists(dst):
+                os.remove(dst)
+        except Exception:
+            pass
+        conn.execute("DELETE FROM dm_files WHERE id=?", (fid,))
+        raise
+
+    conn.execute("UPDATE dm_files SET stored_path=?, size=? WHERE id=?", (dst, int(size), fid))
+    conn.execute("UPDATE dm_messages SET has_file=1 WHERE id=?", (dm_id,))
+    return {"id": fid, "stored_path": dst, "size": int(size), "mime": mm, "filename": fn}
+
+
+def _send_story_reaction_dm(sender: str, recipient: str, story_row, reaction_text: str) -> int:
+    """Send a DM that contains the story media + a text reaction."""
+    if not sender or not recipient:
+        raise ValueError("bad_users")
+    body_text = f"📸 Story reaction: {reaction_text}" if reaction_text else "📸 Story reaction"
+    src_path = _story_safe_path(story_row["stored_path"])
+    if not src_path:
+        raise ValueError("story_missing")
+    filename = story_row["filename"] or f"story-{int(story_row['id'])}"
+    mime = story_row["mime"] or guess_mime(filename) or "application/octet-stream"
+
+    conn = db_connect()
+    saved_paths = []
+    try:
+        exists = conn.execute("SELECT 1 FROM users WHERE username=?", (recipient,)).fetchone()
+        if not exists:
+            raise ValueError("recipient_missing")
+
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO dm_messages(sender, recipient, body_enc, created_at, delivered_at, read_at, has_voice, has_file) VALUES(?,?,?,?,NULL,NULL,0,1)",
+            (sender, recipient, aesgcm_encrypt_text(body_text), now_z()),
+        )
+        dm_id = int(cur.lastrowid)
+        info = _dm_store_existing_file_tx(conn, dm_id, src_path, filename, mime)
+        saved_paths.append(info.get("stored_path"))
+        conn.commit()
+        return dm_id
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        for sp in saved_paths:
+            try:
+                if sp and os.path.exists(sp):
+                    os.remove(sp)
+            except Exception:
+                pass
+        raise
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+@app.route("/stories")
+@login_required
+def stories():
+    _stories_tables_init()
+    me = current_user()
+    q = (request.args.get("q") or "").strip()
+    users = _story_user_cards(g.scope, q=q)
+    mine = [x for x in users if x.get("username") == me]
+    others = [x for x in users if x.get("username") != me]
+    return render_template("stories.html", title="Stories", q=q, me=me, mine=mine, users=others, daily_limit=_STORY_DAILY_LIMIT)
+
+@app.route("/stories/upload", methods=["POST"])
+@login_required
+def story_upload():
+    _stories_tables_init()
+    me = current_user()
+    fs = request.files.get("story")
+    if not fs or not getattr(fs, "filename", ""):
+        flash("Select a photo or video.")
+        return redirect(url_for("stories"))
+    try:
+        _story_store_upload(me, fs)
+        flash("Story uploaded.")
+    except ValueError as ve:
+        code = str(ve)
+        if code == "story_daily_limit":
+            flash("You can upload up to 5 stories per day.")
+        elif code == "story_photo_video_only":
+            flash("Stories support only photos or videos.")
+        elif code == "too_large":
+            flash("Story file is too large.")
+        else:
+            flash("Story upload failed.")
+    except Exception as e:
+        log.exception("Story upload failed: %s", e)
+        flash("Story upload failed.")
+    return redirect(url_for("stories"))
+
+@app.route("/stories/view/<username>")
+@login_required
+def story_view_user(username: str):
+    _stories_tables_init()
+    viewer = current_user()
+    username = (username or "").strip()
+    if not username:
+        return redirect(url_for("stories"))
+    try:
+        idx = int(request.args.get("i") or 0)
+    except Exception:
+        idx = 0
+    items = _stories_for_user(username)
+    if not items:
+        flash("No active stories for this user.")
+        return redirect(url_for("stories"))
+    if idx < 0:
+        idx = 0
+    if idx >= len(items):
+        idx = len(items) - 1
+    cur = items[idx]
+    prev_url = url_for("story_view_user", username=username, i=idx-1) if idx > 0 else None
+    next_url = url_for("story_view_user", username=username, i=idx+1) if idx < (len(items)-1) else None
+    owner_has_pic = False
+    try:
+        ensure_profile_row(username)
+        conn2 = db_connect()
+        prow = conn2.execute("SELECT pic_path FROM profiles WHERE username=?", (username,)).fetchone()
+        conn2.close()
+        owner_has_pic = bool(prow and prow["pic_path"] and os.path.exists(prow["pic_path"]))
+    except Exception:
+        owner_has_pic = False
+    return render_template(
+        "story_viewer.html",
+        title=f"Story @{username}",
+        viewer=viewer,
+        owner=username,
+        story=cur,
+        idx=idx,
+        total=len(items),
+        prev_url=prev_url,
+        next_url=next_url,
+        leave_url=url_for("stories"),
+        owner_has_pic=owner_has_pic
+    )
+
+
+@app.route("/stories/react/<int:sid>", methods=["POST"])
+@login_required
+def story_react(sid: int):
+    _stories_tables_init()
+    viewer = current_user()
+    reaction = _story_reaction_norm_text((request.form.get("reaction") or request.form.get("reaction_text") or ""))
+    try:
+        ret_i = int(request.form.get("i") or 0)
+    except Exception:
+        ret_i = 0
+
+    if not reaction:
+        flash("Reaction cannot be empty.")
+        return redirect(url_for("stories"))
+    if len(reaction) > _STORY_REACTION_MAX_TEXT:
+        # Defensive, _story_reaction_norm_text already truncates.
+        reaction = reaction[:_STORY_REACTION_MAX_TEXT]
+
+    conn = db_connect()
+    try:
+        row = conn.execute(
+            "SELECT id, owner, filename, mime, stored_path, size, created_at FROM stories WHERE id=? AND created_at>=?",
+            (sid, _story_cutoff_z()),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if not row:
+        flash("Story is no longer available.")
+        return redirect(url_for("stories"))
+
+    owner = (row["owner"] or "").strip()
+    if not owner:
+        flash("Story is no longer available.")
+        return redirect(url_for("stories"))
+    if owner == viewer:
+        flash("You cannot react to your own story.")
+        return redirect(url_for("story_view_user", username=owner, i=max(0, ret_i)))
+
+    sc = current_scope()
+    if not _story_owner_visible_in_scope(owner, sc):
+        abort(403)
+
+    if not _story_reaction_throttle_ok(viewer, owner):
+        flash("Story reactions are rate limited. Try again.")
+        return redirect(url_for("story_view_user", username=owner, i=max(0, ret_i)))
+
+    try:
+        _send_story_reaction_dm(viewer, owner, row, reaction)
+        flash("Story reaction sent to chat.")
+    except ValueError as ve:
+        code = str(ve)
+        if code == "too_large":
+            flash("Story file is too large.")
+        elif code in ("story_missing", "recipient_missing"):
+            flash("Story is no longer available.")
+        else:
+            flash("Failed to send story reaction.")
+    except Exception as e:
+        log.exception("story_react failed: %s", e)
+        flash("Failed to send story reaction.")
+
+    # Stay in the viewer; user can also open the DM manually.
+    return redirect(url_for("story_view_user", username=owner, i=max(0, ret_i)))
+
+@app.route("/stories/media/<int:sid>")
+@login_required
+def story_media(sid: int):
+    _stories_tables_init()
+    me = current_user()
+    conn = db_connect()
+    try:
+        row = conn.execute(
+            "SELECT id, owner, filename, mime, stored_path, created_at FROM stories WHERE id=? AND created_at>=?",
+            (sid, _story_cutoff_z()),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        abort(404)
+    owner = (row["owner"] or "").strip()
+    if not owner:
+        abort(404)
+    if owner != me and not _story_owner_visible_in_scope(owner, current_scope()):
+        abort(403)
+    sp = _story_safe_path(row["stored_path"])
+    if not sp:
+        abort(404)
+    mime = (row["mime"] or guess_mime(row["filename"] or "") or "application/octet-stream").strip().lower()
+    is_img, is_vid = _story_is_media(mime)
+    if not (is_img or is_vid):
+        abort(404)
+    resp = send_file(sp, mimetype=mime, as_attachment=False, conditional=True, max_age=0)
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+# Stories translations + UI polish
+try:
+    TRANSLATIONS_EL.update({
+        "Stories": "Ιστορίες",
+        "Story": "Ιστορία",
+        "Upload story": "Ανέβασε ιστορία",
+        "Quick story": "Γρήγορη ιστορία",
+        "Select a photo or video.": "Επίλεξε φωτογραφία ή βίντεο.",
+        "Story uploaded.": "Η ιστορία ανέβηκε.",
+        "Story upload failed.": "Απέτυχε η μεταφόρτωση ιστορίας.",
+        "Stories support only photos or videos.": "Οι ιστορίες υποστηρίζουν μόνο φωτογραφίες ή βίντεο.",
+        "You can upload up to 5 stories per day.": "Μπορείς να ανεβάσεις έως 5 ιστορίες την ημέρα.",
+        "Story file is too large.": "Το αρχείο ιστορίας είναι πολύ μεγάλο.",
+        "No active stories right now.": "Δεν υπάρχουν ενεργές ιστορίες τώρα.",
+        "No active stories for this user.": "Δεν υπάρχουν ενεργές ιστορίες για αυτόν τον χρήστη.",
+        "Search stories users...": "Αναζήτηση χρηστών με ιστορίες...",
+        "Take photo/video and upload instantly": "Τράβα φωτογραφία/βίντεο και ανέβασέ το αμέσως",
+        "Active for 24 hours": "Ενεργό για 24 ώρες",
+        "Today": "Σήμερα",
+        "Back": "Πίσω",
+        "Next": "Επόμενο",
+        "Leave": "Έξοδος",
+        "Leave stories": "Έξοδος από ιστορίες",
+        "Story #": "Ιστορία #",
+        "Uploading...": "Μεταφόρτωση...",
+        "Open media": "Άνοιγμα πολυμέσου",
+        "React to story": "Αντίδραση στην ιστορία",
+        "Quick reactions": "Γρήγορες αντιδράσεις",
+        "Type emoji or text...": "Γράψε emoji ή κείμενο...",
+        "Send reaction": "Στείλε αντίδραση",
+        "Story reaction sent to chat.": "Η αντίδραση στην ιστορία στάλθηκε στη συνομιλία.",
+        "Failed to send story reaction.": "Αποτυχία αποστολής αντίδρασης ιστορίας.",
+        "Story is no longer available.": "Η ιστορία δεν είναι πλέον διαθέσιμη.",
+        "You cannot react to your own story.": "Δεν μπορείς να αντιδράσεις στη δική σου ιστορία.",
+        "Reaction cannot be empty.": "Η αντίδραση δεν μπορεί να είναι κενή.",
+        "Story reactions are rate limited. Try again.": "Οι αντιδράσεις ιστορίας έχουν όριο συχνότητας. Δοκίμασε ξανά.",
+    })
+except Exception:
+    pass
+
+
+# Device auto-login translations
+try:
+    TRANSLATIONS_EL.update({
+        "Device auto‑login": "Αυτόματη σύνδεση συσκευής",
+        "Request approval from admin to allow this device to auto‑login without entering credentials.": "Ζήτησε έγκριση από τον διαχειριστή ώστε αυτή η συσκευή να συνδέεται αυτόματα χωρίς να βάζεις στοιχεία.",
+        "Note: If 2FA is enabled on your account, auto‑login is disabled and you must sign in normally.": "Σημείωση: Αν είναι ενεργό το 2FA στον λογαριασμό σου, η αυτόματη σύνδεση απενεργοποιείται και πρέπει να συνδεθείς κανονικά.",
+        "Admins": "Διαχειριστές",
+        "Request approval": "Αίτημα έγκρισης",
+        "Status": "Κατάσταση",
+        "When approved, this page will log you in automatically.": "Όταν εγκριθεί, αυτή η σελίδα θα σε συνδέσει αυτόματα.",
+        "Username is required.": "Απαιτείται όνομα χρήστη.",
+        "Auto‑login is disabled because 2FA is enabled on this account. Please sign in normally.": "Η αυτόματη σύνδεση απενεργοποιείται επειδή είναι ενεργό το 2FA σε αυτόν τον λογαριασμό. Συνδέσου κανονικά.",
+        "This device is already approved for auto‑login.": "Αυτή η συσκευή είναι ήδη εγκεκριμένη για αυτόματη σύνδεση.",
+        "Request sent to admin.": "Το αίτημα στάλθηκε στον διαχειριστή.",
+        "Request failed. Please try again.": "Το αίτημα απέτυχε. Δοκίμασε ξανά.",
+        "Device access requests": "Αιτήματα πρόσβασης συσκευής",
+        "Approve devices that request auto‑login without credentials. (2FA accounts must sign in normally.)": "Έγκρινε συσκευές που ζητούν αυτόματη σύνδεση χωρίς στοιχεία. (Λογαριασμοί με 2FA πρέπει να συνδέονται κανονικά.)",
+        "Search device requests...": "Αναζήτηση αιτημάτων συσκευής...",
+        "Requested at": "Ζητήθηκε",
+        "Approve": "Έγκριση",
+        "Upload up to 5 stories per day. Stories are visible for 24 hours.": "Ανέβασε έως 5 ιστορίες την ημέρα. Οι ιστορίες είναι ορατές για 24 ώρες.",
+        "Users with stories show a purple ring on their profile picture.": "Οι χρήστες με ιστορίες έχουν μωβ/λεβάντα δαχτυλίδι γύρω από τη φωτογραφία προφίλ.",
+        "You can react with emoji/text — the reaction is sent in chat together with the story.": "Μπορείς να αντιδράσεις με emoji/κείμενο — η αντίδραση στέλνεται στη συνομιλία μαζί με την ιστορία.",
+        "After you login once, the app can remember this device so you don’t need credentials next time.": "Αφού συνδεθείς μία φορά, η εφαρμογή μπορεί να θυμάται αυτή τη συσκευή ώστε να μη χρειάζονται στοιχεία την επόμενη φορά.",
+        "On a new server/device, you can request approval from an admin (admins are shown by name).": "Σε νέο διακομιστή/συσκευή, μπορείς να ζητήσεις έγκριση από διαχειριστή (οι διαχειριστές εμφανίζονται με όνομα).",
+        "Deny": "Απόρριψη",
+    })
+except Exception:
+    pass
+
+# Bounty translations
+try:
+    TRANSLATIONS_EL.update({
+        "Bounty": "Επικήρυξη",
+        "Admins can add, edit, or remove a bounty for an existing Profiler entry.": "Οι διαχειριστές μπορούν να προσθέτουν, να επεξεργάζονται ή να αφαιρούν επικήρυξη για υπάρχουσα καταχώρηση Profiler.",
+        "Search profile to manage bounty": "Αναζήτηση προφίλ για διαχείριση επικήρυξης",
+        "Search by ID, name, or owner": "Αναζήτηση με ID, όνομα ή ιδιοκτήτη",
+        "Profiles are hidden by default. Search first, then select one result.": "Τα προφίλ είναι κρυμμένα από προεπιλογή. Κάνε πρώτα αναζήτηση και μετά επίλεξε ένα αποτέλεσμα.",
+        "Search results": "Αποτελέσματα αναζήτησης",
+        "shown": "εμφανίζονται",
+        "Selected": "Επιλεγμένο",
+        "Current bounty": "Τρέχουσα επικήρυξη",
+        "Bounty price": "Ποσό επικήρυξης",
+        "Currency changes by language ($ EN / € EL).": "Το νόμισμα αλλάζει ανά γλώσσα ($ στα Αγγλικά / € στα Ελληνικά).",
+        "Required (max 333 characters)": "Υποχρεωτικό (μέχρι 333 χαρακτήρες)",
+        "Reason is required and limited to 333 characters.": "Η αιτία είναι υποχρεωτική και έως 333 χαρακτήρες.",
+        "Update Bounty": "Ενημέρωση επικήρυξης",
+        "Add Bounty": "Προσθήκη επικήρυξης",
+        "Remove Bounty": "Αφαίρεση επικήρυξης",
+        "Remove bounty from this profile?": "Αφαίρεση επικήρυξης από αυτό το προφίλ;",
+        "Search and select a profile to add or edit a bounty.": "Κάνε αναζήτηση και επίλεξε προφίλ για προσθήκη ή επεξεργασία επικήρυξης.",
+        "Bounty reason is required.": "Η αιτία επικήρυξης είναι υποχρεωτική.",
+        "Bounty reason must be 333 characters or less.": "Η αιτία επικήρυξης πρέπει να είναι έως 333 χαρακτήρες.",
+        "Bounty saved for profile": "Η επικήρυξη αποθηκεύτηκε για το προφίλ",
+        "Bounty removed from profile": "Η επικήρυξη αφαιρέθηκε από το προφίλ",
+
+
+
+
+
+
+
+
+
+        "Sign in": "Σύνδεση",
+        "Existing users only.": "Μόνο για υπάρχοντες χρήστες.",
+        "or": "ή",
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        "Admins can also manage Profiler bounties from the Bounty page.": "Οι διαχειριστές μπορούν επίσης να διαχειρίζονται επικηρύξεις Profiler από τη σελίδα Bounty.",
+
+    })
+except Exception:
+    pass
+
+try:
+    BUT_CSS += r"""
+/* Stories */
+.avatar-wrap.story-ring{
+  position: relative;
+  border-radius: 16px;
+  padding: 2px;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  background: linear-gradient(135deg, #b48cff, #d7b6ff, #9f7bff);
+  box-shadow: 0 0 0 2px rgba(180,140,255,0.16);
+}
+.avatar-wrap.story-ring .avatar-img,
+.avatar-wrap.story-ring .avatar-fallback{
+  width: 42px;
+  height: 42px;
+}
+.story-user-card{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  border:1px solid var(--border); border-radius:16px; padding:10px 12px; background:var(--panel);
+}
+.story-user-card + .story-user-card{ margin-top:10px; }
+.story-view-shell{
+  max-width: 760px; margin: 0 auto;
+}
+.story-stage{
+  position: relative;
+  border:1px solid var(--border);
+  border-radius:18px;
+  background: rgba(0,0,0,.25);
+  min-height: min(70vh, 560px);
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden;
+}
+.story-stage img, .story-stage video{
+  width:100%; max-height:min(70vh, 560px); object-fit: contain; background:#000;
+}
+.story-progress{
+  display:grid; grid-template-columns: repeat(auto-fit, minmax(16px,1fr)); gap:6px;
+}
+.story-progress .seg{
+  height:4px; border-radius:999px; background: rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.08);
+}
+.story-progress .seg.on{ background:#c8a8ff; border-color:#c8a8ff; }
+.story-react-box{ border:1px solid var(--border); border-radius:16px; background:var(--panel); padding:12px; }
+.story-react-quick{ display:flex; flex-wrap:wrap; gap:8px; }
+.story-react-quick .btn{ min-width:44px; }
+
+"""
+except Exception:
+    pass
+
+TEMPLATES["stories.html"] = r"""
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+  <h3 class="mb-0">{{ _('Stories') }}</h3>
+  <div class="small-muted">{{ _('Active for 24 hours') }} • {{ _('Today') }}: {{ daily_limit }}/day</div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-lg-5">
+    <div class="card-soft p-3 mb-3">
+      <div class="fw-semibold mb-2">{{ _('Quick story') }}</div>
+      <form method="post" action="{{ url_for('story_upload') }}" enctype="multipart/form-data" id="storyUploadForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input class="form-control mb-2" type="file" name="story" id="storyFileInput" accept="image/*,video/*" capture>
+        <div class="small-muted mb-2">{{ _('Take photo/video and upload instantly') }} • {{ _('You can upload up to 5 stories per day.') }}</div>
+        <button class="btn btn-accent" type="submit" id="storyUploadBtn">{{ _('Upload story') }}</button>
+      </form>
+    </div>
+
+    {% if mine %}
+    <div class="card-soft p-3">
+      <div class="fw-semibold mb-2">@{{ me }}</div>
+      {% for u in mine %}
+      <a class="story-user-card text-decoration-none" href="{{ url_for('story_view_user', username=u.username) }}">
+        <div class="d-flex align-items-center gap-2">
+          <div class="avatar-wrap story-ring">
+            {% if u.has_pic %}
+              <img class="avatar-img pfp-clickable" src="{{ url_for('profile_pic', username=u.username) }}" alt="" onclick="toggleImageModal(this.src)">
+            {% else %}
+              <div class="avatar-fallback"><img data-logo class="avatar-img" src="{{ logo_dark }}" alt="logo"></div>
+            {% endif %}
+          </div>
+          <div>
+            <div class="fw-bold">{{ u.nickname }}</div>
+            <div class="small-muted">@{{ u.username }} • {{ u.story_count }} {{ _('Story') if u.story_count==1 else _('Stories') }}</div>
+          </div>
+        </div>
+        <span class="pill online">▶</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-12 col-lg-7">
+    <div class="card-soft p-3">
+      <form method="get" class="d-flex gap-2 mb-3">
+        <input class="form-control" name="q" value="{{ q }}" placeholder="{{ _('Search stories users...') }}">
+        <button class="btn btn-ghost" type="submit">{{ _('Search') }}</button>
+      </form>
+
+      {% for u in users %}
+        <a class="story-user-card text-decoration-none" href="{{ url_for('story_view_user', username=u.username) }}">
+          <div class="d-flex align-items-center gap-2">
+            <div class="avatar-wrap story-ring">
+              {% if u.has_pic %}
+                <img class="avatar-img pfp-clickable" src="{{ url_for('profile_pic', username=u.username) }}" alt="" onclick="toggleImageModal(this.src)">
+              {% else %}
+                <div class="avatar-fallback"><img data-logo class="avatar-img" src="{{ logo_dark }}" alt="logo"></div>
+              {% endif %}
+            </div>
+            <div>
+              <div class="fw-bold">{{ u.nickname }}</div>
+              <div class="small-muted">@{{ u.username }} • {{ u.story_count }} {{ _('Stories') }} • {{ u.latest_at_local }}</div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="pill {{ 'online' if u.online else 'offline' }}">{{ '🟢' if u.online else '⚫' }}</span>
+            <span class="btn btn-ghost btn-sm">▶</span>
+          </div>
+        </a>
+      {% else %}
+        <div class="small-muted">{{ _('No active stories right now.') }}</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function(){
+  const fi = document.getElementById('storyFileInput');
+  const form = document.getElementById('storyUploadForm');
+  const btn = document.getElementById('storyUploadBtn');
+  if(fi && form){
+    fi.addEventListener('change', ()=>{
+      if(!fi.files || !fi.files.length) return;
+      if(btn){ btn.disabled = true; btn.textContent = {{ _('Uploading...')|tojson }}; }
+      form.submit();
+    });
+  }
+})();
+</script>
+{% endblock %}
+"""
+
+TEMPLATES["story_viewer.html"] = r"""
+{% extends "base.html" %}
+{% block content %}
+<div class="story-view-shell">
+  <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+    <div class="d-flex align-items-center gap-2">
+      <div class="avatar-wrap {% if has_active_story(owner) %}story-ring{% endif %}">
+        {% if owner_has_pic %}
+          <img class="avatar-img" src="{{ url_for('profile_pic', username=owner) }}" alt="">
+        {% else %}
+          <div class="avatar-fallback"><img data-logo class="avatar-img" src="{{ logo_dark }}" alt="logo"></div>
+        {% endif %}
+      </div>
+      <div>
+        <div class="fw-bold">@{{ owner }}</div>
+        <div class="small-muted">{{ story.created_at_local }} • {{ idx + 1 }}/{{ total }}</div>
+      </div>
+    </div>
+    <a class="btn btn-ghost" href="{{ leave_url }}">{{ _('Leave') }}</a>
+  </div>
+
+  <div class="story-progress mb-2">
+    {% for i in range(total) %}
+      <div class="seg {% if i <= idx %}on{% endif %}"></div>
+    {% endfor %}
+  </div>
+
+  <div class="story-stage">
+    {% if story.is_image %}
+      <img src="{{ url_for('story_media', sid=story.id) }}" alt="{{ _('Story') }}">
+    {% elif story.is_video %}
+      <video src="{{ url_for('story_media', sid=story.id) }}" controls autoplay playsinline></video>
+    {% else %}
+      <div class="p-4 text-center">
+        <div class="fw-bold mb-2">{{ _('Story') }} #{{ story.id }}</div>
+        <a class="btn btn-accent" href="{{ url_for('story_media', sid=story.id) }}">{{ _('Open media') }}</a>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if viewer != owner %}
+  <div class="story-react-box mt-3">
+    <div class="fw-semibold mb-2">{{ _('React to story') }}</div>
+    <div class="small-muted mb-2">{{ _('Quick reactions') }}</div>
+    <div class="story-react-quick mb-2">
+      {% for emo in ['🔥','😍','😂','😮','👏','❤️'] %}
+      <form method="post" action="{{ url_for('story_react', sid=story.id) }}" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="i" value="{{ idx }}">
+        <button class="btn btn-ghost btn-sm" type="submit" name="reaction" value="{{ emo }}">{{ emo }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    <form method="post" action="{{ url_for('story_react', sid=story.id) }}" class="d-flex gap-2 flex-wrap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="i" value="{{ idx }}">
+      <input class="form-control" style="min-width:240px" maxlength="220" name="reaction_text" placeholder="{{ _('Type emoji or text...') }}">
+      <button class="btn btn-accent" type="submit">{{ _('Send reaction') }}</button>
+      <a class="btn btn-ghost" href="{{ url_for('chat_with', username=owner) }}">{{ _('Chats') }}</a>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="d-flex align-items-center justify-content-between gap-2 mt-3 flex-wrap">
+    <div class="d-flex gap-2">
+      {% if prev_url %}
+        <a class="btn btn-ghost" href="{{ prev_url }}">{{ _('Back') }}</a>
+      {% else %}
+        <button class="btn btn-ghost" type="button" disabled>{{ _('Back') }}</button>
+      {% endif %}
+      {% if next_url %}
+        <a class="btn btn-accent" href="{{ next_url }}">{{ _('Next') }}</a>
+      {% else %}
+        <button class="btn btn-accent" type="button" disabled>{{ _('Next') }}</button>
+      {% endif %}
+    </div>
+    <a class="btn btn-ghost" href="{{ leave_url }}">{{ _('Leave stories') }}</a>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function(){
+  document.addEventListener('keydown', (e)=>{
+    if(e.key === 'ArrowLeft'){ const a = document.querySelector('a[href="{{ prev_url or "" }}"]'); if({{ 'true' if prev_url else 'false' }}) window.location.href = {{ (prev_url or '')|tojson }}; }
+    if(e.key === 'ArrowRight'){ if({{ 'true' if next_url else 'false' }}) window.location.href = {{ (next_url or '')|tojson }}; }
+    if(e.key === 'Escape'){ window.location.href = {{ leave_url|tojson }}; }
+  });
+})();
+</script>
+{% endblock %}
+"""
+
+try:
+    BUT_CSS += r"""
+body[data-ui-theme="forest"]{ --panel:#08150e; --panel2:rgba(8,21,14,0.68); --nav:#041008; --border:rgba(105,219,124,0.36); --accent:#69db7c; --accent-hover:#b2f2bb; --bubble-them:rgba(8,24,15,0.78);} 
+body.light-theme[data-ui-theme="forest"]{ --panel:#f4fff6; --panel2:rgba(244,255,246,0.88); --nav:#ffffff; --border:rgba(37,123,54,0.22); --accent:#257b36; --accent-hover:#329a46; --bubble-them:rgba(232,246,235,0.95);} 
+body[data-ui-theme="midnight"]{ --panel:#070916; --panel2:rgba(8,10,24,0.70); --nav:#03050f; --border:rgba(108,117,255,0.30); --accent:#8a94ff; --accent-hover:#bac1ff; --bubble-them:rgba(11,14,31,0.82);} 
+body.light-theme[data-ui-theme="midnight"]{ --panel:#f7f8ff; --panel2:rgba(247,248,255,0.90); --nav:#ffffff; --border:rgba(74,82,173,0.20); --accent:#4a52ad; --accent-hover:#5f69d6; --bubble-them:rgba(236,238,252,0.96);} 
+body[data-ui-theme="neon"]{ --panel:#0d0714; --panel2:rgba(13,7,20,0.70); --nav:#09040f; --border:rgba(255,0,191,0.32); --accent:#00f0ff; --accent-hover:#76fbff; --bubble-them:rgba(20,10,29,0.82);} 
+body.light-theme[data-ui-theme="neon"]{ --panel:#fbf9ff; --panel2:rgba(251,249,255,0.90); --nav:#ffffff; --border:rgba(0,145,167,0.20); --accent:#0091a7; --accent-hover:#00b6d0; --bubble-them:rgba(242,237,250,0.96);} 
+body[data-ui-theme="lavender"]{ --panel:#120d1d; --panel2:rgba(18,13,29,0.70); --nav:#0b0714; --border:rgba(205,147,255,0.34); --accent:#cd93ff; --accent-hover:#e2c1ff; --bubble-them:rgba(24,16,39,0.82);} 
+body.light-theme[data-ui-theme="lavender"]{ --panel:#fbf8ff; --panel2:rgba(251,248,255,0.90); --nav:#ffffff; --border:rgba(132,88,173,0.20); --accent:#8458ad; --accent-hover:#9d6ecb; --bubble-them:rgba(242,236,250,0.96);} 
+body[data-ui-theme="cyber"]{ --panel:#091117; --panel2:rgba(9,17,23,0.70); --nav:#050c11; --border:rgba(0,255,214,0.30); --accent:#00ffd6; --accent-hover:#8dfff0; --text-on-accent:#06100f; --bubble-them:rgba(13,22,29,0.82);} 
+body.light-theme[data-ui-theme="cyber"]{ --panel:#f5ffff; --panel2:rgba(245,255,255,0.90); --nav:#ffffff; --border:rgba(0,136,116,0.22); --accent:#008874; --accent-hover:#00a88f; --bubble-them:rgba(232,248,247,0.96);} 
+body[data-ui-theme="emerald"]{ --panel:#071612; --panel2:rgba(7,22,18,0.70); --nav:#04100d; --border:rgba(0,214,143,0.34); --accent:#00d68f; --accent-hover:#7ff0c4; --bubble-them:rgba(10,25,20,0.82);} 
+body.light-theme[data-ui-theme="emerald"]{ --panel:#f3fffb; --panel2:rgba(243,255,251,0.90); --nav:#ffffff; --border:rgba(0,123,87,0.22); --accent:#007b57; --accent-hover:#00996d; --bubble-them:rgba(229,247,240,0.96);} 
+body[data-ui-theme="sunset"]{ --panel:#1a0d08; --panel2:rgba(26,13,8,0.72); --nav:#130805; --border:rgba(255,147,79,0.34); --accent:#ff934f; --accent-hover:#ffc08f; --text-on-accent:#220f06; --bubble-them:rgba(31,15,9,0.82);} 
+body.light-theme[data-ui-theme="sunset"]{ --panel:#fff8f2; --panel2:rgba(255,248,242,0.90); --nav:#ffffff; --border:rgba(196,101,31,0.22); --accent:#c4651f; --accent-hover:#df7b2f; --bubble-them:rgba(252,239,229,0.96);} 
+body[data-ui-theme="ice"]{ --panel:#08131a; --panel2:rgba(8,19,26,0.70); --nav:#041018; --border:rgba(158,221,255,0.34); --accent:#9edcff; --accent-hover:#d5f0ff; --text-on-accent:#08131a; --bubble-them:rgba(10,23,31,0.82);} 
+body.light-theme[data-ui-theme="ice"]{ --panel:#f5fcff; --panel2:rgba(245,252,255,0.90); --nav:#ffffff; --border:rgba(76,128,164,0.22); --accent:#4c80a4; --accent-hover:#639bc4; --bubble-them:rgba(233,244,250,0.96);} 
+body[data-ui-theme="coffee"]{ --panel:#18110b; --panel2:rgba(24,17,11,0.72); --nav:#120d08; --border:rgba(181,135,99,0.34); --accent:#b58763; --accent-hover:#d0ae93; --bubble-them:rgba(30,21,13,0.82);} 
+body.light-theme[data-ui-theme="coffee"]{ --panel:#fdf8f4; --panel2:rgba(253,248,244,0.90); --nav:#ffffff; --border:rgba(124,87,59,0.22); --accent:#7c573b; --accent-hover:#9b6d4a; --bubble-them:rgba(244,235,227,0.96);} 
+body[data-ui-theme="obsidian"]{ --panel:#060606; --panel2:rgba(10,10,10,0.74); --nav:#030303; --border:rgba(255,255,255,0.16); --accent:#d9d9d9; --accent-hover:#ffffff; --text-on-accent:#101010; --bubble-them:rgba(17,17,17,0.86);} 
+body.light-theme[data-ui-theme="obsidian"]{ --panel:#fafafa; --panel2:rgba(250,250,250,0.92); --nav:#ffffff; --border:rgba(90,90,90,0.22); --accent:#4a4a4a; --accent-hover:#666666; --text-on-accent:#ffffff; --bubble-them:rgba(238,238,238,0.96);} 
+body[data-ui-theme="royal"]{ --panel:#0e0b1b; --panel2:rgba(14,11,27,0.72); --nav:#090613; --border:rgba(139,92,246,0.34); --accent:#8b5cf6; --accent-hover:#b39aff; --bubble-them:rgba(20,15,36,0.82);} 
+body.light-theme[data-ui-theme="royal"]{ --panel:#faf7ff; --panel2:rgba(250,247,255,0.90); --nav:#ffffff; --border:rgba(97,69,173,0.20); --accent:#6145ad; --accent-hover:#7b5ccc; --bubble-them:rgba(239,234,250,0.96);} 
+body[data-ui-theme="peach"]{ --panel:#180d0b; --panel2:rgba(24,13,11,0.72); --nav:#120806; --border:rgba(255,172,142,0.34); --accent:#ffac8e; --accent-hover:#ffd0bf; --text-on-accent:#1d0f0b; --bubble-them:rgba(28,16,13,0.82);} 
+body.light-theme[data-ui-theme="peach"]{ --panel:#fff9f7; --panel2:rgba(255,249,247,0.90); --nav:#ffffff; --border:rgba(184,102,75,0.22); --accent:#b8664b; --accent-hover:#d07d5e; --bubble-them:rgba(250,238,234,0.96);} 
+body[data-ui-theme="terminal"]{ --panel:#07100a; --panel2:rgba(7,16,10,0.72); --nav:#040a06; --border:rgba(77,255,125,0.34); --accent:#4dff7d; --accent-hover:#a3ffbb; --text-on-accent:#07100a; --bubble-them:rgba(10,19,12,0.84);} 
+body.light-theme[data-ui-theme="terminal"]{ --panel:#f6fff8; --panel2:rgba(246,255,248,0.90); --nav:#ffffff; --border:rgba(34,128,57,0.22); --accent:#228039; --accent-hover:#2fa64b; --bubble-them:rgba(233,248,236,0.96);} 
+body[data-ui-theme="storm"]{ --panel:#0c1116; --panel2:rgba(12,17,22,0.72); --nav:#080c10; --border:rgba(144,164,174,0.30); --accent:#90a4ae; --accent-hover:#b7c5cb; --bubble-them:rgba(16,22,29,0.84);} 
+body.light-theme[data-ui-theme="storm"]{ --panel:#f7fafc; --panel2:rgba(247,250,252,0.90); --nav:#ffffff; --border:rgba(88,102,112,0.22); --accent:#586670; --accent-hover:#6f7f8a; --bubble-them:rgba(236,241,244,0.96);} 
+body[data-ui-theme="mint"]{ --panel:#081512; --panel2:rgba(8,21,18,0.72); --nav:#04100d; --border:rgba(122,255,206,0.34); --accent:#7affce; --accent-hover:#b7ffe4; --text-on-accent:#07130f; --bubble-them:rgba(10,24,20,0.84);} 
+body.light-theme[data-ui-theme="mint"]{ --panel:#f5fffc; --panel2:rgba(245,255,252,0.90); --nav:#ffffff; --border:rgba(44,141,108,0.22); --accent:#2c8d6c; --accent-hover:#39aa84; --bubble-them:rgba(232,247,242,0.96);} 
+body[data-ui-theme="plum"]{ --panel:#140a16; --panel2:rgba(20,10,22,0.72); --nav:#0d0610; --border:rgba(196,113,237,0.34); --accent:#c471ed; --accent-hover:#e0b0ff; --bubble-them:rgba(23,12,26,0.84);} 
+body.light-theme[data-ui-theme="plum"]{ --panel:#fcf7ff; --panel2:rgba(252,247,255,0.90); --nav:#ffffff; --border:rgba(119,61,152,0.22); --accent:#773d98; --accent-hover:#9250b6; --bubble-them:rgba(242,234,248,0.96);} 
+body[data-ui-theme="gold"]{ --panel:#171304; --panel2:rgba(23,19,4,0.72); --nav:#100d03; --border:rgba(255,215,87,0.34); --accent:#ffd757; --accent-hover:#ffe79d; --text-on-accent:#1c1604; --bubble-them:rgba(28,23,6,0.84);} 
+body.light-theme[data-ui-theme="gold"]{ --panel:#fffdf4; --panel2:rgba(255,253,244,0.90); --nav:#ffffff; --border:rgba(163,126,17,0.22); --accent:#a37e11; --accent-hover:#c59615; --bubble-them:rgba(247,242,222,0.96);} 
+body[data-ui-theme="volcano"]{ --panel:#1b0906; --panel2:rgba(27,9,6,0.72); --nav:#130604; --border:rgba(255,93,56,0.34); --accent:#ff5d38; --accent-hover:#ff9e8a; --bubble-them:rgba(31,11,7,0.84);} 
+body.light-theme[data-ui-theme="volcano"]{ --panel:#fff7f4; --panel2:rgba(255,247,244,0.90); --nav:#ffffff; --border:rgba(180,64,31,0.22); --accent:#b4401f; --accent-hover:#d95b34; --bubble-them:rgba(249,233,227,0.96);} 
+body[data-ui-theme="glacier"]{ --panel:#061118; --panel2:rgba(6,17,24,0.72); --nav:#040b10; --border:rgba(107,208,255,0.34); --accent:#6bd0ff; --accent-hover:#bdeeff; --text-on-accent:#061118; --bubble-them:rgba(9,20,28,0.84);} 
+body.light-theme[data-ui-theme="glacier"]{ --panel:#f4fcff; --panel2:rgba(244,252,255,0.90); --nav:#ffffff; --border:rgba(46,116,148,0.22); --accent:#2e7494; --accent-hover:#3d93bc; --bubble-them:rgba(231,244,249,0.96);} 
+body[data-ui-theme="nightshade"]{ --panel:#100914; --panel2:rgba(16,9,20,0.72); --nav:#09050b; --border:rgba(154,120,255,0.34); --accent:#9a78ff; --accent-hover:#c7b6ff; --bubble-them:rgba(18,11,23,0.84);} 
+body.light-theme[data-ui-theme="nightshade"]{ --panel:#fbf9ff; --panel2:rgba(251,249,255,0.90); --nav:#ffffff; --border:rgba(89,66,155,0.22); --accent:#59429b; --accent-hover:#7157bc; --bubble-them:rgba(239,236,249,0.96);} 
+body[data-ui-theme="sand"]{ --panel:#17110a; --panel2:rgba(23,17,10,0.72); --nav:#100b06; --border:rgba(224,192,137,0.32); --accent:#e0c089; --accent-hover:#f0d8af; --text-on-accent:#181108; --bubble-them:rgba(27,21,13,0.84);} 
+body.light-theme[data-ui-theme="sand"]{ --panel:#fffaf3; --panel2:rgba(255,250,243,0.90); --nav:#ffffff; --border:rgba(145,112,56,0.22); --accent:#917038; --accent-hover:#b38b45; --bubble-them:rgba(246,239,225,0.96);} 
+body[data-ui-theme="aqua"]{ --panel:#071518; --panel2:rgba(7,21,24,0.72); --nav:#040e10; --border:rgba(79,227,214,0.34); --accent:#4fe3d6; --accent-hover:#a6f5ee; --text-on-accent:#071518; --bubble-them:rgba(9,23,27,0.84);} 
+body.light-theme[data-ui-theme="aqua"]{ --panel:#f4fffe; --panel2:rgba(244,255,254,0.90); --nav:#ffffff; --border:rgba(29,127,119,0.22); --accent:#1d7f77; --accent-hover:#28a094; --bubble-them:rgba(229,247,245,0.96);} 
+body[data-ui-theme="orchid"]{ --panel:#140b18; --panel2:rgba(20,11,24,0.72); --nav:#0d0610; --border:rgba(231,140,255,0.34); --accent:#e78cff; --accent-hover:#f3c3ff; --bubble-them:rgba(23,13,28,0.84);} 
+body.light-theme[data-ui-theme="orchid"]{ --panel:#fff7ff; --panel2:rgba(255,247,255,0.90); --nav:#ffffff; --border:rgba(145,71,165,0.22); --accent:#9147a5; --accent-hover:#b05fc6; --bubble-them:rgba(247,235,249,0.96);} 
+
+"""
+except Exception:
+    pass
+
+
+try:
+    BUT_CSS += r"""
+/* Extra saved theme styles (Settings). The top-bar button still toggles only dark/light. */
+body[data-ui-theme="matrix"]{
+  --panel:#07130c;
+  --panel2:rgba(8, 20, 12, 0.64);
+  --nav:#030a05;
+  --border:rgba(110,255,166,0.40);
+  --accent:#74ffaf;
+  --accent-hover:#b0ffd0;
+  --bubble-them:rgba(8,20,12,0.72);
+  --shadow:0 18px 50px rgba(0,24,8,0.42);
+}
+body.light-theme[data-ui-theme="matrix"]{
+  --panel:#f5fff7;
+  --panel2:rgba(245,255,247,0.82);
+  --nav:#ffffff;
+  --border:rgba(25,135,84,0.24);
+  --accent:#198754;
+  --accent-hover:#20a76a;
+  --bubble-them:rgba(232,248,238,0.92);
+}
+body[data-ui-theme="ocean"]{
+  --panel:#08121d;
+  --panel2:rgba(10,22,34,0.66);
+  --nav:#050d16;
+  --border:rgba(116,192,252,0.38);
+  --accent:#74c0fc;
+  --accent-hover:#a5d8ff;
+  --bubble-them:rgba(11,26,40,0.76);
+}
+body.light-theme[data-ui-theme="ocean"]{
+  --panel:#f4fbff;
+  --panel2:rgba(244,251,255,0.84);
+  --nav:#ffffff;
+  --border:rgba(36,112,176,0.22);
+  --accent:#2470b0;
+  --accent-hover:#2f86d0;
+  --bubble-them:rgba(232,243,252,0.94);
+}
+body[data-ui-theme="amber"]{
+  --panel:#1b1205;
+  --panel2:rgba(30,21,8,0.66);
+  --nav:#120b03;
+  --border:rgba(255,193,7,0.34);
+  --accent:#ffc107;
+  --accent-hover:#ffd65c;
+  --text-on-accent:#1b1205;
+  --bubble-them:rgba(30,21,8,0.78);
+}
+body.light-theme[data-ui-theme="amber"]{
+  --panel:#fffaf1;
+  --panel2:rgba(255,250,241,0.86);
+  --nav:#ffffff;
+  --border:rgba(201,129,0,0.22);
+  --accent:#c98100;
+  --accent-hover:#e39f27;
+  --bubble-them:rgba(251,242,221,0.96);
+}
+body[data-ui-theme="crimson"]{
+  --panel:#1a070b;
+  --panel2:rgba(29,10,15,0.66);
+  --nav:#120407;
+  --border:rgba(255,107,107,0.34);
+  --accent:#ff6b6b;
+  --accent-hover:#ffa8a8;
+  --bubble-them:rgba(30,10,15,0.78);
+}
+body.light-theme[data-ui-theme="crimson"]{
+  --panel:#fff5f6;
+  --panel2:rgba(255,245,246,0.84);
+  --nav:#ffffff;
+  --border:rgba(184,53,76,0.22);
+  --accent:#b8354c;
+  --accent-hover:#d5536c;
+  --bubble-them:rgba(252,233,237,0.95);
+}
+body[data-ui-theme="silver"]{
+  --panel:#111318;
+  --panel2:rgba(18,20,25,0.68);
+  --nav:#0b0d10;
+  --border:rgba(210,218,226,0.30);
+  --accent:#d2dae2;
+  --accent-hover:#eef2f5;
+  --text-on-accent:#0b0d10;
+  --bubble-them:rgba(22,24,30,0.82);
+}
+body.light-theme[data-ui-theme="silver"]{
+  --panel:#fbfcfd;
+  --panel2:rgba(251,252,253,0.88);
+  --nav:#ffffff;
+  --border:rgba(97,108,120,0.22);
+  --accent:#616c78;
+  --accent-hover:#778392;
+  --text-on-accent:#ffffff;
+  --bubble-them:rgba(238,241,244,0.96);
+}
+body[data-ui-theme="rose"]{
+  --panel:#180911;
+  --panel2:rgba(25,10,18,0.68);
+  --nav:#10050b;
+  --border:rgba(247,131,172,0.34);
+  --accent:#f783ac;
+  --accent-hover:#ffb3c6;
+  --text-on-accent:#180911;
+  --bubble-them:rgba(26,10,19,0.80);
+}
+body.light-theme[data-ui-theme="rose"]{
+  --panel:#fff7fb;
+  --panel2:rgba(255,247,251,0.88);
+  --nav:#ffffff;
+  --border:rgba(181,72,117,0.22);
+  --accent:#b54875;
+  --accent-hover:#cf5f8f;
+  --bubble-them:rgba(252,237,245,0.96);
+}
+"""
+except Exception:
+    pass
+
+
+
+try:
+    TRANSLATIONS_EL.update({
+        "Face Detector": "Ανιχνευτής προσώπου",
+        "Open the built-in camera or upload a photo/video to detect faces.": "Άνοιξε την ενσωματωμένη κάμερα ή ανέβασε φωτογραφία/βίντεο για ανίχνευση προσώπων.",
+        "Use the save button to store a captured result in your Downloads/ButSystem/Face Detector folder when available.": "Χρησιμοποίησε το κουμπί αποθήκευσης για να αποθηκεύσεις το αποτέλεσμα στον φάκελο Downloads/ButSystem/Face Detector όταν είναι διαθέσιμος.",
+        "The top bar theme button still switches only between dark and light. Extra style presets are available in Settings.": "Το κουμπί θέματος στην πάνω μπάρα συνεχίζει να αλλάζει μόνο μεταξύ σκούρου και φωτεινού. Επιπλέον στυλ υπάρχουν στις Ρυθμίσεις.",
+        "Use the built-in camera or upload a photo/video to detect faces.": "Χρησιμοποίησε την ενσωματωμένη κάμερα ή ανέβασε φωτογραφία/βίντεο για να ανιχνεύσεις πρόσωπα.",
+        "Saved captures go to your Downloads/ButSystem/Face Detector folder when available.": "Οι αποθηκευμένες λήψεις πηγαίνουν στον φάκελο Downloads/ButSystem/Face Detector όταν είναι διαθέσιμος.",
+        "Start camera": "Έναρξη κάμερας",
+        "Switch camera": "Εναλλαγή κάμερας",
+        "Upload photo/video": "Μεταφόρτωση φωτογραφίας/βίντεο",
+        "Save result": "Αποθήκευση αποτελέσματος",
+        "Back to live camera": "Επιστροφή στη ζωντανή κάμερα",
+        "Ready.": "Έτοιμο.",
+        "Tip: On phones, camera access may require HTTPS or the same browser permissions used by the rest of ButSystem.": "Στα τηλέφωνα, η πρόσβαση στην κάμερα μπορεί να απαιτεί HTTPS ή τα ίδια δικαιώματα browser που χρησιμοποιεί το υπόλοιπο ButSystem.",
+        "Starting camera...": "Εκκίνηση κάμερας...",
+        "Live camera ready.": "Η ζωντανή κάμερα είναι έτοιμη.",
+        "Camera access failed. Try HTTPS or grant camera permission.": "Η πρόσβαση στην κάμερα απέτυχε. Δοκίμασε HTTPS ή δώσε άδεια κάμερας.",
+        "Analyzing uploaded media...": "Ανάλυση ανεβασμένου μέσου...",
+        "Could not analyze the uploaded media.": "Δεν ήταν δυνατή η ανάλυση του ανεβασμένου μέσου.",
+        "Please choose a photo or video file.": "Επίλεξε αρχείο φωτογραφίας ή βίντεο.",
+        "Face": "Πρόσωπο",
+        "Detected faces": "Ανιχνευμένα πρόσωπα",
+        "No face detected.": "Δεν ανιχνεύτηκε πρόσωπο.",
+        "Saving result...": "Αποθήκευση αποτελέσματος...",
+        "Saved to": "Αποθηκεύτηκε στο",
+        "Could not save the result.": "Δεν ήταν δυνατή η αποθήκευση του αποτελέσματος.",
+        "Nothing to save yet.": "Δεν υπάρχει ακόμη κάτι για αποθήκευση.",
+        "Theme style": "Στυλ θέματος",
+        "Customize theme style, accent color, and font (saved per account).": "Προσαρμόστε το στυλ θέματος, το χρώμα έμφασης και τη γραμματοσειρά (αποθηκεύεται ανά λογαριασμό).",
+        "This changes the saved color style for the interface. The top button still only switches between dark and light.": "Αυτό αλλάζει το αποθηκευμένο στυλ χρωμάτων της διεπαφής. Το πάνω κουμπί συνεχίζει να αλλάζει μόνο μεταξύ σκούρου και φωτεινού.",
+        "Default": "Προεπιλογή",
+        "Matrix": "Matrix",
+        "Ocean": "Ωκεανός",
+        "Amber": "Κεχριμπάρι",
+        "Crimson": "Βαθυκόκκινο",
+        "Silver": "Ασημί",
+        "Appearance mode": "Λειτουργία εμφάνισης",
+        "Dark": "Σκούρο",
+        "Light": "Φωτεινό",
+        "System": "Συστήματος",
+        "Choose dark/light mode and color style.": "Επίλεξε σκούρο/φωτεινό και στυλ χρωμάτων.",
+        "This changes only the dark/light mode for this browser on this device.": "Αυτό αλλάζει μόνο τη φωτεινή/σκούρα λειτουργία για αυτόν τον browser σε αυτή τη συσκευή.",
+        "This changes the saved color style for the interface.": "Αυτό αλλάζει το αποθηκευμένο στυλ χρωμάτων της διεπαφής.",
+        "Rose": "Ροζ",
+        "Panic": "Πανικός",
+        "Resume": "Συνέχεια",
+        "Panic mode is active. Sensitive content is blurred until you resume.": "Η λειτουργία πανικού είναι ενεργή. Το ευαίσθητο περιεχόμενο είναι θολωμένο μέχρι να συνεχίσεις.",
+        "Appearance": "Εμφάνιση",
+        "Themes and fonts are here. Choose your saved interface style for this account.": "Τα θέματα και οι γραμματοσειρές είναι εδώ. Επίλεξε το αποθηκευμένο στυλ διεπαφής για αυτόν τον λογαριασμό.",
+        "Security settings": "Ρυθμίσεις ασφαλείας",
+        "30 saved color styles are available here.": "Εδώ υπάρχουν 30 αποθηκευμένα χρωματικά στυλ.",
+        "12 Greek and English friendly font stacks are available here.": "Εδώ υπάρχουν 12 στοίβες γραμματοσειρών φιλικές για Ελληνικά και Αγγλικά.",
+        "Open full appearance settings": "Άνοιγμα πλήρων ρυθμίσεων εμφάνισης",
+        "Forest": "Δάσος",
+        "Midnight": "Μεσάνυχτα",
+        "Neon": "Νέον",
+        "Lavender": "Λεβάντα",
+        "Cyber": "Κυβερνο",
+        "Emerald": "Σμαραγδί",
+        "Sunset": "Ηλιοβασίλεμα",
+        "Ice": "Πάγος",
+        "Coffee": "Καφές",
+        "Obsidian": "Οψιδιανός",
+        "Royal": "Βασιλικό",
+        "Peach": "Ροδάκινο",
+        "Terminal": "Τερματικό",
+        "Storm": "Καταιγίδα",
+        "Mint": "Μέντα",
+        "Plum": "Δαμάσκηνο",
+        "Gold": "Χρυσό",
+        "Volcano": "Ηφαίστειο",
+        "Glacier": "Παγετώνας",
+        "Nightshade": "Νυχτολούλουδο",
+        "Sand": "Άμμος",
+        "Aqua": "Aqua",
+        "Orchid": "Ορχιδέα",
+        "System": "Συστήματος",
+        "Clean Sans": "Καθαρό Sans",
+        "Readable Sans": "Ευανάγνωστο Sans",
+        "Compact Sans": "Συμπαγές Sans",
+        "Humanist Sans": "Humanist Sans",
+        "Modern UI": "Μοντέρνο UI",
+        "Rounded UI": "Στρογγυλεμένο UI",
+        "Wide Sans": "Φαρδύ Sans",
+        "News Serif": "News Serif",
+        "Classic Serif": "Κλασικό Serif",
+        "Monospace": "Μονοπλάτος",
+        "Terminal Mono": "Μονοπλάτος Τερματικού",
+        "Back to settings": "Πίσω στις ρυθμίσεις",
+        "Ready. Tap Start camera.": "Έτοιμο. Πάτησε Εκκίνηση κάμερας.",
+        "Tip: On phones, if the camera is busy in another app, close that app first and then tap Start camera again.": "Στα κινητά, αν η κάμερα χρησιμοποιείται από άλλη εφαρμογή, κλείσ' την πρώτα και μετά πάτησε ξανά Εκκίνηση κάμερας.",
+    })
+except Exception:
+    pass
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        log.exception("Fatal error: %s", e)
+        print("ButSystem crashed. See logs at " + LOG_PATH)
+        raise
