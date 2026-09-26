@@ -1,0 +1,23 @@
+{
+  "required_gates": [
+    "Python syntax/import validation for bundled modules.",
+    "Gradle release build completes.",
+    "APK signature verifies.",
+    "APK installs on Android API 26 emulator.",
+    "APK installs on target/current API emulator.",
+    "Main activity launches without fatal exception.",
+    "Embedded Python/Flask server becomes healthy.",
+    "First-run page renders.",
+    "Offline-bundled core JS/CSS/assets are served.",
+    "Cloudflare tunnel returns real app content end-to-end.",
+    "No FATAL EXCEPTION for the app during the test."
+  ],
+  "hardware_only_tests": [
+    "Fingerprint/face prompt on a device with enrolled biometrics.",
+    "Camera capture.",
+    "Microphone capture.",
+    "GPS/location accuracy.",
+    "OEM-specific background execution and battery optimization."
+  ],
+  "important_note": "No emulator suite can prove behavior on every Android OEM; keep a small real-device acceptance test before calling a release production-ready."
+}
