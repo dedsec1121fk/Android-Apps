@@ -22,12 +22,34 @@ _status = {
 def _register_android_routes(bs):
     from flask import request, redirect, url_for, render_template_string, flash, session, send_from_directory
 
-    asset_dir = os.path.join(os.path.dirname(__file__), "android_static")
-
     if "android_static" not in bs.app.view_functions:
         @bs.app.route("/android-static/<path:name>")
         def android_static(name):
-            return send_from_directory(asset_dir, name, conditional=True, max_age=86400)
+            # Chaquopy stores Python sources and package data inside app.imy, so
+            # filesystem-only helpers such as send_from_directory can fail on a
+            # real device. Read package data through importlib.resources instead.
+            import importlib.resources as resources
+            import mimetypes
+
+            clean = (name or "").replace("\\", "/").strip("/")
+            parts = [p for p in clean.split("/") if p and p != "."]
+            if (not parts) or any(p == ".." for p in parts):
+                abort(404)
+
+            try:
+                target = resources.files("android_static")
+                for part in parts:
+                    target = target.joinpath(part)
+                if not target.is_file():
+                    abort(404)
+                data = target.read_bytes()
+            except Exception:
+                abort(404)
+
+            mime = mimetypes.guess_type(clean)[0] or "application/octet-stream"
+            resp = bs.Response(data, mimetype=mime)
+            resp.headers["Cache-Control"] = "public, max-age=86400"
+            return resp
 
     try:
         bs.LOGO_DARK_URL = "/android-static/butterfly_logo.jpg"
