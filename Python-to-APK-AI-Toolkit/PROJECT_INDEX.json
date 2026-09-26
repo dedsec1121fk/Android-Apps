@@ -1,0 +1,23 @@
+{
+  "toolkit_version": 1,
+  "owner": "dedsec1121fk",
+  "projects": {
+    "ButSystem": {
+      "source": "Python-to-APK-AI-Toolkit/projects/ButSystem",
+      "final_apk": "ButSystem/ButSystem.apk",
+      "maintenance": "ButSystem/Maintenance",
+      "build_workflow": ".github/workflows/butsystem-android.yml",
+      "smoke_workflow": ".github/workflows/butsystem-device-smoke.yml",
+      "smoke_script": ".github/scripts/butsystem-smoke.sh",
+      "package": "com.dedsec.butsystem",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36
+    }
+  },
+  "new_project_convention": {
+    "source": "Python-to-APK-AI-Toolkit/projects/<AppName>",
+    "final": "<AppName>/<AppName>.apk",
+    "metadata": "<AppName>/Maintenance/*.json"
+  }
+}
