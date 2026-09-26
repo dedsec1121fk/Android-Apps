@@ -5,6 +5,11 @@ on:
     workflows: ["Build ButSystem Android"]
     types: [completed]
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/scripts/butsystem-smoke.sh"
+      - ".github/workflows/butsystem-device-smoke.yml"
 
 permissions:
   actions: read
@@ -16,7 +21,7 @@ concurrency:
 
 jobs:
   emulator-smoke:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     name: Android ${{ matrix.api-level }} smoke
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -48,7 +53,7 @@ jobs:
           cp /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk /tmp/butsystem-test/ButSystem.apk
 
       - name: Stage repository APK for manual run
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'workflow_run'
         shell: bash
         run: |
           set -euo pipefail
