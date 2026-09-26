@@ -1,4 +1,5 @@
-name: Smoke Test ButSystem on Android
+name: Smoke Test ButSystem on Android          script: bash .github/scripts/butsystem-smoke.sh
+
 
 on:
   push:
