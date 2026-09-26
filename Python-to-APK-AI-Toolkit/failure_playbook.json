@@ -1,0 +1,19 @@
+{
+  "known_failure_classes": {
+    "chaquopy_host_python": "If Chaquopy cannot find a matching build Python, install the exact host Python version in CI.",
+    "android_sdk": "Use an explicit command-line tools installation and sdkmanager path; pin platform/build-tools/NDK versions.",
+    "cloudflared_android": "Linux binaries are not interchangeable with Android binaries. Build with GOOS=android and patch DNS resolver behavior as needed.",
+    "webview_media": "Grant Android runtime permissions and WebChromeClient PermissionRequest/Geolocation callbacks.",
+    "downloads_pre_android_10": "Use app-specific external downloads when scoped-storage APIs are unavailable instead of requiring broad legacy storage permission.",
+    "tunnel_test_dns": "A generated tunnel hostname may need DNS propagation; retry separately from tunnel creation.",
+    "tor_readiness": "Verify actual onion hostname creation; binding to TorService alone is insufficient.",
+    "github_generated_commit_races": "Before pushing generated APK commits, pull --rebase because concurrent maintenance commits may advance main."
+  },
+  "debugging_order": [
+    "Identify the exact failed CI step.",
+    "Read the end of that job's logs and search for the first real exception/error.",
+    "Fix one root cause.",
+    "Re-run build before changing unrelated components.",
+    "Do not weaken a runtime test merely to make CI green; distinguish external-service flakiness from app defects."
+  ]
+}
