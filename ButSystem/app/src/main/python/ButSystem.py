@@ -180,6 +180,8 @@ except Exception:
 # ---------------------------
 
 WATERMARK = ""
+APP_VERSION = "1.0.0"
+APP_AUTHOR = "dedsec1121fk"
 
 # ---------------------------
 # Appearance presets (saved per user)
@@ -210,6 +212,7 @@ FONT_PRESETS = {
 
 UI_THEME_PRESETS = {
     "default": {"label": "Default"},
+    "white": {"label": "White"},
     "matrix": {"label": "Matrix"},
     "ocean": {"label": "Ocean"},
     "amber": {"label": "Amber"},
@@ -9847,7 +9850,7 @@ TEMPLATES["settings_appearance.html"] = r"""
                 <option value="{{ t.key }}" {% if prefs.ui_theme_key == t.key %}selected{% endif %}>{{ _(t.label) }}</option>
               {% endfor %}
             </select>
-            <div class="small-muted mt-2">{{ _("30 saved color styles are available here.") }}</div>
+            <div class="small-muted mt-2">{{ _("31 saved color styles are available here.") }}</div>
           </div>
           <div class="col-12 col-md-6">
             <label class="form-label">{{ _("Appearance mode") }}</label>
@@ -20251,6 +20254,34 @@ TEMPLATES["story_viewer.html"] = r"""
 
 try:
     BUT_CSS += r"""
+body[data-ui-theme="white"],
+body.light-theme[data-ui-theme="white"]{
+  --bg:#ffffff;
+  --panel:#ffffff;
+  --panel2:rgba(255,255,255,0.96);
+  --nav:#ffffff;
+  --border:rgba(30,30,40,0.18);
+  --text:rgba(8,8,14,0.94);
+  --muted:rgba(8,8,14,0.64);
+  --accent:#7b1fa2;
+  --accent-hover:#9c27b0;
+  --danger:#c92a2a;
+  --success:#2b8a3e;
+  --warning:#e67700;
+  --text-on-accent:#ffffff;
+  --shadow:0 16px 42px rgba(20,20,30,0.12);
+  --bubble-me:#7b1fa2;
+  --bubble-them:#f4f4f8;
+  --burger:#111111;
+  --burger-bg:#ffffff;
+  --toggler-icon:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23111111' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+}
+"""
+except Exception:
+    pass
+
+try:
+    BUT_CSS += r"""
 body[data-ui-theme="forest"]{ --panel:#08150e; --panel2:rgba(8,21,14,0.68); --nav:#041008; --border:rgba(105,219,124,0.36); --accent:#69db7c; --accent-hover:#b2f2bb; --bubble-them:rgba(8,24,15,0.78);} 
 body.light-theme[data-ui-theme="forest"]{ --panel:#f4fff6; --panel2:rgba(244,255,246,0.88); --nav:#ffffff; --border:rgba(37,123,54,0.22); --accent:#257b36; --accent-hover:#329a46; --bubble-them:rgba(232,246,235,0.95);} 
 body[data-ui-theme="midnight"]{ --panel:#070916; --panel2:rgba(8,10,24,0.70); --nav:#03050f; --border:rgba(108,117,255,0.30); --accent:#8a94ff; --accent-hover:#bac1ff; --bubble-them:rgba(11,14,31,0.82);} 
@@ -20462,6 +20493,7 @@ try:
         "Amber": "Κεχριμπάρι",
         "Crimson": "Βαθυκόκκινο",
         "Silver": "Ασημί",
+        "White": "Λευκό",
         "Appearance mode": "Λειτουργία εμφάνισης",
         "Dark": "Σκούρο",
         "Light": "Φωτεινό",
@@ -20476,7 +20508,7 @@ try:
         "Appearance": "Εμφάνιση",
         "Themes and fonts are here. Choose your saved interface style for this account.": "Τα θέματα και οι γραμματοσειρές είναι εδώ. Επίλεξε το αποθηκευμένο στυλ διεπαφής για αυτόν τον λογαριασμό.",
         "Security settings": "Ρυθμίσεις ασφαλείας",
-        "30 saved color styles are available here.": "Εδώ υπάρχουν 30 αποθηκευμένα χρωματικά στυλ.",
+        "31 saved color styles are available here.": "Εδώ υπάρχουν 30 αποθηκευμένα χρωματικά στυλ.",
         "12 Greek and English friendly font stacks are available here.": "Εδώ υπάρχουν 12 στοίβες γραμματοσειρών φιλικές για Ελληνικά και Αγγλικά.",
         "Open full appearance settings": "Άνοιγμα πλήρων ρυθμίσεων εμφάνισης",
         "Forest": "Δάσος",
