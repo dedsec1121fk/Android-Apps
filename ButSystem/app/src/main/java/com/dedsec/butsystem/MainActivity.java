@@ -6,7 +6,6 @@ import android.app.DownloadManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -56,14 +55,14 @@ public class MainActivity extends FragmentActivity {
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
     private boolean localPageLoaded = false;
-    private SharedPreferences biometricPrefs;
+    private SecureTokenStore biometricStore;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        biometricPrefs = getSharedPreferences("butsystem_biometric", MODE_PRIVATE);
+        biometricStore = new SecureTokenStore(this);
 
         getWindow().setStatusBarColor(Color.rgb(10, 7, 16));
         getWindow().setNavigationBarColor(Color.rgb(10, 7, 16));
@@ -231,7 +230,7 @@ public class MainActivity extends FragmentActivity {
 
         @JavascriptInterface
         public boolean hasBiometricToken() {
-            return biometricPrefs.getString("token", "").length() > 10;
+            return biometricStore.has();
         }
 
         @JavascriptInterface
@@ -251,7 +250,15 @@ public class MainActivity extends FragmentActivity {
         @JavascriptInterface
         public void commitBiometricToken(String token) {
             if (token == null || token.length() < 20) return;
-            biometricPrefs.edit().putString("token", token).apply();
+            try {
+                biometricStore.put(token);
+            } catch (Throwable t) {
+                runOnUiThread(() -> Toast.makeText(
+                        MainActivity.this,
+                        "Could not securely store biometric login",
+                        Toast.LENGTH_LONG).show());
+                return;
+            }
             runOnUiThread(() -> Toast.makeText(
                     MainActivity.this,
                     "Fingerprint / face login enabled",
@@ -260,7 +267,7 @@ public class MainActivity extends FragmentActivity {
 
         @JavascriptInterface
         public void clearBiometricToken() {
-            biometricPrefs.edit().remove("token").apply();
+            biometricStore.clear();
             runOnUiThread(() -> Toast.makeText(
                     MainActivity.this,
                     "Biometric login disabled",
@@ -269,7 +276,7 @@ public class MainActivity extends FragmentActivity {
 
         @JavascriptInterface
         public void biometricLogin(String csrfToken) {
-            String token = biometricPrefs.getString("token", "");
+            String token = biometricStore.get();
             if (token.length() < 20) {
                 runOnUiThread(() -> Toast.makeText(
                         MainActivity.this,
