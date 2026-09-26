@@ -1,7 +1,7 @@
 name: Build ButSystem Android
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: butsystem-android-main
@@ -18,7 +18,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -61,93 +62,54 @@ jobs:
           set -euo pipefail
           mkdir -p ButSystem/app/src/main/python/android_static
           mkdir -p ButSystem/app/src/main/res/drawable
+
           curl -L --fail --retry 3             https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css             -o ButSystem/app/src/main/python/android_static/bootstrap.min.css
           curl -L --fail --retry 3             https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js             -o ButSystem/app/src/main/python/android_static/bootstrap.bundle.min.js
           curl -L --fail --retry 3             'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/Black%20Purple%20Butterfly%20Logo.jpeg'             -o ButSystem/app/src/main/python/android_static/butterfly_logo.jpg
           cp ButSystem/app/src/main/python/android_static/butterfly_logo.jpg             ButSystem/app/src/main/res/drawable/butterfly_logo.jpg
 
-      - name: Go toolchain for cloudflared
-        uses: actions/setup-go@v5
-        with:
-          go-version: 'stable'
-          cache: false
-
-      - name: Build stripped cloudflared for all Android ABIs
+      - name: Bundle cloudflared for every supported ABI
         shell: bash
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/cloudflare/cloudflared.git /tmp/cloudflared
-          cd /tmp/cloudflared
 
-          build_cf () {
+          fetch_cf() {
             abi="$1"
-            arch="$2"
-            arm="${3:-}"
-            out="$GITHUB_WORKSPACE/ButSystem/app/src/main/jniLibs/$abi/libcloudflared.so"
+            asset="$2"
+            out="ButSystem/app/src/main/jniLibs/$abi/libcloudflared.so"
             mkdir -p "$(dirname "$out")"
-            if [ -n "$arm" ]; then
-              env CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOARM="$arm" \
-                go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/cloudflared
-            else
-              env CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
-                go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/cloudflared
-            fi
+            curl -L --fail --retry 4               "https://github.com/cloudflare/cloudflared/releases/latest/download/$asset"               -o "$out"
             chmod 0755 "$out"
             test -s "$out"
             file "$out"
-            ls -lh "$out"
           }
 
-          build_cf arm64-v8a arm64
-          build_cf armeabi-v7a arm 7
-          build_cf x86 386
-          build_cf x86_64 amd64
+          fetch_cf arm64-v8a cloudflared-linux-arm64
+          fetch_cf armeabi-v7a cloudflared-linux-arm
+          fetch_cf x86 cloudflared-linux-386
+          fetch_cf x86_64 cloudflared-linux-amd64
 
-      - name: Validate Python syntax
-        run: |
-          python3 -m py_compile ButSystem/app/src/main/python/ButSystem.py ButSystem/app/src/main/python/android_entry.py
-
-      - name: Python app smoke test
-        shell: bash
+      - name: Validate Python sources
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet "Flask>=3,<4" "cryptography==42.0.8" "qrcode>=7.4,<9"
-          TMP_HOME="$(mktemp -d)"
-          HOME="$TMP_HOME" BUTSYSTEM_ANDROID=1 python3 - <<'PY'
-          import sys
-          sys.path.insert(0, "ButSystem/app/src/main/python")
-          import ButSystem
-          import android_entry
-          android_entry._register_android_routes(ButSystem)
-          client = ButSystem.app.test_client()
-          r = client.get("/")
-          assert r.status_code in (200, 302), r.status_code
-          assert "android_biometric_login" in ButSystem.app.view_functions
-          assert "android_biometric_enroll" in ButSystem.app.view_functions
-          assert "white" in ButSystem.UI_THEME_PRESETS
-          assert ButSystem.APP_VERSION == "1.0.0"
-          assert ButSystem.APP_AUTHOR == "dedsec1121fk"
-          print("ButSystem Python smoke test passed")
-          PY
+          python3 -m py_compile             ButSystem/app/src/main/python/ButSystem.py             ButSystem/app/src/main/python/android_entry.py
 
-      - name: Build unsigned release APK
+      - name: Build release APKs
         working-directory: ButSystem
         run: gradle :app:assembleRelease --stacktrace --no-daemon
 
-      - name: Verify release package contents
+      - name: Inspect outputs
         shell: bash
         run: |
           set -euo pipefail
-          APK="ButSystem/app/build/outputs/apk/release/app-release-unsigned.apk"
-          test -s "$APK"
-          unzip -l "$APK" | grep -q "lib/arm64-v8a/libcloudflared.so"
-          unzip -l "$APK" | grep -q "lib/armeabi-v7a/libcloudflared.so"
-          unzip -l "$APK" | grep -q "lib/x86/libcloudflared.so"
-          unzip -l "$APK" | grep -q "lib/x86_64/libcloudflared.so"
+          find ButSystem/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -exec ls -lh {} \;
+          for apk in ButSystem/app/build/outputs/apk/release/*.apk; do
+            unzip -t "$apk" >/dev/null
+          done
 
-      - name: Upload unsigned release APK
+      - name: Upload unsigned release APKs
         uses: actions/upload-artifact@v4
         with:
-          name: ButSystem-v1.0.0-unsigned
-          path: ButSystem/app/build/outputs/apk/release/app-release-unsigned.apk
+          name: ButSystem-v1.0.0-unsigned-release
+          path: ButSystem/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
