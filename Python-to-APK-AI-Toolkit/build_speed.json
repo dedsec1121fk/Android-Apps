@@ -1,0 +1,32 @@
+{
+  "goal": "Reduce future Python-to-APK build time without weakening validation.",
+  "optimizations": [
+    {
+      "area": "Android SDK",
+      "action": "Reuse setup-android or cache the command-line tools/SDK packages when workflow stability allows.",
+      "caution": "Pin platform/build-tools/NDK versions; do not silently upgrade."
+    },
+    {
+      "area": "Gradle",
+      "action": "Use gradle/actions/setup-gradle caching and avoid invalidating Gradle files for documentation-only commits.",
+      "caution": "Keep release builds reproducible."
+    },
+    {
+      "area": "Go/cloudflared",
+      "action": "Cache ~/go/pkg/mod and ~/.cache/go-build keyed by cloudflared tag, Go version and Android NDK version.",
+      "caution": "Invalidate cache when the DNS patch, Go version, NDK or cloudflared tag changes."
+    },
+    {
+      "area": "Workflow triggers",
+      "action": "Trigger app builds only for the target project's source/build workflow paths. Keep generic toolkit documentation outside project trigger paths.",
+      "caution": "Any file which affects produced APK bytes must remain inside a build-triggering path."
+    },
+    {
+      "area": "Testing",
+      "action": "Run the full API 26/current-target smoke matrix after release builds. Do not trade away runtime tests merely to save time.",
+      "caution": "Hardware-only biometric/camera/microphone/GPS checks still need a real device."
+    }
+  ],
+  "recommended_future_cloudflared_cache_key": "cloudflared-<tag>-go<version>-ndk<version>-<patch_sha>",
+  "build_rule": "Optimize repeat work, not validation coverage."
+}
