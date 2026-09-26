@@ -4,7 +4,8 @@ set -euo pipefail
 APK="Apk's/ButSystem-v1.0.0-x86_64.apk"
 test -s "$APK"
 
-adb logcat -c
+adb wait-for-device
+adb logcat -c >/dev/null 2>&1 || true
 adb install -r "$APK"
 adb shell am start -W -n com.dedsec.butsystem/.MainActivity
 
