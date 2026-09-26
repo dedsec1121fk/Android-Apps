@@ -1,9 +1,9 @@
 ButSystem Android
 version=1.0.0
 author=dedsec1121fk
-source_commit=4401cdf4d4b5a9d7ddf0f305aa4f5bbe9057148a
-workflow_run=36256269338
-built_utc=2026-09-26T16:42:43Z
+source_commit=465471b158ac1eba6bdad88095dffc5f3766fa8f
+workflow_run=36257562890
+built_utc=2026-09-26T17:09:32Z
 package=com.dedsec.butsystem
 min_android=8.0 (API 26)
 target_sdk=36
@@ -13,3 +13,6 @@ worldwide_https=Cloudflare Quick Tunnel
 worldwide_private=Tor v3 onion service
 offline_lan=same-Wi-Fi HTTPS
 biometric=Android fingerprint/face when available
+biometric_token_storage=Android Keystore encrypted
+cloudflared=Android-native source build 2026.9.3 with Android DNS resolver patch
+repo_apk=universal
