@@ -1,0 +1,31 @@
+{
+  "last_validated_at": "2026-09-26",
+  "stack": {
+    "android_min_sdk": 26,
+    "android_target_sdk": 36,
+    "android_platform": 36,
+    "android_build_tools": "35.0.0",
+    "android_ndk": "27.1.12297006",
+    "java": "17",
+    "gradle": "8.13",
+    "android_gradle_plugin": "8.9.2",
+    "chaquopy": "17.0.0",
+    "python": "3.11",
+    "go": "1.26.x",
+    "cloudflared": "2026.9.3",
+    "tor_android": "0.4.8.17.2",
+    "jtorctl": "0.4.5.7",
+    "androidx_biometric": "1.1.0",
+    "androidx_fragment": "1.8.9"
+  },
+  "rule": "Prefer these versions as a known-good baseline for future Python-to-APK projects. Upgrade one component at a time and rerun the full build and emulator smoke matrix after each change.",
+  "validated_features": [
+    "embedded Python/Flask startup",
+    "Android WebView bridge",
+    "release signing",
+    "arm64-v8a/armeabi-v7a/x86/x86_64 packaging",
+    "Cloudflare Quick Tunnel Android binary",
+    "Tor v3 hidden service",
+    "Android API 26 and API 36 emulator execution"
+  ]
+}
