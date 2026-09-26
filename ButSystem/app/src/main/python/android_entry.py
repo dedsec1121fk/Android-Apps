@@ -35,6 +35,10 @@ def _register_android_routes(bs):
         replacements = {
             "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css": "/android-static/bootstrap.min.css",
             "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js": "/android-static/bootstrap.bundle.min.js",
+            "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js": "/android-static/mediapipe/face_mesh/face_mesh.js",
+            "https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js": "/android-static/mediapipe/drawing_utils.js",
+            "https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js": "/android-static/mediapipe/camera_utils.js",
+            "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}": "/android-static/mediapipe/face_mesh/${file}",
             'href="https://ded-sec.space"': 'href="{{ url_for(\'index\') }}"',
             'document.body.classList.toggle("light-theme", eff === "light");':
                 'document.body.classList.toggle("light-theme", eff === "light"); try{ if(window.AndroidBridge && AndroidBridge.setSystemTheme){ AndroidBridge.setSystemTheme(eff); } }catch(e){}',
