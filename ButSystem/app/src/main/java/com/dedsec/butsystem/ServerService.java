@@ -18,6 +18,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.util.Log;
+import android.system.Os;
 
 import com.chaquo.python.android.AndroidPlatform;
 import com.chaquo.python.PyObject;
@@ -206,6 +207,11 @@ public class ServerService extends Service {
             hsDir.setReadable(true, true);
             hsDir.setWritable(true, true);
             hsDir.setExecutable(true, true);
+            try {
+                Os.chmod(hsDir.getAbsolutePath(), 0700);
+            } catch (Throwable t) {
+                Log.w(TAG, "Could not enforce Tor hidden-service directory mode", t);
+            }
 
             File torrc = TorService.getTorrc(this);
             File parent = torrc.getParentFile();
