@@ -56,6 +56,34 @@ jobs:
           test -s ButSystem/ButSystem.apk
           cp ButSystem/ButSystem.apk /tmp/butsystem-test/ButSystem-v1.0.0-x86_64.apk
 
+      - name: Verify final repository layout
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s ButSystem/ButSystem.apk
+          test -s /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk
+          cmp ButSystem/ButSystem.apk /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk
+          test -d ButSystem/Maintenance
+          test ! -e "Apk's"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("ButSystem")
+          top = sorted(p.name for p in root.iterdir())
+          assert top == ["ButSystem.apk", "Maintenance"], top
+
+          maintenance = root / "Maintenance"
+          files = sorted(p for p in maintenance.iterdir() if p.is_file())
+          assert files, "Maintenance folder is empty"
+          assert all(p.suffix == ".json" for p in files), [p.name for p in files]
+          for path in files:
+              with path.open("r", encoding="utf-8") as f:
+                  json.load(f)
+          print("Final repository layout and maintenance JSON validated.")
+          PY
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
