@@ -1,6 +1,8 @@
 import os
 import socket
 import threading
+import hashlib
+import secrets
 
 _bs = None
 _started = False
@@ -13,6 +15,7 @@ _status = {
     "lan_port": 0,
     "local_port": 0,
     "onion_url": "",
+    "cloudflare_url": "",
 }
 
 
@@ -40,6 +43,226 @@ def _register_android_routes(bs):
                 updated = updated.replace(old, new)
             if updated != template_body:
                 bs.TEMPLATES[template_name] = updated
+        mapping = getattr(bs.app.jinja_loader, "mapping", None)
+        if mapping is not None:
+            mapping.update(bs.TEMPLATES)
+    except Exception:
+        pass
+
+    # Android-only biometric authentication. The server stores only a SHA-256
+    # hash of a random app token; the token itself remains in Android app-private storage.
+    try:
+        conn = bs.db_connect()
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS android_biometric_tokens(
+                token_hash TEXT PRIMARY KEY,
+                username TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                last_used_at TEXT
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_android_bio_user ON android_biometric_tokens(username)")
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+    def _android_local_request():
+        host = (request.host or "").lower()
+        return (
+            host == "127.0.0.1"
+            or host.startswith("127.0.0.1:")
+            or host == "localhost"
+            or host.startswith("localhost:")
+            or host == "[::1]"
+            or host.startswith("[::1]:")
+        )
+
+    if "android_biometric_enroll" not in bs.app.view_functions:
+        @bs.app.route("/android/biometric/enroll", methods=["POST"])
+        @bs.login_required
+        def android_biometric_enroll():
+            if not _android_local_request():
+                return bs.jsonify({"ok": False, "error": "Local Android app only."}), 403
+            username = (session.get("u") or "").strip()
+            if not username:
+                return bs.jsonify({"ok": False}), 401
+            token = secrets.token_urlsafe(48)
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            conn = bs.db_connect()
+            try:
+                conn.execute("DELETE FROM android_biometric_tokens WHERE username=?", (username,))
+                conn.execute(
+                    "INSERT INTO android_biometric_tokens(token_hash, username, created_at, last_used_at) VALUES(?,?,?,NULL)",
+                    (token_hash, username, bs.now_z()),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+            return bs.jsonify({"ok": True, "token": token, "username": username})
+
+        @bs.app.route("/android/biometric/revoke", methods=["POST"])
+        @bs.login_required
+        def android_biometric_revoke():
+            if not _android_local_request():
+                return bs.jsonify({"ok": False, "error": "Local Android app only."}), 403
+            username = (session.get("u") or "").strip()
+            conn = bs.db_connect()
+            try:
+                conn.execute("DELETE FROM android_biometric_tokens WHERE username=?", (username,))
+                conn.commit()
+            finally:
+                conn.close()
+            return bs.jsonify({"ok": True})
+
+        @bs.app.route("/android/biometric/login", methods=["POST"])
+        def android_biometric_login():
+            if not _android_local_request():
+                return bs.jsonify({"ok": False, "error": "Local Android app only."}), 403
+            token = (request.form.get("token") or "").strip()
+            if not token:
+                return bs.jsonify({"ok": False, "error": "Missing biometric token."}), 400
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            conn = bs.db_connect()
+            try:
+                row = conn.execute(
+                    """SELECT b.username, u.is_admin, u.admin_device_id
+                       FROM android_biometric_tokens b
+                       JOIN users u ON u.username=b.username
+                       WHERE b.token_hash=?""",
+                    (token_hash,),
+                ).fetchone()
+                if not row:
+                    return bs.jsonify({"ok": False, "error": "Biometric login is not enrolled."}), 401
+                is_admin = bool(int(row["is_admin"] or 0) == 1)
+                if is_admin:
+                    bound = (row["admin_device_id"] or "").strip()
+                    if bound and bound != bs.DEVICE_ID:
+                        return bs.jsonify({"ok": False, "error": "Admin profile is bound to another device."}), 403
+                conn.execute(
+                    "UPDATE android_biometric_tokens SET last_used_at=? WHERE token_hash=?",
+                    (bs.now_z(), token_hash),
+                )
+                conn.commit()
+                username = row["username"]
+            finally:
+                conn.close()
+            return bs._complete_login_session(username, is_admin)
+
+    # Add biometric controls only when the page is running inside the Android WebView.
+    try:
+        login_t = bs.TEMPLATES.get("login.html", "")
+        if login_t and "androidBiometricLoginBtn" not in login_t:
+            login_t = login_t.replace(
+                '<button class="btn btn-accent w-100" type="submit">{{ _(\'Enter\') }}</button>',
+                '<button class="btn btn-accent w-100" type="submit">{{ _(\'Enter\') }}</button>\n'
+                '        <button id="androidBiometricLoginBtn" class="btn btn-ghost w-100 mt-2" type="button" style="display:none">Fingerprint / Face login</button>'
+            )
+            login_t = login_t.replace(
+                "{% endblock %}",
+                """{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function(){
+  const btn = document.getElementById('androidBiometricLoginBtn');
+  if(!btn || !window.AndroidBridge) return;
+  try{
+    if(AndroidBridge.hasBiometricToken() && AndroidBridge.isBiometricAvailable()){
+      btn.style.display = '';
+      btn.addEventListener('click', ()=>{
+        const csrf = document.querySelector('input[name="csrf_token"]');
+        AndroidBridge.biometricLogin(csrf ? csrf.value : '');
+      });
+    }
+  }catch(e){}
+})();
+</script>
+{% endblock %}""",
+                1
+            )
+            bs.TEMPLATES["login.html"] = login_t
+
+        settings_t = bs.TEMPLATES.get("settings_security.html", "")
+        if settings_t and "androidBiometricSettings" not in settings_t:
+            marker = '<div class="col-12">\n    <div class="card-soft p-4">\n      <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><h5 class="mb-0">{{ _("Appearance") }}</h5>'
+            card = r'''
+  <div class="col-12" id="androidBiometricSettings" style="display:none">
+    <div class="card-soft p-4">
+      <h5 class="mb-2">Fingerprint / Face login</h5>
+      <div class="small-muted mb-3">Use Android biometrics as an alternative to typing your password in this app. Enrollment stays on this device.</div>
+      <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-accent" type="button" id="androidBioEnable">Enable biometric login</button>
+        <button class="btn btn-ghost" type="button" id="androidBioDisable">Disable biometric login</button>
+      </div>
+      <div id="androidBioStatus" class="small-muted mt-2"></div>
+    </div>
+  </div>
+
+'''
+            if marker in settings_t:
+                settings_t = settings_t.replace(marker, card + marker, 1)
+            settings_t = settings_t.replace(
+                "{% block scripts %}",
+                """{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function(){
+  if(!window.AndroidBridge) return;
+  const box = document.getElementById('androidBiometricSettings');
+  const en = document.getElementById('androidBioEnable');
+  const dis = document.getElementById('androidBioDisable');
+  const st = document.getElementById('androidBioStatus');
+  if(!box || !en || !dis || !st) return;
+  box.style.display = '';
+  const refresh = ()=>{
+    try{
+      const available = AndroidBridge.isBiometricAvailable();
+      const saved = AndroidBridge.hasBiometricToken();
+      st.textContent = !available ? 'No enrolled fingerprint/face is available in Android settings.' :
+                       (saved ? 'Biometric login is enabled on this device.' : 'Biometric login is available but not enabled.');
+      en.disabled = !available;
+      dis.disabled = !saved;
+    }catch(e){}
+  };
+  window.butAndroidCompleteBiometricEnrollment = async function(){
+    try{
+      const csrfEl = document.querySelector('input[name="csrf_token"]');
+      const body = new URLSearchParams();
+      body.set('csrf_token', csrfEl ? csrfEl.value : '');
+      const r = await fetch('/android/biometric/enroll', {
+        method:'POST',
+        headers:{'Content-Type':'application/x-www-form-urlencoded'},
+        body:body.toString(),
+        credentials:'same-origin'
+      });
+      const data = await r.json();
+      if(!r.ok || !data.ok || !data.token) throw new Error(data.error || 'Enrollment failed');
+      AndroidBridge.commitBiometricToken(data.token);
+      refresh();
+    }catch(e){ st.textContent = 'Could not enable biometric login: ' + e; }
+  };
+  en.addEventListener('click', ()=> AndroidBridge.requestBiometricEnrollment());
+  dis.addEventListener('click', async ()=>{
+    try{
+      const csrfEl = document.querySelector('input[name="csrf_token"]');
+      const body = new URLSearchParams();
+      body.set('csrf_token', csrfEl ? csrfEl.value : '');
+      await fetch('/android/biometric/revoke', {
+        method:'POST',
+        headers:{'Content-Type':'application/x-www-form-urlencoded'},
+        body:body.toString(),
+        credentials:'same-origin'
+      });
+    }catch(e){}
+    AndroidBridge.clearBiometricToken();
+    refresh();
+  });
+  refresh();
+})();
+</script>""",
+                1
+            )
+            bs.TEMPLATES["settings_security.html"] = settings_t
+
         mapping = getattr(bs.app.jinja_loader, "mapping", None)
         if mapping is not None:
             mapping.update(bs.TEMPLATES)
@@ -315,6 +538,7 @@ def start(files_dir: str, preferred_lan_ip: str = ""):
             "lan_port": lan_port,
             "local_port": local_port,
             "onion_url": "",
+            "cloudflare_url": "",
         }
         _started = True
         return dict(_status)
@@ -331,6 +555,17 @@ def set_lan_ip(ip: str):
     url = f"https://{ip}:{port}"
     _status["lan_url"] = url
     _bs.CURRENT_LOCAL_URL = url
+    return url
+
+
+def set_cloudflared_url(url: str):
+    global _status
+    url = (url or "").strip().rstrip("/")
+    if url and not url.startswith("https://"):
+        url = "https://" + url
+    if _bs is not None:
+        _bs.CLOUDFLARED_URL = url or None
+    _status["cloudflare_url"] = url
     return url
 
 
