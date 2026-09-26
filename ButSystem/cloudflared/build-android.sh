@@ -122,39 +122,39 @@ EOF
 
 gofmt -w   "$SRC/cmd/cloudflared/dns_android.go"   "$SRC/ingress/origins/dns.go"   "$SRC/ingress/origins/dns_android.go"
 
-build_pure() {
+build_android() {
   local abi="$1"
   local goarch="$2"
+  local cc_name="$3"
+  local goarm="${4:-}"
   local out="$OUT_ROOT/$abi/libcloudflared.so"
-  mkdir -p "$(dirname "$out")"
-  (
-    cd "$SRC"
-    GOOS=android GOARCH="$goarch" CGO_ENABLED=0       go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/cloudflared
-  )
-  chmod 0755 "$out"
-  test -s "$out"
-}
-
-build_armv7() {
-  local out="$OUT_ROOT/armeabi-v7a/libcloudflared.so"
   local host_tag="linux-x86_64"
-  local cc="$NDK_ROOT/toolchains/llvm/prebuilt/$host_tag/bin/armv7a-linux-androideabi26-clang"
+  local cc="$NDK_ROOT/toolchains/llvm/prebuilt/$host_tag/bin/$cc_name"
+
   test -x "$cc" || { echo "Android NDK compiler not found: $cc" >&2; exit 1; }
   mkdir -p "$(dirname "$out")"
+
   (
     cd "$SRC"
-    GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 CC="$cc"       go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/cloudflared
+    if [ -n "$goarm" ]; then
+      GOOS=android GOARCH="$goarch" GOARM="$goarm" CGO_ENABLED=1 CC="$cc" \
+        go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/cloudflared
+    else
+      GOOS=android GOARCH="$goarch" CGO_ENABLED=1 CC="$cc" \
+        go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/cloudflared
+    fi
   )
+
   chmod 0755 "$out"
   test -s "$out"
 }
 
 rm -rf "$OUT_ROOT/arm64-v8a" "$OUT_ROOT/armeabi-v7a" "$OUT_ROOT/x86" "$OUT_ROOT/x86_64"
 
-build_pure arm64-v8a arm64
-build_armv7
-build_pure x86 386
-build_pure x86_64 amd64
+build_android arm64-v8a   arm64 aarch64-linux-android26-clang
+build_android armeabi-v7a arm   armv7a-linux-androideabi26-clang 7
+build_android x86         386   i686-linux-android26-clang
+build_android x86_64      amd64 x86_64-linux-android26-clang
 
 echo "Built Android cloudflared $TAG:"
 for f in "$OUT_ROOT"/*/libcloudflared.so; do
