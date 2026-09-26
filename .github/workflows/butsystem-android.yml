@@ -77,10 +77,10 @@ jobs:
       - name: Build Android-native cloudflared for every supported ABI
         shell: bash
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.1.12297006
           CLOUDFLARED_TAG: 2026.9.3
         run: |
           set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006"
           chmod +x ButSystem/cloudflared/build-android.sh
           ButSystem/cloudflared/build-android.sh
 
