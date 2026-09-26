@@ -342,6 +342,14 @@ jobs:
           git add -A -- ButSystem "Apk's"
           if ! git diff --cached --quiet; then
             git commit -m "Publish final signed ButSystem v$APP_VERSION"
+
+            # Build steps intentionally generate untracked assets and intermediates
+            # under the archived project. Remove only generated/untracked project
+            # files before rebasing so concurrent documentation commits cannot
+            # break publication.
+            git reset --hard HEAD
+            git clean -fdx "$PROJECT_DIR"
+
             git pull --rebase origin main
             git push origin HEAD:main
           fi
