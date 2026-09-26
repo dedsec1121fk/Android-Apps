@@ -43,6 +43,93 @@ test -s /tmp/face_mesh.js
 curl -fsSL --max-time 15   http://127.0.0.1:16970/android-static/mediapipe/face_mesh/face_mesh_solution_simd_wasm_bin.wasm   -o /tmp/face_mesh.wasm
 test "$(stat -c%s /tmp/face_mesh.wasm)" -gt 5000000
 
+
+# Authenticated core-route smoke checks. Create the first Creator account through
+# the same in-app route used on a fresh installation, then render the major modules.
+BASE="http://127.0.0.1:16970"
+COOKIE_JAR="/tmp/butsystem-cookies.txt"
+curl -fsSL -c "$COOKIE_JAR" "$BASE/android/setup" -o /tmp/butsystem-setup.html
+CSRF="$(python3 - <<'PY'
+import re
+html = open("/tmp/butsystem-setup.html", "r", encoding="utf-8").read()
+m = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+if not m:
+    raise SystemExit("CSRF token not found on Android setup page")
+print(m.group(1))
+PY
+)"
+test -n "$CSRF"
+
+SETUP_CODE="$(curl -sS -o /tmp/butsystem-setup-post.html -w '%{http_code}' \
+  -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  --data-urlencode "username=smokeadmin" \
+  --data-urlencode "password=Qa9!mP2#xL7@" \
+  --data-urlencode "confirm=Qa9!mP2#xL7@" \
+  "$BASE/android/setup")"
+case "$SETUP_CODE" in
+  302|303) ;;
+  *) echo "Creator setup returned unexpected HTTP $SETUP_CODE"; cat /tmp/butsystem-setup-post.html; exit 1 ;;
+esac
+
+for route in \
+  /profiler \
+  /files \
+  /chats \
+  /groups \
+  /stories \
+  /reports \
+  /face-detector \
+  /settings/security \
+  /settings/appearance \
+  /admin \
+  /android/admin/signups
+do
+  safe="$(printf '%s' "$route" | tr '/?' '__')"
+  curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+    "$BASE$route" -o "/tmp/butsystem-route-$safe.html"
+  test -s "/tmp/butsystem-route-$safe.html"
+done
+
+# Exercise the file manager with a real multipart upload.
+printf 'ButSystem Android smoke upload\n' > /tmp/butsystem-smoke-upload.txt
+curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  -F "csrf_token=$CSRF" \
+  -F "p=" \
+  -F "conflict=replace" \
+  -F "files=@/tmp/butsystem-smoke-upload.txt;type=text/plain" \
+  "$BASE/upload" -o /tmp/butsystem-files-after-upload.html
+grep -q "butsystem-smoke-upload.txt" /tmp/butsystem-files-after-upload.html
+
+# Exercise the loopback-only biometric enrollment server path. The hardware
+# BiometricPrompt itself is covered on a physical device because CI emulators
+# do not have a real enrolled face/fingerprint.
+curl -fsSL -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  "$BASE/android/biometric/enroll" -o /tmp/butsystem-biometric-enroll.json
+python3 - <<'PY'
+import json
+data = json.load(open("/tmp/butsystem-biometric-enroll.json", "r", encoding="utf-8"))
+assert data.get("ok") is True, data
+assert isinstance(data.get("token"), str) and len(data["token"]) >= 20, data
+assert data.get("username") == "smokeadmin", data
+print("Biometric enrollment server path passed.")
+PY
+
+# Verify the LAN HTTPS listener independently of the in-app loopback listener.
+curl -fsSL "$BASE/android/status" -o /tmp/butsystem-status.json
+LAN_PORT="$(python3 - <<'PY'
+import json
+data=json.load(open("/tmp/butsystem-status.json","r",encoding="utf-8"))
+print(int(data.get("lan_port") or 0))
+PY
+)"
+test "$LAN_PORT" -gt 0
+adb forward tcp:16969 "tcp:$LAN_PORT"
+curl -kfsSL --max-time 10 https://127.0.0.1:16969/ -o /tmp/butsystem-lan-https.html
+grep -q "ButSystem" /tmp/butsystem-lan-https.html
+echo "Authenticated routes, file manager, biometric server path, and LAN HTTPS passed."
+
 pid="$(adb shell pidof com.dedsec.butsystem | tr -d '\r' || true)"
 test -n "$pid"
 echo "ButSystem PID: $pid"
@@ -80,6 +167,14 @@ done
 if [ "$cf_ok" -ne 1 ]; then
   echo "Cloudflare URL was created, but end-to-end HTTPS traffic failed."
   adb logcat -d | tail -n 1400
+  exit 1
+fi
+
+# Public tunnel must not expose Android-only status/biometric control endpoints.
+PUBLIC_STATUS_CODE="$(curl -sS --max-time 10 -o /tmp/butsystem-public-status.json -w '%{http_code}' "$cf_url/android/status")"
+if [ "$PUBLIC_STATUS_CODE" != "403" ]; then
+  echo "Android-only status endpoint was unexpectedly reachable through Cloudflare: HTTP $PUBLIC_STATUS_CODE"
+  cat /tmp/butsystem-public-status.json || true
   exit 1
 fi
 
