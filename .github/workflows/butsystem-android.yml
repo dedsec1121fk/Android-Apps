@@ -66,24 +66,42 @@ jobs:
           curl -L --fail --retry 3             'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/Black%20Purple%20Butterfly%20Logo.jpeg'             -o ButSystem/app/src/main/python/android_static/butterfly_logo.jpg
           cp ButSystem/app/src/main/python/android_static/butterfly_logo.jpg             ButSystem/app/src/main/res/drawable/butterfly_logo.jpg
 
-      - name: Bundle cloudflared for all Android ABIs
+      - name: Go toolchain for cloudflared
+        uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+
+      - name: Build stripped cloudflared for all Android ABIs
         shell: bash
         run: |
           set -euo pipefail
-          fetch_cf () {
+          git clone --depth 1 https://github.com/cloudflare/cloudflared.git /tmp/cloudflared
+          cd /tmp/cloudflared
+
+          build_cf () {
             abi="$1"
-            asset="$2"
-            out="ButSystem/app/src/main/jniLibs/$abi/libcloudflared.so"
+            arch="$2"
+            arm="${3:-}"
+            out="$GITHUB_WORKSPACE/ButSystem/app/src/main/jniLibs/$abi/libcloudflared.so"
             mkdir -p "$(dirname "$out")"
-            curl -L --fail --retry 4 "https://github.com/cloudflare/cloudflared/releases/latest/download/$asset" -o "$out"
+            if [ -n "$arm" ]; then
+              env CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOARM="$arm" \
+                go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/cloudflared
+            else
+              env CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+                go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/cloudflared
+            fi
             chmod 0755 "$out"
             test -s "$out"
             file "$out"
+            ls -lh "$out"
           }
-          fetch_cf arm64-v8a cloudflared-linux-arm64
-          fetch_cf armeabi-v7a cloudflared-linux-arm
-          fetch_cf x86 cloudflared-linux-386
-          fetch_cf x86_64 cloudflared-linux-amd64
+
+          build_cf arm64-v8a arm64
+          build_cf armeabi-v7a arm 7
+          build_cf x86 386
+          build_cf x86_64 amd64
 
       - name: Validate Python syntax
         run: |
