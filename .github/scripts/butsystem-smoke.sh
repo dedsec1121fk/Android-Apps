@@ -28,6 +28,33 @@ if [ ! -s "$APK" ]; then
   fi
 fi
 echo "Using smoke-test APK: $APK"
+
+LOCAL_FORWARD_PORT=16970
+LOCAL_PORT=""
+forward_detected_local_server() {
+  local detected=""
+  local i
+  for i in $(seq 1 90); do
+    detected="$(adb logcat -d -s ButSystemServer:I '*:S' 2>/dev/null \
+      | sed -nE 's#.*Starting embedded cloudflared for http://127\.0\.0\.1:([0-9]+).*#\1#p' \
+      | tail -n 1 | tr -d '\r' || true)"
+    if [[ "$detected" =~ ^[0-9]+$ ]]; then
+      adb forward --remove "tcp:$LOCAL_FORWARD_PORT" >/dev/null 2>&1 || true
+      adb forward "tcp:$LOCAL_FORWARD_PORT" "tcp:$detected" >/dev/null
+      if curl -fsSL --max-time 3 "http://127.0.0.1:$LOCAL_FORWARD_PORT/android/status" \
+          -o /tmp/butsystem-forward-status.json; then
+        LOCAL_PORT="$detected"
+        echo "Detected ButSystem local port: $LOCAL_PORT"
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+  echo "Could not discover a reachable ButSystem local server port." >&2
+  adb logcat -d -s ButSystemServer:I '*:S' | tail -n 300 || true
+  return 1
+}
+
 EXPECTED_VERSION="$(python3 - <<'PY'
 import json
 with open("Python-to-APK-AI-Toolkit/projects/ButSystem/project.json", "r", encoding="utf-8") as f:
@@ -47,7 +74,7 @@ grep -q "versionName=$EXPECTED_VERSION" /tmp/butsystem-package.txt
 
 SMOKE_STAGE="app launch"
 adb shell am start -W -n com.dedsec.butsystem/.MainActivity
-adb forward tcp:16970 tcp:6970
+forward_detected_local_server
 
 SMOKE_STAGE="local server health check"
 ok=0
@@ -268,10 +295,10 @@ curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
 grep -qi "Profiler" /tmp/butsystem-profiler-combine.html
 
 SMOKE_STAGE="signed update preserves app data"
+adb logcat -c >/dev/null 2>&1 || true
 adb install -r "$APK"
 adb shell am start -W -n com.dedsec.butsystem/.MainActivity >/tmp/butsystem-relaunch.txt
-adb forward --remove tcp:16970 >/dev/null 2>&1 || true
-adb forward tcp:16970 tcp:6970
+forward_detected_local_server
 persist_ok=0
 for i in $(seq 1 90); do
   if curl -fsSL -L --max-time 5 -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
