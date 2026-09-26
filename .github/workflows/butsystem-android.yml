@@ -89,6 +89,29 @@ jobs:
         run: |
           python3 -m py_compile ButSystem/app/src/main/python/ButSystem.py ButSystem/app/src/main/python/android_entry.py
 
+      - name: Python app smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet "Flask>=3,<4" "cryptography==42.0.8" "qrcode>=7.4,<9"
+          TMP_HOME="$(mktemp -d)"
+          HOME="$TMP_HOME" BUTSYSTEM_ANDROID=1 python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "ButSystem/app/src/main/python")
+          import ButSystem
+          import android_entry
+          android_entry._register_android_routes(ButSystem)
+          client = ButSystem.app.test_client()
+          r = client.get("/")
+          assert r.status_code in (200, 302), r.status_code
+          assert "android_biometric_login" in ButSystem.app.view_functions
+          assert "android_biometric_enroll" in ButSystem.app.view_functions
+          assert "white" in ButSystem.UI_THEME_PRESETS
+          assert ButSystem.APP_VERSION == "1.0.0"
+          assert ButSystem.APP_AUTHOR == "dedsec1121fk"
+          print("ButSystem Python smoke test passed")
+          PY
+
       - name: Build unsigned release APK
         working-directory: ButSystem
         run: gradle :app:assembleRelease --stacktrace --no-daemon
