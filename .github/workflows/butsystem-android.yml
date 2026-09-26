@@ -3,6 +3,10 @@ name: Build ButSystem Android
 permissions:
   contents: write
 
+concurrency:
+  group: butsystem-android-main
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main ]
@@ -62,50 +66,47 @@ jobs:
           curl -L --fail --retry 3             'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/Black%20Purple%20Butterfly%20Logo.jpeg'             -o ButSystem/app/src/main/python/android_static/butterfly_logo.jpg
           cp ButSystem/app/src/main/python/android_static/butterfly_logo.jpg             ButSystem/app/src/main/res/drawable/butterfly_logo.jpg
 
+      - name: Bundle cloudflared for all Android ABIs
+        shell: bash
+        run: |
+          set -euo pipefail
+          fetch_cf () {
+            abi="$1"
+            asset="$2"
+            out="ButSystem/app/src/main/jniLibs/$abi/libcloudflared.so"
+            mkdir -p "$(dirname "$out")"
+            curl -L --fail --retry 4 "https://github.com/cloudflare/cloudflared/releases/latest/download/$asset" -o "$out"
+            chmod 0755 "$out"
+            test -s "$out"
+            file "$out"
+          }
+          fetch_cf arm64-v8a cloudflared-linux-arm64
+          fetch_cf armeabi-v7a cloudflared-linux-arm
+          fetch_cf x86 cloudflared-linux-386
+          fetch_cf x86_64 cloudflared-linux-amd64
+
       - name: Validate Python syntax
         run: |
-          python3 -m py_compile             ButSystem/app/src/main/python/ButSystem.py             ButSystem/app/src/main/python/android_entry.py
+          python3 -m py_compile ButSystem/app/src/main/python/ButSystem.py ButSystem/app/src/main/python/android_entry.py
 
-      - name: Build installable debug APK
+      - name: Build unsigned release APK
         working-directory: ButSystem
-        run: gradle :app:assembleDebug --stacktrace --no-daemon
+        run: gradle :app:assembleRelease --stacktrace --no-daemon
 
-      - name: Upload APK
+      - name: Verify release package contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="ButSystem/app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/libcloudflared.so"
+          unzip -l "$APK" | grep -q "lib/armeabi-v7a/libcloudflared.so"
+          unzip -l "$APK" | grep -q "lib/x86/libcloudflared.so"
+          unzip -l "$APK" | grep -q "lib/x86_64/libcloudflared.so"
+
+      - name: Upload unsigned release APK
         uses: actions/upload-artifact@v4
         with:
-          name: ButSystem-Android-APK
-          path: ButSystem/app/build/outputs/apk/debug/app-debug.apk
+          name: ButSystem-v1.0.0-unsigned
+          path: ButSystem/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
-
-
-      - name: Stage APK in repository folder
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "Apk's"
-          cp ButSystem/app/build/outputs/apk/debug/app-debug.apk "Apk's/ButSystem.apk"
-          sha256sum "Apk's/ButSystem.apk" | awk '{print $1}' > "Apk's/ButSystem.sha256"
-          {
-            echo "ButSystem Android build"
-            echo "source_commit=${GITHUB_SHA}"
-            echo "workflow_run=${GITHUB_RUN_ID}"
-            echo "workflow_run_number=${GITHUB_RUN_NUMBER}"
-            echo "built_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "min_android=8.0 (API 26)"
-            echo "target_sdk=36"
-            echo "package=com.dedsec.butsystem"
-          } > "Apk's/ButSystem-build.txt"
-
-      - name: Commit latest APK to repository
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "dedsec1121fk"
-          git config user.email "172995856+dedsec1121fk@users.noreply.github.com"
-          git add -- "Apk's/ButSystem.apk" "Apk's/ButSystem.sha256" "Apk's/ButSystem-build.txt"
-          if git diff --cached --quiet; then
-            echo "APK output is already current."
-            exit 0
-          fi
-          git commit -m "Update ButSystem APK"
-          git push origin HEAD:main
