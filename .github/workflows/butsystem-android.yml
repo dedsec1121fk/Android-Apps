@@ -1,5 +1,8 @@
 name: Build ButSystem Android
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main ]
@@ -73,3 +76,36 @@ jobs:
           name: ButSystem-Android-APK
           path: ButSystem/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+
+      - name: Stage APK in repository folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "Apk's"
+          cp ButSystem/app/build/outputs/apk/debug/app-debug.apk "Apk's/ButSystem.apk"
+          sha256sum "Apk's/ButSystem.apk" | awk '{print $1}' > "Apk's/ButSystem.sha256"
+          {
+            echo "ButSystem Android build"
+            echo "source_commit=${GITHUB_SHA}"
+            echo "workflow_run=${GITHUB_RUN_ID}"
+            echo "workflow_run_number=${GITHUB_RUN_NUMBER}"
+            echo "built_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "min_android=8.0 (API 26)"
+            echo "target_sdk=36"
+            echo "package=com.dedsec.butsystem"
+          } > "Apk's/ButSystem-build.txt"
+
+      - name: Commit latest APK to repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "dedsec1121fk"
+          git config user.email "172995856+dedsec1121fk@users.noreply.github.com"
+          git add -- "Apk's/ButSystem.apk" "Apk's/ButSystem.sha256" "Apk's/ButSystem-build.txt"
+          if git diff --cached --quiet; then
+            echo "APK output is already current."
+            exit 0
+          fi
+          git commit -m "Update ButSystem APK"
+          git push origin HEAD:main
