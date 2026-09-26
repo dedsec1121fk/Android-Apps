@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/butsystem-test
           test -s /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk
-          cp /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk /tmp/butsystem-test/ButSystem-v1.0.0-x86_64.apk
+          cp /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk /tmp/butsystem-test/ButSystem.apk
 
       - name: Stage repository APK for manual run
         if: github.event_name == 'workflow_dispatch'
