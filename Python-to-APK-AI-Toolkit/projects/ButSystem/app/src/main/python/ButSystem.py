@@ -15428,6 +15428,40 @@ Returns:
     flash("Member removed.")
     return redirect(url_for("group_chat", gid=gid))
 
+@app.route("/groups/<int:gid>/admins/set", methods=["POST"])
+@login_required
+def group_set_admin(gid: int):
+    """Set or clear group admin status from the combined group-chat control."""
+    me = current_user()
+    if group_role(gid, me) != "owner":
+        abort(403)
+
+    username = (request.form.get("username") or "").strip()
+    make = (request.form.get("make") or "").strip()
+    if not username or username == me:
+        return redirect(url_for("group_chat", gid=gid))
+
+    current = group_role(gid, username)
+    if current not in ("member", "admin"):
+        flash("User is not a group member.")
+        return redirect(url_for("group_chat", gid=gid))
+
+    target_role = "admin" if make == "1" else "member"
+    if current != target_role:
+        conn = db_connect()
+        try:
+            conn.execute(
+                "UPDATE group_members SET role=? WHERE group_id=? AND username=?",
+                (target_role, gid, username),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    flash("Admin role updated.")
+    return redirect(url_for("group_chat", gid=gid))
+
+
 @app.route("/groups/<int:gid>/admins/promote", methods=["POST"])
 @login_required
 def group_promote_admin(gid: int):
