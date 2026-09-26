@@ -125,6 +125,7 @@ public class MainActivity extends FragmentActivity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
+        s.setGeolocationEnabled(true);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -216,7 +217,14 @@ public class MainActivity extends FragmentActivity {
                 r.setTitle(name);
                 r.setNotificationVisibility(
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                } else {
+                    r.setDestinationInExternalFilesDir(
+                            MainActivity.this,
+                            Environment.DIRECTORY_DOWNLOADS,
+                            name);
+                }
                 ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
                 Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
             } catch (Throwable t) {
