@@ -11,9 +11,15 @@ on:
   push:
     branches: [ main ]
     paths:
-      - 'ButSystem/**'
+      - 'Python-to-APK-AI-Toolkit/projects/ButSystem/**'
       - '.github/workflows/butsystem-android.yml'
   workflow_dispatch:
+
+env:
+  PROJECT_DIR: Python-to-APK-AI-Toolkit/projects/ButSystem
+  APP_VERSION: 1.0.0
+  APP_AUTHOR: dedsec1121fk
+  PACKAGE_NAME: com.dedsec.butsystem
 
 jobs:
   build:
@@ -66,20 +72,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p ButSystem/app/src/main/python/android_static
-          mkdir -p ButSystem/app/src/main/res/drawable
+          mkdir -p "$PROJECT_DIR/app/src/main/python/android_static"
+          mkdir -p "$PROJECT_DIR/app/src/main/res/drawable"
 
-          curl -L --fail --retry 3             https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css             -o ButSystem/app/src/main/python/android_static/bootstrap.min.css
-          curl -L --fail --retry 3             https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js             -o ButSystem/app/src/main/python/android_static/bootstrap.bundle.min.js
-          curl -L --fail --retry 3             'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/Black%20Purple%20Butterfly%20Logo.jpeg'             -o ButSystem/app/src/main/python/android_static/butterfly_logo.jpg
-          curl -L --fail --retry 3             'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/White%20Purple%20Butterfly%20Logo.jpeg'             -o ButSystem/app/src/main/python/android_static/butterfly_logo_light.jpg
-          cp ButSystem/app/src/main/python/android_static/butterfly_logo.jpg             ButSystem/app/src/main/res/drawable/butterfly_logo.jpg
+          curl -L --fail --retry 3             https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css             -o "$PROJECT_DIR/app/src/main/python/android_static/bootstrap.min.css"
+          curl -L --fail --retry 3             https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js             -o "$PROJECT_DIR/app/src/main/python/android_static/bootstrap.bundle.min.js"
+          curl -L --fail --retry 3             'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/Black%20Purple%20Butterfly%20Logo.jpeg'             -o "$PROJECT_DIR/app/src/main/python/android_static/butterfly_logo.jpg"
+          curl -L --fail --retry 3             'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/White%20Purple%20Butterfly%20Logo.jpeg'             -o "$PROJECT_DIR/app/src/main/python/android_static/butterfly_logo_light.jpg"
+          cp "$PROJECT_DIR/app/src/main/python/android_static/butterfly_logo.jpg"             "$PROJECT_DIR/app/src/main/res/drawable/butterfly_logo.jpg"
 
       - name: Bundle MediaPipe Face Mesh for offline use
         shell: bash
         run: |
           set -euo pipefail
-          MP="ButSystem/app/src/main/python/android_static/mediapipe"
+          MP="$PROJECT_DIR/app/src/main/python/android_static/mediapipe"
           FM="$MP/face_mesh"
           mkdir -p "$FM"
 
@@ -106,24 +112,25 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006"
-          chmod +x ButSystem/cloudflared/build-android.sh
-          ButSystem/cloudflared/build-android.sh
+          chmod +x "$PROJECT_DIR/cloudflared/build-android.sh"
+          "$PROJECT_DIR/cloudflared/build-android.sh"
 
       - name: Validate Python sources
+        shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile             ButSystem/app/src/main/python/ButSystem.py             ButSystem/app/src/main/python/android_entry.py
+          python3 -m py_compile             "$PROJECT_DIR/app/src/main/python/ButSystem.py"             "$PROJECT_DIR/app/src/main/python/android_entry.py"
 
       - name: Build release APKs
-        working-directory: ButSystem
+        working-directory: ${{ env.PROJECT_DIR }}
         run: gradle :app:assembleRelease --stacktrace --no-daemon
 
       - name: Inspect outputs
         shell: bash
         run: |
           set -euo pipefail
-          find ButSystem/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -exec ls -lh {} \;
-          for apk in ButSystem/app/build/outputs/apk/release/*.apk; do
+          find "$PROJECT_DIR/app/build/outputs/apk/release" -maxdepth 1 -type f -name '*.apk' -print -exec ls -lh {} \;
+          for apk in "$PROJECT_DIR"/app/build/outputs/apk/release/*.apk; do
             unzip -t "$apk" >/dev/null
           done
 
@@ -169,24 +176,25 @@ jobs:
 
             "$BT/apksigner" verify --verbose --print-certs "$dst"
             "$BT/aapt" dump badging "$dst" > "$OUT/$name.badging.txt"
-            grep -q "package: name='com.dedsec.butsystem'" "$OUT/$name.badging.txt"
-            grep -q "versionName='1.0.0'" "$OUT/$name.badging.txt"
+            grep -q "package: name='$PACKAGE_NAME'" "$OUT/$name.badging.txt"
+            grep -q "versionName='$APP_VERSION'" "$OUT/$name.badging.txt"
             grep -q "sdkVersion:'26'" "$OUT/$name.badging.txt"
             rm -f "$aligned"
           }
 
-          sign_one ButSystem/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk ButSystem-v1.0.0-arm64-v8a
-          sign_one ButSystem/app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk ButSystem-v1.0.0-armeabi-v7a
-          sign_one ButSystem/app/build/outputs/apk/release/app-x86-release-unsigned.apk ButSystem-v1.0.0-x86
-          sign_one ButSystem/app/build/outputs/apk/release/app-x86_64-release-unsigned.apk ButSystem-v1.0.0-x86_64
-          sign_one ButSystem/app/build/outputs/apk/release/app-universal-release-unsigned.apk ButSystem-v1.0.0-universal
+          BASE="$PROJECT_DIR/app/build/outputs/apk/release"
+          sign_one "$BASE/app-arm64-v8a-release-unsigned.apk" "ButSystem-v$APP_VERSION-arm64-v8a"
+          sign_one "$BASE/app-armeabi-v7a-release-unsigned.apk" "ButSystem-v$APP_VERSION-armeabi-v7a"
+          sign_one "$BASE/app-x86-release-unsigned.apk" "ButSystem-v$APP_VERSION-x86"
+          sign_one "$BASE/app-x86_64-release-unsigned.apk" "ButSystem-v$APP_VERSION-x86_64"
+          sign_one "$BASE/app-universal-release-unsigned.apk" "ButSystem-v$APP_VERSION-universal"
 
-          unzip -l "$OUT/ButSystem-v1.0.0-arm64-v8a.apk" | grep -q "lib/arm64-v8a/libcloudflared.so"
-          unzip -l "$OUT/ButSystem-v1.0.0-armeabi-v7a.apk" | grep -q "lib/armeabi-v7a/libcloudflared.so"
-          unzip -l "$OUT/ButSystem-v1.0.0-x86.apk" | grep -q "lib/x86/libcloudflared.so"
-          unzip -l "$OUT/ButSystem-v1.0.0-x86_64.apk" | grep -q "lib/x86_64/libcloudflared.so"
+          unzip -l "$OUT/ButSystem-v$APP_VERSION-arm64-v8a.apk" | grep -q "lib/arm64-v8a/libcloudflared.so"
+          unzip -l "$OUT/ButSystem-v$APP_VERSION-armeabi-v7a.apk" | grep -q "lib/armeabi-v7a/libcloudflared.so"
+          unzip -l "$OUT/ButSystem-v$APP_VERSION-x86.apk" | grep -q "lib/x86/libcloudflared.so"
+          unzip -l "$OUT/ButSystem-v$APP_VERSION-x86_64.apk" | grep -q "lib/x86_64/libcloudflared.so"
 
-          sha256sum "$OUT"/*.apk | tee "$OUT/ButSystem-v1.0.0.sha256"
+          sha256sum "$OUT"/*.apk | tee "$OUT/ButSystem-v$APP_VERSION.sha256"
 
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
@@ -197,76 +205,158 @@ jobs:
             /tmp/butsystem-signed/*.sha256
           if-no-files-found: error
 
-      - name: Publish signed APKs in repository folder
+      - name: Publish final signed APK and maintenance metadata
         shell: bash
         run: |
           set -euo pipefail
           OUT="/tmp/butsystem-signed"
-          mkdir -p "Apk's"
+          UNIVERSAL="$OUT/ButSystem-v$APP_VERSION-universal.apk"
+          SIZE="$(stat -c%s "$UNIVERSAL")"
 
-          cp "$OUT/ButSystem-v1.0.0-arm64-v8a.apk" "Apk's/ButSystem-v1.0.0-arm64-v8a.apk"
-          cp "$OUT/ButSystem-v1.0.0-armeabi-v7a.apk" "Apk's/ButSystem-v1.0.0-armeabi-v7a.apk"
-          cp "$OUT/ButSystem-v1.0.0-x86.apk" "Apk's/ButSystem-v1.0.0-x86.apk"
-          cp "$OUT/ButSystem-v1.0.0-x86_64.apk" "Apk's/ButSystem-v1.0.0-x86_64.apk"
-          cp "$OUT/ButSystem-v1.0.0.sha256" "Apk's/ButSystem-v1.0.0.sha256"
-
-          UNIVERSAL="$OUT/ButSystem-v1.0.0-universal.apk"
-          UNIVERSAL_SIZE="$(stat -c%s "$UNIVERSAL")"
-          if [ "$UNIVERSAL_SIZE" -lt 104000000 ]; then
-            cp "$UNIVERSAL" "Apk's/ButSystem.apk"
-            cp "$UNIVERSAL" "Apk's/ButSystem-v1.0.0-universal.apk"
-            echo "repo_apk=universal" > /tmp/butsystem-repo-apk.txt
-          else
-            cp "$OUT/ButSystem-v1.0.0-arm64-v8a.apk" "Apk's/ButSystem.apk"
-            rm -f "Apk's/ButSystem-v1.0.0-universal.apk"
-            echo "repo_apk=arm64-v8a (universal release asset is larger than GitHub's normal file limit)" > /tmp/butsystem-repo-apk.txt
+          # The repository copy must remain universal so the one final APK works
+          # across every ABI supported by this project.
+          if [ "$SIZE" -ge 104857600 ]; then
+            echo "Universal APK is too large for a normal GitHub repository file: $SIZE bytes" >&2
+            exit 1
           fi
 
-          sha256sum "Apk's/ButSystem.apk" | awk '{print $1}' > "Apk's/ButSystem.sha256"
+          rm -rf ButSystem
+          mkdir -p ButSystem/Maintenance
+          cp "$UNIVERSAL" ButSystem/ButSystem.apk
 
+          APK_SHA="$(sha256sum ButSystem/ButSystem.apk | awk '{print $1}')"
           CERT_SHA="$(grep -m1 'SHA256:' /tmp/butsystem-key-info.txt | sed 's/.*SHA256: //')"
+          BUILT_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          cat > ButSystem/Maintenance/00-project.json <<EOF
           {
-            echo "ButSystem Android"
-            echo "version=1.0.0"
-            echo "author=dedsec1121fk"
-            echo "source_commit=${GITHUB_SHA}"
-            echo "workflow_run=${GITHUB_RUN_ID}"
-            echo "built_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "package=com.dedsec.butsystem"
-            echo "min_android=8.0 (API 26)"
-            echo "target_sdk=36"
-            echo "signed=true"
-            echo "signing_cert_sha256=$CERT_SHA"
-            echo "worldwide_https=Cloudflare Quick Tunnel"
-            echo "worldwide_private=Tor v3 onion service"
-            echo "offline_lan=same-Wi-Fi HTTPS"
-            echo "biometric=Android fingerprint/face when available"
-            echo "biometric_token_storage=Android Keystore encrypted"
-            echo "cloudflared=Android-native source build 2026.9.3 with Android DNS resolver patch"
-            cat /tmp/butsystem-repo-apk.txt
-          } > "Apk's/ButSystem-build.txt"
+            "app_name": "ButSystem",
+            "version_name": "$APP_VERSION",
+            "version_code": 1,
+            "author": "$APP_AUTHOR",
+            "package_name": "$PACKAGE_NAME",
+            "minimum_android": "8.0",
+            "min_sdk": 26,
+            "target_sdk": 36,
+            "abis": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"],
+            "final_apk": "ButSystem/ButSystem.apk"
+          }
+          EOF
+
+          cat > ButSystem/Maintenance/01-build.json <<EOF
+          {
+            "source_location": "Python-to-APK-AI-Toolkit/projects/ButSystem",
+            "source_commit": "$GITHUB_SHA",
+            "workflow_run": "$GITHUB_RUN_ID",
+            "built_utc": "$BUILT_UTC",
+            "java": "17",
+            "python": "3.11",
+            "gradle": "8.13",
+            "android_build_tools": "35.0.0",
+            "android_platform": 36,
+            "android_ndk": "27.1.12297006",
+            "chaquopy": "17.0.0",
+            "cloudflared": "2026.9.3 Android-native source build with Android DNS patch",
+            "apk_sha256": "$APK_SHA"
+          }
+          EOF
+
+          cat > ButSystem/Maintenance/02-architecture.json <<EOF
+          {
+            "android_shell": "FragmentActivity + WebView",
+            "python_runtime": "Chaquopy embedded Python",
+            "server": "Flask hosted inside a foreground Android service",
+            "storage": "Android app-private HOME with SQLite and existing ButSystem data model",
+            "local_network": "same-Wi-Fi HTTPS listener",
+            "worldwide_https": "Cloudflare Quick Tunnel to loopback server",
+            "worldwide_private": "Tor v3 onion service",
+            "offline_assets": ["Bootstrap", "MediaPipe Face Mesh runtime", "butterfly artwork"],
+            "android_bridges": ["camera", "microphone", "geolocation", "file chooser", "downloads", "biometrics"]
+          }
+          EOF
+
+          cat > ButSystem/Maintenance/03-features.json <<EOF
+          {
+            "themes": ["system", "dark", "light/white", "original ButSystem theme presets", "accent choices", "font choices"],
+            "biometric_login": {
+              "supported": true,
+              "android_api": "androidx.biometric.BiometricPrompt",
+              "methods": ["fingerprint", "face when Android reports an enrolled compatible biometric"],
+              "local_token_storage": "AES-GCM encrypted with Android Keystore",
+              "server_storage": "SHA-256 token hash only",
+              "password_fallback": true
+            },
+            "network_modes": {
+              "same_wifi_without_internet": true,
+              "normal_browser_worldwide_https": true,
+              "tor_onion": true
+            }
+          }
+          EOF
+
+          cat > ButSystem/Maintenance/04-signing.json <<EOF
+          {
+            "signed": true,
+            "format": "APK Signature Scheme verified by apksigner",
+            "signing_alias": "butsystem",
+            "certificate_sha256": "$CERT_SHA",
+            "keystore_private_material_committed_to_source": false,
+            "update_rule": "Future releases must reuse this signing identity and increase versionCode."
+          }
+          EOF
+
+          cat > ButSystem/Maintenance/05-testing.json <<EOF
+          {
+            "build_validation": ["Python py_compile", "Gradle release assemble", "ZIP integrity", "apksigner verification", "package/version/minSdk checks", "cloudflared ABI checks"],
+            "runtime_workflow": ".github/workflows/butsystem-device-smoke.yml",
+            "runtime_targets": ["Android API 26", "Android API 36"],
+            "runtime_checks": ["signed APK installation", "activity launch", "embedded Flask health", "first-run UI", "theme assets", "offline MediaPipe assets", "Cloudflare URL creation", "Cloudflare end-to-end HTTPS", "Tor v3 onion readiness", "fatal crash detection"],
+            "hardware_note": "Fingerprint/face, physical cameras, microphones, GPS and OEM battery policies still require real-device acceptance testing."
+          }
+          EOF
+
+          cat > ButSystem/Maintenance/06-maintenance.json <<EOF
+          {
+            "edit_source_at": "Python-to-APK-AI-Toolkit/projects/ButSystem",
+            "generic_ai_guide": "Python-to-APK-AI-Toolkit",
+            "build_workflow": ".github/workflows/butsystem-android.yml",
+            "smoke_workflow": ".github/workflows/butsystem-device-smoke.yml",
+            "release_tag": "ButSystem-v$APP_VERSION",
+            "steps_for_update": [
+              "Modify source under the toolkit project folder.",
+              "Increase versionCode for an installable update; change versionName when releasing a new named version.",
+              "Push to main and let the build workflow create and sign APKs.",
+              "Require the Android 26 and Android 36 runtime smoke tests to pass.",
+              "Test hardware-dependent features on at least one physical Android device.",
+              "Keep only the universal signed APK and JSON maintenance metadata in the ButSystem folder."
+            ]
+          }
+          EOF
+
+          # Remove the old multi-APK repository folder: ABI-specific APKs remain
+          # available as GitHub Release assets and workflow artifacts.
+          rm -rf "Apk's"
 
           git config user.name "dedsec1121fk"
           git config user.email "172995856+dedsec1121fk@users.noreply.github.com"
-          git add -- "Apk's"
+          git add -A -- ButSystem "Apk's"
           if ! git diff --cached --quiet; then
-            git commit -m "Publish signed ButSystem v1.0.0 APKs"
-            git reset --hard HEAD
+            git commit -m "Publish final signed ButSystem v$APP_VERSION"
             git pull --rebase origin main
             git push origin HEAD:main
           fi
 
-      - name: Publish universal signed APK as release asset
+      - name: Publish signed APK variants as release assets
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="ButSystem-v1.0.0"
+          TAG="ButSystem-v$APP_VERSION"
           OUT="/tmp/butsystem-signed"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG"               "$OUT/ButSystem-v1.0.0-universal.apk"               "$OUT/ButSystem-v1.0.0-arm64-v8a.apk"               "$OUT/ButSystem-v1.0.0-armeabi-v7a.apk"               "$OUT/ButSystem-v1.0.0-x86.apk"               "$OUT/ButSystem-v1.0.0-x86_64.apk"               "$OUT/ButSystem-v1.0.0.sha256"               --clobber
+            gh release upload "$TAG"               "$OUT/ButSystem-v$APP_VERSION-universal.apk"               "$OUT/ButSystem-v$APP_VERSION-arm64-v8a.apk"               "$OUT/ButSystem-v$APP_VERSION-armeabi-v7a.apk"               "$OUT/ButSystem-v$APP_VERSION-x86.apk"               "$OUT/ButSystem-v$APP_VERSION-x86_64.apk"               "$OUT/ButSystem-v$APP_VERSION.sha256"               --clobber
           else
-            gh release create "$TAG"               "$OUT/ButSystem-v1.0.0-universal.apk"               "$OUT/ButSystem-v1.0.0-arm64-v8a.apk"               "$OUT/ButSystem-v1.0.0-armeabi-v7a.apk"               "$OUT/ButSystem-v1.0.0-x86.apk"               "$OUT/ButSystem-v1.0.0-x86_64.apk"               "$OUT/ButSystem-v1.0.0.sha256"               --title "ButSystem v1.0.0"               --notes "Standalone Android 8.0+ build by dedsec1121fk. Includes same-Wi-Fi access, Cloudflare HTTPS tunnel, Tor onion access, themes, and optional Android biometric login."
+            gh release create "$TAG"               "$OUT/ButSystem-v$APP_VERSION-universal.apk"               "$OUT/ButSystem-v$APP_VERSION-arm64-v8a.apk"               "$OUT/ButSystem-v$APP_VERSION-armeabi-v7a.apk"               "$OUT/ButSystem-v$APP_VERSION-x86.apk"               "$OUT/ButSystem-v$APP_VERSION-x86_64.apk"               "$OUT/ButSystem-v$APP_VERSION.sha256"               --title "ButSystem v$APP_VERSION"               --notes "Standalone Android 8.0+ release by dedsec1121fk. Includes same-Wi-Fi access, Cloudflare HTTPS, Tor onion access, themes, offline assets and Android biometric login."
           fi
