@@ -49,6 +49,9 @@ public class MainActivity extends FragmentActivity {
     private static final int REQ_NOTIFICATIONS = 4103;
 
     private WebView web;
+    private LinearLayout rootLayout;
+    private LinearLayout topBar;
+    private Button linksButton;
     private TextView status;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingWebPermission;
@@ -74,14 +77,14 @@ public class MainActivity extends FragmentActivity {
     }
 
     private void buildUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(10, 7, 16));
+        rootLayout = new LinearLayout(this);
+        rootLayout.setOrientation(LinearLayout.VERTICAL);
+        rootLayout.setBackgroundColor(Color.rgb(10, 7, 16));
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(12), dp(7), dp(8), dp(7));
-        bar.setBackgroundColor(Color.rgb(18, 12, 26));
+        topBar = new LinearLayout(this);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(12), dp(7), dp(8), dp(7));
+        topBar.setBackgroundColor(Color.rgb(18, 12, 26));
 
         status = new TextView(this);
         status.setText("Starting ButSystem…");
@@ -89,26 +92,26 @@ public class MainActivity extends FragmentActivity {
         status.setTextSize(13);
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        bar.addView(status, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        topBar.addView(status, new LinearLayout.LayoutParams(0, dp(42), 1f));
 
-        Button share = new Button(this);
-        share.setText("Links");
-        share.setAllCaps(false);
-        share.setOnClickListener(v -> showLinks());
-        bar.addView(share, new LinearLayout.LayoutParams(dp(82), dp(44)));
+        linksButton = new Button(this);
+        linksButton.setText("Links");
+        linksButton.setAllCaps(false);
+        linksButton.setOnClickListener(v -> showLinks());
+        topBar.addView(linksButton, new LinearLayout.LayoutParams(dp(82), dp(44)));
 
-        root.addView(bar, new LinearLayout.LayoutParams(
+        rootLayout.addView(topBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         web = new WebView(this);
         configureWebView(web);
-        root.addView(web, new LinearLayout.LayoutParams(
+        rootLayout.addView(web, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
                 1f));
 
-        setContentView(root);
+        setContentView(rootLayout);
 
         String splash =
                 "<html><body style='margin:0;background:#0a0710;color:#d7b7ef;font-family:sans-serif;display:flex;height:100vh;align-items:center;justify-content:center'>" +
@@ -224,6 +227,12 @@ public class MainActivity extends FragmentActivity {
 
     public final class AndroidBridge {
         @JavascriptInterface
+        public void setSystemTheme(String mode) {
+            final boolean light = "light".equalsIgnoreCase(mode);
+            runOnUiThread(() -> applyNativeTheme(light));
+        }
+
+        @JavascriptInterface
         public boolean isBiometricAvailable() {
             return MainActivity.this.isBiometricAvailable();
         }
@@ -289,6 +298,25 @@ public class MainActivity extends FragmentActivity {
                     "Use your fingerprint or face.",
                     () -> postBiometricLogin(token, csrfToken == null ? "" : csrfToken)));
         }
+    }
+
+    private void applyNativeTheme(boolean light) {
+        int background = light ? Color.rgb(248, 246, 250) : Color.rgb(10, 7, 16);
+        int bar = light ? Color.rgb(255, 255, 255) : Color.rgb(18, 12, 26);
+        int foreground = light ? Color.rgb(45, 34, 52) : Color.rgb(220, 200, 235);
+
+        getWindow().setStatusBarColor(bar);
+        getWindow().setNavigationBarColor(background);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            int flags = getWindow().getDecorView().getSystemUiVisibility();
+            if (light) flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            else flags &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
+        }
+        if (rootLayout != null) rootLayout.setBackgroundColor(background);
+        if (topBar != null) topBar.setBackgroundColor(bar);
+        if (status != null) status.setTextColor(foreground);
+        if (web != null) web.setBackgroundColor(background);
     }
 
     private boolean isBiometricAvailable() {
