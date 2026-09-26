@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace "com.dedsec.butsystem"
-    compileSdk 37
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.dedsec.butsystem"
@@ -52,6 +52,6 @@ chaquopy {
 }
 
 dependencies {
-    implementation "info.guardianproject:tor-android:0.4.9.12"
+    implementation "info.guardianproject:tor-android:0.4.8.17.2"
     implementation "info.guardianproject:jtorctl:0.4.5.7"
 }
