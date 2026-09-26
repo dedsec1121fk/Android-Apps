@@ -222,6 +222,8 @@ jobs:
             echo "repo_apk=arm64-v8a (universal release asset is larger than GitHub's normal file limit)" > /tmp/butsystem-repo-apk.txt
           fi
 
+          sha256sum "Apk's/ButSystem.apk" | awk '{print $1}' > "Apk's/ButSystem.sha256"
+
           CERT_SHA="$(grep -m1 'SHA256:' /tmp/butsystem-key-info.txt | sed 's/.*SHA256: //')"
           {
             echo "ButSystem Android"
@@ -249,6 +251,7 @@ jobs:
           git add -- "Apk's"
           if ! git diff --cached --quiet; then
             git commit -m "Publish signed ButSystem v1.0.0 APKs"
+            git pull --rebase origin main
             git push origin HEAD:main
           fi
 
