@@ -83,20 +83,35 @@ if [ "$cf_ok" -ne 1 ]; then
   exit 1
 fi
 
-# Tor is a separate embedded transport. Verify the Android Tor service binds
-# successfully and that the app doesn't report an immediate Tor startup error.
-tor_ok=0
-for i in $(seq 1 60); do
-  adb logcat -d -s ButSystemServer:I ButSystemServer:E '*:S' > /tmp/butsystem-server.log || true
-  if grep -q "Embedded Tor service connected" /tmp/butsystem-server.log; then
-    tor_ok=1
-    break
+# Verify the Tor hidden service itself, not just a ServiceConnection log line.
+# Tor can need a few minutes to bootstrap on a fresh emulator/network.
+tor_url=""
+for i in $(seq 1 150); do
+  if curl -fsSL --max-time 5 http://127.0.0.1:16970/android/status -o /tmp/butsystem-status.json; then
+    tor_url="$(python3 - <<'PY'
+import json
+try:
+    with open("/tmp/butsystem-status.json", "r", encoding="utf-8") as f:
+        print((json.load(f).get("onion_url") or "").strip())
+except Exception:
+    print("")
+PY
+)"
+    if [[ "$tor_url" =~ ^http://[a-z2-7]{56}\.onion$ ]]; then
+      echo "Tor onion URL: $tor_url"
+      break
+    fi
   fi
   sleep 2
 done
-if [ "$tor_ok" -ne 1 ] || grep -q "Tor startup failed" /tmp/butsystem-server.log; then
-  echo "Embedded Tor service did not start cleanly."
-  adb logcat -d | tail -n 1400
+
+if [[ ! "$tor_url" =~ ^http://[a-z2-7]{56}\.onion$ ]]; then
+  echo "Tor hidden service did not become ready."
+  echo "Last Android runtime status:"
+  cat /tmp/butsystem-status.json 2>/dev/null || true
+  echo
+  echo "Tor-related logcat:"
+  adb logcat -d | grep -Ei 'TorService|\btor\b|HiddenService|onion' | tail -n 800 || true
   exit 1
 fi
 
