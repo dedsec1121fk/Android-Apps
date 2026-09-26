@@ -1,0 +1,1 @@
+"""Bundled Android-only static assets for ButSystem.\n\nFiles are added by CI before Chaquopy packages the app.\n"""\n
