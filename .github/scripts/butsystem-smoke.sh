@@ -28,6 +28,13 @@ if [ ! -s "$APK" ]; then
   fi
 fi
 echo "Using smoke-test APK: $APK"
+EXPECTED_VERSION="$(python3 - <<'PY'
+import json
+with open("Python-to-APK-AI-Toolkit/projects/ButSystem/project.json", "r", encoding="utf-8") as f:
+    print(json.load(f)["version_name"])
+PY
+)"
+test -n "$EXPECTED_VERSION"
 
 SMOKE_STAGE="APK installation"
 adb wait-for-device
@@ -36,7 +43,7 @@ adb install -r "$APK"
 
 # Package metadata and minimum runtime contract.
 adb shell dumpsys package com.dedsec.butsystem > /tmp/butsystem-package.txt
-grep -q "versionName=1.0.0" /tmp/butsystem-package.txt
+grep -q "versionName=$EXPECTED_VERSION" /tmp/butsystem-package.txt
 
 SMOKE_STAGE="app launch"
 adb shell am start -W -n com.dedsec.butsystem/.MainActivity
@@ -60,6 +67,12 @@ if [ "$ok" -ne 1 ]; then
   exit 1
 fi
 
+SMOKE_STAGE="mobile links and QR page"
+curl -fsSL --max-time 10 http://127.0.0.1:16970/android/links -o /tmp/butsystem-links.html
+grep -q "Links &amp; QR codes" /tmp/butsystem-links.html
+grep -q "data:image/svg+xml;base64" /tmp/butsystem-links.html
+grep -q "Same Wi-Fi" /tmp/butsystem-links.html
+
 # Verify offline Face Detector runtime assets are actually inside the APK and served locally.
 SMOKE_STAGE="Face Mesh JavaScript asset"
 curl -fsSL --max-time 10   http://127.0.0.1:16970/android-static/mediapipe/face_mesh/face_mesh.js   -o /tmp/face_mesh.js
@@ -76,6 +89,11 @@ COOKIE_JAR="/tmp/butsystem-cookies.txt"
 SMOKE_PASSWORD="$(python3 - <<'PY'
 import secrets
 print("S9!" + secrets.token_hex(12) + "aA")
+PY
+)"
+SECONDARY_PASSWORD="$(python3 - <<'PY'
+import secrets
+print("T8!" + secrets.token_hex(12) + "bB")
 PY
 )"
 SMOKE_STAGE="Creator setup page"
@@ -161,8 +179,8 @@ curl -fsSL -b "$SIGNUP_COOKIE" -c "$SIGNUP_COOKIE" \
   --data-urlencode "csrf_token=$SIGNUP_CSRF" \
   --data-urlencode "u1=smokeuser" \
   --data-urlencode "u2=smokeuser" \
-  --data-urlencode "p1=Rt8#nK3!vQ5@" \
-  --data-urlencode "p2=Rt8#nK3!vQ5@" \
+  --data-urlencode "p1=$SECONDARY_PASSWORD" \
+  --data-urlencode "p2=$SECONDARY_PASSWORD" \
   "$BASE/signup" -o /tmp/butsystem-signup-result.html
 
 SMOKE_STAGE="secondary user approval"
@@ -233,6 +251,44 @@ case "$PROFILER_CODE" in 302|303) ;; *) echo "Profiler create failed: HTTP $PROF
 curl -fsSL -L -b "$COOKIE_JAR" "$BASE/profiler" -o /tmp/butsystem-profiler.html
 grep -q "Smoke" /tmp/butsystem-profiler.html
 grep -q "Profile" /tmp/butsystem-profiler.html
+
+SMOKE_STAGE="profiler ZIP export"
+curl -fsSL -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  "$BASE/profiler/export" -o /tmp/Profiler-Smoke.zip
+unzip -t /tmp/Profiler-Smoke.zip >/dev/null
+unzip -p /tmp/Profiler-Smoke.zip profiles.json > /tmp/butsystem-profiler-export.json
+grep -q "Android profiler smoke content" /tmp/butsystem-profiler-export.json
+
+SMOKE_STAGE="profiler ZIP import"
+curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  -F "csrf_token=$CSRF" \
+  -F "profiler_zip=@/tmp/Profiler-Smoke.zip;type=application/zip" \
+  "$BASE/android/profiler/combine" -o /tmp/butsystem-profiler-combine.html
+grep -qi "Profiler" /tmp/butsystem-profiler-combine.html
+
+SMOKE_STAGE="signed update preserves app data"
+adb install -r "$APK"
+adb shell am start -W -n com.dedsec.butsystem/.MainActivity >/tmp/butsystem-relaunch.txt
+adb forward --remove tcp:16970 >/dev/null 2>&1 || true
+adb forward tcp:16970 tcp:6970
+persist_ok=0
+for i in $(seq 1 90); do
+  if curl -fsSL -L --max-time 5 -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+      "$BASE/profiler" -o /tmp/butsystem-profiler-after-update.html; then
+    if grep -q "Smoke" /tmp/butsystem-profiler-after-update.html \
+        && grep -q "Profile" /tmp/butsystem-profiler-after-update.html; then
+      persist_ok=1
+      break
+    fi
+  fi
+  sleep 2
+done
+if [ "$persist_ok" -ne 1 ]; then
+  echo "ButSystem data did not survive signed APK reinstall/update."
+  adb logcat -d | tail -n 1200
+  exit 1
+fi
 
 # Story image upload/read with a tiny valid PNG.
 SMOKE_STAGE="story upload"
