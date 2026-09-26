@@ -1,14 +1,14 @@
 name: Smoke Test ButSystem on Android
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - '.github/workflows/butsystem-device-smoke.yml'
-      - '.github/scripts/butsystem-smoke.sh'
-      - 'ButSystem/**'
-      - "Apk's/ButSystem-v1.0.0-x86_64.apk"
+  workflow_run:
+    workflows: ["Build ButSystem Android"]
+    types: [completed]
   workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
 
 concurrency:
   group: butsystem-device-smoke
@@ -16,17 +16,43 @@ concurrency:
 
 jobs:
   emulator-smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     name: Android ${{ matrix.api-level }} smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         api-level: [26, 36]
 
     steps:
-      - name: Checkout
+      - name: Checkout tested source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Download exact signed APK artifact
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: ButSystem-v1.0.0-signed
+          path: /tmp/butsystem-signed
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Stage signed x86_64 APK for emulator
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "Apk's"
+          test -s /tmp/butsystem-signed/ButSystem-v1.0.0-x86_64.apk
+          cp /tmp/butsystem-signed/ButSystem-v1.0.0-x86_64.apk "Apk's/ButSystem-v1.0.0-x86_64.apk"
+
+      - name: Verify manual-run APK exists
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: test -s "Apk's/ButSystem-v1.0.0-x86_64.apk"
 
       - name: Enable KVM
         run: |
