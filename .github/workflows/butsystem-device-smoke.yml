@@ -38,14 +38,14 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ github.event.workflow_run.id }}
 
-      - name: Stage signed x86_64 APK for emulator
+      - name: Stage exact final universal APK for emulator
         if: github.event_name == 'workflow_run'
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p /tmp/butsystem-test
-          test -s /tmp/butsystem-signed/ButSystem-v1.0.0-x86_64.apk
-          cp /tmp/butsystem-signed/ButSystem-v1.0.0-x86_64.apk /tmp/butsystem-test/ButSystem-v1.0.0-x86_64.apk
+          test -s /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk
+          cp /tmp/butsystem-signed/ButSystem-v1.0.0-universal.apk /tmp/butsystem-test/ButSystem-v1.0.0-x86_64.apk
 
       - name: Stage repository APK for manual run
         if: github.event_name == 'workflow_dispatch'
