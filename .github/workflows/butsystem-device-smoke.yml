@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/butsystem-test
           test -s ButSystem/ButSystem.apk
-          cp ButSystem/ButSystem.apk /tmp/butsystem-test/ButSystem-v1.0.0-x86_64.apk
+          cp ButSystem/ButSystem.apk /tmp/butsystem-test/ButSystem.apk
 
       - name: Verify final repository layout
         if: github.event_name == 'workflow_run'
