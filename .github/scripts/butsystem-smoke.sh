@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APK="Apk's/ButSystem-v1.0.0-x86_64.apk"
+APK="/tmp/butsystem-test/ButSystem-v1.0.0-x86_64.apk"
 test -s "$APK"
 
 adb wait-for-device
