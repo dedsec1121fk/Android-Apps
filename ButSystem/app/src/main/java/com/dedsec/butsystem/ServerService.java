@@ -246,6 +246,7 @@ public class ServerService extends Service {
                     String host = readText(hostname).trim();
                     if (host.endsWith(".onion")) {
                         ServerState.onionUrl = "http://" + host;
+                        Log.i(TAG, "Tor onion ready: http://" + host);
                         if (pyEntry != null) {
                             try {
                                 pyEntry.callAttr("set_onion_hostname", host);
