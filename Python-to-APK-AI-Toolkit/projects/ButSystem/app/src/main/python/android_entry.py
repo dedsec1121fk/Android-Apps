@@ -25,10 +25,11 @@ def _register_android_routes(bs):
     if "android_static" not in bs.app.view_functions:
         @bs.app.route("/android-static/<path:name>")
         def android_static(name):
-            # Chaquopy stores Python sources and package data inside app.imy.
-            # pkgutil.get_data works with zip/importer-backed packages and avoids
-            # assuming that these files exist on the Android filesystem.
-            import pkgutil
+            # Chaquopy extracts package data to app-private storage when the
+            # package is imported. Read from that extracted package directory
+            # rather than through pkgutil/AssetFinder, which is unreliable for
+            # nested binary/static resources on Android.
+            import android_static as android_static_pkg
             import mimetypes
 
             clean = (name or "").replace("\\", "/").strip("/")
@@ -36,16 +37,24 @@ def _register_android_routes(bs):
             if (not parts) or any(p == ".." for p in parts):
                 abort(404)
 
+            root = os.path.realpath(os.path.dirname(android_static_pkg.__file__))
+            target = os.path.realpath(os.path.join(root, *parts))
             try:
-                data = pkgutil.get_data("android_static", "/".join(parts))
-            except Exception:
-                data = None
-            if data is None:
+                if os.path.commonpath((root, target)) != root:
+                    abort(404)
+            except ValueError:
+                abort(404)
+
+            try:
+                with open(target, "rb") as fh:
+                    data = fh.read()
+            except (FileNotFoundError, IsADirectoryError, PermissionError, OSError):
                 abort(404)
 
             mime = mimetypes.guess_type(clean)[0] or "application/octet-stream"
             resp = Response(data, mimetype=mime)
             resp.headers["Cache-Control"] = "public, max-age=86400"
+            resp.headers["Content-Length"] = str(len(data))
             return resp
 
     try:
