@@ -34,6 +34,20 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm || true
 
+      - name: Preinstall Android emulator with retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if sdkmanager "emulator"; then
+              exit 0
+            fi
+            echo "Emulator install attempt $attempt failed; retrying..."
+            rm -rf "$HOME/.android/cache" "$ANDROID_HOME/.temp" 2>/dev/null || true
+            sleep $((attempt * 5))
+          done
+          exit 1
+
       - name: Boot emulator and test signed APK
         uses: reactivecircus/android-emulator-runner@v2
         with:
