@@ -3,6 +3,9 @@ import socket
 import threading
 import hashlib
 import secrets
+import glob
+import time
+import zipfile
 
 _bs = None
 _started = False
@@ -20,7 +23,7 @@ _status = {
 
 
 def _register_android_routes(bs):
-    from flask import request, redirect, url_for, render_template_string, flash, session, abort, Response
+    from flask import request, redirect, url_for, render_template_string, flash, session, abort, Response, send_file
 
     if "android_static" not in bs.app.view_functions:
         @bs.app.route("/android-static/<path:name>")
@@ -77,6 +80,36 @@ def _register_android_routes(bs):
                 updated = updated.replace(old, new)
             if updated != template_body:
                 bs.TEMPLATES[template_name] = updated
+        # Keep the Android shell feature-compatible with the Python UI.
+        base_t = bs.TEMPLATES.get("base.html", "")
+        base_marker = '    </a>\n\n    {% set hide_burger ='
+        if base_t and "android_links_page" not in base_t and base_marker in base_t:
+            bs.TEMPLATES["base.html"] = base_t.replace(
+                base_marker,
+                '    </a>\n    <a class="btn btn-ghost btn-sm ms-1" href="{{ url_for(\'android_links_page\') }}">Links</a>\n\n    {% set hide_burger =',
+                1,
+            )
+
+        profiler_t = bs.TEMPLATES.get("profiler.html", "")
+        combine_old = r'''    <form method="post" action="{{ url_for('profiler_combine') }}">
+      <button class="btn btn-ghost" type="submit">{{ _('Combine Profiles') }}</button>
+    </form>'''
+        combine_new = r'''    <form method="post" action="{{ url_for('android_profiler_combine_upload') }}" enctype="multipart/form-data" class="d-flex gap-2 flex-wrap align-items-center">
+      <input class="form-control form-control-sm" style="max-width:230px" type="file" name="profiler_zip" accept=".zip,application/zip" required>
+      <button class="btn btn-ghost" type="submit">{{ _('Combine Profiles') }}</button>
+    </form>'''
+        if profiler_t and "android_profiler_combine_upload" not in profiler_t and combine_old in profiler_t:
+            bs.TEMPLATES["profiler.html"] = profiler_t.replace(combine_old, combine_new, 1)
+
+        loading_t = bs.TEMPLATES.get("loading.html", "")
+        preload_marker = r'''try{ await fetch("{{ url_for('api_bootstrap') }}"); }catch(e){}'''
+        if loading_t and "/android/preload" not in loading_t and preload_marker in loading_t:
+            bs.TEMPLATES["loading.html"] = loading_t.replace(
+                preload_marker,
+                preload_marker + '\n  try{ await fetch("/android/preload", {cache:"no-store"}); }catch(e){}',
+                1,
+            )
+
         mapping = getattr(bs.app.jinja_loader, "mapping", None)
         if mapping is not None:
             mapping.update(bs.TEMPLATES)
@@ -111,6 +144,56 @@ def _register_android_routes(bs):
             or host == "[::1]"
             or host.startswith("[::1]:")
         )
+
+    def _android_links_cards():
+        cards = []
+        for label, url in (
+            ("Same Wi-Fi", _status.get("lan_url")),
+            ("Worldwide HTTPS", _status.get("cloudflare_url")),
+            ("Tor private link", _status.get("onion_url")),
+        ):
+            value = str(url or "").strip().rstrip("/")
+            if value:
+                cards.append({"label": label, "url": value, "qr": bs._link_barcode_data_uri(value)})
+        return cards
+
+    if "android_links_page" not in bs.app.view_functions:
+        @bs.app.route("/android/links")
+        def android_links_page():
+            cards = _android_links_cards()
+            waiting = []
+            if not (_status.get("lan_url") or "").strip(): waiting.append("Same Wi-Fi")
+            if not (_status.get("cloudflare_url") or "").strip(): waiting.append("Worldwide HTTPS")
+            if not (_status.get("onion_url") or "").strip(): waiting.append("Tor private link")
+            return render_template_string(r'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark light"><title>ButSystem Links</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:18px;background:#0b0f14;color:#f4f6fa;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}.wrap{width:min(100%,760px);margin:auto}.top{display:flex;align-items:center;gap:12px;margin-bottom:18px}.logo{width:48px;height:48px;border-radius:14px;object-fit:cover}.btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:12px;border:1px solid #465064;color:#f4f6fa;background:#151a22;text-decoration:none;font-weight:700}h1{font-size:1.4rem;margin:0}.muted{color:#aeb7c5;line-height:1.45}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:16px}.card{background:#151a22;border:1px solid #303743;border-radius:20px;padding:16px;text-align:center}.qr{width:min(100%,230px);background:#fff;border-radius:14px;padding:10px}.url{margin-top:10px;color:#c9c1d4;font-size:.86rem;word-break:break-all}.actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}.accent{background:#7c5cff;border-color:#7c5cff}.waiting{margin-top:16px;padding:12px;border:1px solid #594b2b;background:#2b2415;border-radius:14px;color:#ffe3a0}body.light{background:#f3f5f8;color:#151820}.light .card,.light .btn{background:#fff;color:#151820;border-color:#d0d6df}.light .muted,.light .url{color:#596477}</style></head>
+<body><div class="wrap"><div class="top"><img class="logo" src="/android-static/butterfly_logo_light.jpg" alt="ButSystem logo"><a class="btn" href="/">Back</a><div><h1>Links &amp; QR codes</h1><div class="muted">Scan a QR code from another device or copy the link.</div></div></div>
+{% if cards %}<div class="grid">{% for item in cards %}<div class="card"><img class="qr" src="{{ item.qr }}" alt="{{ item.label }} QR code"><div style="font-weight:800;margin-top:10px">{{ item.label }}</div><div class="url">{{ item.url }}</div><div class="actions"><a class="btn accent" href="{{ item.url }}">Open</a><button class="btn copy" type="button" data-url="{{ item.url }}">Copy</button></div></div>{% endfor %}</div>{% endif %}
+{% if waiting %}<div class="waiting">Still starting: {{ waiting|join(', ') }}. This page refreshes automatically.</div><script>setTimeout(()=>location.reload(),3000);</script>{% endif %}</div>
+<script>try{if(localStorage.getItem("but_theme_mode")==="light")document.body.classList.add("light")}catch(e){}document.querySelectorAll(".copy").forEach(b=>b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(b.dataset.url);b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1200)}catch(e){}}));</script></body></html>''', cards=cards, waiting=waiting)
+
+    if "android_preload" not in bs.app.view_functions:
+        @bs.app.route("/android/preload")
+        @bs.login_required
+        def android_preload():
+            if not _android_local_request():
+                return bs.jsonify({"ok": False, "error": "Local Android app only."}), 403
+            me = bs.current_user()
+            warmed = []
+            for label, fn in (
+                ("profile", lambda: bs.get_profile(me)),
+                ("preferences", lambda: bs.get_user_prefs(me)),
+                ("notifications", lambda: bs.dm_unread_counts(me)),
+                ("profiler", lambda: bs.profiler_list(me)),
+                ("links", _android_links_cards),
+            ):
+                try:
+                    fn()
+                    warmed.append(label)
+                except Exception:
+                    pass
+            return bs.jsonify({"ok": True, "warmed": warmed})
 
     if "android_runtime_status" not in bs.app.view_functions:
         @bs.app.route("/android/status")
@@ -313,6 +396,61 @@ def _register_android_routes(bs):
     except Exception:
         pass
 
+    original_profiler_export = bs.app.view_functions.get("profiler_export")
+    if original_profiler_export and not getattr(original_profiler_export, "_android_download_wrapped", False):
+        def android_profiler_export():
+            ddir = bs.downloads_dir()
+            os.makedirs(ddir, exist_ok=True)
+            before = set(glob.glob(os.path.join(ddir, "Profiler*.zip")))
+            response = original_profiler_export()
+            fresh = [p for p in (set(glob.glob(os.path.join(ddir, "Profiler*.zip"))) - before) if os.path.isfile(p)]
+            if fresh:
+                newest = max(fresh, key=os.path.getmtime)
+                return send_file(newest, mimetype="application/zip", as_attachment=True, download_name=os.path.basename(newest), conditional=True, max_age=0)
+            return response
+        android_profiler_export = bs.login_required(android_profiler_export)
+        android_profiler_export._android_download_wrapped = True
+        bs.app.view_functions["profiler_export"] = android_profiler_export
+
+    original_profiler_combine = bs.app.view_functions.get("profiler_combine")
+    if "android_profiler_combine_upload" not in bs.app.view_functions:
+        @bs.app.route("/android/profiler/combine", methods=["POST"])
+        @bs.login_required
+        def android_profiler_combine_upload():
+            upload = request.files.get("profiler_zip")
+            if upload is None or not (upload.filename or "").lower().endswith(".zip"):
+                flash("Choose a Profiler ZIP export.")
+                return redirect(url_for("profiler"))
+            if request.content_length and request.content_length > 350 * 1024 * 1024:
+                flash("Profiler ZIP is too large.")
+                return redirect(url_for("profiler"))
+            ddir = bs.downloads_dir()
+            os.makedirs(ddir, exist_ok=True)
+            dst = os.path.join(ddir, f"Profiler-Android-Import-{int(time.time() * 1000)}.zip")
+            try:
+                upload.save(dst)
+                with zipfile.ZipFile(dst, "r") as zf:
+                    total, has_profiles = 0, False
+                    for info in zf.infolist():
+                        raw = (info.filename or "").replace("\\", "/")
+                        norm = os.path.normpath(raw).replace("\\", "/")
+                        if raw.startswith("/") or norm == ".." or norm.startswith("../"):
+                            raise ValueError("Unsafe ZIP path")
+                        if norm == "profiles.json": has_profiles = True
+                        total += max(0, int(info.file_size or 0))
+                        if total > 1024 * 1024 * 1024: raise ValueError("Expanded ZIP is too large")
+                    if not has_profiles: raise ValueError("profiles.json is missing")
+                os.utime(dst, None)
+            except Exception:
+                try: os.remove(dst)
+                except Exception: pass
+                flash("Invalid Profiler ZIP.")
+                return redirect(url_for("profiler"))
+            if original_profiler_combine is None:
+                flash("Combine Profiles is unavailable.")
+                return redirect(url_for("profiler"))
+            return original_profiler_combine()
+
     if "android_setup" not in bs.app.view_functions:
         @bs.app.route("/android/setup", methods=["GET", "POST"])
         def android_setup():
@@ -356,7 +494,7 @@ def _register_android_routes(bs):
                         session["u"] = username
                         session["login_at"] = bs.now_z()
                         session.permanent = True
-                        return redirect(url_for("profiler"))
+                        return redirect(url_for("loading"))
 
             # First-run setup must be able to render before any user/profile
             # state exists. Keep this bootstrap page self-contained instead of
@@ -393,7 +531,7 @@ def _register_android_routes(bs):
       background:#7c5cff;color:white;font:700 1rem system-ui;cursor:pointer}}
     .alert{{margin:10px 0;padding:10px 12px;border-radius:10px;background:#342b16;
       border:1px solid #6f5923;color:#ffe4a1}}
-    .logo{{display:block;width:58px;height:58px;object-fit:cover;border-radius:15px;margin:0 0 16px}}
+    .setup-top{{display:flex;align-items:center;gap:12px;margin:0 0 16px}} .logo{{display:block;width:58px;height:58px;object-fit:cover;border-radius:15px;margin:0}} .links{{display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:1px solid #4a5568;border-radius:12px;color:#fff;text-decoration:none;font-weight:700;background:#10151d}}
     body.light-theme{{background:#f3f5f8;color:#151820}}
     body.light-theme main{{background:#fff;border-color:#d6dbe3;box-shadow:0 18px 55px rgba(30,40,55,.12)}}
     body.light-theme p,body.light-theme .note{{color:#596477}}
@@ -403,7 +541,7 @@ def _register_android_routes(bs):
 </head>
 <body>
   <main>
-    <img class="logo" src="/android-static/butterfly_logo_light.jpg" alt="ButSystem logo">
+    <div class="setup-top"><img class="logo" src="/android-static/butterfly_logo_light.jpg" alt="ButSystem logo"><a class="links" href="/android/links">Links</a></div>
     <h1>Create Creator account</h1>
     <p>First-run setup. This account is the device owner and administrator.</p>
     {messages}
@@ -420,7 +558,7 @@ def _register_android_routes(bs):
              autocomplete="new-password" required>
       <button type="submit">Create Creator</button>
     </form>
-    <div class="note">Your Creator account is stored on this device.</div>
+    <div class="note">Your Creator account and app data stay in Android app storage and are preserved when signed ButSystem updates are installed.</div>
   </main>
   <script>
     (() => {{
