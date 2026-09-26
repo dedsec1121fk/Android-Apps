@@ -358,30 +358,66 @@ def _register_android_routes(bs):
                         session.permanent = True
                         return redirect(url_for("profiler"))
 
-            return render_template_string(
-                r'''{% extends "base.html" %}
-{% block content %}
-<div class="row justify-content-center py-4">
-  <div class="col-12 col-md-7 col-lg-5">
-    <div class="card-soft p-4">
-      <h3 class="mb-2">Create Creator account</h3>
-      <p class="small-muted">First-run setup. This account is the device owner and administrator.</p>
-      {% with messages = get_flashed_messages() %}
-        {% if messages %}{% for m in messages %}<div class="alert alert-warning">{{ m }}</div>{% endfor %}{% endif %}
-      {% endwith %}
-      <form method="post">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <div class="mb-3"><label class="form-label">Username</label><input class="form-control" name="username" minlength="3" maxlength="32" required></div>
-        <div class="mb-3"><label class="form-label">Password</label><input class="form-control" name="password" type="password" minlength="8" required></div>
-        <div class="mb-3"><label class="form-label">Confirm password</label><input class="form-control" name="confirm" type="password" minlength="8" required></div>
-        <button class="btn btn-accent w-100" type="submit">Create Creator</button>
-      </form>
-    </div>
-  </div>
-</div>
-{% endblock %}''',
-                csrf_token=bs.csrf_token(),
+            # First-run setup must be able to render before any user/profile
+            # state exists. Keep this bootstrap page self-contained instead of
+            # extending base.html, whose normal context processors intentionally
+            # assume a fully initialized application session.
+            import html as _html
+            from flask import get_flashed_messages as _get_flashed_messages
+
+            token = _html.escape(bs.csrf_token(), quote=True)
+            messages = "".join(
+                '<div class="alert">' + _html.escape(str(message)) + '</div>'
+                for message in _get_flashed_messages()
             )
+            page = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>ButSystem — Creator setup</title>
+  <style>
+    *{{box-sizing:border-box}}
+    body{{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;
+      background:#0b0f14;color:#f4f6fa;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}}
+    main{{width:min(100%,520px);padding:28px;border:1px solid #303743;border-radius:22px;
+      background:#151a22;box-shadow:0 18px 55px rgba(0,0,0,.35)}}
+    h1{{margin:0 0 8px;font-size:1.65rem}} p{{margin:0 0 22px;color:#aeb7c5;line-height:1.5}}
+    label{{display:block;margin:14px 0 6px;font-weight:650}}
+    input{{width:100%;padding:12px 13px;border:1px solid #3b4554;border-radius:12px;
+      background:#0f141b;color:#fff;font:inherit;outline:none}}
+    input:focus{{border-color:#8d69ff;box-shadow:0 0 0 3px rgba(141,105,255,.16)}}
+    button{{width:100%;margin-top:20px;padding:12px 14px;border:0;border-radius:12px;
+      background:#7c5cff;color:white;font:700 1rem system-ui;cursor:pointer}}
+    .alert{{margin:10px 0;padding:10px 12px;border-radius:10px;background:#342b16;
+      border:1px solid #6f5923;color:#ffe4a1}}
+    .note{{font-size:.88rem;color:#8994a5;margin-top:14px}}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Create Creator account</h1>
+    <p>First-run setup. This account is the device owner and administrator.</p>
+    {messages}
+    <form method="post" action="/android/setup">
+      <input type="hidden" name="csrf_token" value="{token}">
+      <label for="creator-username">Username</label>
+      <input id="creator-username" name="username" minlength="3" maxlength="32"
+             autocomplete="username" required>
+      <label for="creator-password">Password</label>
+      <input id="creator-password" name="password" type="password" minlength="8"
+             autocomplete="new-password" required>
+      <label for="creator-confirm">Confirm password</label>
+      <input id="creator-confirm" name="confirm" type="password" minlength="8"
+             autocomplete="new-password" required>
+      <button type="submit">Create Creator</button>
+    </form>
+    <div class="note">Your Creator account is stored on this device.</div>
+  </main>
+</body>
+</html>"""
+            return Response(page, mimetype="text/html")
 
     if "android_pending_signups" not in bs.app.view_functions:
         @bs.app.route("/android/admin/signups")
