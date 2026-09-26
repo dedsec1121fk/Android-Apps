@@ -376,6 +376,7 @@ def _register_android_routes(bs):
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="dark">
+  <meta name="but-theme-storage-key" content="but_theme_mode">
   <title>ButSystem — Creator setup</title>
   <style>
     *{{box-sizing:border-box}}
@@ -392,11 +393,17 @@ def _register_android_routes(bs):
       background:#7c5cff;color:white;font:700 1rem system-ui;cursor:pointer}}
     .alert{{margin:10px 0;padding:10px 12px;border-radius:10px;background:#342b16;
       border:1px solid #6f5923;color:#ffe4a1}}
+    .logo{{display:block;width:58px;height:58px;object-fit:cover;border-radius:15px;margin:0 0 16px}}
+    body.light-theme{{background:#f3f5f8;color:#151820}}
+    body.light-theme main{{background:#fff;border-color:#d6dbe3;box-shadow:0 18px 55px rgba(30,40,55,.12)}}
+    body.light-theme p,body.light-theme .note{{color:#596477}}
+    body.light-theme input{{background:#fff;color:#151820;border-color:#b9c2cf}}
     .note{{font-size:.88rem;color:#8994a5;margin-top:14px}}
   </style>
 </head>
 <body>
   <main>
+    <img class="logo" src="/android-static/butterfly_logo_light.jpg" alt="ButSystem logo">
     <h1>Create Creator account</h1>
     <p>First-run setup. This account is the device owner and administrator.</p>
     {messages}
@@ -415,6 +422,12 @@ def _register_android_routes(bs):
     </form>
     <div class="note">Your Creator account is stored on this device.</div>
   </main>
+  <script>
+    (() => {{
+      const key = "but_theme_mode";
+      if (localStorage.getItem(key) === "light") document.body.classList.add("light-theme");
+    }})();
+  </script>
 </body>
 </html>"""
             return Response(page, mimetype="text/html")
