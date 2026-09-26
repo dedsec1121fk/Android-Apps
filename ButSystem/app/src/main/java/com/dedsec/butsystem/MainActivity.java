@@ -1,12 +1,12 @@
 package com.dedsec.butsystem;
 
 import android.Manifest;
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -19,6 +19,7 @@ import android.view.Gravity;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
@@ -32,10 +33,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executor;
 
-public class MainActivity extends Activity {
+public class MainActivity extends FragmentActivity {
     private static final int REQ_WEB_PERMS = 4101;
     private static final int REQ_FILE = 4102;
     private static final int REQ_NOTIFICATIONS = 4103;
@@ -47,12 +56,15 @@ public class MainActivity extends Activity {
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
     private boolean localPageLoaded = false;
+    private SharedPreferences biometricPrefs;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        biometricPrefs = getSharedPreferences("butsystem_biometric", MODE_PRIVATE);
+
         getWindow().setStatusBarColor(Color.rgb(10, 7, 16));
         getWindow().setNavigationBarColor(Color.rgb(10, 7, 16));
 
@@ -102,7 +114,7 @@ public class MainActivity extends Activity {
         String splash =
                 "<html><body style='margin:0;background:#0a0710;color:#d7b7ef;font-family:sans-serif;display:flex;height:100vh;align-items:center;justify-content:center'>" +
                 "<div style='text-align:center;padding:24px'><img src='file:///android_res/drawable/butterfly_logo.jpg' style='width:45vw;max-width:280px;border-radius:26px'>" +
-                "<h2>ButSystem</h2><p>Starting secure local server…</p></div></body></html>";
+                "<h2>ButSystem</h2><p>Starting secure local server…</p><small>v1.0.0 • by dedsec1121fk</small></div></body></html>";
         web.loadDataWithBaseURL("file:///android_res/", splash, "text/html", "UTF-8", null);
     }
 
@@ -119,7 +131,9 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         }
-        s.setUserAgentString(s.getUserAgentString() + " ButSystemAndroid/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " ButSystemAndroid/1.0.0");
+
+        w.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
@@ -200,15 +214,146 @@ public class MainActivity extends Activity {
                 r.setTitle(name);
                 r.setNotificationVisibility(
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                }
+                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
                 ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
                 Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
             } catch (Throwable t) {
                 Toast.makeText(this, "Download failed", Toast.LENGTH_SHORT).show();
             }
         });
+    }
+
+    public final class AndroidBridge {
+        @JavascriptInterface
+        public boolean isBiometricAvailable() {
+            return MainActivity.this.isBiometricAvailable();
+        }
+
+        @JavascriptInterface
+        public boolean hasBiometricToken() {
+            return biometricPrefs.getString("token", "").length() > 10;
+        }
+
+        @JavascriptInterface
+        public void requestBiometricEnrollment() {
+            runOnUiThread(() -> showBiometricPrompt(
+                    "Enable biometric login",
+                    "Confirm your fingerprint or face to enable biometric login.",
+                    () -> {
+                        if (web != null) {
+                            web.evaluateJavascript(
+                                    "if(window.butAndroidCompleteBiometricEnrollment){window.butAndroidCompleteBiometricEnrollment();}",
+                                    null);
+                        }
+                    }));
+        }
+
+        @JavascriptInterface
+        public void commitBiometricToken(String token) {
+            if (token == null || token.length() < 20) return;
+            biometricPrefs.edit().putString("token", token).apply();
+            runOnUiThread(() -> Toast.makeText(
+                    MainActivity.this,
+                    "Fingerprint / face login enabled",
+                    Toast.LENGTH_SHORT).show());
+        }
+
+        @JavascriptInterface
+        public void clearBiometricToken() {
+            biometricPrefs.edit().remove("token").apply();
+            runOnUiThread(() -> Toast.makeText(
+                    MainActivity.this,
+                    "Biometric login disabled",
+                    Toast.LENGTH_SHORT).show());
+        }
+
+        @JavascriptInterface
+        public void biometricLogin(String csrfToken) {
+            String token = biometricPrefs.getString("token", "");
+            if (token.length() < 20) {
+                runOnUiThread(() -> Toast.makeText(
+                        MainActivity.this,
+                        "Biometric login is not enabled yet",
+                        Toast.LENGTH_SHORT).show());
+                return;
+            }
+            runOnUiThread(() -> showBiometricPrompt(
+                    "Sign in to ButSystem",
+                    "Use your fingerprint or face.",
+                    () -> postBiometricLogin(token, csrfToken == null ? "" : csrfToken)));
+        }
+    }
+
+    private boolean isBiometricAvailable() {
+        try {
+            return BiometricManager.from(this).canAuthenticate(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                    == BiometricManager.BIOMETRIC_SUCCESS;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void showBiometricPrompt(String title, String subtitle, Runnable onSuccess) {
+        if (!isBiometricAvailable()) {
+            Toast.makeText(
+                    this,
+                    "No fingerprint or face is enrolled in Android settings",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        Executor executor = ContextCompat.getMainExecutor(this);
+        BiometricPrompt prompt = new BiometricPrompt(
+                this,
+                executor,
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(
+                            BiometricPrompt.AuthenticationResult result) {
+                        super.onAuthenticationSucceeded(result);
+                        onSuccess.run();
+                    }
+
+                    @Override
+                    public void onAuthenticationError(int errorCode, CharSequence errString) {
+                        super.onAuthenticationError(errorCode, errString);
+                        if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                                && errorCode != BiometricPrompt.ERROR_USER_CANCELED
+                                && errorCode != BiometricPrompt.ERROR_CANCELED) {
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    errString,
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+
+        BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                .setNegativeButtonText("Cancel")
+                .build();
+        prompt.authenticate(info);
+    }
+
+    private void postBiometricLogin(String token, String csrfToken) {
+        if (web == null) return;
+        final String tokenJson = JSONObject.quote(token);
+        final String csrfJson = JSONObject.quote(csrfToken == null ? "" : csrfToken);
+        final String js =
+                "(async function(){try{" +
+                "const p=new URLSearchParams();" +
+                "p.set('csrf_token'," + csrfJson + ");" +
+                "p.set('token'," + tokenJson + ");" +
+                "const r=await fetch('/android/biometric/login',{" +
+                "method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'}," +
+                "body:p.toString(),credentials:'same-origin'});" +
+                "if(r.ok){window.location='/loading';}" +
+                "else{let d={};try{d=await r.json();}catch(e){};alert(d.error||'Biometric login failed');}" +
+                "}catch(e){alert('Biometric login failed: '+e);}})();";
+        web.evaluateJavascript(js, null);
     }
 
     private void startServer() {
@@ -237,10 +382,12 @@ public class MainActivity extends Activity {
             if (ServerState.ready
                     && ServerState.localUrl != null
                     && !ServerState.localUrl.isEmpty()) {
-                if (ServerState.onionUrl == null || ServerState.onionUrl.isEmpty()) {
-                    status.setText("Wi‑Fi ready • worldwide link starting");
+                if (ServerState.cloudflareUrl != null && !ServerState.cloudflareUrl.isEmpty()) {
+                    status.setText("Worldwide HTTPS + Wi-Fi ready");
+                } else if (ServerState.onionUrl != null && !ServerState.onionUrl.isEmpty()) {
+                    status.setText("Tor + Wi-Fi ready • HTTPS starting");
                 } else {
-                    status.setText("Wi‑Fi + worldwide online ready");
+                    status.setText("Wi-Fi ready • worldwide links starting");
                 }
 
                 if (!localPageLoaded) {
@@ -259,8 +406,11 @@ public class MainActivity extends Activity {
         String lan = (ServerState.lanUrl == null || ServerState.lanUrl.isEmpty())
                 ? "Starting…"
                 : ServerState.lanUrl;
+        String cloudflare = (ServerState.cloudflareUrl == null || ServerState.cloudflareUrl.isEmpty())
+                ? "Starting normal HTTPS tunnel…"
+                : ServerState.cloudflareUrl;
         String onion = (ServerState.onionUrl == null || ServerState.onionUrl.isEmpty())
-                ? "Starting private online link…"
+                ? "Starting Tor private link…"
                 : ServerState.onionUrl;
 
         LinearLayout box = new LinearLayout(this);
@@ -269,19 +419,20 @@ public class MainActivity extends Activity {
 
         TextView info = new TextView(this);
         info.setText(
-                "Same Wi‑Fi\n" + lan +
-                "\n\nWorldwide private link\n" + onion +
-                "\n\nThe worldwide address is a Tor .onion service. It can be reached from anywhere using Tor Browser, without router port forwarding. " +
-                "Same‑Wi‑Fi users can open the HTTPS address in a regular browser; the first visit may show a self-signed certificate warning.");
+                "Same Wi-Fi / offline LAN\n" + lan +
+                "\n\nWorldwide HTTPS / Cloudflare\n" + cloudflare +
+                "\n\nWorldwide private Tor link\n" + onion +
+                "\n\nThe Cloudflare link opens in normal browsers from anywhere while this phone is online. " +
+                "The Tor link works in Tor Browser. Same-Wi-Fi access does not require internet.");
         info.setTextIsSelectable(true);
         info.setTextSize(15);
         box.addView(info);
 
         new AlertDialog.Builder(this)
-                .setTitle("ButSystem connection links")
+                .setTitle("ButSystem v1.0.0 • dedsec1121fk")
                 .setView(box)
-                .setPositiveButton("Copy worldwide", (d, which) -> copy(ServerState.onionUrl))
-                .setNeutralButton("Copy Wi‑Fi", (d, which) -> copy(ServerState.lanUrl))
+                .setPositiveButton("Copy HTTPS", (d, which) -> copy(ServerState.cloudflareUrl))
+                .setNeutralButton("Copy Wi-Fi", (d, which) -> copy(ServerState.lanUrl))
                 .setNegativeButton("Close", null)
                 .show();
     }
@@ -398,6 +549,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacks(statusPoller);
         if (web != null) {
+            web.removeJavascriptInterface("AndroidBridge");
             web.stopLoading();
             web.destroy();
         }
