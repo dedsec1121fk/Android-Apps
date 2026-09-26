@@ -26,6 +26,8 @@ import com.chaquo.python.Python;
 import org.torproject.jni.TorService;
 
 import java.io.ByteArrayOutputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -33,6 +35,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class ServerService extends Service {
     private static final String TAG = "ButSystemServer";
@@ -43,6 +47,7 @@ public class ServerService extends Service {
     private PyObject pyEntry;
     private volatile boolean destroyed = false;
     private boolean torBound = false;
+    private volatile Process cloudflaredProcess;
 
     private final ServiceConnection torConnection = new ServiceConnection() {
         @Override
@@ -99,6 +104,7 @@ public class ServerService extends Service {
 
             updateNotification();
             startEmbeddedTor();
+            startCloudflared();
             startNetworkMonitor(wifiIp);
         } catch (Throwable t) {
             Log.e(TAG, "Server startup failed", t);
@@ -107,6 +113,88 @@ public class ServerService extends Service {
             ServerState.starting = false;
             notifyNow("Startup failed — open the app for details");
         }
+    }
+
+    private void startCloudflared() {
+        new Thread(() -> {
+            final Pattern urlPattern = Pattern.compile("https://[a-zA-Z0-9-]+\\.trycloudflare\\.com");
+            int retry = 0;
+
+            while (!destroyed) {
+                try {
+                    File binary = new File(getApplicationInfo().nativeLibraryDir, "libcloudflared.so");
+                    if (!binary.isFile()) {
+                        Log.w(TAG, "Embedded cloudflared binary not found: " + binary);
+                        return;
+                    }
+
+                    String local = "http://127.0.0.1:" + ServerState.localPort;
+                    ProcessBuilder pb = new ProcessBuilder(
+                            binary.getAbsolutePath(),
+                            "tunnel",
+                            "--no-autoupdate",
+                            "--protocol", "http2",
+                            "--url", local
+                    );
+                    pb.redirectErrorStream(true);
+                    pb.environment().put("HOME", getFilesDir().getAbsolutePath());
+                    pb.environment().put("XDG_CONFIG_HOME", getFilesDir().getAbsolutePath());
+
+                    Log.i(TAG, "Starting embedded cloudflared for " + local);
+                    cloudflaredProcess = pb.start();
+                    retry = 0;
+
+                    try (BufferedReader br = new BufferedReader(
+                            new InputStreamReader(cloudflaredProcess.getInputStream()))) {
+                        String line;
+                        while (!destroyed && (line = br.readLine()) != null) {
+                            Log.i(TAG, "cloudflared: " + line);
+                            Matcher m = urlPattern.matcher(line);
+                            if (m.find()) {
+                                String url = m.group();
+                                if (!url.equals(ServerState.cloudflareUrl)) {
+                                    ServerState.cloudflareUrl = url;
+                                    if (pyEntry != null) {
+                                        try {
+                                            pyEntry.callAttr("set_cloudflared_url", url);
+                                        } catch (Throwable ignored) {}
+                                    }
+                                    updateNotification();
+                                }
+                            }
+                        }
+                    }
+
+                    int exit = cloudflaredProcess.waitFor();
+                    Log.w(TAG, "cloudflared exited with code " + exit);
+                    ServerState.cloudflareUrl = "";
+                    if (pyEntry != null) {
+                        try {
+                            pyEntry.callAttr("set_cloudflared_url", "");
+                        } catch (Throwable ignored) {}
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (Throwable t) {
+                    Log.e(TAG, "Cloudflare tunnel failed", t);
+                    ServerState.cloudflareUrl = "";
+                } finally {
+                    cloudflaredProcess = null;
+                    updateNotification();
+                }
+
+                if (destroyed) return;
+                retry++;
+                long waitMs = Math.min(60000L, 5000L * Math.max(1, retry));
+                try {
+                    Thread.sleep(waitMs);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        }, "ButSystem-Cloudflared").start();
     }
 
     private void startEmbeddedTor() {
@@ -295,10 +383,12 @@ public class ServerService extends Service {
 
     private void updateNotification() {
         if (!ServerState.ready) return;
-        if (ServerState.onionUrl != null && !ServerState.onionUrl.isEmpty()) {
-            notifyNow("Worldwide + same-Wi‑Fi access active");
+        if (ServerState.cloudflareUrl != null && !ServerState.cloudflareUrl.isEmpty()) {
+            notifyNow("Worldwide HTTPS + same-Wi‑Fi access active");
+        } else if (ServerState.onionUrl != null && !ServerState.onionUrl.isEmpty()) {
+            notifyNow("Tor + same-Wi‑Fi active • HTTPS tunnel starting");
         } else {
-            notifyNow("Same-Wi‑Fi active • worldwide private link starting");
+            notifyNow("Same-Wi‑Fi active • worldwide links starting");
         }
     }
 
@@ -314,6 +404,14 @@ public class ServerService extends Service {
         try {
             if (pyEntry != null) pyEntry.callAttr("stop");
         } catch (Throwable ignored) {}
+
+        if (cloudflaredProcess != null) {
+            try {
+                cloudflaredProcess.destroy();
+                cloudflaredProcess.destroyForcibly();
+            } catch (Throwable ignored) {}
+            cloudflaredProcess = null;
+        }
 
         if (torBound) {
             try {
