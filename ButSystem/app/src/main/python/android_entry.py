@@ -31,11 +31,13 @@ def _register_android_routes(bs):
 
     try:
         bs.LOGO_DARK_URL = "/android-static/butterfly_logo.jpg"
-        bs.LOGO_LIGHT_URL = "/android-static/butterfly_logo.jpg"
+        bs.LOGO_LIGHT_URL = "/android-static/butterfly_logo_light.jpg"
         replacements = {
             "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css": "/android-static/bootstrap.min.css",
             "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js": "/android-static/bootstrap.bundle.min.js",
             'href="https://ded-sec.space"': 'href="{{ url_for(\'index\') }}"',
+            'document.body.classList.toggle("light-theme", eff === "light");':
+                'document.body.classList.toggle("light-theme", eff === "light"); try{ if(window.AndroidBridge && AndroidBridge.setSystemTheme){ AndroidBridge.setSystemTheme(eff); } }catch(e){}',
         }
         for template_name, template_body in list(bs.TEMPLATES.items()):
             updated = template_body
