@@ -35,6 +35,12 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+
       - name: Prepare Android SDK
         shell: bash
         run: |
@@ -49,7 +55,7 @@ jobs:
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT"             "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT"             "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;27.1.12297006"
 
       - name: Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
@@ -68,26 +74,15 @@ jobs:
           curl -L --fail --retry 3             'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/Black%20Purple%20Butterfly%20Logo.jpeg'             -o ButSystem/app/src/main/python/android_static/butterfly_logo.jpg
           cp ButSystem/app/src/main/python/android_static/butterfly_logo.jpg             ButSystem/app/src/main/res/drawable/butterfly_logo.jpg
 
-      - name: Bundle cloudflared for every supported ABI
+      - name: Build Android-native cloudflared for every supported ABI
         shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.1.12297006
+          CLOUDFLARED_TAG: 2026.9.3
         run: |
           set -euo pipefail
-
-          fetch_cf() {
-            abi="$1"
-            asset="$2"
-            out="ButSystem/app/src/main/jniLibs/$abi/libcloudflared.so"
-            mkdir -p "$(dirname "$out")"
-            curl -L --fail --retry 4               "https://github.com/cloudflare/cloudflared/releases/latest/download/$asset"               -o "$out"
-            chmod 0755 "$out"
-            test -s "$out"
-            file "$out"
-          }
-
-          fetch_cf arm64-v8a cloudflared-linux-arm64
-          fetch_cf armeabi-v7a cloudflared-linux-arm
-          fetch_cf x86 cloudflared-linux-386
-          fetch_cf x86_64 cloudflared-linux-amd64
+          chmod +x ButSystem/cloudflared/build-android.sh
+          ButSystem/cloudflared/build-android.sh
 
       - name: Validate Python sources
         run: |
@@ -184,12 +179,23 @@ jobs:
           OUT="/tmp/butsystem-signed"
           mkdir -p "Apk's"
 
-          cp "$OUT/ButSystem-v1.0.0-arm64-v8a.apk" "Apk's/ButSystem.apk"
           cp "$OUT/ButSystem-v1.0.0-arm64-v8a.apk" "Apk's/ButSystem-v1.0.0-arm64-v8a.apk"
           cp "$OUT/ButSystem-v1.0.0-armeabi-v7a.apk" "Apk's/ButSystem-v1.0.0-armeabi-v7a.apk"
           cp "$OUT/ButSystem-v1.0.0-x86.apk" "Apk's/ButSystem-v1.0.0-x86.apk"
           cp "$OUT/ButSystem-v1.0.0-x86_64.apk" "Apk's/ButSystem-v1.0.0-x86_64.apk"
           cp "$OUT/ButSystem-v1.0.0.sha256" "Apk's/ButSystem-v1.0.0.sha256"
+
+          UNIVERSAL="$OUT/ButSystem-v1.0.0-universal.apk"
+          UNIVERSAL_SIZE="$(stat -c%s "$UNIVERSAL")"
+          if [ "$UNIVERSAL_SIZE" -lt 104000000 ]; then
+            cp "$UNIVERSAL" "Apk's/ButSystem.apk"
+            cp "$UNIVERSAL" "Apk's/ButSystem-v1.0.0-universal.apk"
+            echo "repo_apk=universal" > /tmp/butsystem-repo-apk.txt
+          else
+            cp "$OUT/ButSystem-v1.0.0-arm64-v8a.apk" "Apk's/ButSystem.apk"
+            rm -f "Apk's/ButSystem-v1.0.0-universal.apk"
+            echo "repo_apk=arm64-v8a (universal release asset is larger than GitHub's normal file limit)" > /tmp/butsystem-repo-apk.txt
+          fi
 
           CERT_SHA="$(grep -m1 'SHA256:' /tmp/butsystem-key-info.txt | sed 's/.*SHA256: //')"
           {
@@ -208,6 +214,9 @@ jobs:
             echo "worldwide_private=Tor v3 onion service"
             echo "offline_lan=same-Wi-Fi HTTPS"
             echo "biometric=Android fingerprint/face when available"
+            echo "biometric_token_storage=Android Keystore encrypted"
+            echo "cloudflared=Android-native source build 2026.9.3 with Android DNS resolver patch"
+            cat /tmp/butsystem-repo-apk.txt
           } > "Apk's/ButSystem-build.txt"
 
           git config user.name "dedsec1121fk"
