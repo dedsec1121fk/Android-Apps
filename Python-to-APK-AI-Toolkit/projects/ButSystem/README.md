@@ -2,7 +2,7 @@
 
 Standalone Android port of ButSystem.
 
-- Version: **1.0.0**
+- Version: **1.0.1**
 - Author: **dedsec1121fk**
 - Minimum Android: **8.0 / API 26**
 - Target SDK: **36**
@@ -17,11 +17,14 @@ Standalone Android port of ButSystem.
 - Worldwide normal-browser HTTPS access using an embedded Cloudflare Quick Tunnel.
 - Worldwide private access using an embedded Tor v3 onion service.
 - Android-native camera, microphone, location, upload and download permission bridges.
+- Mobile Links page beside the app logo with live QR codes for same-Wi-Fi, Cloudflare HTTPS and Tor access.
+- Profiler ZIP export/import uses Android downloads and the system file picker for device-to-device exchange.
 - Android fingerprint / face login when the device supports and has enrolled biometrics.
 - Biometric bearer tokens are stored encrypted with Android Keystore; the server stores only token hashes.
 - ButSystem light/white mode, dark mode, system mode, all saved UI theme presets, accent choices and font choices from the original Python application.
 - Foreground server service and wake lock to keep the phone-hosted server available while the UI is not in the foreground.
 - Release APKs are signed and verified by the build workflow with a persistent ButSystem signing identity.
+- App-private database and keys stay under the same Android package and signing identity, so normal signed upgrades preserve existing app data.
 
 ## Network modes
 
@@ -34,9 +37,9 @@ The Cloudflare and Tor links require the host phone to have internet. The LAN li
 
 ## APKs
 
-Signed APKs are published into the repository's `Apk's` folder and as GitHub Release assets.
+The universal signed APK is published as `ButSystem/ButSystem.apk`; ABI-specific builds are published as GitHub Release assets.
 
-The build produces one APK for each supported ABI and a universal APK containing all supported ABIs. The workflow uses the universal build as `Apk's/ButSystem.apk` when it is small enough for GitHub's normal repository file limit.
+The build produces one APK for each supported ABI and a universal APK containing all supported ABIs. The workflow uses the universal build as `ButSystem/ButSystem.apk` when it is small enough for GitHub's normal repository file limit.
 
 ## Compatibility
 
