@@ -1,9 +1,9 @@
 ButSystem Android
 version=1.0.0
 author=dedsec1121fk
-source_commit=465471b158ac1eba6bdad88095dffc5f3766fa8f
-workflow_run=36257562890
-built_utc=2026-09-26T17:09:32Z
+source_commit=fc97887af9217c647cdb111b2999f1e32bb5eae0
+workflow_run=36259917424
+built_utc=2026-09-26T17:48:14Z
 package=com.dedsec.butsystem
 min_android=8.0 (API 26)
 target_sdk=36
