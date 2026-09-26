@@ -1,7 +1,7 @@
 name: Build ButSystem Android
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: butsystem-android-main
@@ -107,9 +107,128 @@ jobs:
             unzip -t "$apk" >/dev/null
           done
 
-      - name: Upload unsigned release APKs
+      - name: Prepare persistent ButSystem signing identity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SIGN_DIR="/tmp/butsystem-signing"
+          SIGN_TAG="butsystem-signing-key-v1"
+          KEYSTORE="$SIGN_DIR/ButSystem-release.p12"
+          mkdir -p "$SIGN_DIR"
+
+          if gh release view "$SIGN_TAG" >/dev/null 2>&1; then
+            gh release download "$SIGN_TAG" --pattern "ButSystem-release.p12" --dir "$SIGN_DIR" --clobber
+          else
+            keytool -genkeypair               -keystore "$KEYSTORE"               -storetype PKCS12               -storepass android               -keypass android               -alias butsystem               -keyalg RSA               -keysize 3072               -validity 10000               -dname "CN=dedsec1121fk, O=ButSystem, OU=Android"
+
+            gh release create "$SIGN_TAG" "$KEYSTORE"               --title "ButSystem Android signing identity"               --notes "Private repository asset used only to keep ButSystem Android updates signed with the same certificate."               --prerelease
+          fi
+
+          test -s "$KEYSTORE"
+          keytool -list -v             -keystore "$KEYSTORE"             -storetype PKCS12             -storepass android             -alias butsystem | tee /tmp/butsystem-key-info.txt
+
+      - name: Sign and verify release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          KEYSTORE="/tmp/butsystem-signing/ButSystem-release.p12"
+          OUT="/tmp/butsystem-signed"
+          mkdir -p "$OUT"
+
+          sign_one() {
+            src="$1"
+            name="$2"
+            aligned="$OUT/$name-aligned.apk"
+            dst="$OUT/$name.apk"
+
+            "$BT/zipalign" -p -f 4 "$src" "$aligned"
+            "$BT/apksigner" sign               --ks "$KEYSTORE"               --ks-type PKCS12               --ks-key-alias butsystem               --ks-pass pass:android               --key-pass pass:android               --out "$dst"               "$aligned"
+
+            "$BT/apksigner" verify --verbose --print-certs "$dst"
+            "$BT/aapt" dump badging "$dst" > "$OUT/$name.badging.txt"
+            grep -q "package: name='com.dedsec.butsystem'" "$OUT/$name.badging.txt"
+            grep -q "versionName='1.0.0'" "$OUT/$name.badging.txt"
+            grep -q "sdkVersion:'26'" "$OUT/$name.badging.txt"
+            rm -f "$aligned"
+          }
+
+          sign_one ButSystem/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk ButSystem-v1.0.0-arm64-v8a
+          sign_one ButSystem/app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk ButSystem-v1.0.0-armeabi-v7a
+          sign_one ButSystem/app/build/outputs/apk/release/app-x86-release-unsigned.apk ButSystem-v1.0.0-x86
+          sign_one ButSystem/app/build/outputs/apk/release/app-x86_64-release-unsigned.apk ButSystem-v1.0.0-x86_64
+          sign_one ButSystem/app/build/outputs/apk/release/app-universal-release-unsigned.apk ButSystem-v1.0.0-universal
+
+          unzip -l "$OUT/ButSystem-v1.0.0-arm64-v8a.apk" | grep -q "lib/arm64-v8a/libcloudflared.so"
+          unzip -l "$OUT/ButSystem-v1.0.0-armeabi-v7a.apk" | grep -q "lib/armeabi-v7a/libcloudflared.so"
+          unzip -l "$OUT/ButSystem-v1.0.0-x86.apk" | grep -q "lib/x86/libcloudflared.so"
+          unzip -l "$OUT/ButSystem-v1.0.0-x86_64.apk" | grep -q "lib/x86_64/libcloudflared.so"
+
+          sha256sum "$OUT"/*.apk | tee "$OUT/ButSystem-v1.0.0.sha256"
+
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ButSystem-v1.0.0-unsigned-release
-          path: ButSystem/app/build/outputs/apk/release/*.apk
+          name: ButSystem-v1.0.0-signed
+          path: |
+            /tmp/butsystem-signed/*.apk
+            /tmp/butsystem-signed/*.sha256
           if-no-files-found: error
+
+      - name: Publish signed APKs in repository folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="/tmp/butsystem-signed"
+          mkdir -p "Apk's"
+
+          cp "$OUT/ButSystem-v1.0.0-arm64-v8a.apk" "Apk's/ButSystem.apk"
+          cp "$OUT/ButSystem-v1.0.0-arm64-v8a.apk" "Apk's/ButSystem-v1.0.0-arm64-v8a.apk"
+          cp "$OUT/ButSystem-v1.0.0-armeabi-v7a.apk" "Apk's/ButSystem-v1.0.0-armeabi-v7a.apk"
+          cp "$OUT/ButSystem-v1.0.0-x86.apk" "Apk's/ButSystem-v1.0.0-x86.apk"
+          cp "$OUT/ButSystem-v1.0.0-x86_64.apk" "Apk's/ButSystem-v1.0.0-x86_64.apk"
+          cp "$OUT/ButSystem-v1.0.0.sha256" "Apk's/ButSystem-v1.0.0.sha256"
+
+          CERT_SHA="$(grep -m1 'SHA256:' /tmp/butsystem-key-info.txt | sed 's/.*SHA256: //')"
+          {
+            echo "ButSystem Android"
+            echo "version=1.0.0"
+            echo "author=dedsec1121fk"
+            echo "source_commit=${GITHUB_SHA}"
+            echo "workflow_run=${GITHUB_RUN_ID}"
+            echo "built_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "package=com.dedsec.butsystem"
+            echo "min_android=8.0 (API 26)"
+            echo "target_sdk=36"
+            echo "signed=true"
+            echo "signing_cert_sha256=$CERT_SHA"
+            echo "worldwide_https=Cloudflare Quick Tunnel"
+            echo "worldwide_private=Tor v3 onion service"
+            echo "offline_lan=same-Wi-Fi HTTPS"
+            echo "biometric=Android fingerprint/face when available"
+          } > "Apk's/ButSystem-build.txt"
+
+          git config user.name "dedsec1121fk"
+          git config user.email "172995856+dedsec1121fk@users.noreply.github.com"
+          git add -- "Apk's"
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish signed ButSystem v1.0.0 APKs"
+            git push origin HEAD:main
+          fi
+
+      - name: Publish universal signed APK as release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="ButSystem-v1.0.0"
+          OUT="/tmp/butsystem-signed"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG"               "$OUT/ButSystem-v1.0.0-universal.apk"               "$OUT/ButSystem-v1.0.0-arm64-v8a.apk"               "$OUT/ButSystem-v1.0.0-armeabi-v7a.apk"               "$OUT/ButSystem-v1.0.0-x86.apk"               "$OUT/ButSystem-v1.0.0-x86_64.apk"               "$OUT/ButSystem-v1.0.0.sha256"               --clobber
+          else
+            gh release create "$TAG"               "$OUT/ButSystem-v1.0.0-universal.apk"               "$OUT/ButSystem-v1.0.0-arm64-v8a.apk"               "$OUT/ButSystem-v1.0.0-armeabi-v7a.apk"               "$OUT/ButSystem-v1.0.0-x86.apk"               "$OUT/ButSystem-v1.0.0-x86_64.apk"               "$OUT/ButSystem-v1.0.0.sha256"               --title "ButSystem v1.0.0"               --notes "Standalone Android 8.0+ build by dedsec1121fk. Includes same-Wi-Fi access, Cloudflare HTTPS tunnel, Tor onion access, themes, and optional Android biometric login."
+          fi
