@@ -297,9 +297,36 @@ grep -qi "Profiler" /tmp/butsystem-profiler-combine.html
 SMOKE_STAGE="signed update preserves app data"
 adb install -r "$APK"
 
-# Android 35+ can briefly report the package replacement complete while the
-# previous task/process is still being torn down. Force a clean post-update
-# launch without clearing app data, then rediscover the freshly started port.
+# Android 35+ can return from install -r before PackageManager has completely
+# finished swapping the old APK/task. Wait for the package path/version to be
+# readable and stable for several consecutive checks before relaunching.
+stable_checks=0
+last_pkg_path=""
+for i in $(seq 1 60); do
+  pkg_path="$(adb shell pm path com.dedsec.butsystem 2>/dev/null | tr -d '\r' | head -n 1 || true)"
+  pkg_version="$(adb shell dumpsys package com.dedsec.butsystem 2>/dev/null \
+    | sed -n 's/.*versionName=//p' | head -n 1 | tr -d '\r' || true)"
+  if [[ "$pkg_path" == package:* ]] && [ "$pkg_version" = "$EXPECTED_VERSION" ]; then
+    if [ "$pkg_path" = "$last_pkg_path" ]; then
+      stable_checks=$((stable_checks + 1))
+    else
+      stable_checks=1
+      last_pkg_path="$pkg_path"
+    fi
+    if [ "$stable_checks" -ge 3 ]; then
+      break
+    fi
+  else
+    stable_checks=0
+  fi
+  sleep 2
+done
+if [ "$stable_checks" -lt 3 ]; then
+  echo "Updated ButSystem package did not become stable after install -r."
+  adb shell dumpsys package com.dedsec.butsystem | head -n 200 || true
+  exit 1
+fi
+
 adb shell am force-stop com.dedsec.butsystem >/dev/null 2>&1 || true
 sleep 2
 adb logcat -c >/dev/null 2>&1 || true
