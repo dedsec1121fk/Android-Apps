@@ -180,7 +180,7 @@ except Exception:
 # ---------------------------
 
 WATERMARK = ""
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.2"
 APP_AUTHOR = "dedsec1121fk"
 
 # ---------------------------
