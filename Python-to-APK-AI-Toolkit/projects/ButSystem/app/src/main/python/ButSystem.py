@@ -5740,7 +5740,7 @@ TEMPLATES["signup.html"] = r"""
         </div>
         <button class="btn btn-accent w-100 mt-3" type="submit">Send Request</button>
       </form>
-      <div class="small-muted mt-3">Your request is held until the admin approves it in the terminal.</div>
+      <div class="small-muted mt-3">Your request stays pending until the Creator or an admin accepts or declines it in Admin.</div>
     </div>
   </div>
 </div>
@@ -5985,10 +5985,57 @@ TEMPLATES["admin.html"] = r"""
 <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
   <div>
     <h3 class="mb-1">Admin</h3>
-    <div class="small-muted">Kick users (force logout), delete accounts, manage admins, </div>
+    <div class="small-muted">Accept or decline new users, manage admins, kick accounts, device access, and stored data.</div>
   </div>
   <div class="d-flex gap-2 flex-wrap">
     <a class="btn btn-ghost" href="{{ url_for('admin_logs') }}">{{ _('Logs') }}</a>
+  </div>
+</div>
+
+<div class="card-soft p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-3">
+    <div>
+      <h5 class="mb-1">New user requests</h5>
+      <div class="small-muted">Creator and admins can accept or decline accounts before they can sign in.</div>
+    </div>
+    {% if pending_signups %}
+      <span class="pill online">{{ pending_signups|length }} pending</span>
+    {% else %}
+      <span class="pill offline">0 pending</span>
+    {% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0" id="pendingSignupTable">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Requested</th>
+          <th>IP</th>
+          <th class="text-end">Decision</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in pending_signups %}
+        <tr>
+          <td><span class="mono">@{{ r.username }}</span></td>
+          <td class="small-muted">{{ r.requested_at }}</td>
+          <td class="small-muted">{{ r.requested_ip }}</td>
+          <td class="text-end">
+            <form class="d-inline" method="post" action="{{ url_for('admin_signup_approve') }}" onsubmit="return confirm('Accept @{{ r.username }} as a new user?');">
+              <input type="hidden" name="username" value="{{ r.username }}">
+              <button class="btn btn-sm btn-accent" type="submit">Accept</button>
+            </form>
+            <form class="d-inline" method="post" action="{{ url_for('admin_signup_deny') }}" onsubmit="return confirm('Decline @{{ r.username }}?');">
+              <input type="hidden" name="username" value="{{ r.username }}">
+              <button class="btn btn-sm btn-danger" type="submit">Decline</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="small-muted">No new user requests.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </div>
 
@@ -12892,6 +12939,9 @@ Returns:
     require_admin()
     conn = db_connect()
     rows = conn.execute("SELECT username, is_admin, created_at FROM users ORDER BY is_admin DESC, username ASC").fetchall()
+    pending_signups = conn.execute(
+        "SELECT id, username, requested_ip, requested_at, status FROM pending_users WHERE status='pending' ORDER BY id ASC LIMIT 300"
+    ).fetchall()
     devreq = conn.execute("SELECT id, username, device_fp, requested_ip, requested_at, status FROM device_access_requests WHERE status='pending' ORDER BY id DESC LIMIT 200").fetchall()
     conn.close()
     class Obj:
@@ -12910,7 +12960,14 @@ Returns:
     Varies.
 """
             self.__dict__.update(d)
-    return render_template("admin.html", title="Admin", users=[Obj(dict(r)) for r in rows], devreq=[Obj(dict(r)) for r in (devreq or [])], me=current_user())
+    return render_template(
+        "admin.html",
+        title="Admin",
+        users=[Obj(dict(r)) for r in rows],
+        pending_signups=[Obj(dict(r)) for r in (pending_signups or [])],
+        devreq=[Obj(dict(r)) for r in (devreq or [])],
+        me=current_user(),
+    )
 
 @app.route("/admin/logs")
 @login_required
@@ -12937,6 +12994,113 @@ def admin_logs():
     return render_template("admin_logs.html", title="Admin logs", files=files, selected_name=selected_name, selected_content=selected_content)
 
 
+
+
+@app.route("/admin/signup/approve", methods=["POST"])
+@login_required
+def admin_signup_approve():
+    """Approve a pending account request from the Creator/Admin panel."""
+    require_admin()
+    username = (request.form.get("username") or "").strip()
+    if not username:
+        flash("Signup request is missing a username.")
+        return redirect(url_for("admin_panel"))
+
+    conn = db_connect()
+    try:
+        row = conn.execute(
+            "SELECT username, pw_hash, status FROM pending_users WHERE username=?",
+            (username,),
+        ).fetchone()
+        if not row:
+            flash("Signup request not found.")
+            return redirect(url_for("admin_panel"))
+        if row["status"] != "pending":
+            flash("Signup request was already handled.")
+            return redirect(url_for("admin_panel"))
+
+        exists = conn.execute(
+            "SELECT 1 FROM users WHERE username=? LIMIT 1",
+            (username,),
+        ).fetchone()
+        if exists:
+            conn.execute(
+                "UPDATE pending_users SET status='approved' WHERE username=?",
+                (username,),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO users(username, pw_hash, is_admin, created_at) VALUES(?,?,0,?)",
+                (row["username"], row["pw_hash"], now_z()),
+            )
+            conn.execute(
+                "UPDATE pending_users SET status='approved' WHERE username=?",
+                (username,),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    user_root(username)
+    ensure_profile_row(username)
+    try:
+        set_profile(username, username, "", [])
+    except Exception:
+        pass
+    try:
+        log_security_event(
+            "admin_action",
+            detail=f"approve_signup:{username}",
+            username=current_user(),
+            level="info",
+        )
+    except Exception:
+        pass
+    flash(f"Accepted new user @{username}.")
+    return redirect(url_for("admin_panel"))
+
+
+@app.route("/admin/signup/deny", methods=["POST"])
+@login_required
+def admin_signup_deny():
+    """Decline a pending account request from the Creator/Admin panel."""
+    require_admin()
+    username = (request.form.get("username") or "").strip()
+    if not username:
+        flash("Signup request is missing a username.")
+        return redirect(url_for("admin_panel"))
+
+    conn = db_connect()
+    try:
+        row = conn.execute(
+            "SELECT status FROM pending_users WHERE username=?",
+            (username,),
+        ).fetchone()
+        if not row:
+            flash("Signup request not found.")
+            return redirect(url_for("admin_panel"))
+        if row["status"] != "pending":
+            flash("Signup request was already handled.")
+            return redirect(url_for("admin_panel"))
+        conn.execute(
+            "UPDATE pending_users SET status='denied' WHERE username=?",
+            (username,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        log_security_event(
+            "admin_action",
+            detail=f"deny_signup:{username}",
+            username=current_user(),
+            level="info",
+        )
+    except Exception:
+        pass
+    flash(f"Declined new user @{username}.")
+    return redirect(url_for("admin_panel"))
 
 
 @app.route("/admin/device_approve", methods=["POST"])
