@@ -57,6 +57,7 @@ jobs:
           cp "${universal[0]}" /tmp/butsystem-test/ButSystem.apk
 
       - name: Stage v1.0.1 signed baseline for upgrade persistence
+        if: matrix.api-level == 26
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
