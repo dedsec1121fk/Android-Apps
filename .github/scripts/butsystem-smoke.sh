@@ -383,8 +383,6 @@ curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   "$BASE/android/profiler/combine" -o /tmp/butsystem-profiler-combine.html
 grep -qi "Profiler" /tmp/butsystem-profiler-combine.html
 
-# Signed upgrade persistence was verified against v1.0.1 before the fresh v1.0.2 feature smoke.
-
 # Story image upload/read with a tiny valid PNG.
 SMOKE_STAGE="story upload"
 python3 - <<'PY'
