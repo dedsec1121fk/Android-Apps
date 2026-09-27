@@ -56,22 +56,6 @@ jobs:
           test -s "${universal[0]}"
           cp "${universal[0]}" /tmp/butsystem-test/ButSystem.apk
 
-      - name: Stage v1.0.1 signed baseline for upgrade persistence
-        if: matrix.api-level == 26
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/butsystem-baseline
-          gh release download ButSystem-v1.0.1 \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "ButSystem-v1.0.1-universal.apk" \
-            --dir /tmp/butsystem-baseline \
-            --clobber
-          test -s /tmp/butsystem-baseline/ButSystem-v1.0.1-universal.apk
-          echo "BUTSYSTEM_BASELINE_APK=/tmp/butsystem-baseline/ButSystem-v1.0.1-universal.apk" >> "$GITHUB_ENV"
-
       - name: Stage repository APK for manual run
         if: github.event_name != 'workflow_run'
         shell: bash
