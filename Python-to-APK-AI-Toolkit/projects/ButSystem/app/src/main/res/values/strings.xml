@@ -3,5 +3,5 @@
     <string name="server_channel_name">ButSystem server</string>
     <string name="server_channel_description">Keeps ButSystem available on Wi-Fi and through its worldwide private link.</string>
     <string name="app_author">dedsec1121fk</string>
-    <string name="app_version">1.0.0</string>
+    <string name="app_version">1.0.2</string>
 </resources>
