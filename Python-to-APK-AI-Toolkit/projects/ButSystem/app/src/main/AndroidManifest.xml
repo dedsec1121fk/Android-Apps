@@ -25,7 +25,7 @@
         android:theme="@style/AppTheme">
 
         <meta-data android:name="com.dedsec.butsystem.AUTHOR" android:value="dedsec1121fk" />
-        <meta-data android:name="com.dedsec.butsystem.VERSION" android:value="1.0.2" />
+        <meta-data android:name="com.dedsec.butsystem.VERSION" android:value="1.0.0" />
 
         <activity
             android:name=".MainActivity"
