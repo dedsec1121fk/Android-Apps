@@ -3,7 +3,7 @@
   "generic_ai_guide": "Python-to-APK-AI-Toolkit",
   "build_workflow": ".github/workflows/butsystem-android.yml",
   "smoke_workflow": ".github/workflows/butsystem-device-smoke.yml",
-  "release_tag": "ButSystem-v1.0.2",
+  "release_tag": "ButSystem-v1.0.0",
   "steps_for_update": [
     "Modify source under the toolkit project folder.",
     "Increase versionCode for an installable update; change versionName when releasing a new named version.",
