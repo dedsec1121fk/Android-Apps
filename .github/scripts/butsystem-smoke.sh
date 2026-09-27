@@ -228,6 +228,18 @@ PY
   grep -q "Upgrade" /tmp/butsystem-upgrade-profiler-after.html
   grep -q "Persistence" /tmp/butsystem-upgrade-profiler-after.html
 
+  # Successful login rotates the Flask session CSRF token. Read the fresh
+  # token from the authenticated page before making any post-upgrade mutation.
+  login_csrf="$(python3 - <<'PY'
+import re
+html=open("/tmp/butsystem-upgrade-profiler-after.html","r",encoding="utf-8").read()
+m=re.search(r'<meta\s+name="csrf-token"\s+content="([^"]+)"', html, re.I)
+if not m:
+    raise SystemExit("post-upgrade authenticated CSRF token missing")
+print(m.group(1))
+PY
+)"
+
   SMOKE_STAGE="signed upgrade Profiler export verification"
   curl -fsSL -L -b "$upgrade_cookie" -c "$upgrade_cookie" \
     --data-urlencode "csrf_token=$login_csrf" \
