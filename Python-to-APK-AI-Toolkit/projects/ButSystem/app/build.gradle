@@ -11,7 +11,7 @@ android {
         applicationId "com.dedsec.butsystem"
         minSdk 26
         targetSdk 36
-        versionCode 3
+        versionCode 1
         versionName "1.0.0"
         resValue "string", "app_author", "dedsec1121fk"
         resValue "string", "app_version_display", "1.0.0"
