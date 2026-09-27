@@ -61,7 +61,14 @@ with open("Python-to-APK-AI-Toolkit/projects/ButSystem/project.json", "r", encod
     print(json.load(f)["version_name"])
 PY
 )"
+EXPECTED_VERSION_CODE="$(python3 - <<'PY'
+import json
+with open("Python-to-APK-AI-Toolkit/projects/ButSystem/project.json", "r", encoding="utf-8") as f:
+    print(json.load(f)["version_code"])
+PY
+)"
 test -n "$EXPECTED_VERSION"
+test -n "$EXPECTED_VERSION_CODE"
 
 SMOKE_STAGE="APK installation"
 adb wait-for-device
@@ -71,6 +78,7 @@ adb install --no-streaming -r "$APK"
 # Package metadata and minimum runtime contract.
 adb shell dumpsys package com.dedsec.butsystem > /tmp/butsystem-package.txt
 grep -q "versionName=$EXPECTED_VERSION" /tmp/butsystem-package.txt
+grep -Eq "versionCode=$EXPECTED_VERSION_CODE([[:space:]]|$)" /tmp/butsystem-package.txt
 
 SMOKE_STAGE="app launch"
 adb shell am start -S -W \
