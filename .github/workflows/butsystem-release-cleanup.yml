@@ -1,0 +1,46 @@
+name: Cleanup ButSystem Releases
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/butsystem-release-cleanup.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove obsolete ButSystem releases and tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+
+          for tag in ButSystem-v1.0.1 ButSystem-v1.0.2; do
+            if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+              gh release delete "$tag" --repo "$repo" --yes --cleanup-tag
+            else
+              gh api --method DELETE "/repos/$repo/git/refs/tags/$tag" >/dev/null 2>&1 || true
+            fi
+          done
+
+          gh release view ButSystem-v1.0.0 --repo "$repo" >/dev/null
+
+          for tag in ButSystem-v1.0.1 ButSystem-v1.0.2; do
+            if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+              echo "Obsolete release still exists: $tag" >&2
+              exit 1
+            fi
+            if gh api "/repos/$repo/git/ref/tags/$tag" >/dev/null 2>&1; then
+              echo "Obsolete tag still exists: $tag" >&2
+              exit 1
+            fi
+          done
+
+          echo "Only ButSystem v1.0.0 remains among public ButSystem app release tags."
