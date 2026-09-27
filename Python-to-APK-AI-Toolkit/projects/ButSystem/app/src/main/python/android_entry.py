@@ -720,7 +720,7 @@ def _register_android_routes(bs):
     try:
         t = bs.TEMPLATES.get("admin.html", "")
         marker = '<div class="card-soft p-3 mt-3">\n  <h5 class="mb-2 text-danger">Danger zone</h5>'
-        if t and "android_pending_signups" not in t and marker in t:
+        if t and "admin_signup_approve" not in t and "android_pending_signups" not in t and marker in t:
             addon = r'''
 <div class="card-soft p-3 mt-3">
   <div class="d-flex justify-content-between align-items-center gap-2">
