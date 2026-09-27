@@ -11,6 +11,7 @@
   "mobile_qr_links": true,
   "profiler_zip_exchange": true,
   "signed_upgrade_data_persistence": true,
+  "creator_admin_signup_approval": true,
   "network_modes": {
     "same_wifi_without_internet": true,
     "normal_browser_worldwide_https": true,
