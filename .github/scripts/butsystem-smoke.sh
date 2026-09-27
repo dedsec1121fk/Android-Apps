@@ -295,6 +295,25 @@ curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
 grep -qi "Profiler" /tmp/butsystem-profiler-combine.html
 
 SMOKE_STAGE="signed update preserves app data"
+
+# The APK contains Python, Tor, Cloudflare and offline ML assets, so Android's
+# package replacement temporarily needs substantial free /data space. Refuse
+# to run the persistence assertion on a starved emulator, and trim disposable
+# package caches once before the update when necessary.
+DATA_FREE_KB="$(adb shell df -Pk /data 2>/dev/null | awk 'NR==2 {print $4}' | tr -d '\r' || true)"
+if [[ "$DATA_FREE_KB" =~ ^[0-9]+$ ]] && [ "$DATA_FREE_KB" -lt 1048576 ]; then
+  echo "Only $DATA_FREE_KB KB free on /data; trimming Android caches before update."
+  adb shell pm trim-caches 1G >/dev/null 2>&1 || true
+  sleep 2
+  DATA_FREE_KB="$(adb shell df -Pk /data 2>/dev/null | awk 'NR==2 {print $4}' | tr -d '\r' || true)"
+fi
+echo "Free /data before signed update: ${DATA_FREE_KB:-unknown} KB"
+if [[ "$DATA_FREE_KB" =~ ^[0-9]+$ ]] && [ "$DATA_FREE_KB" -lt 524288 ]; then
+  echo "Insufficient Android /data space for a reliable signed-update test."
+  adb shell df -h /data || true
+  exit 1
+fi
+
 adb install -r "$APK"
 
 # Android 35+ can return from install -r before PackageManager has completely
