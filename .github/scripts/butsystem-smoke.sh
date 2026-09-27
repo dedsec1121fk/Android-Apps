@@ -63,17 +63,217 @@ PY
 )"
 test -n "$EXPECTED_VERSION"
 
+BASELINE_APK="${BUTSYSTEM_BASELINE_APK:-}"
+TARGET_ALREADY_INSTALLED=0
+
+run_signed_upgrade_persistence_test() {
+  local baseline="$1"
+  local upgrade_base="http://127.0.0.1:$LOCAL_FORWARD_PORT"
+  local upgrade_cookie="/tmp/butsystem-upgrade-cookies.txt"
+  local upgrade_password
+  local upgrade_csrf
+  local login_csrf
+  local login_code
+  local setup_code
+  local profiler_code
+
+  SMOKE_STAGE="v1.0.1 baseline installation for upgrade test"
+  adb shell am force-stop com.dedsec.butsystem >/dev/null 2>&1 || true
+  adb uninstall com.dedsec.butsystem >/dev/null 2>&1 || true
+  adb logcat -c >/dev/null 2>&1 || true
+  adb install --no-streaming "$baseline"
+
+  SMOKE_STAGE="v1.0.1 baseline launch"
+  adb shell am start -S -W \
+    -a android.intent.action.MAIN \
+    -c android.intent.category.LAUNCHER \
+    -n com.dedsec.butsystem/.MainActivity >/tmp/butsystem-upgrade-baseline-launch.txt
+  forward_detected_local_server
+
+  SMOKE_STAGE="v1.0.1 baseline creator setup"
+  upgrade_password="$(python3 - <<'PY'
+import secrets
+print("U9!" + secrets.token_hex(12) + "aA")
+PY
+)"
+  rm -f "$upgrade_cookie"
+  baseline_ready=0
+  for i in $(seq 1 90); do
+    if curl -fsSL --max-time 5 "$upgrade_base/android/setup" -o /tmp/butsystem-upgrade-setup.html; then
+      if grep -q "Create Creator account" /tmp/butsystem-upgrade-setup.html; then
+        baseline_ready=1
+        break
+      fi
+    fi
+    sleep 2
+  done
+  if [ "$baseline_ready" -ne 1 ]; then
+    echo "Published v1.0.1 baseline did not reach Creator setup."
+    return 1
+  fi
+
+  curl -fsSL -c "$upgrade_cookie" "$upgrade_base/android/setup" -o /tmp/butsystem-upgrade-setup.html
+  upgrade_csrf="$(python3 - <<'PY'
+import re
+html=open("/tmp/butsystem-upgrade-setup.html","r",encoding="utf-8").read()
+m=re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+if not m:
+    raise SystemExit("upgrade setup CSRF token missing")
+print(m.group(1))
+PY
+)"
+  setup_code="$(curl -sS -o /tmp/butsystem-upgrade-setup-post.html -w '%{http_code}' \
+    -b "$upgrade_cookie" -c "$upgrade_cookie" \
+    --data-urlencode "csrf_token=$upgrade_csrf" \
+    --data-urlencode "username=upgradeadmin" \
+    --data-urlencode "password=$upgrade_password" \
+    --data-urlencode "confirm=$upgrade_password" \
+    "$upgrade_base/android/setup")"
+  case "$setup_code" in
+    302|303) ;;
+    *) echo "v1.0.1 upgrade baseline Creator setup failed: HTTP $setup_code"; return 1 ;;
+  esac
+
+  SMOKE_STAGE="v1.0.1 baseline persistence sentinel"
+  profiler_code="$(curl -sS -o /tmp/butsystem-upgrade-profiler-create.html -w '%{http_code}' \
+    -b "$upgrade_cookie" -c "$upgrade_cookie" \
+    --data-urlencode "csrf_token=$upgrade_csrf" \
+    --data-urlencode "first=Upgrade" \
+    --data-urlencode "last=Persistence" \
+    --data-urlencode "info=ButSystem signed upgrade persistence sentinel v1.0.1" \
+    "$upgrade_base/profiler/create")"
+  case "$profiler_code" in
+    302|303) ;;
+    *) echo "Could not create v1.0.1 persistence sentinel: HTTP $profiler_code"; return 1 ;;
+  esac
+  curl -fsSL -L -b "$upgrade_cookie" -c "$upgrade_cookie" \
+    "$upgrade_base/profiler" -o /tmp/butsystem-upgrade-profiler-before.html
+  grep -q "Upgrade" /tmp/butsystem-upgrade-profiler-before.html
+  grep -q "Persistence" /tmp/butsystem-upgrade-profiler-before.html
+
+  SMOKE_STAGE="signed v1.0.1 to current upgrade"
+  DATA_FREE_KB="$(adb shell df -Pk /data 2>/dev/null | awk 'NR==2 {print $4}' | tr -d '\r' || true)"
+  echo "Free /data before real signed upgrade: ${DATA_FREE_KB:-unknown} KB"
+  if [[ "$DATA_FREE_KB" =~ ^[0-9]+$ ]] && [ "$DATA_FREE_KB" -lt 1048576 ]; then
+    adb shell pm trim-caches 1G >/dev/null 2>&1 || true
+    sleep 2
+  fi
+
+  adb shell am force-stop com.dedsec.butsystem >/dev/null 2>&1 || true
+  sleep 2
+  adb install --no-streaming -r "$APK"
+
+  stable_checks=0
+  last_pkg_path=""
+  for i in $(seq 1 60); do
+    pkg_path="$(adb shell pm path com.dedsec.butsystem 2>/dev/null | tr -d '\r' | head -n 1 || true)"
+    pkg_version="$(adb shell dumpsys package com.dedsec.butsystem 2>/dev/null \
+      | sed -n 's/.*versionName=//p' | head -n 1 | tr -d '\r' || true)"
+    if [[ "$pkg_path" == package:* ]] && [ "$pkg_version" = "$EXPECTED_VERSION" ]; then
+      if [ "$pkg_path" = "$last_pkg_path" ]; then
+        stable_checks=$((stable_checks + 1))
+      else
+        stable_checks=1
+        last_pkg_path="$pkg_path"
+      fi
+      if [ "$stable_checks" -ge 4 ]; then
+        break
+      fi
+    else
+      stable_checks=0
+    fi
+    sleep 2
+  done
+  if [ "$stable_checks" -lt 4 ]; then
+    echo "Current signed ButSystem package did not stabilize after v1.0.1 upgrade."
+    adb shell dumpsys package com.dedsec.butsystem | head -n 220 || true
+    return 1
+  fi
+
+  sleep 5
+  adb shell am force-stop com.dedsec.butsystem >/dev/null 2>&1 || true
+  adb logcat -c >/dev/null 2>&1 || true
+  LOCAL_PORT=""
+  adb shell am start -S -W \
+    -a android.intent.action.MAIN \
+    -c android.intent.category.LAUNCHER \
+    -n com.dedsec.butsystem/.MainActivity >/tmp/butsystem-upgrade-current-launch.txt
+  forward_detected_local_server
+
+  SMOKE_STAGE="signed upgrade Creator login"
+  rm -f "$upgrade_cookie"
+  curl -fsSL -c "$upgrade_cookie" "$upgrade_base/login" -o /tmp/butsystem-upgrade-login.html
+  login_csrf="$(python3 - <<'PY'
+import re
+html=open("/tmp/butsystem-upgrade-login.html","r",encoding="utf-8").read()
+m=re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+if not m:
+    raise SystemExit("upgrade login CSRF token missing")
+print(m.group(1))
+PY
+)"
+  login_code="$(curl -sS -o /tmp/butsystem-upgrade-login-post.html -w '%{http_code}' \
+    -b "$upgrade_cookie" -c "$upgrade_cookie" \
+    --data-urlencode "csrf_token=$login_csrf" \
+    --data-urlencode "username=upgradeadmin" \
+    --data-urlencode "password=$upgrade_password" \
+    "$upgrade_base/login")"
+  case "$login_code" in
+    302|303) ;;
+    *) echo "Creator login failed after real signed upgrade: HTTP $login_code"; return 1 ;;
+  esac
+
+  curl -fsSL -L -b "$upgrade_cookie" -c "$upgrade_cookie" \
+    "$upgrade_base/profiler" -o /tmp/butsystem-upgrade-profiler-after.html
+  grep -q "Upgrade" /tmp/butsystem-upgrade-profiler-after.html
+  grep -q "Persistence" /tmp/butsystem-upgrade-profiler-after.html
+
+  SMOKE_STAGE="signed upgrade Profiler export verification"
+  curl -fsSL -L -b "$upgrade_cookie" -c "$upgrade_cookie" \
+    --data-urlencode "csrf_token=$login_csrf" \
+    "$upgrade_base/profiler/export" -o /tmp/Profiler-Upgrade-After.zip
+  unzip -t /tmp/Profiler-Upgrade-After.zip >/dev/null
+  unzip -p /tmp/Profiler-Upgrade-After.zip profiles.json > /tmp/butsystem-upgrade-profiles-after.json
+  grep -q "ButSystem signed upgrade persistence sentinel v1.0.1" /tmp/butsystem-upgrade-profiles-after.json
+  echo "Real signed v1.0.1 -> $EXPECTED_VERSION upgrade preserved Creator login and encrypted Profiler data."
+
+  # Reset only emulator app data so the remainder tests the current APK as a
+  # completely fresh installation. The current APK itself remains installed.
+  SMOKE_STAGE="reset current APK for fresh feature smoke"
+  adb shell am force-stop com.dedsec.butsystem >/dev/null 2>&1 || true
+  adb shell pm clear com.dedsec.butsystem >/dev/null
+  adb forward --remove "tcp:$LOCAL_FORWARD_PORT" >/dev/null 2>&1 || true
+  adb logcat -c >/dev/null 2>&1 || true
+  LOCAL_PORT=""
+  TARGET_ALREADY_INSTALLED=1
+}
+
+if [ -n "$BASELINE_APK" ]; then
+  if [ ! -s "$BASELINE_APK" ]; then
+    echo "Configured ButSystem baseline APK is missing: $BASELINE_APK"
+    exit 1
+  fi
+  run_signed_upgrade_persistence_test "$BASELINE_APK"
+fi
+
 SMOKE_STAGE="APK installation"
 adb wait-for-device
 adb logcat -c >/dev/null 2>&1 || true
-adb install -r "$APK"
+if [ "$TARGET_ALREADY_INSTALLED" -eq 0 ]; then
+  adb install --no-streaming -r "$APK"
+else
+  echo "Current signed APK is already installed after the real upgrade test."
+fi
 
 # Package metadata and minimum runtime contract.
 adb shell dumpsys package com.dedsec.butsystem > /tmp/butsystem-package.txt
 grep -q "versionName=$EXPECTED_VERSION" /tmp/butsystem-package.txt
 
 SMOKE_STAGE="app launch"
-adb shell am start -W -n com.dedsec.butsystem/.MainActivity
+adb shell am start -S -W \
+  -a android.intent.action.MAIN \
+  -c android.intent.category.LAUNCHER \
+  -n com.dedsec.butsystem/.MainActivity
 forward_detected_local_server
 
 SMOKE_STAGE="local server health check"
@@ -121,6 +321,11 @@ PY
 SECONDARY_PASSWORD="$(python3 - <<'PY'
 import secrets
 print("T8!" + secrets.token_hex(12) + "bB")
+PY
+)"
+DENIED_PASSWORD="$(python3 - <<'PY'
+import secrets
+print("D7!" + secrets.token_hex(12) + "cC")
 PY
 )"
 SMOKE_STAGE="Creator setup page"
@@ -210,11 +415,92 @@ curl -fsSL -b "$SIGNUP_COOKIE" -c "$SIGNUP_COOKIE" \
   --data-urlencode "p2=$SECONDARY_PASSWORD" \
   "$BASE/signup" -o /tmp/butsystem-signup-result.html
 
+SMOKE_STAGE="Creator Admin new-user approval UI"
+curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  "$BASE/admin" -o /tmp/butsystem-admin-pending.html
+grep -q "New user requests" /tmp/butsystem-admin-pending.html
+grep -q "@smokeuser" /tmp/butsystem-admin-pending.html
+grep -q "/admin/signup/approve" /tmp/butsystem-admin-pending.html
+grep -q "/admin/signup/deny" /tmp/butsystem-admin-pending.html
+
 SMOKE_STAGE="secondary user approval"
 curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   --data-urlencode "csrf_token=$CSRF" \
   --data-urlencode "username=smokeuser" \
-  "$BASE/android/admin/signups/approve" -o /tmp/butsystem-approve-result.html
+  "$BASE/admin/signup/approve" -o /tmp/butsystem-approve-result.html
+grep -q "Accepted new user @smokeuser" /tmp/butsystem-approve-result.html
+
+SMOKE_STAGE="secondary approved-user login"
+APPROVED_COOKIE="/tmp/butsystem-approved-user-cookies.txt"
+curl -fsSL -c "$APPROVED_COOKIE" "$BASE/login" -o /tmp/butsystem-approved-login.html
+APPROVED_CSRF="$(python3 - <<'PY'
+import re
+html=open("/tmp/butsystem-approved-login.html","r",encoding="utf-8").read()
+m=re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+if not m:
+    raise SystemExit("approved-user login CSRF missing")
+print(m.group(1))
+PY
+)"
+APPROVED_CODE="$(curl -sS -o /tmp/butsystem-approved-login-post.html -w '%{http_code}' \
+  -b "$APPROVED_COOKIE" -c "$APPROVED_COOKIE" \
+  --data-urlencode "csrf_token=$APPROVED_CSRF" \
+  --data-urlencode "username=smokeuser" \
+  --data-urlencode "password=$SECONDARY_PASSWORD" \
+  "$BASE/login")"
+case "$APPROVED_CODE" in 302|303) ;; *) echo "Accepted user could not login: HTTP $APPROVED_CODE"; exit 1 ;; esac
+
+SMOKE_STAGE="declined user signup"
+DENIED_COOKIE="/tmp/butsystem-denied-user-cookies.txt"
+curl -fsSL -c "$DENIED_COOKIE" "$BASE/signup" -o /tmp/butsystem-denied-signup.html
+DENIED_SIGNUP_CSRF="$(python3 - <<'PY'
+import re
+html=open("/tmp/butsystem-denied-signup.html","r",encoding="utf-8").read()
+m=re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+if not m:
+    raise SystemExit("declined-user signup CSRF missing")
+print(m.group(1))
+PY
+)"
+curl -fsSL -L -b "$DENIED_COOKIE" -c "$DENIED_COOKIE" \
+  --data-urlencode "csrf_token=$DENIED_SIGNUP_CSRF" \
+  --data-urlencode "u1=declineduser" \
+  --data-urlencode "u2=declineduser" \
+  --data-urlencode "p1=$DENIED_PASSWORD" \
+  --data-urlencode "p2=$DENIED_PASSWORD" \
+  "$BASE/signup" -o /tmp/butsystem-denied-signup-result.html
+
+SMOKE_STAGE="Creator Admin decline new user"
+curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  "$BASE/admin" -o /tmp/butsystem-admin-denied-pending.html
+grep -q "@declineduser" /tmp/butsystem-admin-denied-pending.html
+curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+  --data-urlencode "csrf_token=$CSRF" \
+  --data-urlencode "username=declineduser" \
+  "$BASE/admin/signup/deny" -o /tmp/butsystem-deny-result.html
+grep -q "Declined new user @declineduser" /tmp/butsystem-deny-result.html
+
+SMOKE_STAGE="declined user remains blocked"
+rm -f "$DENIED_COOKIE"
+curl -fsSL -c "$DENIED_COOKIE" "$BASE/login" -o /tmp/butsystem-denied-login.html
+DENIED_LOGIN_CSRF="$(python3 - <<'PY'
+import re
+html=open("/tmp/butsystem-denied-login.html","r",encoding="utf-8").read()
+m=re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+if not m:
+    raise SystemExit("declined-user login CSRF missing")
+print(m.group(1))
+PY
+)"
+DENIED_LOGIN_CODE="$(curl -sS -o /tmp/butsystem-denied-login-post.html -w '%{http_code}' \
+  -b "$DENIED_COOKIE" -c "$DENIED_COOKIE" \
+  --data-urlencode "csrf_token=$DENIED_LOGIN_CSRF" \
+  --data-urlencode "username=declineduser" \
+  --data-urlencode "password=$DENIED_PASSWORD" \
+  "$BASE/login")"
+test "$DENIED_LOGIN_CODE" = "200"
+grep -q "Invalid credentials" /tmp/butsystem-denied-login-post.html
+echo "Creator/Admin accept and decline flow passed."
 
 # Direct message to the newly approved user.
 SMOKE_STAGE="direct messaging"
@@ -294,120 +580,7 @@ curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
   "$BASE/android/profiler/combine" -o /tmp/butsystem-profiler-combine.html
 grep -qi "Profiler" /tmp/butsystem-profiler-combine.html
 
-SMOKE_STAGE="signed update preserves app data"
-
-# The APK contains Python, Tor, Cloudflare and offline ML assets, so Android's
-# package replacement temporarily needs substantial free /data space. Refuse
-# to run the persistence assertion on a starved emulator, and trim disposable
-# package caches once before the update when necessary.
-DATA_FREE_KB="$(adb shell df -Pk /data 2>/dev/null | awk 'NR==2 {print $4}' | tr -d '\r' || true)"
-if [[ "$DATA_FREE_KB" =~ ^[0-9]+$ ]] && [ "$DATA_FREE_KB" -lt 1048576 ]; then
-  echo "Only $DATA_FREE_KB KB free on /data; trimming Android caches before update."
-  adb shell pm trim-caches 1G >/dev/null 2>&1 || true
-  sleep 2
-  DATA_FREE_KB="$(adb shell df -Pk /data 2>/dev/null | awk 'NR==2 {print $4}' | tr -d '\r' || true)"
-fi
-echo "Free /data before signed update: ${DATA_FREE_KB:-unknown} KB"
-if [[ "$DATA_FREE_KB" =~ ^[0-9]+$ ]] && [ "$DATA_FREE_KB" -lt 524288 ]; then
-  echo "Insufficient Android /data space for a reliable signed-update test."
-  adb shell df -h /data || true
-  exit 1
-fi
-
-# Stop the running Python/Tor/Cloudflare process before replacing the APK.
-# This mirrors a clean application update and avoids Android 35+ racing a
-# package replacement against a large active native/Python process.
-adb shell am force-stop com.dedsec.butsystem >/dev/null 2>&1 || true
-sleep 2
-
-# Non-streaming install is more reliable for this large universal APK on newer
-# Android versions. -r preserves the package's existing app-private data.
-adb install --no-streaming -r "$APK"
-
-# Android 35+ can return from install -r before PackageManager has completely
-# finished swapping the old APK/task. Wait for the package path/version to be
-# readable and stable for several consecutive checks before relaunching.
-stable_checks=0
-last_pkg_path=""
-for i in $(seq 1 60); do
-  pkg_path="$(adb shell pm path com.dedsec.butsystem 2>/dev/null | tr -d '\r' | head -n 1 || true)"
-  pkg_version="$(adb shell dumpsys package com.dedsec.butsystem 2>/dev/null \
-    | sed -n 's/.*versionName=//p' | head -n 1 | tr -d '\r' || true)"
-  if [[ "$pkg_path" == package:* ]] && [ "$pkg_version" = "$EXPECTED_VERSION" ]; then
-    if [ "$pkg_path" = "$last_pkg_path" ]; then
-      stable_checks=$((stable_checks + 1))
-    else
-      stable_checks=1
-      last_pkg_path="$pkg_path"
-    fi
-    if [ "$stable_checks" -ge 3 ]; then
-      break
-    fi
-  else
-    stable_checks=0
-  fi
-  sleep 2
-done
-if [ "$stable_checks" -lt 3 ]; then
-  echo "Updated ButSystem package did not become stable after install -r."
-  adb shell dumpsys package com.dedsec.butsystem | head -n 200 || true
-  exit 1
-fi
-
-adb shell am force-stop com.dedsec.butsystem >/dev/null 2>&1 || true
-sleep 2
-adb logcat -c >/dev/null 2>&1 || true
-adb shell am start -W -n com.dedsec.butsystem/.MainActivity >/tmp/butsystem-relaunch.txt
-forward_detected_local_server
-
-# Authenticate again after the update instead of relying on an in-memory
-# WebView/session cookie. This proves the Creator account, encryption keys and
-# Profiler database content survived the signed package replacement itself.
-UPDATE_COOKIE="/tmp/butsystem-update-cookies.txt"
-curl -fsSL -c "$UPDATE_COOKIE" "$BASE/login" -o /tmp/butsystem-update-login.html
-UPDATE_CSRF="$(python3 - <<'PY'
-import re
-html = open("/tmp/butsystem-update-login.html", "r", encoding="utf-8").read()
-m = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
-if not m:
-    raise SystemExit("CSRF token not found after signed update")
-print(m.group(1))
-PY
-)"
-UPDATE_LOGIN_CODE="$(curl -sS -o /tmp/butsystem-update-login-post.html -w '%{http_code}' \
-  -b "$UPDATE_COOKIE" -c "$UPDATE_COOKIE" \
-  --data-urlencode "csrf_token=$UPDATE_CSRF" \
-  --data-urlencode "username=smokeadmin" \
-  --data-urlencode "password=$SMOKE_PASSWORD" \
-  "$BASE/login")"
-case "$UPDATE_LOGIN_CODE" in
-  302|303) ;;
-  *)
-    echo "Creator login failed after signed update: HTTP $UPDATE_LOGIN_CODE"
-    cat /tmp/butsystem-update-login-post.html || true
-    exit 1
-    ;;
-esac
-
-persist_ok=0
-for i in $(seq 1 45); do
-  if curl -fsSL -L --max-time 5 -b "$UPDATE_COOKIE" -c "$UPDATE_COOKIE" \
-      "$BASE/profiler" -o /tmp/butsystem-profiler-after-update.html; then
-    if grep -q "Smoke" /tmp/butsystem-profiler-after-update.html \
-        && grep -q "Profile" /tmp/butsystem-profiler-after-update.html \
-        && grep -q "Android profiler smoke content" /tmp/butsystem-profiler-after-update.html; then
-      persist_ok=1
-      break
-    fi
-  fi
-  sleep 2
-done
-if [ "$persist_ok" -ne 1 ]; then
-  echo "ButSystem Creator/Profile data did not survive signed APK update."
-  adb logcat -d | tail -n 1200
-  exit 1
-fi
-echo "Signed update preserved Creator account and Profiler data."
+# Signed upgrade persistence was verified against v1.0.1 before the fresh v1.0.2 feature smoke.
 
 # Story image upload/read with a tiny valid PNG.
 SMOKE_STAGE="story upload"
