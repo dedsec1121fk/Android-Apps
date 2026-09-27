@@ -295,10 +295,21 @@ curl -fsSL -L -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
 grep -qi "Profiler" /tmp/butsystem-profiler-combine.html
 
 SMOKE_STAGE="signed update preserves app data"
-adb logcat -c >/dev/null 2>&1 || true
 adb install -r "$APK"
 adb shell am start -W -n com.dedsec.butsystem/.MainActivity >/tmp/butsystem-relaunch.txt
-forward_detected_local_server
+
+# The package update may keep the server process/port alive on newer Android,
+# or restart it on older Android. Reuse the already verified runtime port first,
+# then fall back to fresh log discovery if necessary.
+adb forward --remove "tcp:$LOCAL_FORWARD_PORT" >/dev/null 2>&1 || true
+if [[ "$LOCAL_PORT" =~ ^[0-9]+$ ]]; then
+  adb forward "tcp:$LOCAL_FORWARD_PORT" "tcp:$LOCAL_PORT" >/dev/null
+fi
+if ! curl -fsSL --max-time 5 "http://127.0.0.1:$LOCAL_FORWARD_PORT/android/status" \
+    -o /tmp/butsystem-after-update-status.json; then
+  forward_detected_local_server
+fi
+
 persist_ok=0
 for i in $(seq 1 90); do
   if curl -fsSL -L --max-time 5 -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
