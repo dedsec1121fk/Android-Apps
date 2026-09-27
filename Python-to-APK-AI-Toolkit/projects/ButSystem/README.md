@@ -2,7 +2,7 @@
 
 Standalone Android port of ButSystem.
 
-- Version: **1.0.1**
+- Version: **1.0.2**
 - Author: **dedsec1121fk**
 - Minimum Android: **8.0 / API 26**
 - Target SDK: **36**
@@ -19,6 +19,7 @@ Standalone Android port of ButSystem.
 - Android-native camera, microphone, location, upload and download permission bridges.
 - Mobile Links page beside the app logo with live QR codes for same-Wi-Fi, Cloudflare HTTPS and Tor access.
 - Profiler ZIP export/import uses Android downloads and the system file picker for device-to-device exchange.
+- Creator/Admin account approval: new signup requests remain pending until an admin accepts or declines them from the Admin page.
 - Android fingerprint / face login when the device supports and has enrolled biometrics.
 - Biometric bearer tokens are stored encrypted with Android Keystore; the server stores only token hashes.
 - ButSystem light/white mode, dark mode, system mode, all saved UI theme presets, accent choices and font choices from the original Python application.
