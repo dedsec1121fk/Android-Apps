@@ -2,7 +2,7 @@
 
 Standalone Android port of ButSystem.
 
-- Version: **1.0.2**
+- Version: **1.0.0**
 - Author: **dedsec1121fk**
 - Minimum Android: **8.0 / API 26**
 - Target SDK: **36**
