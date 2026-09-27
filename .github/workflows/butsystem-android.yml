@@ -17,8 +17,8 @@ on:
 
 env:
   PROJECT_DIR: Python-to-APK-AI-Toolkit/projects/ButSystem
-  APP_VERSION: 1.0.1
-  APP_VERSION_CODE: 2
+  APP_VERSION: 1.0.2
+  APP_VERSION_CODE: 3
   APP_AUTHOR: dedsec1121fk
   PACKAGE_NAME: com.dedsec.butsystem
 
@@ -291,6 +291,7 @@ jobs:
             "mobile_qr_links": true,
             "profiler_zip_exchange": true,
             "signed_upgrade_data_persistence": true,
+            "creator_admin_signup_approval": true,
             "network_modes": {
               "same_wifi_without_internet": true,
               "normal_browser_worldwide_https": true,
@@ -315,7 +316,7 @@ jobs:
             "build_validation": ["Python py_compile", "Gradle release assemble", "ZIP integrity", "apksigner verification", "package/version/minSdk checks", "cloudflared ABI checks"],
             "runtime_workflow": ".github/workflows/butsystem-device-smoke.yml",
             "runtime_targets": ["Android API 26", "Android API 36"],
-            "runtime_checks": ["signed APK installation", "activity launch", "embedded Flask health", "first-run UI", "theme assets", "offline MediaPipe assets", "Cloudflare URL creation", "Cloudflare end-to-end HTTPS", "Tor v3 onion readiness", "fatal crash detection"],
+            "runtime_checks": ["v1.0.1 to current signed upgrade with data persistence", "new-user accept/decline", "signed APK installation", "activity launch", "embedded Flask health", "first-run UI", "theme assets", "offline MediaPipe assets", "Cloudflare URL creation", "Cloudflare end-to-end HTTPS", "Tor v3 onion readiness", "fatal crash detection"],
             "hardware_note": "Fingerprint/face, physical cameras, microphones, GPS and OEM battery policies still require real-device acceptance testing."
           }
           EOF
