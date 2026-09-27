@@ -314,7 +314,15 @@ if [[ "$DATA_FREE_KB" =~ ^[0-9]+$ ]] && [ "$DATA_FREE_KB" -lt 524288 ]; then
   exit 1
 fi
 
-adb install -r "$APK"
+# Stop the running Python/Tor/Cloudflare process before replacing the APK.
+# This mirrors a clean application update and avoids Android 35+ racing a
+# package replacement against a large active native/Python process.
+adb shell am force-stop com.dedsec.butsystem >/dev/null 2>&1 || true
+sleep 2
+
+# Non-streaming install is more reliable for this large universal APK on newer
+# Android versions. -r preserves the package's existing app-private data.
+adb install --no-streaming -r "$APK"
 
 # Android 35+ can return from install -r before PackageManager has completely
 # finished swapping the old APK/task. Wait for the package path/version to be
@@ -352,12 +360,42 @@ adb logcat -c >/dev/null 2>&1 || true
 adb shell am start -W -n com.dedsec.butsystem/.MainActivity >/tmp/butsystem-relaunch.txt
 forward_detected_local_server
 
+# Authenticate again after the update instead of relying on an in-memory
+# WebView/session cookie. This proves the Creator account, encryption keys and
+# Profiler database content survived the signed package replacement itself.
+UPDATE_COOKIE="/tmp/butsystem-update-cookies.txt"
+curl -fsSL -c "$UPDATE_COOKIE" "$BASE/login" -o /tmp/butsystem-update-login.html
+UPDATE_CSRF="$(python3 - <<'PY'
+import re
+html = open("/tmp/butsystem-update-login.html", "r", encoding="utf-8").read()
+m = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+if not m:
+    raise SystemExit("CSRF token not found after signed update")
+print(m.group(1))
+PY
+)"
+UPDATE_LOGIN_CODE="$(curl -sS -o /tmp/butsystem-update-login-post.html -w '%{http_code}' \
+  -b "$UPDATE_COOKIE" -c "$UPDATE_COOKIE" \
+  --data-urlencode "csrf_token=$UPDATE_CSRF" \
+  --data-urlencode "username=smokeadmin" \
+  --data-urlencode "password=$SMOKE_PASSWORD" \
+  "$BASE/login")"
+case "$UPDATE_LOGIN_CODE" in
+  302|303) ;;
+  *)
+    echo "Creator login failed after signed update: HTTP $UPDATE_LOGIN_CODE"
+    cat /tmp/butsystem-update-login-post.html || true
+    exit 1
+    ;;
+esac
+
 persist_ok=0
-for i in $(seq 1 90); do
-  if curl -fsSL -L --max-time 5 -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+for i in $(seq 1 45); do
+  if curl -fsSL -L --max-time 5 -b "$UPDATE_COOKIE" -c "$UPDATE_COOKIE" \
       "$BASE/profiler" -o /tmp/butsystem-profiler-after-update.html; then
     if grep -q "Smoke" /tmp/butsystem-profiler-after-update.html \
-        && grep -q "Profile" /tmp/butsystem-profiler-after-update.html; then
+        && grep -q "Profile" /tmp/butsystem-profiler-after-update.html \
+        && grep -q "Android profiler smoke content" /tmp/butsystem-profiler-after-update.html; then
       persist_ok=1
       break
     fi
@@ -365,10 +403,11 @@ for i in $(seq 1 90); do
   sleep 2
 done
 if [ "$persist_ok" -ne 1 ]; then
-  echo "ButSystem data did not survive signed APK reinstall/update."
+  echo "ButSystem Creator/Profile data did not survive signed APK update."
   adb logcat -d | tail -n 1200
   exit 1
 fi
+echo "Signed update preserved Creator account and Profiler data."
 
 # Story image upload/read with a tiny valid PNG.
 SMOKE_STAGE="story upload"
