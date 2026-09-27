@@ -190,7 +190,55 @@ PY
     return 1
   fi
 
-  sleep 5
+  # Android 15/16 emulator images can retain stale PackageManager/resource
+  # caches immediately after replacing a large APK. A real device update must
+  # remain valid across a reboot anyway, so reboot newer Android versions here
+  # before relaunching. This preserves /data/user/0/com.dedsec.butsystem and
+  # makes the persistence assertion stronger rather than bypassing it.
+  sdk_level="$(adb shell getprop ro.build.version.sdk | tr -d '\r' || true)"
+  if [[ "$sdk_level" =~ ^[0-9]+$ ]] && [ "$sdk_level" -ge 35 ]; then
+    SMOKE_STAGE="post-upgrade Android reboot"
+    echo "Rebooting Android API $sdk_level after signed package replacement."
+    adb reboot
+    adb wait-for-device
+    boot_ok=0
+    for i in $(seq 1 120); do
+      booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+      if [ "$booted" = "1" ]; then
+        boot_ok=1
+        break
+      fi
+      sleep 2
+    done
+    if [ "$boot_ok" -ne 1 ]; then
+      echo "Android did not finish rebooting after signed ButSystem upgrade."
+      return 1
+    fi
+    sleep 8
+  else
+    sleep 5
+  fi
+
+  # Verify PackageManager resolves the updated launcher after any reboot before
+  # starting the application. This catches incomplete package replacement.
+  resolve_ok=0
+  for i in $(seq 1 30); do
+    resolved="$(adb shell cmd package resolve-activity --brief \
+      -a android.intent.action.MAIN \
+      -c android.intent.category.LAUNCHER \
+      com.dedsec.butsystem 2>/dev/null | tr -d '\r' | tail -n 1 || true)"
+    if [[ "$resolved" == *"com.dedsec.butsystem/.MainActivity"* ]]; then
+      resolve_ok=1
+      break
+    fi
+    sleep 2
+  done
+  if [ "$resolve_ok" -ne 1 ]; then
+    echo "Updated ButSystem launcher did not resolve after package replacement."
+    adb shell dumpsys package com.dedsec.butsystem | head -n 220 || true
+    return 1
+  fi
+
   adb shell am force-stop com.dedsec.butsystem >/dev/null 2>&1 || true
   adb logcat -c >/dev/null 2>&1 || true
   LOCAL_PORT=""
