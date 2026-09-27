@@ -57,7 +57,6 @@ jobs:
           cp "${universal[0]}" /tmp/butsystem-test/ButSystem.apk
 
       - name: Stage v1.0.1 signed baseline for upgrade persistence
-        if: github.event_name == 'workflow_run'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
