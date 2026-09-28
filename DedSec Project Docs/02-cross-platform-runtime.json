@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "title": "Cross-platform runtime rules",
+  "supported_platforms": {
+    "termux": {
+      "python_environment": "Use Termux native Python/packages; do not create the desktop project .venv.",
+      "downloads": "Prefer ~/storage/downloads when storage access is configured; otherwise use the platform-resolved Android Downloads location.",
+      "shell_startup": [
+        "Termux bash.bashrc where applicable",
+        "user shell startup files only when the feature explicitly needs them"
+      ],
+      "android_specific_features": "May use Termux/Android integrations when the script is explicitly Android-only."
+    },
+    "ubuntu": {
+      "python_environment": "Use the project-local .venv created/maintained by Setup.sh.",
+      "downloads": "Use XDG Downloads; fallback to ~/Downloads.",
+      "shell_startup": "Use the active Bash/Zsh startup file."
+    },
+    "kali_linux": {
+      "python_environment": "Use the project-local .venv created/maintained by Setup.sh.",
+      "downloads": "Use XDG Downloads; fallback to ~/Downloads.",
+      "shell_startup": "Prefer ~/.zshrc when Zsh is active, otherwise ~/.bashrc."
+    },
+    "linux_mint": {
+      "python_environment": "Use the project-local .venv created/maintained by Setup.sh.",
+      "downloads": "Use XDG Downloads; fallback to ~/Downloads.",
+      "shell_startup": "Use the active Bash/Zsh startup file."
+    }
+  },
+  "required_flow": [
+    "Run bash Setup.sh for initial setup or repair.",
+    "Launch with ./Run.sh.",
+    "Use bash Setup.sh --update-only for dependency refresh without opening the menu."
+  ],
+  "compatibility_rules": [
+    "Resolve paths at runtime; do not assume /data/data, /storage/emulated/0, or one fixed home directory in shared code.",
+    "Use the same Python interpreter/environment selected by the launcher.",
+    "Do not replace distro-managed Python packages globally on Ubuntu, Kali Linux, or Linux Mint.",
+    "Android-only utilities can remain visible on desktop if they clearly explain that the feature is not applicable there.",
+    "When adding a dependency, update Setup.sh and validation logic for all supported platforms."
+  ]
+}
