@@ -161,9 +161,10 @@ github_ok=0
 for _ in $(seq 1 6); do
   if adb shell uiautomator dump /sdcard/dms-github.xml >/dev/null 2>&1 &&
      adb pull /sdcard/dms-github.xml "$OUT/github.xml" >/dev/null 2>&1; then
-    if grep -q "Connect with verification code" "$OUT/github.xml" &&
-       grep -q "Get verification code" "$OUT/github.xml" &&
-       grep -q "One-time OAuth setup" "$OUT/github.xml"; then
+    if grep -q "Set up verification once" "$OUT/github.xml" &&
+       grep -q "Open GitHub Developer settings" "$OUT/github.xml" &&
+       grep -q "Save & get code" "$OUT/github.xml" &&
+       grep -q "GitHub App / OAuth App Client ID" "$OUT/github.xml"; then
       github_ok=1
       break
     fi
@@ -171,7 +172,7 @@ for _ in $(seq 1 6); do
   sleep 0.5
 done
 if [ "$github_ok" -ne 1 ]; then
-  echo "GitHub verification-code screen did not render after menu navigation." >&2
+  echo "GitHub verification setup screen did not render after menu navigation." >&2
   test -f "$OUT/github.xml" && cat "$OUT/github.xml" >&2 || true
   exit 1
 fi
