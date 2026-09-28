@@ -71,7 +71,7 @@ menu_xy="$(python3 - "$OUT/main.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET, re
 root=ET.parse(sys.argv[1]).getroot()
 for n in root.iter("node"):
-    if n.attrib.get("content-desc")=="Open menu" or n.attrib.get("text")=="☰":
+    if n.attrib.get("content-desc")=="Open menu" or n.attrib.get("text") in ("☰","Open menu"):
         m=re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', n.attrib.get("bounds",""))
         if m:
             x1,y1,x2,y2=map(int,m.groups())
