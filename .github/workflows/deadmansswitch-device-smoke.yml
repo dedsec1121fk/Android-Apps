@@ -102,3 +102,13 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
           script: bash .github/scripts/deadmansswitch-smoke.sh
+
+      - name: Upload smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeadMansSwitch-smoke-api-${{ matrix.api-level }}
+          path: |
+            /tmp/dms-smoke/*.png
+            /tmp/dms-smoke/*.txt
+          if-no-files-found: warn
