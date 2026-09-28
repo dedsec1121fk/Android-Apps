@@ -120,12 +120,27 @@ if [ -z "$menu_xy" ]; then
   exit 1
 fi
 adb shell input tap $menu_xy
-sleep 0.5
-adb shell uiautomator dump /sdcard/dms-menu.xml >/dev/null 2>&1
-adb pull /sdcard/dms-menu.xml "$OUT/menu.xml" >/dev/null 2>&1
-for label in "Home" "GitHub" "Appearance" "I Need Help Setup" "Personal Details" "Files" "Tools"; do
-  grep -q "text=\"$label\"" "$OUT/menu.xml"
+sleep 0.8
+menu_ok=0
+for _ in $(seq 1 6); do
+  if adb shell uiautomator dump /sdcard/dms-menu.xml >/dev/null 2>&1 &&
+     adb pull /sdcard/dms-menu.xml "$OUT/menu.xml" >/dev/null 2>&1; then
+    all_labels=1
+    for label in "Home" "GitHub" "Appearance" "I Need Help Setup" "Personal Details" "Files" "Tools"; do
+      if ! grep -q "text=\"$label\"" "$OUT/menu.xml"; then all_labels=0; fi
+    done
+    if [ "$all_labels" -eq 1 ]; then
+      menu_ok=1
+      break
+    fi
+  fi
+  sleep 0.5
 done
+if [ "$menu_ok" -ne 1 ]; then
+  echo "Burger drawer did not expose all navigation items." >&2
+  test -f "$OUT/menu.xml" && cat "$OUT/menu.xml" >&2 || true
+  exit 1
+fi
 
 github_xy="$(python3 - "$OUT/menu.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET, re
@@ -141,12 +156,25 @@ PY
 )"
 test -n "$github_xy"
 adb shell input tap $github_xy
-sleep 0.6
-adb shell uiautomator dump /sdcard/dms-github.xml >/dev/null 2>&1
-adb pull /sdcard/dms-github.xml "$OUT/github.xml" >/dev/null 2>&1
-grep -q "Connect with verification code" "$OUT/github.xml"
-grep -q "Get verification code" "$OUT/github.xml"
-grep -q "One-time OAuth setup" "$OUT/github.xml"
+sleep 0.8
+github_ok=0
+for _ in $(seq 1 6); do
+  if adb shell uiautomator dump /sdcard/dms-github.xml >/dev/null 2>&1 &&
+     adb pull /sdcard/dms-github.xml "$OUT/github.xml" >/dev/null 2>&1; then
+    if grep -q "Connect with verification code" "$OUT/github.xml" &&
+       grep -q "Get verification code" "$OUT/github.xml" &&
+       grep -q "One-time OAuth setup" "$OUT/github.xml"; then
+      github_ok=1
+      break
+    fi
+  fi
+  sleep 0.5
+done
+if [ "$github_ok" -ne 1 ]; then
+  echo "GitHub verification-code screen did not render after menu navigation." >&2
+  test -f "$OUT/github.xml" && cat "$OUT/github.xml" >&2 || true
+  exit 1
+fi
 adb exec-out screencap -p >"$OUT/github-screen.png" || true
 test -s "$OUT/github-screen.png"
 
