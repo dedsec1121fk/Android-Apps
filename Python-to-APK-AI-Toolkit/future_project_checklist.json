@@ -2,7 +2,7 @@
   "intake": [
     "Original Python source attached or accessible.",
     "App name/package/version/author confirmed.",
-    "Launcher/splash artwork available.",
+    "Launcher and loading/splash artwork available.",
     "Minimum Android version confirmed.",
     "Which features must work offline vs online identified.",
     "Whether public worldwide access is required identified."
@@ -14,14 +14,16 @@
     "Map terminal interaction to UI.",
     "Add permission bridges.",
     "Add persistent service only if needed.",
-    "Add offline assets for core features."
+    "Add offline assets for core features.",
+    "Add an immediate loading/splash screen before expensive runtime or WebView initialization."
   ],
   "release": [
     "Build all required ABIs.",
     "Sign with persistent certificate.",
     "Verify signature.",
+    "Verify loading screen appears before the main UI/runtime is ready.",
     "Run emulator smoke tests.",
     "Run at least one real-device acceptance test for hardware-dependent features.",
-    "Publish only the final signed artifact and maintenance metadata in the app's top-level folder."
+    "Publish only the final signed artifact and maintenance metadata in APPS/<AppName>/."
   ]
 }
