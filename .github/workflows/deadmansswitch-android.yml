@@ -41,6 +41,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -f "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
+          test -f "$PROJECT_DIR/app/src/main/assets/index.html"
+          test -f "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
           ! grep -Rni --include='*.html' 'Termux' "$PROJECT_DIR/app/src/main/assets"
           grep -q 'github_device_start_json' "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
           grep -q 'Dark Purple' "$PROJECT_DIR/app/src/main/assets/index.html"
@@ -66,7 +69,15 @@ jobs:
           grep -q 'LOADING_SCREEN_HIDDEN visible_ms' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
           grep -q 'pendingQuickNotification = true' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
           grep -q 'requestCode == REQ_NOTIFY && pendingQuickNotification' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          ! grep -A2 'readIntentAction(getIntent())' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java" | grep -q 'requestNotificationPermissionIfNeeded'
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p=Path(os.environ["PROJECT_DIR"]) / "app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
+          s=p.read_text(encoding="utf-8")
+          pos=s.find("readIntentAction(getIntent())")
+          assert pos >= 0
+          assert "requestNotificationPermissionIfNeeded" not in s[pos:pos+240], "notification permission must not interrupt startup"
+          PY
           python3 -m py_compile "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
 
       - name: Validate inline JavaScript syntax
