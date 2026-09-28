@@ -7,6 +7,39 @@ ACTIVITY="$PKG/.MainActivity"
 OUT="/tmp/dms-smoke"
 mkdir -p "$OUT"
 
+dismiss_system_ui_dialog() {
+  # API 36 emulators occasionally surface an emulator/SystemUI ANR dialog while
+  # the tested app itself remains healthy. Dismiss "Wait" and continue testing
+  # the app instead of treating the emulator's System UI as an app failure.
+  for _ in 1 2 3; do
+    if ! adb shell uiautomator dump /sdcard/dms-system-ui.xml >/dev/null 2>&1; then
+      return 0
+    fi
+    adb pull /sdcard/dms-system-ui.xml "$OUT/system-ui.xml" >/dev/null 2>&1 || return 0
+    if ! grep -q "System UI isn't responding" "$OUT/system-ui.xml"; then
+      return 0
+    fi
+    wait_xy="$(python3 - "$OUT/system-ui.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET, re
+root=ET.parse(sys.argv[1]).getroot()
+for n in root.iter("node"):
+    if n.attrib.get("text")=="Wait":
+        m=re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', n.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2=map(int,m.groups())
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+PY
+)"
+    if [ -n "$wait_xy" ]; then
+      adb shell input tap $wait_xy
+      sleep 1
+    else
+      return 0
+    fi
+  done
+}
+
 test -s "$APK"
 adb install -r "$APK" >/dev/null
 adb shell pm clear "$PKG" >/dev/null || true
@@ -46,6 +79,8 @@ grep -q "$PKG/.MainActivity" "$OUT/activities.txt"
 
 adb exec-out screencap -p >"$OUT/main-screen.png" || true
 test -s "$OUT/main-screen.png"
+
+dismiss_system_ui_dialog
 
 # Verify real UI content through accessibility when available. Older WebView /
 # emulator combinations may need a couple retries before exposing the DOM.
