@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "title": "Git update, release, and packaging rules",
+  "update_rules": [
+    "Treat the canonical DedSec main branch as the primary source of truth.",
+    "Use git pull/update only after checking for local changes which could be overwritten.",
+    "When generating a clean public package, use a fresh clone or a clean staging directory so local caches, build artifacts, credentials, and unrelated files are not published.",
+    "Commit only intended files; do not use broad force-add patterns which can accidentally include secrets.",
+    "Push only after project checks pass.",
+    "If an update process modifies shell startup files or user configuration, keep that step separate from repository source changes."
+  ],
+  "backup_update_sources": "Settings may support a configured secondary update source/mirror; do not hard-code a replacement mirror in maintenance docs. Read current Settings.py.",
+  "packaging_exclusions": [
+    ".git internals when producing a portable project archive",
+    ".venv and regenerable caches unless the packaging format explicitly requires them",
+    "credentials, tokens, cookies, SSH private keys, keystores, .env secrets, recovery data",
+    "device-specific temporary files"
+  ],
+  "release_checks": [
+    "Syntax/compile checks",
+    "Cross-platform launcher checks",
+    "Documentation parity",
+    "No secrets or private data in staged files",
+    "Expected file inventory only"
+  ]
+}
