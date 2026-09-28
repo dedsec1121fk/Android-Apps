@@ -66,6 +66,55 @@ if [ "$ui_ok" -ne 1 ]; then
   exit 1
 fi
 
+# Verify the bubble tabs were replaced by a working burger drawer.
+menu_xy="$(python3 - "$OUT/main.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET, re
+root=ET.parse(sys.argv[1]).getroot()
+for n in root.iter("node"):
+    if n.attrib.get("content-desc")=="Open menu" or n.attrib.get("text")=="☰":
+        m=re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', n.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2=map(int,m.groups())
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+PY
+)"
+if [ -z "$menu_xy" ]; then
+  echo "Burger menu button was not exposed to Android accessibility." >&2
+  cat "$OUT/main.xml" >&2
+  exit 1
+fi
+adb shell input tap $menu_xy
+sleep 0.5
+adb shell uiautomator dump /sdcard/dms-menu.xml >/dev/null 2>&1
+adb pull /sdcard/dms-menu.xml "$OUT/menu.xml" >/dev/null 2>&1
+for label in "Home" "GitHub" "Appearance" "I Need Help Setup" "Personal Details" "Files" "Tools"; do
+  grep -q "text=\"$label\"" "$OUT/menu.xml"
+done
+
+github_xy="$(python3 - "$OUT/menu.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET, re
+root=ET.parse(sys.argv[1]).getroot()
+for n in root.iter("node"):
+    if n.attrib.get("text")=="GitHub":
+        m=re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', n.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2=map(int,m.groups())
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+PY
+)"
+test -n "$github_xy"
+adb shell input tap $github_xy
+sleep 0.6
+adb shell uiautomator dump /sdcard/dms-github.xml >/dev/null 2>&1
+adb pull /sdcard/dms-github.xml "$OUT/github.xml" >/dev/null 2>&1
+grep -q "Connect with verification code" "$OUT/github.xml"
+grep -q "Get verification code" "$OUT/github.xml"
+grep -q "One-time OAuth setup" "$OUT/github.xml"
+adb exec-out screencap -p >"$OUT/github-screen.png" || true
+test -s "$OUT/github-screen.png"
+
 adb logcat -d >"$OUT/logcat.txt"
 
 grep -q "DMSStartup.*LOADING_SCREEN_SHOWN" "$OUT/logcat.txt"
