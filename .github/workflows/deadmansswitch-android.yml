@@ -41,44 +41,65 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          test -f "$PROJECT_DIR/app/src/main/assets/index.html"
-          test -f "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
-          ! grep -Rni --include='*.html' 'Termux' "$PROJECT_DIR/app/src/main/assets"
-          grep -q 'github_device_start_json' "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
-          grep -q 'Dark Purple' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'DMS_BURGER_VERIFY_PATCH' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'class="menu-toggle"' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'Set up verification once' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'Save & get code' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'Open GitHub Developer settings' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'Connect with verification code' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'Get verification code' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'github.com/login/device' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'configureGithubLogin(String clientId)' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'private ExecutorService oauthWorker;' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmanswitch/MainActivity.java"
-          grep -q 'public void copyText(String text)' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'public void openExternal(String url)' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          ! grep -q 'Standalone Android app' "$PROJECT_DIR/app/src/main/assets/index.html"
-          grep -q 'buildLoadingOverlay' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'MIN_LOADING_MS = 1500L' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'startRuntimeAndLoadUi()' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'Python.start(new AndroidPlatform(getApplicationContext()))' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'Preparing app...' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'DMSStartup' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'LOADING_SCREEN_HIDDEN visible_ms' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'pendingQuickNotification = true' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          grep -q 'requestCode == REQ_NOTIFY && pendingQuickNotification' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
           python3 - <<'PY'
           from pathlib import Path
-          import os
-          p=Path(os.environ["PROJECT_DIR"]) / "app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
-          s=p.read_text(encoding="utf-8")
-          pos=s.find("readIntentAction(getIntent())")
+          import os, py_compile
+
+          root=Path(os.environ["PROJECT_DIR"])
+          html_path=root/"app/src/main/assets/index.html"
+          java_path=root/"app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
+          core_path=root/"app/src/main/python/dead_switch_core.py"
+          for path in (html_path, java_path, core_path):
+              assert path.is_file(), f"missing expanded source file: {path}"
+
+          html=html_path.read_text(encoding="utf-8")
+          java=java_path.read_text(encoding="utf-8")
+          core=core_path.read_text(encoding="utf-8")
+
+          html_required=[
+              "Dark Purple",
+              "DMS_BURGER_VERIFY_PATCH",
+              'class="menu-toggle"',
+              "Set up verification once",
+              "Save & get code",
+              "Open GitHub Developer settings",
+              "Connect with verification code",
+              "Get verification code",
+              "github.com/login/device",
+          ]
+          java_required=[
+              "configureGithubLogin(String clientId)",
+              "private ExecutorService oauthWorker;",
+              "public void copyText(String text)",
+              "public void openExternal(String url)",
+              "buildLoadingOverlay",
+              "MIN_LOADING_MS = 1500L",
+              "startRuntimeAndLoadUi()",
+              "Python.start(new AndroidPlatform(getApplicationContext()))",
+              "Preparing app...",
+              "DMSStartup",
+              "LOADING_SCREEN_HIDDEN visible_ms",
+              "pendingQuickNotification = true",
+              "requestCode == REQ_NOTIFY && pendingQuickNotification",
+          ]
+          core_required=["github_device_start_json","github_device_poll_json"]
+
+          for needle in html_required:
+              assert needle in html, f"missing HTML requirement: {needle}"
+          for needle in java_required:
+              assert needle in java, f"missing Java requirement: {needle}"
+          for needle in core_required:
+              assert needle in core, f"missing Python core requirement: {needle}"
+
+          assert "Termux" not in html, "legacy Termux UI text remains"
+          assert "Standalone Android app" not in html, "standalone badge remains"
+          pos=java.find("readIntentAction(getIntent())")
           assert pos >= 0
-          assert "requestNotificationPermissionIfNeeded" not in s[pos:pos+240], "notification permission must not interrupt startup"
+          assert "requestNotificationPermissionIfNeeded" not in java[pos:pos+240], "notification permission must not interrupt startup"
+
+          py_compile.compile(str(core_path), doraise=True)
+          print("Expanded source validation passed.")
           PY
-          python3 -m py_compile "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
 
       - name: Validate inline JavaScript syntax
         shell: bash
