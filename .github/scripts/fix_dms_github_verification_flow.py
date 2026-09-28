@@ -92,6 +92,7 @@ h=re.sub(r'function saveGithubClientId\(\)\{.*?\}\s*', '', h, count=1, flags=re.
 h=re.sub(r'function startGithubLogin\(\)\{.*?\}\s*', '', h, count=1, flags=re.S)
 h=h.replace("native.saveGithubClientId(id);el('githubDeviceCodeBox').style.display='none';native.startGithubLogin()}","")
 h=re.sub(r'window\.githubDeviceCode=function\(json\)\{.*?\};\s*', '', h, count=1, flags=re.S)
+h=h.replace("try{o=JSON.parse(json)}catch(e){};el('githubDeviceCode').textContent=o.user_code||'';el('githubDeviceLink').href=o.verification_uri||'https://github.com/login/device';el('githubDeviceCodeBox').style.display='block';if(el('githubDeviceStatus'))el('githubDeviceStatus').textContent='Waiting for browser verification…'};","")
 
 js_insert=r'''
 let githubVerificationCode='';
