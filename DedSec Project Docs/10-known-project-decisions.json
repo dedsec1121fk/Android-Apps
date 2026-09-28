@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "title": "Known durable project decisions from prior maintenance work",
+  "decisions": [
+    {
+      "area": "Cross-platform launcher",
+      "decision": "Use one shared workflow: bash Setup.sh, then ./Run.sh, on Termux, Ubuntu, Kali Linux, and Linux Mint."
+    },
+    {
+      "area": "Desktop Python",
+      "decision": "Desktop Linux uses a project-local .venv; Termux uses native Python/packages."
+    },
+    {
+      "area": "Platform-aware configuration",
+      "decision": "Paths and shell startup integration must account for Termux bash.bashrc and normal Bash/Zsh startup files on desktop."
+    },
+    {
+      "area": "Android conversion",
+      "decision": "Standalone APKs replace Termux-specific runtime dependencies with Android-native APIs and do not require Termux."
+    },
+    {
+      "area": "Android compatibility",
+      "decision": "Android 8.0+ / minSdk 26 is the current broad-compatibility baseline for the existing app projects unless an app explicitly changes it."
+    },
+    {
+      "area": "APK packaging",
+      "decision": "Prefer signed universal APKs for the repository plus ABI-specific release assets when supported."
+    },
+    {
+      "area": "APK validation",
+      "decision": "Compilation alone is not enough; verify signing/package metadata and use emulator/runtime smoke tests, with physical-device testing for hardware-dependent features."
+    },
+    {
+      "area": "Launch UX",
+      "decision": "Every Android app should include an immediate loading/splash screen while embedded runtimes or WebView content initialize."
+    },
+    {
+      "area": "Documentation",
+      "decision": "Use bilingual English/Greek documentation and expandable <details> sections for large README topics."
+    },
+    {
+      "area": "Privacy",
+      "decision": "Maintenance documentation must contain technical project context only and must exclude personal information and secrets."
+    }
+  ],
+  "freshness_rule": "If a current source file or README conflicts with one of these decisions, current repository source wins and this file should be updated afterward."
+}
