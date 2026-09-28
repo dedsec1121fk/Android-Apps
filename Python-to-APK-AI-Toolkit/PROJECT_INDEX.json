@@ -4,20 +4,33 @@
   "projects": {
     "ButSystem": {
       "source": "Python-to-APK-AI-Toolkit/projects/ButSystem",
-      "final_apk": "ButSystem/ButSystem.apk",
-      "maintenance": "ButSystem/Maintenance",
+      "final_apk": "APPS/ButSystem/ButSystem.apk",
+      "maintenance": "APPS/ButSystem/Maintenance",
       "build_workflow": ".github/workflows/butsystem-android.yml",
       "smoke_workflow": ".github/workflows/butsystem-device-smoke.yml",
       "smoke_script": ".github/scripts/butsystem-smoke.sh",
       "package": "com.dedsec.butsystem",
       "version": "1.0.0",
       "min_sdk": 26,
-      "target_sdk": 36
+      "target_sdk": 36,
+      "loading_screen": true
+    },
+    "DeadMansSwitch": {
+      "source": "Python-to-APK-AI-Toolkit/projects/DeadMansSwitch",
+      "final_apk": "APPS/DeadMansSwitch/DeadMansSwitch.apk",
+      "maintenance": "APPS/DeadMansSwitch/Maintenance",
+      "build_workflow": ".github/workflows/deadmansswitch-android.yml",
+      "package": "com.dedsec.deadmansswitch",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true
     }
   },
   "new_project_convention": {
     "source": "Python-to-APK-AI-Toolkit/projects/<AppName>",
-    "final": "<AppName>/<AppName>.apk",
-    "metadata": "<AppName>/Maintenance/*.json"
+    "final": "APPS/<AppName>/<AppName>.apk",
+    "metadata": "APPS/<AppName>/Maintenance/*.json",
+    "loading_screen_required": true
   }
 }
