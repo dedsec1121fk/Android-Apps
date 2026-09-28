@@ -121,6 +121,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile             "$PROJECT_DIR/app/src/main/python/ButSystem.py"             "$PROJECT_DIR/app/src/main/python/android_entry.py"
+          grep -q "Loading Python, database and offline assets" "$PROJECT_DIR/app/src/main/java/com/dedsec/butsystem/MainActivity.java"
 
       - name: Build release APKs
         working-directory: ${{ env.PROJECT_DIR }}
@@ -222,15 +223,15 @@ jobs:
             exit 1
           fi
 
-          rm -rf ButSystem
-          mkdir -p ButSystem/Maintenance
-          cp "$UNIVERSAL" ButSystem/ButSystem.apk
+          rm -rf APPS/ButSystem
+          mkdir -p APPS/ButSystem/Maintenance
+          cp "$UNIVERSAL" APPS/ButSystem/ButSystem.apk
 
-          APK_SHA="$(sha256sum ButSystem/ButSystem.apk | awk '{print $1}')"
+          APK_SHA="$(sha256sum APPS/ButSystem/ButSystem.apk | awk '{print $1}')"
           CERT_SHA="$(grep -m1 'SHA256:' /tmp/butsystem-key-info.txt | sed 's/.*SHA256: //')"
           BUILT_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-          cat > ButSystem/Maintenance/00-project.json <<EOF
+          cat > APPS/ButSystem/Maintenance/00-project.json <<EOF
           {
             "app_name": "ButSystem",
             "version_name": "$APP_VERSION",
@@ -241,11 +242,11 @@ jobs:
             "min_sdk": 26,
             "target_sdk": 36,
             "abis": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"],
-            "final_apk": "ButSystem/ButSystem.apk"
+            "final_apk": "APPS/ButSystem/ButSystem.apk"
           }
           EOF
 
-          cat > ButSystem/Maintenance/01-build.json <<EOF
+          cat > APPS/ButSystem/Maintenance/01-build.json <<EOF
           {
             "source_location": "Python-to-APK-AI-Toolkit/projects/ButSystem",
             "source_commit": "$GITHUB_SHA",
@@ -263,7 +264,7 @@ jobs:
           }
           EOF
 
-          cat > ButSystem/Maintenance/02-architecture.json <<EOF
+          cat > APPS/ButSystem/Maintenance/02-architecture.json <<EOF
           {
             "android_shell": "FragmentActivity + WebView",
             "python_runtime": "Chaquopy embedded Python",
@@ -273,11 +274,12 @@ jobs:
             "worldwide_https": "Cloudflare Quick Tunnel to loopback server",
             "worldwide_private": "Tor v3 onion service",
             "offline_assets": ["Bootstrap", "MediaPipe Face Mesh runtime", "butterfly artwork"],
-            "android_bridges": ["camera", "microphone", "geolocation", "file chooser", "downloads", "biometrics"]
+            "android_bridges": ["camera", "microphone", "geolocation", "file chooser", "downloads", "biometrics"],
+            "loading_screen": "Immediate ButSystem launch screen shown while Python, database and offline assets initialize."
           }
           EOF
 
-          cat > ButSystem/Maintenance/03-features.json <<EOF
+          cat > APPS/ButSystem/Maintenance/03-features.json <<EOF
           {
             "themes": ["system", "dark", "light/white", "original ButSystem theme presets", "accent choices", "font choices"],
             "biometric_login": {
@@ -300,7 +302,7 @@ jobs:
           }
           EOF
 
-          cat > ButSystem/Maintenance/04-signing.json <<EOF
+          cat > APPS/ButSystem/Maintenance/04-signing.json <<EOF
           {
             "signed": true,
             "format": "APK Signature Scheme verified by apksigner",
@@ -311,7 +313,7 @@ jobs:
           }
           EOF
 
-          cat > ButSystem/Maintenance/05-testing.json <<EOF
+          cat > APPS/ButSystem/Maintenance/05-testing.json <<EOF
           {
             "build_validation": ["Python py_compile", "Gradle release assemble", "ZIP integrity", "apksigner verification", "package/version/minSdk checks", "cloudflared ABI checks"],
             "runtime_workflow": ".github/workflows/butsystem-device-smoke.yml",
@@ -321,7 +323,7 @@ jobs:
           }
           EOF
 
-          cat > ButSystem/Maintenance/06-maintenance.json <<EOF
+          cat > APPS/ButSystem/Maintenance/06-maintenance.json <<EOF
           {
             "edit_source_at": "Python-to-APK-AI-Toolkit/projects/ButSystem",
             "generic_ai_guide": "Python-to-APK-AI-Toolkit",
@@ -334,7 +336,7 @@ jobs:
               "Push to main and let the build workflow create and sign APKs.",
               "Require the Android 26 and Android 36 runtime smoke tests to pass.",
               "Test hardware-dependent features on at least one physical Android device.",
-              "Keep only the universal signed APK and JSON maintenance metadata in the ButSystem folder."
+              "Keep only the universal signed APK and JSON maintenance metadata in APPS/ButSystem/."
             ]
           }
           EOF
@@ -345,7 +347,7 @@ jobs:
 
           git config user.name "dedsec1121fk"
           git config user.email "172995856+dedsec1121fk@users.noreply.github.com"
-          git add -A -- ButSystem
+          git add -A -- APPS/ButSystem
           if ! git diff --cached --quiet; then
             git commit -m "Publish final signed ButSystem v$APP_VERSION"
 
