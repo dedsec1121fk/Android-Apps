@@ -1,0 +1,104 @@
+name: Smoke Test Dead Man's Switch on Android
+
+on:
+  workflow_run:
+    workflows: ["Build Dead Man's Switch Android"]
+    types: [completed]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/scripts/deadmansswitch-smoke.sh"
+      - ".github/workflows/deadmansswitch-device-smoke.yml"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: deadmansswitch-device-smoke
+  cancel-in-progress: true
+
+jobs:
+  emulator-smoke:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    name: Android ${{ matrix.api-level }} smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [26, 36]
+
+    steps:
+      - name: Checkout smoke tests
+        uses: actions/checkout@v4
+
+      - name: Download exact signed APK artifact
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: DeadMansSwitch-signed
+          path: /tmp/deadmansswitch-signed
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Stage exact signed x86_64 APK
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/deadmansswitch-test
+          shopt -s nullglob
+          apks=(/tmp/deadmansswitch-signed/DeadMansSwitch-v*-x86_64.apk)
+          shopt -u nullglob
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" /tmp/deadmansswitch-test/DeadMansSwitch.apk
+
+      - name: Stage repository universal APK for manual run
+        if: github.event_name != 'workflow_run'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/deadmansswitch-test
+          test -s APPS/DeadMansSwitch/DeadMansSwitch.apk
+          cp APPS/DeadMansSwitch/DeadMansSwitch.apk /tmp/deadmansswitch-test/DeadMansSwitch.apk
+
+      - name: Verify repository metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s APPS/DeadMansSwitch/DeadMansSwitch.apk
+          test -d APPS/DeadMansSwitch/Maintenance
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("APPS/DeadMansSwitch")
+          top = sorted(p.name for p in root.iterdir())
+          assert top == ["DeadMansSwitch.apk", "Maintenance"], top
+          for path in sorted((root / "Maintenance").glob("*.json")):
+              json.loads(path.read_text(encoding="utf-8"))
+          p = json.loads((root / "Maintenance/00-project.json").read_text(encoding="utf-8"))
+          assert p["version_name"] == "1.0.0"
+          assert p["version_code"] == 1
+          assert p["final_apk"] == "APPS/DeadMansSwitch/DeadMansSwitch.apk"
+          print("Repository layout and metadata validated.")
+          PY
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+
+      - name: Boot emulator and test startup
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          disk-size: 5G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
+          script: bash .github/scripts/deadmansswitch-smoke.sh
