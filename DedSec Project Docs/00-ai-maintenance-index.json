@@ -7,7 +7,7 @@
     "Current files and maintenance metadata in this Android-Apps repository",
     "Current GitHub Actions workflows",
     "These JSON maintenance documents",
-    "Prior non-personal project conventions only when they do not conflict with current repository files"
+    "Prior non-personal technical project conventions only when they do not conflict with current repository files"
   ],
   "read_order": [
     "01-project-overview.json",
@@ -17,15 +17,17 @@
     "05-git-update-and-packaging.json",
     "06-documentation-and-localization.json",
     "07-android-apk-conventions.json",
-    "08-security-secrets-and-safety.json"
+    "08-security-secrets-and-safety.json",
+    "09-ai-change-checklist.json",
+    "10-known-project-decisions.json"
   ],
   "conflict_rule": "If these docs conflict with current repository source, treat current source and current project documentation as authoritative and update these docs afterward.",
   "scope": [
     "DedSec Project scripts",
     "Setup and Run launchers",
-    "Settings",
+    "Settings and DedSec OS",
     "cross-platform compatibility",
-    "documentation",
+    "documentation and localization",
     "Android APK conversion and maintenance"
   ]
 }
