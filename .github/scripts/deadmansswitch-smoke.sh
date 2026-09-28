@@ -35,6 +35,13 @@ grep -q "DMSStartup.*LOADING_SCREEN_SHOWN" "$OUT/logcat.txt"
 grep -q "DMSStartup.*PYTHON_READY" "$OUT/logcat.txt"
 grep -q "DMSStartup.*MAIN_WEBVIEW_READY" "$OUT/logcat.txt"
 grep -q "DMSStartup.*LOADING_SCREEN_HIDDEN" "$OUT/logcat.txt"
+grep -q "DMS_UI_READY" "$OUT/logcat.txt"
+
+if grep -q "Uncaught SyntaxError.*index.html" "$OUT/logcat.txt"; then
+  echo "JavaScript syntax error detected in the main UI." >&2
+  grep "Uncaught SyntaxError.*index.html" "$OUT/logcat.txt" >&2 || true
+  exit 1
+fi
 
 visible_ms="$(grep "DMSStartup.*LOADING_SCREEN_HIDDEN" "$OUT/logcat.txt" | tail -n1 | sed -n 's/.*visible_ms=\([0-9][0-9]*\).*/\1/p')"
 test -n "$visible_ms"
