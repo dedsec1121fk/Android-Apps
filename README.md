@@ -1,1 +1,236 @@
-# Android-Apps
+<div align="center">
+  <h1>Android Apps — AI Build Repository</h1>
+  <p><strong>Standalone Android APK builds, source packages, build workflows, and AI maintenance documentation.</strong></p>
+</div>
+
+---
+
+<a id="english-readme"></a>
+
+# English
+
+> **Για να μεταβείτε στην πλήρη Ελληνική έκδοση, συνεχίστε [Πατώντας Εδώ](#greek-readme).**
+
+This repository is the working repository used to help **AI systems maintain, convert, build, sign, validate, and publish Android APKs** for compatible DedSec Project tools and standalone apps.
+
+The repository is intentionally organized so an AI maintainer can understand both the finished APK outputs and the build source used to reproduce them.
+
+## Repository map
+
+- `APPS/` — finished signed Android app folders and per-app maintenance metadata.
+- `Python-to-APK-AI-Toolkit/` — reusable Android build guidance plus app-specific Android source packages.
+- `DedSec Project Docs/` — structured JSON documentation intended for AI maintainers working on the DedSec Project and related APK conversions.
+- `.github/workflows/` — GitHub Actions used to build, sign, test, and publish APKs.
+- `.github/scripts/` — helper scripts used by automated validation where applicable.
+
+<details>
+<summary><strong>Purpose of this repository</strong></summary>
+
+This repository is not only an APK download location. Its main purpose is to give an AI maintainer enough structured context to:
+
+- understand how an existing Python/Termux project was converted into a standalone Android application;
+- preserve the behavior of an existing app while replacing platform-specific dependencies with Android-native equivalents;
+- build universal and ABI-specific APKs;
+- keep Android package names and signing identities stable across updates;
+- run build-time checks and, where available, Android runtime smoke tests;
+- keep finished APKs separate from source/tooling;
+- maintain reproducible project metadata for future updates;
+- understand DedSec Project cross-platform conventions before changing shared scripts.
+
+</details>
+
+<details>
+<summary><strong>APPS folder</strong></summary>
+
+Each finished app belongs under:
+
+```text
+APPS/<AppName>/
+```
+
+A typical app folder contains:
+
+```text
+APPS/<AppName>/<AppName>.apk
+APPS/<AppName>/Maintenance/*.json
+```
+
+The repository copy should normally keep the **signed universal APK** plus maintenance JSON files. ABI-specific APKs may be published as GitHub Release assets or workflow artifacts when the build supports them.
+
+</details>
+
+<details>
+<summary><strong>AI maintenance workflow</strong></summary>
+
+Before changing an Android app:
+
+1. Read `Python-to-APK-AI-Toolkit/PROJECT_INDEX.json`.
+2. Read the app's `APPS/<AppName>/Maintenance/` JSON files.
+3. Read the source package documentation under `Python-to-APK-AI-Toolkit/projects/<AppName>/`.
+4. Read the relevant workflow under `.github/workflows/`.
+5. Preserve the package name and signing identity for installable updates.
+6. Change `versionCode` only when an actual installable update requires it; change `versionName` according to the release plan.
+7. Build and verify the APK before publication.
+8. Run available smoke tests and document hardware-dependent checks that still require a real Android device.
+9. Keep secrets, tokens, keystores, credentials, private user data, and personal information out of committed AI documentation.
+
+</details>
+
+<details>
+<summary><strong>DedSec Project AI documentation</strong></summary>
+
+The `DedSec Project Docs/` folder contains JSON files designed to give AI maintainers durable project context without relying on chat history.
+
+They describe:
+
+- supported platforms and launch paths;
+- setup and runtime environment rules;
+- path and storage conventions;
+- script-maintenance rules;
+- English/Greek documentation conventions;
+- safe Git/update/package workflows;
+- Android/APK conversion conventions;
+- security, secrets, and privacy rules.
+
+The JSON documentation deliberately excludes private personal data, account secrets, passwords, tokens, private keys, and unrelated personal information.
+
+</details>
+
+<details>
+<summary><strong>Android build principles</strong></summary>
+
+For simple Android utilities, prefer a normal Android Activity and standard Android APIs.
+
+For larger Python applications, embedded Python may be used when it materially preserves existing application logic, while device integration should use Android-native APIs for permissions, storage, notifications, camera, microphone, location, biometrics, background/foreground services, and file selection.
+
+The current compatibility baseline used by the Android projects in this repository is Android 8.0+ where the individual app metadata says `minSdk: 26`.
+
+</details>
+
+<details>
+<summary><strong>Security and privacy rules</strong></summary>
+
+- Never commit access tokens, passwords, API secrets, cookies, private keys, signing private material, or user credentials.
+- Store app secrets with appropriate Android secure-storage mechanisms when required.
+- Keep signing identities stable for future upgrades, but keep private signing material outside public source files.
+- Do not place personal information from conversations into AI-maintenance JSON files.
+- Validate downloaded build inputs and prefer reproducible build steps.
+- Keep user-visible high-impact behavior transparent and permission-based.
+
+</details>
+
+---
+
+<a id="greek-readme"></a>
+
+# Ελληνικά
+
+> **Για επιστροφή στην πλήρη Αγγλική έκδοση, πατήστε [Εδώ](#english-readme).**
+
+Αυτό το αποθετήριο είναι το αποθετήριο εργασίας που χρησιμοποιείται για να βοηθά **συστήματα AI να συντηρούν, μετατρέπουν, χτίζουν, υπογράφουν, ελέγχουν και δημοσιεύουν Android APK** για συμβατά εργαλεία του DedSec Project και αυτόνομες εφαρμογές.
+
+Η δομή του αποθετηρίου είναι σκόπιμα οργανωμένη έτσι ώστε ένα AI που κάνει συντήρηση να μπορεί να καταλάβει τόσο τα τελικά APK όσο και τον πηγαίο κώδικα/build source που απαιτείται για την αναπαραγωγή τους.
+
+## Δομή αποθετηρίου
+
+- `APPS/` — τελικοί φάκελοι υπογεγραμμένων Android εφαρμογών και metadata συντήρησης.
+- `Python-to-APK-AI-Toolkit/` — επαναχρησιμοποιήσιμες οδηγίες Android build και app-specific source packages.
+- `DedSec Project Docs/` — δομημένα JSON έγγραφα για AI που συντηρεί το DedSec Project και σχετικές APK μετατροπές.
+- `.github/workflows/` — GitHub Actions για build, signing, testing και publication.
+- `.github/scripts/` — βοηθητικά scripts για αυτοματοποιημένους ελέγχους όπου χρησιμοποιούνται.
+
+<details>
+<summary><strong>Σκοπός του αποθετηρίου</strong></summary>
+
+Το αποθετήριο δεν είναι μόνο χώρος λήψης APK. Ο βασικός σκοπός του είναι να δίνει σε ένα AI maintainer αρκετό δομημένο context ώστε να μπορεί να:
+
+- καταλαβαίνει πώς ένα υπάρχον Python/Termux project μετατράπηκε σε αυτόνομη Android εφαρμογή;
+- διατηρεί τη συμπεριφορά της υπάρχουσας εφαρμογής αντικαθιστώντας platform-specific εξαρτήσεις με Android-native λειτουργίες;
+- δημιουργεί universal και ABI-specific APK;
+- διατηρεί σταθερά package names και signing identities στα updates;
+- εκτελεί build-time checks και, όπου υπάρχουν, Android runtime smoke tests;
+- κρατά χωριστά τα τελικά APK από τον πηγαίο κώδικα και τα build εργαλεία;
+- διατηρεί reproducible metadata για μελλοντικές ενημερώσεις;
+- καταλαβαίνει τις cross-platform συμβάσεις του DedSec Project πριν αλλάξει κοινόχρηστα scripts.
+
+</details>
+
+<details>
+<summary><strong>Φάκελος APPS</strong></summary>
+
+Κάθε τελική εφαρμογή πρέπει να βρίσκεται στο:
+
+```text
+APPS/<AppName>/
+```
+
+Μια τυπική εφαρμογή περιέχει:
+
+```text
+APPS/<AppName>/<AppName>.apk
+APPS/<AppName>/Maintenance/*.json
+```
+
+Κανονικά το repository copy κρατά το **υπογεγραμμένο universal APK** και τα maintenance JSON. Τα ABI-specific APK μπορούν να δημοσιεύονται ως GitHub Release assets ή workflow artifacts όταν υποστηρίζονται από το build.
+
+</details>
+
+<details>
+<summary><strong>Ροή συντήρησης για AI</strong></summary>
+
+Πριν αλλάξει μια Android εφαρμογή:
+
+1. Διαβάζει το `Python-to-APK-AI-Toolkit/PROJECT_INDEX.json`.
+2. Διαβάζει τα JSON στο `APPS/<AppName>/Maintenance/`.
+3. Διαβάζει τα source package docs στο `Python-to-APK-AI-Toolkit/projects/<AppName>/`.
+4. Διαβάζει το αντίστοιχο workflow στο `.github/workflows/`.
+5. Διατηρεί σταθερά package name και signing identity για installable updates.
+6. Αλλάζει το `versionCode` μόνο όταν ένα πραγματικό installable update το απαιτεί και αλλάζει το `versionName` σύμφωνα με το release plan.
+7. Κάνει build και verification του APK πριν τη δημοσίευση.
+8. Εκτελεί τα διαθέσιμα smoke tests και καταγράφει ποιοι hardware-dependent έλεγχοι χρειάζονται πραγματική Android συσκευή.
+9. Δεν αποθηκεύει secrets, tokens, keystores, credentials, ιδιωτικά δεδομένα χρηστών ή προσωπικές πληροφορίες μέσα στα AI documentation files.
+
+</details>
+
+<details>
+<summary><strong>AI τεκμηρίωση του DedSec Project</strong></summary>
+
+Ο φάκελος `DedSec Project Docs/` περιέχει JSON αρχεία ώστε τα AI maintainers να έχουν σταθερό project context χωρίς να εξαρτώνται από προηγούμενα chats.
+
+Περιγράφουν:
+
+- υποστηριζόμενες πλατφόρμες και launch paths;
+- setup και runtime environment κανόνες;
+- path και storage conventions;
+- κανόνες συντήρησης scripts;
+- conventions για Αγγλικά/Ελληνικά documentation;
+- ασφαλή Git/update/package workflows;
+- Android/APK conversion conventions;
+- κανόνες ασφάλειας, secrets και privacy.
+
+Τα JSON αυτά δεν πρέπει να περιέχουν ιδιωτικά προσωπικά δεδομένα, account secrets, passwords, tokens, private keys ή άσχετες προσωπικές πληροφορίες.
+
+</details>
+
+<details>
+<summary><strong>Αρχές Android build</strong></summary>
+
+Για απλά Android utilities προτιμάται κανονικό Android Activity και standard Android APIs.
+
+Για μεγαλύτερες Python εφαρμογές μπορεί να χρησιμοποιείται embedded Python όταν αυτό διατηρεί ουσιαστικά την υπάρχουσα λογική, ενώ οι λειτουργίες της συσκευής πρέπει να χρησιμοποιούν Android-native APIs για permissions, storage, notifications, camera, microphone, location, biometrics, background/foreground services και file selection.
+
+Το τρέχον compatibility baseline που χρησιμοποιείται από τα Android projects αυτού του repository είναι Android 8.0+ όπου το metadata της εφαρμογής δηλώνει `minSdk: 26`.
+
+</details>
+
+<details>
+<summary><strong>Κανόνες ασφάλειας και ιδιωτικότητας</strong></summary>
+
+- Ποτέ μην γίνεται commit access tokens, passwords, API secrets, cookies, private keys, signing private material ή user credentials.
+- Όπου απαιτείται, τα app secrets αποθηκεύονται με κατάλληλους Android secure-storage μηχανισμούς.
+- Το signing identity πρέπει να παραμένει σταθερό για μελλοντικά upgrades, αλλά το ιδιωτικό signing material μένει έξω από τα public source files.
+- Προσωπικές πληροφορίες από συνομιλίες δεν μπαίνουν στα AI-maintenance JSON.
+- Τα downloaded build inputs πρέπει να ελέγχονται και προτιμώνται reproducible build steps.
+- Οι user-visible λειτουργίες υψηλού αντίκτυπου πρέπει να παραμένουν διαφανείς και permission-based.
+
+</details>
