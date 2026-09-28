@@ -163,7 +163,7 @@ for _ in $(seq 1 6); do
      adb pull /sdcard/dms-github.xml "$OUT/github.xml" >/dev/null 2>&1; then
     if grep -q "Set up verification once" "$OUT/github.xml" &&
        grep -q "Open GitHub Developer settings" "$OUT/github.xml" &&
-       grep -q "Save & get code" "$OUT/github.xml" &&
+       grep -Eq "Save (&amp;|&) get code" "$OUT/github.xml" &&
        grep -q "GitHub App / OAuth App Client ID" "$OUT/github.xml"; then
       github_ok=1
       break
