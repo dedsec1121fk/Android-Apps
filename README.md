@@ -57,6 +57,13 @@ APPS/<AppName>/Maintenance/*.json
 
 The repository copy should normally keep the **signed universal APK** plus maintenance JSON files. ABI-specific APKs may be published as GitHub Release assets or workflow artifacts when the build supports them.
 
+Current app folders:
+
+- `APPS/ButSystem/`
+- `APPS/DeadMansSwitch/`
+
+Every Android app in this repository should show an immediate loading/splash screen while its runtime or WebView initializes. ButSystem already provides the reference loading screen; Dead Man's Switch follows the same repository-wide rule.
+
 </details>
 
 <details>
@@ -172,6 +179,13 @@ APPS/<AppName>/Maintenance/*.json
 ```
 
 Κανονικά το repository copy κρατά το **υπογεγραμμένο universal APK** και τα maintenance JSON. Τα ABI-specific APK μπορούν να δημοσιεύονται ως GitHub Release assets ή workflow artifacts όταν υποστηρίζονται από το build.
+
+Τρέχοντες φάκελοι εφαρμογών:
+
+- `APPS/ButSystem/`
+- `APPS/DeadMansSwitch/`
+
+Κάθε Android εφαρμογή σε αυτό το repository πρέπει να εμφανίζει άμεσα loading/splash screen όσο αρχικοποιείται το runtime ή το WebView. Το ButSystem αποτελεί το reference loading screen και το Dead Man's Switch ακολουθεί τον ίδιο γενικό κανόνα.
 
 </details>
 
