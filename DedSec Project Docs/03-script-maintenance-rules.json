@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "title": "Script maintenance rules",
+  "change_policy": [
+    "Read the target script completely before editing behavior.",
+    "Preserve existing menu names, saved settings, data formats, command-line entrypoints, and user workflows unless the change explicitly requires a migration.",
+    "When an English/Greek pair exists, maintain semantic parity between both versions.",
+    "Prefer shared helpers and platform detection over duplicated platform-specific forks.",
+    "Guard optional imports and platform-specific commands so one unsupported feature does not break the whole script.",
+    "Do not introduce runtime package installation into Android APK builds.",
+    "Avoid hidden destructive behavior; backup or migrate data before format-changing operations.",
+    "Keep error messages actionable and return users to the menu instead of terminating the whole project when recovery is possible."
+  ],
+  "validation": [
+    "Run Python syntax/compile checks for changed Python files.",
+    "Run shell syntax checks for changed shell scripts.",
+    "Exercise Setup.sh and Run.sh paths relevant to the change.",
+    "Check at least one Termux path and one desktop Linux path for shared changes.",
+    "Verify saved settings remain readable after updates.",
+    "Update README/CROSS_PLATFORM documentation when user-visible behavior or requirements change."
+  ],
+  "platform_specific_rule": "If a script cannot be made meaningful on all supported platforms, isolate the platform-only portion and keep the rest of the project launchable.",
+  "inventory_rule": "Do not hard-code script counts in AI maintenance logic; derive inventories from the current repository because the toolkit changes over time."
+}
