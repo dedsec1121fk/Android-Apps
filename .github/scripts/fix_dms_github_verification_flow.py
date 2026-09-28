@@ -90,6 +90,7 @@ if n!=1:
 # Remove old helper definitions if present.
 h=re.sub(r'function saveGithubClientId\(\)\{.*?\}\s*', '', h, count=1, flags=re.S)
 h=re.sub(r'function startGithubLogin\(\)\{.*?\}\s*', '', h, count=1, flags=re.S)
+h=h.replace("native.saveGithubClientId(id);el('githubDeviceCodeBox').style.display='none';native.startGithubLogin()}","")
 h=re.sub(r'window\.githubDeviceCode=function\(json\)\{.*?\};\s*', '', h, count=1, flags=re.S)
 
 js_insert=r'''
