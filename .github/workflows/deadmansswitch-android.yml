@@ -49,6 +49,8 @@ jobs:
           grep -q 'startRuntimeAndLoadUi()' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
           grep -q 'Python.start(new AndroidPlatform(getApplicationContext()))' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
           grep -q 'Preparing app...' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
+          grep -q 'DMSStartup' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
+          grep -q 'LOADING_SCREEN_HIDDEN visible_ms' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
           python3 -m py_compile "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
 
       - name: Java 17
