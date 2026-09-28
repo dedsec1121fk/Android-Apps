@@ -1,16 +1,17 @@
 {
   "ai_instructions": [
     "Read this toolkit before modifying any Python-to-APK project in this repository.",
-    "Read the target app's Maintenance JSON files before changing its source.",
+    "Read the target app's Maintenance JSON files under APPS/<AppName>/Maintenance before changing its source.",
     "Find the source under Python-to-APK-AI-Toolkit/projects/<AppName> rather than editing the final APK folder.",
-    "Preserve the signing identity for updates and increase versionCode.",
+    "Preserve the signing identity for updates and increase versionCode after the first public release.",
     "Do not remove compatibility with Android 8+ unless the user explicitly changes the minimum version.",
+    "Every app must have an immediate loading/splash screen.",
     "After every dependency/toolchain change, rebuild all ABI variants and the universal APK.",
-    "Require signed APK verification and API 26/current-target runtime smoke tests.",
+    "Require signed APK verification and API 26/current-target runtime smoke tests when available.",
     "Do not report a final release as verified if a required runtime test is red or skipped for an app-caused reason."
   ],
   "repository_layout": {
-    "final_app_folder": "<AppName>/<AppName>.apk plus <AppName>/Maintenance/*.json only",
+    "final_app_folder": "APPS/<AppName>/<AppName>.apk plus APPS/<AppName>/Maintenance/*.json only",
     "source": "Python-to-APK-AI-Toolkit/projects/<AppName>/",
     "generic_guidance": "Python-to-APK-AI-Toolkit/*.json",
     "workflows": ".github/workflows/",
