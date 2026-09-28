@@ -1,0 +1,238 @@
+name: Build Dead Man's Switch Android
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deadmansswitch-android-main
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Python-to-APK-AI-Toolkit/projects/DeadMansSwitch/**'
+      - '.github/workflows/deadmansswitch-android.yml'
+  workflow_dispatch:
+
+env:
+  PROJECT_DIR: Python-to-APK-AI-Toolkit/projects/DeadMansSwitch
+  APP_VERSION: 1.0.0
+  APP_VERSION_CODE: 1
+  APP_AUTHOR: dedsec1121fk
+  PACKAGE_NAME: com.dedsec.deadmansswitch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Expand Android source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d "$PROJECT_DIR/DeadMansSwitch-Android-Source.zip.b64" > /tmp/deadmansswitch-source.zip
+          unzip -q -o /tmp/deadmansswitch-source.zip -d "$PROJECT_DIR"
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          curl -L --fail --retry 3 \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+            -o /tmp/cmdline-tools.zip
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/android-cmdline
+          mv /tmp/android-cmdline/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" \
+            "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Bundle supplied butterfly artwork
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$PROJECT_DIR/app/src/main/res/drawable"
+          curl -L --fail --retry 3 \
+            'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/Black%20Purple%20Butterfly%20Logo.jpeg' \
+            -o "$PROJECT_DIR/app/src/main/res/drawable/dead_switch_logo.jpg"
+          curl -L --fail --retry 3 \
+            'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/White%20Purple%20Butterfly%20Logo.jpeg' \
+            -o "$PROJECT_DIR/app/src/main/res/drawable/dead_switch_logo_light.jpg"
+          test -s "$PROJECT_DIR/app/src/main/res/drawable/dead_switch_logo.jpg"
+          test -s "$PROJECT_DIR/app/src/main/res/drawable/dead_switch_logo_light.jpg"
+
+      - name: Validate Python core
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
+
+      - name: Build release APKs
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle :app:assembleRelease --stacktrace --no-daemon
+
+      - name: Inspect unsigned outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          find "$PROJECT_DIR/app/build/outputs/apk/release" -maxdepth 1 -type f -name '*.apk' -print -exec ls -lh {} \;
+          for apk in "$PROJECT_DIR"/app/build/outputs/apk/release/*.apk; do
+            unzip -t "$apk" >/dev/null
+          done
+
+      - name: Restore persistent signing identity
+        id: signing-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/deadmansswitch-signing/DeadMansSwitch-release.p12
+          key: deadmansswitch-signing-key-v1
+
+      - name: Prepare persistent signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIGN_DIR="/tmp/deadmansswitch-signing"
+          KEYSTORE="$SIGN_DIR/DeadMansSwitch-release.p12"
+          mkdir -p "$SIGN_DIR"
+          if [ ! -s "$KEYSTORE" ]; then
+            keytool -genkeypair \
+              -keystore "$KEYSTORE" -storetype PKCS12 \
+              -storepass android -keypass android -alias deadmansswitch \
+              -keyalg RSA -keysize 3072 -validity 10000 \
+              -dname "CN=dedsec1121fk, O=DeadMansSwitch, OU=Android"
+          fi
+          test -s "$KEYSTORE"
+          keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 \
+            -storepass android -alias deadmansswitch | tee /tmp/deadmansswitch-key-info.txt
+
+      - name: Save signing identity privately in Actions cache
+        if: steps.signing-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/deadmansswitch-signing/DeadMansSwitch-release.p12
+          key: deadmansswitch-signing-key-v1
+
+      - name: Sign and verify release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          KEYSTORE="/tmp/deadmansswitch-signing/DeadMansSwitch-release.p12"
+          OUT="/tmp/deadmansswitch-signed"
+          mkdir -p "$OUT"
+          sign_one() {
+            src="$1"; name="$2"
+            aligned="$OUT/$name-aligned.apk"; dst="$OUT/$name.apk"
+            "$BT/zipalign" -p -f 4 "$src" "$aligned"
+            "$BT/apksigner" sign \
+              --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias deadmansswitch \
+              --ks-pass pass:android --key-pass pass:android \
+              --out "$dst" "$aligned"
+            "$BT/apksigner" verify --verbose --print-certs "$dst"
+            "$BT/aapt" dump badging "$dst" > "$OUT/$name.badging.txt"
+            grep -q "package: name='$PACKAGE_NAME'" "$OUT/$name.badging.txt"
+            grep -q "versionName='$APP_VERSION'" "$OUT/$name.badging.txt"
+            grep -q "versionCode='$APP_VERSION_CODE'" "$OUT/$name.badging.txt"
+            grep -q "sdkVersion:'26'" "$OUT/$name.badging.txt"
+            rm -f "$aligned"
+          }
+          BASE="$PROJECT_DIR/app/build/outputs/apk/release"
+          sign_one "$BASE/app-arm64-v8a-release-unsigned.apk" "DeadMansSwitch-v$APP_VERSION-arm64-v8a"
+          sign_one "$BASE/app-armeabi-v7a-release-unsigned.apk" "DeadMansSwitch-v$APP_VERSION-armeabi-v7a"
+          sign_one "$BASE/app-x86-release-unsigned.apk" "DeadMansSwitch-v$APP_VERSION-x86"
+          sign_one "$BASE/app-x86_64-release-unsigned.apk" "DeadMansSwitch-v$APP_VERSION-x86_64"
+          sign_one "$BASE/app-universal-release-unsigned.apk" "DeadMansSwitch-v$APP_VERSION-universal"
+          sha256sum "$OUT"/*.apk | tee "$OUT/DeadMansSwitch-v$APP_VERSION.sha256"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeadMansSwitch-signed
+          path: |
+            /tmp/deadmansswitch-signed/*.apk
+            /tmp/deadmansswitch-signed/*.sha256
+          if-no-files-found: error
+
+      - name: Publish final universal APK and maintenance metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="/tmp/deadmansswitch-signed"
+          UNIVERSAL="$OUT/DeadMansSwitch-v$APP_VERSION-universal.apk"
+          SIZE="$(stat -c%s "$UNIVERSAL")"
+          if [ "$SIZE" -ge 104857600 ]; then
+            echo "Universal APK exceeds GitHub's normal repository file size limit: $SIZE" >&2
+            exit 1
+          fi
+          rm -rf DeadMansSwitch
+          mkdir -p DeadMansSwitch/Maintenance
+          cp "$UNIVERSAL" DeadMansSwitch/DeadMansSwitch.apk
+          APK_SHA="$(sha256sum DeadMansSwitch/DeadMansSwitch.apk | awk '{print $1}')"
+          CERT_SHA="$(grep -m1 'SHA256:' /tmp/deadmansswitch-key-info.txt | sed 's/.*SHA256: //')"
+          BUILT_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          cat > DeadMansSwitch/Maintenance/00-project.json <<JSON
+          {"app_name":"Dead Man's Switch","version_name":"$APP_VERSION","version_code":$APP_VERSION_CODE,"author":"$APP_AUTHOR","package_name":"$PACKAGE_NAME","minimum_android":"8.0","min_sdk":26,"target_sdk":36,"abis":["arm64-v8a","armeabi-v7a","x86","x86_64"],"final_apk":"DeadMansSwitch/DeadMansSwitch.apk"}
+          JSON
+          cat > DeadMansSwitch/Maintenance/01-build.json <<JSON
+          {"source_location":"$PROJECT_DIR","source_commit":"$GITHUB_SHA","workflow_run":"$GITHUB_RUN_ID","built_utc":"$BUILT_UTC","java":"17","python":"3.11","gradle":"8.13","android_build_tools":"35.0.0","android_platform":36,"chaquopy":"17.0.0","apk_sha256":"$APK_SHA"}
+          JSON
+          cat > DeadMansSwitch/Maintenance/02-architecture.json <<JSON
+          {"android_shell":"Native Activity + offline WebView UI","python_runtime":"Chaquopy embedded Python","github_sync":"GitHub REST + Git Data APIs; no git/gh/Termux","emergency_runtime":"visible foreground LifecycleService","capture":["CameraX photos","CameraX videos","MediaRecorder microphone","Android LocationManager"],"alerts":"Android SmsManager to configured contacts","storage":"Android app-private external workspace with SAF import/export","widget":"native Android home-screen widget"}
+          JSON
+          cat > DeadMansSwitch/Maintenance/03-safety.json <<JSON
+          {"manual_activation":true,"double_confirmation":true,"persistent_notification":true,"stop_action":true,"background_stealth":false,"repository_forced_public_in_help_mode":true,"sms_only_to_configured_contacts":true,"token_storage":"AES-GCM encrypted with Android Keystore"}
+          JSON
+          cat > DeadMansSwitch/Maintenance/04-signing.json <<JSON
+          {"signed":true,"signing_alias":"deadmansswitch","certificate_sha256":"$CERT_SHA","keystore_private_material_committed_to_source":false,"private_key_persistence":"GitHub Actions cache (not a public release asset)","update_rule":"Reuse the cached signing identity and increase versionCode for future installable updates."}
+          JSON
+          git config user.name "dedsec1121fk"
+          git config user.email "172995856+dedsec1121fk@users.noreply.github.com"
+          git add -A -- DeadMansSwitch
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish signed Dead Man's Switch v$APP_VERSION"
+            git reset --hard HEAD
+            git clean -fdx "$PROJECT_DIR"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+
+      - name: Publish signed APK variants as release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="DeadMansSwitch-v$APP_VERSION"
+          OUT="/tmp/deadmansswitch-signed"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT"/*.apk "$OUT/DeadMansSwitch-v$APP_VERSION.sha256" --clobber
+          else
+            gh release create "$TAG" "$OUT"/*.apk "$OUT/DeadMansSwitch-v$APP_VERSION.sha256" \
+              --title "Dead Man's Switch v$APP_VERSION" \
+              --notes "Standalone Android 8.0+ build. No Termux required. Includes GitHub sync, static Pages site, visible I Need Help foreground capture, configured-contact SMS alerts, native widget, SAF import/export, and encrypted GitHub token storage."
+          fi
