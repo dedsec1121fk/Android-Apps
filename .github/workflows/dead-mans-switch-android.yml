@@ -61,6 +61,7 @@ jobs:
           cat Python-to-APK-AI-Toolkit/projects/DeadMansSwitch-source.b64.part* | base64 -d > /tmp/DeadMansSwitch-source.tar.gz
           tar -xzf /tmp/DeadMansSwitch-source.tar.gz -C "$PROJECT"
           cp Python-to-APK-AI-Toolkit/projects/DeadMansSwitch-fix-strings.xml "$PROJECT/app/src/main/res/values/strings.xml"
+          sed -i '/import android.util.Base64;/a import android.util.Base64OutputStream;' "$PROJECT/app/src/main/java/com/dedsec/deadmansswitch/GitHubApi.java"
           mkdir -p "$PROJECT/app/src/main/res/drawable"
           curl -L --fail --retry 3 'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/Black%20Purple%20Butterfly%20Logo.jpeg' -o "$PROJECT/app/src/main/res/drawable/butterfly_logo_dark.jpg"
           curl -L --fail --retry 3 'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/White%20Purple%20Butterfly%20Logo.jpeg' -o "$PROJECT/app/src/main/res/drawable/butterfly_logo_light.jpg"
