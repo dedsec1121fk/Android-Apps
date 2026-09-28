@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "title": "Android APK conversion and maintenance conventions",
+  "repository_layout": {
+    "final_apps": "APPS/<AppName>/<AppName>.apk",
+    "maintenance": "APPS/<AppName>/Maintenance/*.json",
+    "source": "Python-to-APK-AI-Toolkit/projects/<AppName>/",
+    "workflows": ".github/workflows/"
+  },
+  "defaults": {
+    "minimum_android": "Android 8.0+ when the app metadata uses minSdk 26",
+    "min_sdk": 26,
+    "target_sdk": "Use the repository's current configured target unless compatibility testing requires a deliberate change.",
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "loading_screen_required": true
+  },
+  "architecture_rules": [
+    "For simple utilities, prefer a standard Android Activity with normal Java/Kotlin/Dalvik classes and Android APIs.",
+    "For substantial Python applications, embedded Python such as Chaquopy can preserve core logic while Android-native code handles device integration.",
+    "Replace terminal-only setup and Termux APIs with Android UI, permissions, storage, camera, microphone, location, notifications, biometrics, intents, SAF, and foreground services as appropriate.",
+    "A standalone APK must not require Termux or runtime pip/pkg installation.",
+    "Remove legacy Termux guidance from standalone app UI unless it is genuinely required for a supported optional workflow.",
+    "Every app must show a launch/loading screen while its runtime/UI initializes. ButSystem's existing launch screen is the reference behavior; new apps should include an equivalent native or immediate WebView splash.",
+    "Preserve app package name and signing certificate across installable updates."
+  ],
+  "build_and_test": [
+    "Build ABI-specific APKs plus a universal APK when supported.",
+    "Sign release APKs with a persistent app signing identity.",
+    "Verify package name, versionName, versionCode, minSdk, ZIP integrity, and APK signature.",
+    "Install and smoke-test on Android API 26 and the current target API where emulator testing is supported.",
+    "Test hardware-dependent features on a physical Android device before claiming those paths are fully verified."
+  ],
+  "versioning": "For a first public release which has not been distributed, versionName 1.0.0 and versionCode 1 are appropriate. Later installable updates must increase versionCode."
+}
