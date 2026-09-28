@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "title": "Documentation and localization conventions",
+  "readme_style": {
+    "bilingual": true,
+    "languages": [
+      "English",
+      "Greek"
+    ],
+    "expandable_sections": "Use HTML <details>/<summary> sections for large topics, matching the DedSec Project README style.",
+    "navigation": "Keep clear anchors/links between the English and Greek sections.",
+    "command_examples": "Keep commands copy-pasteable and platform-specific where behavior differs."
+  },
+  "localization_rules": [
+    "Update both English and Greek user-facing documentation for behavior changes.",
+    "Preserve command names, filenames, paths, code identifiers, and URLs when translating.",
+    "Translate explanations rather than mechanically translating code or shell commands.",
+    "If a Greek script mirrors an English script, keep feature parity and compatible saved-data formats."
+  ],
+  "documentation_sync": [
+    "README installation instructions must match Setup.sh.",
+    "Cross-platform notes must match platform detection in source.",
+    "Settings documentation must match current Settings.py menu behavior.",
+    "Android APK documentation must match the current Android-Apps maintenance metadata and workflows."
+  ],
+  "stale_data_rule": "Avoid fixed counts, versions, prices, or inventories in maintenance docs unless they are intentionally versioned; derive changing values from current source."
+}
