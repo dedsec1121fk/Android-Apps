@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "title": "DedSec Project technical overview for AI maintainers",
+  "purpose": "Durable, non-personal technical context for maintaining DedSec Project scripts, launchers, documentation, and Android conversions.",
+  "canonical_runtime_entrypoints": {
+    "setup": "bash Setup.sh",
+    "launch": "./Run.sh",
+    "dependency_refresh": "bash Setup.sh --update-only"
+  },
+  "supported_platforms": [
+    "Termux on Android",
+    "Ubuntu",
+    "Kali Linux",
+    "Linux Mint"
+  ],
+  "primary_languages": [
+    "Python",
+    "Shell",
+    "JavaScript/HTML where used by browser interfaces"
+  ],
+  "user_interface_languages": [
+    "English",
+    "Greek"
+  ],
+  "architecture_notes": [
+    "DedSec is a multi-tool educational project with menu launchers, Settings, browser-native interfaces, utilities, and platform-specific integrations.",
+    "The current source repository is authoritative over these maintenance notes.",
+    "Shared scripts should remain cross-platform unless a feature is explicitly Android/Termux-only.",
+    "Termux-only features must be capability-gated and should report that they are unavailable on desktop rather than executing incompatible commands."
+  ],
+  "ai_read_first": [
+    "README.md and CROSS_PLATFORM.md in the current DedSec repository",
+    "Setup.sh and Run.sh",
+    "Settings.py when changing project configuration, update, backup, menus, or DedSec OS behavior",
+    "Relevant script source and its English/Greek counterpart when both exist",
+    "The JSON files in this folder"
+  ],
+  "privacy": "Do not add personal information, private conversation details, credentials, account identifiers, tokens, cookies, recovery data, device identifiers, or private keys."
+}
