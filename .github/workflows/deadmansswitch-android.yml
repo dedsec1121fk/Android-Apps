@@ -53,6 +53,21 @@ jobs:
           grep -q 'LOADING_SCREEN_HIDDEN visible_ms' "$PROJECT_DIR/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
           python3 -m py_compile "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
 
+      - name: Validate inline JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          html=Path("$PROJECT_DIR/app/src/main/assets/index.html").read_text(encoding="utf-8")
+          a=html.index("<script>")+len("<script>")
+          b=html.index("</script>",a)
+          Path("/tmp/deadmansswitch-inline.js").write_text(html[a:b],encoding="utf-8")
+          assert "DMS_UI_READY" in html
+          PY
+          node --check /tmp/deadmansswitch-inline.js
+          grep -q 'DMS_UI_READY' "$PROJECT_DIR/app/src/main/assets/index.html"
+
       - name: Java 17
         uses: actions/setup-java@v4
         with:
