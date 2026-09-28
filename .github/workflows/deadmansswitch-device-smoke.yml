@@ -111,4 +111,5 @@ jobs:
           path: |
             /tmp/dms-smoke/*.png
             /tmp/dms-smoke/*.txt
+            /tmp/dms-smoke/*.xml
           if-no-files-found: warn
