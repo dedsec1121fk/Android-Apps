@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "title": "Paths, storage, and configuration",
+  "rules": [
+    "Resolve project root from the running script or launcher rather than the current working directory when possible.",
+    "Resolve Downloads through platform-aware helpers.",
+    "Keep desktop virtual environments inside the project as .venv.",
+    "Do not store secrets in project backups, transfer packages, generated logs, or documentation.",
+    "Use atomic writes or temporary files when replacing important JSON/settings files.",
+    "Preserve user data across normal updates unless an explicit reset/uninstall action is selected."
+  ],
+  "common_locations": {
+    "project_root": "The cloned DedSec repository directory.",
+    "termux_downloads": "~/storage/downloads when available; otherwise an Android Downloads fallback selected at runtime.",
+    "desktop_downloads": "XDG user Downloads with ~/Downloads fallback.",
+    "desktop_python": ".venv inside the project.",
+    "language_preference": "Project language setting file as implemented by current source; do not invent a second conflicting store."
+  },
+  "shell_configuration": [
+    "Termux may use its bash.bashrc integration where the current source expects it.",
+    "Desktop Linux must respect the active shell and should not blindly edit Termux-specific files.",
+    "Back up shell configuration before automated edits and make edits idempotent."
+  ],
+  "backup_policy": [
+    "Save DedSec Project should write to the resolved Downloads directory.",
+    "Transfer/migration packages must exclude credentials, SSH private keys, tokens, cookies, .env secrets, and private authentication material.",
+    "Backups should be self-describing and include enough metadata for restoration without exposing secrets."
+  ]
+}
