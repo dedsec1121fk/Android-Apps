@@ -1,0 +1,24 @@
+{
+  "android_shell": "Native Activity + offline WebView UI",
+  "python_runtime": "Chaquopy embedded Python",
+  "github_sync": "GitHub REST + Git Data APIs",
+  "github_auth": "GitHub OAuth Device Flow browser verification with encrypted token storage; PAT fallback",
+  "themes": [
+    "System",
+    "Dark Purple",
+    "Light",
+    "AMOLED Black",
+    "Ocean"
+  ],
+  "emergency_runtime": "visible foreground LifecycleService",
+  "capture": [
+    "CameraX photos",
+    "CameraX videos",
+    "MediaRecorder microphone",
+    "Android LocationManager"
+  ],
+  "alerts": "Android SmsManager to configured contacts",
+  "storage": "Android app-private external workspace with SAF import/export",
+  "widget": "native Android home-screen widget",
+  "loading_screen": "Native launch overlay shown until the offline WebView finishes loading."
+}
