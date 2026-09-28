@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "title": "AI change checklist",
+  "before_edit": [
+    "Identify the exact project/app and read its current source, README, maintenance metadata, and workflow.",
+    "Determine whether the change affects Termux, desktop Linux, Android APK, documentation, or multiple surfaces.",
+    "List saved-data formats, external dependencies, permissions, and platform assumptions which must remain compatible.",
+    "Check whether an English/Greek counterpart must be updated."
+  ],
+  "during_edit": [
+    "Keep changes minimal and reversible.",
+    "Use platform-aware helpers instead of hard-coded paths.",
+    "Preserve package names and signing identity for Android updates.",
+    "Keep loading/launch feedback for Android apps.",
+    "Do not add secrets or personal information to source or docs."
+  ],
+  "before_publish": [
+    "Run syntax/compile checks.",
+    "Run relevant setup/launcher tests.",
+    "Run Android build/signature/version checks for APK changes.",
+    "Run emulator smoke tests where available.",
+    "Confirm final app artifacts are under APPS/<AppName>/.",
+    "Confirm docs match the actual implementation.",
+    "Review staged files for secrets, personal data, build junk, and unintended deletions."
+  ],
+  "failure_rule": "If a required check fails, fix or explicitly document the unverified item; do not describe the release as fully verified."
+}
