@@ -17,6 +17,7 @@
   "needs_worldwide_https": true,
   "needs_biometrics": true,
   "offline_core_required": true,
+  "loading_screen": true,
   "source_layout": "Python-to-APK-AI-Toolkit/projects/ButSystem",
-  "output_layout": "ButSystem/ButSystem.apk"
+  "output_layout": "APPS/ButSystem/ButSystem.apk"
 }
