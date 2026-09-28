@@ -1,0 +1,99 @@
+name: Build Dead Man's Switch Android
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ 'build/dead-mans-switch-android' ]
+    paths:
+      - 'Python-to-APK-AI-Toolkit/projects/DeadMansSwitch-source.b64.part*'
+      - '.github/workflows/dead-mans-switch-android.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'Python-to-APK-AI-Toolkit/projects/DeadMansSwitch/**'
+      - '.github/workflows/dead-mans-switch-android.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          curl -L --fail --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/android-cmdline
+          mv /tmp/android-cmdline/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Materialize standalone Android source
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT=Python-to-APK-AI-Toolkit/projects/DeadMansSwitch
+          rm -rf "$PROJECT"
+          mkdir -p "$PROJECT"
+          cat Python-to-APK-AI-Toolkit/projects/DeadMansSwitch-source.b64.part* | base64 -d > /tmp/DeadMansSwitch-source.tar.gz
+          tar -xzf /tmp/DeadMansSwitch-source.tar.gz -C "$PROJECT"
+          mkdir -p "$PROJECT/app/src/main/res/drawable"
+          curl -L --fail --retry 3 'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/Black%20Purple%20Butterfly%20Logo.jpeg' -o "$PROJECT/app/src/main/res/drawable/butterfly_logo_dark.jpg"
+          curl -L --fail --retry 3 'https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/c0d1f698cc38dbd0535a94f8865ac9ba9fb45086/Assets/Images/Logos/White%20Purple%20Butterfly%20Logo.jpeg' -o "$PROJECT/app/src/main/res/drawable/butterfly_logo_light.jpg"
+          test -s "$PROJECT/app/src/main/res/drawable/butterfly_logo_dark.jpg"
+          test -s "$PROJECT/app/src/main/res/drawable/butterfly_logo_light.jpg"
+
+      - name: Build release APK
+        working-directory: Python-to-APK-AI-Toolkit/projects/DeadMansSwitch
+        run: gradle :app:assembleRelease --stacktrace --no-daemon
+
+      - name: Sign and verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          SRC="Python-to-APK-AI-Toolkit/projects/DeadMansSwitch/app/build/outputs/apk/release/app-release-unsigned.apk"
+          OUT="/tmp/dead-mans-switch-output"
+          mkdir -p "$OUT"
+          keytool -genkeypair -keystore "$OUT/release.p12" -storetype PKCS12 -storepass android -keypass android -alias deadmansswitch -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=dedsec1121fk, O=Dead Man's Switch, OU=Android"
+          "$BT/zipalign" -p -f 4 "$SRC" "$OUT/aligned.apk"
+          "$BT/apksigner" sign --ks "$OUT/release.p12" --ks-type PKCS12 --ks-key-alias deadmansswitch --ks-pass pass:android --key-pass pass:android --out "$OUT/Dead-Mans-Switch.apk" "$OUT/aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs "$OUT/Dead-Mans-Switch.apk"
+          "$BT/aapt" dump badging "$OUT/Dead-Mans-Switch.apk" | tee "$OUT/badging.txt"
+          grep -q "package: name='com.dedsec.deadmansswitch'" "$OUT/badging.txt"
+          grep -q "sdkVersion:'26'" "$OUT/badging.txt"
+          unzip -t "$OUT/Dead-Mans-Switch.apk" >/dev/null
+          sha256sum "$OUT/Dead-Mans-Switch.apk" | tee "$OUT/Dead-Mans-Switch.sha256"
+
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dead-Mans-Switch-signed
+          path: |
+            /tmp/dead-mans-switch-output/Dead-Mans-Switch.apk
+            /tmp/dead-mans-switch-output/Dead-Mans-Switch.sha256
+            /tmp/dead-mans-switch-output/badging.txt
+          if-no-files-found: error
