@@ -8,5 +8,5 @@
   "min_sdk": 26,
   "target_sdk": 36,
   "abis": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"],
-  "final_apk": "ButSystem/ButSystem.apk"
+  "final_apk": "APPS/ButSystem/ButSystem.apk"
 }

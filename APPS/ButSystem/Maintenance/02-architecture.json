@@ -7,5 +7,6 @@
   "worldwide_https": "Cloudflare Quick Tunnel to loopback server",
   "worldwide_private": "Tor v3 onion service",
   "offline_assets": ["Bootstrap", "MediaPipe Face Mesh runtime", "butterfly artwork"],
-  "android_bridges": ["camera", "microphone", "geolocation", "file chooser", "downloads", "biometrics"]
+  "android_bridges": ["camera", "microphone", "geolocation", "file chooser", "downloads", "biometrics"],
+  "loading_screen": "Immediate ButSystem launch screen shown while Python, database and offline assets initialize."
 }

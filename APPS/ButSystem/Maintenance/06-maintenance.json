@@ -10,6 +10,6 @@
     "Push to main and let the build workflow create and sign APKs.",
     "Require the Android 26 and Android 36 runtime smoke tests to pass.",
     "Test hardware-dependent features on at least one physical Android device.",
-    "Keep only the universal signed APK and JSON maintenance metadata in the ButSystem folder."
+    "Keep only the universal signed APK and JSON maintenance metadata in APPS/ButSystem/."
   ]
 }
