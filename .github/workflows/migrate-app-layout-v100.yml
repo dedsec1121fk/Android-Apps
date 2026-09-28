@@ -1,0 +1,242 @@
+name: Migrate Android app layout and Dead Man's Switch v1.0.0
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/migrate-app-layout-v100.yml'
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Normalize Dead Man's Switch source and add loading screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="Python-to-APK-AI-Toolkit/projects/DeadMansSwitch"
+          base64 -d "$D/DeadMansSwitch-Android-Source.zip.b64" > /tmp/dms.zip
+          rm -rf /tmp/dms && mkdir -p /tmp/dms
+          unzip -q /tmp/dms.zip -d /tmp/dms
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("/tmp/dms")
+
+          gradle = root / "app/build.gradle"
+          s = gradle.read_text(encoding="utf-8")
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 1', s, count=1)
+          s = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.0.0"', s, count=1)
+          s = re.sub(r'resValue "string", "app_version_display", "[^"]+"', 'resValue "string", "app_version_display", "1.0.0"', s, count=1)
+          gradle.write_text(s, encoding="utf-8")
+
+          manifest = root / "app/src/main/AndroidManifest.xml"
+          s = manifest.read_text(encoding="utf-8")
+          s = re.sub(r'(com\.dedsec\.deadmansswitch\.VERSION" android:value=")[^"]+(")', r'\g<1>1.0.0\2', s, count=1)
+          manifest.write_text(s, encoding="utf-8")
+
+          core = root / "app/src/main/python/dead_switch_core.py"
+          s = core.read_text(encoding="utf-8")
+          s = re.sub(r'DeadMansSwitch-Android/\d+\.\d+\.\d+', 'DeadMansSwitch-Android/1.0.0', s)
+          core.write_text(s, encoding="utf-8")
+
+          rd = root / "README-ANDROID.md"
+          if rd.exists():
+              s = rd.read_text(encoding="utf-8")
+              s = s.replace("1.1.0", "1.0.0")
+              if "launch/loading screen" not in s:
+                  s += "\n- Includes an immediate launch/loading screen before the main WebView is shown.\n"
+              rd.write_text(s, encoding="utf-8")
+
+          main = root / "app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
+          s = main.read_text(encoding="utf-8")
+
+          if "private FrameLayout loadingOverlay;" not in s:
+              s = s.replace(
+                  "import android.view.ViewGroup;\n",
+                  "import android.view.ViewGroup;\n"
+                  "import android.view.Gravity;\n"
+                  "import android.view.View;\n"
+                  "import android.widget.FrameLayout;\n"
+                  "import android.widget.ImageView;\n"
+                  "import android.widget.LinearLayout;\n"
+                  "import android.widget.ProgressBar;\n"
+                  "import android.widget.TextView;\n",
+                  1
+              )
+              s = s.replace(
+                  "    private WebView web;\n",
+                  "    private WebView web;\n    private FrameLayout loadingOverlay;\n",
+                  1
+              )
+              s = s.replace(
+                  "                pageReady = true;\n                runPendingAction();",
+                  "                pageReady = true;\n                hideLoadingScreen();\n                runPendingAction();",
+                  1
+              )
+
+              old = """        setContentView(web, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void runPendingAction() {"""
+              new = """        FrameLayout root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        loadingOverlay = buildLoadingOverlay();
+        root.addView(loadingOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    private FrameLayout buildLoadingOverlay() {
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Color.rgb(9, 7, 13));
+        overlay.setClickable(true);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.setPadding(dp(28), dp(28), dp(28), dp(28));
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.dead_switch_logo);
+        logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(156), dp(156));
+        logoLp.bottomMargin = dp(22);
+        content.addView(logo, logoLp);
+
+        TextView title = new TextView(this);
+        title.setText("Dead Man's Switch");
+        title.setTextColor(Color.rgb(245, 239, 251));
+        title.setTextSize(24);
+        title.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLp.bottomMargin = dp(16);
+        content.addView(title, titleLp);
+
+        ProgressBar progress = new ProgressBar(this);
+        if (progress.getIndeterminateDrawable() != null) {
+            progress.getIndeterminateDrawable().setTint(Color.rgb(198, 155, 255));
+        }
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        progressLp.bottomMargin = dp(14);
+        content.addView(progress, progressLp);
+
+        TextView status = new TextView(this);
+        status.setText("Loading…");
+        status.setTextColor(Color.rgb(198, 155, 255));
+        status.setTextSize(15);
+        status.setGravity(Gravity.CENTER);
+        content.addView(status, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        FrameLayout.LayoutParams contentLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        overlay.addView(content, contentLp);
+        return overlay;
+    }
+
+    private void hideLoadingScreen() {
+        final FrameLayout overlay = loadingOverlay;
+        if (overlay == null || overlay.getVisibility() != View.VISIBLE) return;
+        overlay.animate().alpha(0f).setDuration(260).withEndAction(() -> {
+            overlay.setVisibility(View.GONE);
+            loadingOverlay = null;
+        }).start();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void runPendingAction() {"""
+              if old not in s:
+                  raise SystemExit("MainActivity loading-screen anchor not found")
+              s = s.replace(old, new, 1)
+
+          main.write_text(s, encoding="utf-8")
+
+          checks = {
+              "versionName": 'versionName "1.0.0"' in gradle.read_text(encoding="utf-8"),
+              "versionCode": 'versionCode 1' in gradle.read_text(encoding="utf-8"),
+              "loadingOverlay": "buildLoadingOverlay()" in main.read_text(encoding="utf-8"),
+              "oauth": "githubDeviceStart" in main.read_text(encoding="utf-8"),
+              "themes": "Dark Purple" in (root / "app/src/main/assets/index.html").read_text(encoding="utf-8"),
+              "noTermuxUI": "Termux" not in (root / "app/src/main/assets/index.html").read_text(encoding="utf-8"),
+          }
+          if not all(checks.values()):
+              raise SystemExit("Source validation failed: " + repr(checks))
+          PY
+
+          python3 -m py_compile /tmp/dms/app/src/main/python/dead_switch_core.py
+          rm -f /tmp/dms-v100.zip
+          (cd /tmp/dms && zip -qr /tmp/dms-v100.zip .)
+          base64 -w0 /tmp/dms-v100.zip > "$D/DeadMansSwitch-Android-Source.zip.b64"
+
+      - name: Move final app folder into APPS and normalize metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p APPS
+          if [ -d DeadMansSwitch ] && [ ! -e APPS/DeadMansSwitch ]; then
+            git mv DeadMansSwitch APPS/DeadMansSwitch
+          elif [ -d DeadMansSwitch ] && [ -d APPS/DeadMansSwitch ]; then
+            rm -rf APPS/DeadMansSwitch
+            git mv DeadMansSwitch APPS/DeadMansSwitch
+          fi
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+
+          base = Path("APPS/DeadMansSwitch/Maintenance")
+          if base.exists():
+              p = base / "00-project.json"
+              if p.exists():
+                  data = json.loads(p.read_text(encoding="utf-8"))
+                  data["version_name"] = "1.0.0"
+                  data["version_code"] = 1
+                  data["final_apk"] = "APPS/DeadMansSwitch/DeadMansSwitch.apk"
+                  p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+              arch = base / "02-architecture.json"
+              if arch.exists():
+                  data = json.loads(arch.read_text(encoding="utf-8"))
+                  data["loading_screen"] = "Native launch overlay shown until the offline WebView finishes loading."
+                  arch.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
+
+          rm -f Python-to-APK-AI-Toolkit/projects/DeadMansSwitch/patch_v110.py
+
+      - name: Remove unpublished v1.1.0 release if present
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "DeadMansSwitch-v1.1.0" >/dev/null 2>&1; then
+            gh release delete "DeadMansSwitch-v1.1.0" --yes --cleanup-tag || true
+          fi
+
+      - name: Commit migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- APPS DeadMansSwitch Python-to-APK-AI-Toolkit/projects/DeadMansSwitch
+          if ! git diff --cached --quiet; then
+            git commit -m "Normalize Dead Man's Switch v1.0.0 and APPS layout"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
