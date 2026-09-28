@@ -20,7 +20,25 @@ sleep 0.25
 adb exec-out screencap -p >"$OUT/loading-screen.png" || true
 test -s "$OUT/loading-screen.png"
 
-sleep 3.5
+# Wait for the real WebView UI to finish JavaScript initialization, not merely
+# for the loading overlay to begin fading.
+ready=0
+for _ in $(seq 1 40); do
+  adb logcat -d >"$OUT/logcat.txt"
+  if grep -q "DMS_UI_READY" "$OUT/logcat.txt" && grep -q "DMSStartup.*MAIN_WEBVIEW_READY" "$OUT/logcat.txt"; then
+    ready=1
+    break
+  fi
+  sleep 0.5
+done
+if [ "$ready" -ne 1 ]; then
+  echo "Main WebView did not report ready state." >&2
+  grep -E "DMSStartup|DMS_UI_READY|chromium.*CONSOLE" "$OUT/logcat.txt" >&2 || true
+  exit 1
+fi
+
+# Give Chromium one extra frame window after onPageFinished/JS initialization.
+sleep 1.2
 
 test -n "$(adb shell pidof "$PKG" | tr -d '\r')"
 adb shell dumpsys activity activities >"$OUT/activities.txt"
@@ -28,6 +46,25 @@ grep -q "$PKG/.MainActivity" "$OUT/activities.txt"
 
 adb exec-out screencap -p >"$OUT/main-screen.png" || true
 test -s "$OUT/main-screen.png"
+
+# Verify real UI content through accessibility when available. Older WebView /
+# emulator combinations may need a couple retries before exposing the DOM.
+ui_ok=0
+for _ in $(seq 1 5); do
+  if adb shell uiautomator dump /sdcard/dms-main.xml >/dev/null 2>&1 &&
+     adb pull /sdcard/dms-main.xml "$OUT/main.xml" >/dev/null 2>&1; then
+    if grep -Eq "Dead Man.s Switch|I NEED HELP|GitHub|Create / Update" "$OUT/main.xml"; then
+      ui_ok=1
+      break
+    fi
+  fi
+  sleep 0.5
+done
+if [ "$ui_ok" -ne 1 ]; then
+  echo "Main UI content was not exposed after WebView reported ready." >&2
+  test -f "$OUT/main.xml" && cat "$OUT/main.xml" >&2 || true
+  exit 1
+fi
 
 adb logcat -d >"$OUT/logcat.txt"
 
