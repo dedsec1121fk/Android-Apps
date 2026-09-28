@@ -1,0 +1,43 @@
+name: Inspect current DMS GitHub flow
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dms-inspect-current-github.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode and inspect current GitHub UI/bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          D="Python-to-APK-AI-Toolkit/projects/DeadMansSwitch"
+          base64 -d "$D/DeadMansSwitch-Android-Source.zip.b64" >/tmp/dms.zip
+          rm -rf /tmp/dms && mkdir -p /tmp/dms
+          unzip -q /tmp/dms.zip -d /tmp/dms
+          python3 - <<'PY'
+          from pathlib import Path
+          files={
+            "HTML":Path("/tmp/dms/app/src/main/assets/index.html").read_text(),
+            "JAVA":Path("/tmp/dms/app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java").read_text(),
+            "PY":Path("/tmp/dms/app/src/main/python/dead_switch_core.py").read_text(),
+          }
+          needles={
+            "HTML":["startGithubLogin","githubClientId","githubDeviceCode","Connect with verification code","menu-toggle","toggleMenu"],
+            "JAVA":["githubDeviceStart","saveGithubClientId","startGithubLogin","github_client_id"],
+            "PY":["github_device_start","github_device_poll","login/device/code","login/oauth/access_token"]
+          }
+          for kind,s in files.items():
+              print("\n###",kind)
+              for needle in needles[kind]:
+                  i=s.find(needle)
+                  print("\n===",needle,"===")
+                  print(s[max(0,i-1800):min(len(s),i+6000)] if i>=0 else "NOT FOUND")
+          PY
