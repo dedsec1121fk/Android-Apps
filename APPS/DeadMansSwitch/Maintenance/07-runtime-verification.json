@@ -1,0 +1,53 @@
+{
+  "verified_utc": "2026-09-28T12:09:18Z",
+  "workflow": ".github/workflows/deadmansswitch-device-smoke.yml",
+  "workflow_run": "36419554748",
+  "apk_build_run": "36419343724",
+  "tested_artifact": "exact signed x86_64 APK produced by the build workflow",
+  "android_api_26": {
+    "result": "success",
+    "loading_screen_visible_ms": 3656,
+    "checks": [
+      "APK installs",
+      "MainActivity launches",
+      "native loading screen is shown before the main UI",
+      "embedded Python starts",
+      "main WebView and JavaScript report ready",
+      "main UI content is exposed to Android accessibility",
+      "loading screen dismisses after UI readiness",
+      "no app fatal AndroidRuntime crash"
+    ]
+  },
+  "android_api_36": {
+    "result": "success",
+    "loading_screen_visible_ms": 3933,
+    "checks": [
+      "APK installs",
+      "MainActivity launches",
+      "native loading screen is shown before the main UI",
+      "embedded Python starts",
+      "main WebView and JavaScript report ready",
+      "main UI content is exposed to Android accessibility",
+      "loading screen dismisses after UI readiness",
+      "no app fatal AndroidRuntime crash"
+    ]
+  },
+  "additional_build_checks": [
+    "inline JavaScript syntax checked with Node",
+    "Python core py_compile",
+    "Gradle release assemble",
+    "ZIP integrity",
+    "APK signing verification",
+    "package/version/versionCode/minSdk validation",
+    "notification permission is not requested during startup"
+  ],
+  "not_fully_automated": [
+    "real GitHub OAuth/PAT authorization against a user account",
+    "real camera photo/video capture",
+    "real microphone recording",
+    "real GPS/location acquisition",
+    "real SMS delivery",
+    "OEM-specific background and battery-management behavior"
+  ],
+  "note": "Hardware/account-dependent paths require a physical Android device and real authorized accounts/services before claiming full end-to-end verification."
+}
