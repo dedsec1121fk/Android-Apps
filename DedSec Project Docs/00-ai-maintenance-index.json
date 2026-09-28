@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "purpose": "Machine-readable maintenance context for AI systems working on the DedSec Project and its Android APK conversions.",
+  "privacy_rule": "Do not add personal information, passwords, tokens, cookies, private keys, account recovery data, device identifiers, private messages, or unrelated chat details.",
+  "source_priority": [
+    "Current files in the DedSec repository",
+    "Current files and maintenance metadata in this Android-Apps repository",
+    "Current GitHub Actions workflows",
+    "These JSON maintenance documents",
+    "Prior non-personal project conventions only when they do not conflict with current repository files"
+  ],
+  "read_order": [
+    "01-project-overview.json",
+    "02-cross-platform-runtime.json",
+    "03-script-maintenance-rules.json",
+    "04-paths-and-storage.json",
+    "05-git-update-and-packaging.json",
+    "06-documentation-and-localization.json",
+    "07-android-apk-conventions.json",
+    "08-security-secrets-and-safety.json"
+  ],
+  "conflict_rule": "If these docs conflict with current repository source, treat current source and current project documentation as authoritative and update these docs afterward.",
+  "scope": [
+    "DedSec Project scripts",
+    "Setup and Run launchers",
+    "Settings",
+    "cross-platform compatibility",
+    "documentation",
+    "Android APK conversion and maintenance"
+  ]
+}
