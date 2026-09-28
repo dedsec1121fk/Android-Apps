@@ -62,24 +62,24 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/butsystem-test
-          test -s ButSystem/ButSystem.apk
-          cp ButSystem/ButSystem.apk /tmp/butsystem-test/ButSystem.apk
+          test -s APPS/ButSystem/ButSystem.apk
+          cp APPS/ButSystem/ButSystem.apk /tmp/butsystem-test/ButSystem.apk
 
       - name: Verify final repository layout
         if: github.event_name == 'workflow_run'
         shell: bash
         run: |
           set -euo pipefail
-          test -s ButSystem/ButSystem.apk
+          test -s APPS/ButSystem/ButSystem.apk
           test -s /tmp/butsystem-test/ButSystem.apk
-          cmp ButSystem/ButSystem.apk /tmp/butsystem-test/ButSystem.apk
-          test -d ButSystem/Maintenance
+          cmp APPS/ButSystem/ButSystem.apk /tmp/butsystem-test/ButSystem.apk
+          test -d APPS/ButSystem/Maintenance
           test ! -e "Apk's"
           python3 - <<'PY'
           import json
           from pathlib import Path
 
-          root = Path("ButSystem")
+          root = Path("APPS/ButSystem")
           top = sorted(p.name for p in root.iterdir())
           assert top == ["ButSystem.apk", "Maintenance"], top
 
