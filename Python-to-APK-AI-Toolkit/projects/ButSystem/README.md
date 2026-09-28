@@ -11,6 +11,7 @@ Standalone Android port of ButSystem.
 ## Included
 
 - No Termux requirement.
+- Immediate ButSystem loading screen while Python, database, and offline assets initialize.
 - Embedded Python 3.11 / Flask runtime through Chaquopy.
 - Existing ButSystem UI, SQLite data model, encrypted fields, chats, groups, stories, profiler, file handling and admin functions.
 - Same-Wi-Fi HTTPS access which works without internet when devices are on the same LAN.
@@ -38,15 +39,14 @@ The Cloudflare and Tor links require the host phone to have internet. The LAN li
 
 ## APKs
 
-The universal signed APK is published as `ButSystem/ButSystem.apk`; ABI-specific builds are published as GitHub Release assets.
+The universal signed APK is published as `APPS/ButSystem/ButSystem.apk`; ABI-specific builds are published as GitHub Release assets.
 
-The build produces one APK for each supported ABI and a universal APK containing all supported ABIs. The workflow uses the universal build as `ButSystem/ButSystem.apk` when it is small enough for GitHub's normal repository file limit.
+The build produces one APK for each supported ABI and a universal APK containing all supported ABIs. The workflow uses the universal build as `APPS/ButSystem/ButSystem.apk` when it is small enough for GitHub's normal repository file limit.
 
 ## Compatibility
 
 The project is designed for Android 8.0 and newer. Runtime smoke tests cover API 26 and API 36 on x86_64 emulators. Hardware-dependent features such as fingerprint/face authentication, cameras and some OEM background-power behavior depend on the capabilities and policies of the specific phone.
 
-
 ## Runtime verification
 
-The Android CI installs the exact signed x86_64 release APK on Android 8.0 (API 26) and Android 16/API 36 emulators. It verifies the local Flask server, bundled offline UI/Face Detector assets, a real Cloudflare Quick Tunnel URL with end-to-end HTTPS traffic, Tor hidden-service readiness, package/version metadata, and absence of app fatal crashes.
+The Android CI installs the exact signed x86_64 release APK on Android 8.0 (API 26) and Android 16/API 36 emulators. It verifies the local Flask server, bundled offline UI/Face Detector assets, a real Cloudflare Quick Tunnel URL with end-to-end HTTPS traffic, Tor hidden-service readiness, package/version metadata, the launch/loading screen, and absence of app fatal crashes.
