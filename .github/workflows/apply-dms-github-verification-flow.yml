@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/apply-dms-github-verification-flow.yml'
+      - '.github/scripts/fix_dms_github_verification_flow.py'
 
 jobs:
   patch:
