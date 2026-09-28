@@ -10,7 +10,7 @@ mkdir -p "$OUT"
 test -s "$APK"
 adb install -r "$APK" >/dev/null
 adb shell pm clear "$PKG" >/dev/null || true
-adb logcat -c
+adb logcat -c >/dev/null 2>&1 || true
 
 # Launch and verify the native loading screen is actually visible.
 adb shell am start -W -n "$ACTIVITY" >/tmp/dms-am-start.txt
@@ -46,7 +46,7 @@ if ! grep -Eq "GitHub|I Need Help|Dead Man" "$OUT/main.xml"; then
 fi
 
 adb logcat -d >"$OUT/logcat.txt"
-if grep -E "FATAL EXCEPTION|AndroidRuntime.*FATAL" "$OUT/logcat.txt" | grep -q "$PKG"; then
+if grep -E -A 20 "FATAL EXCEPTION|AndroidRuntime.*FATAL" "$OUT/logcat.txt" | grep -q "$PKG"; then
   echo "Fatal crash detected for $PKG" >&2
   grep -E -C 8 "FATAL EXCEPTION|AndroidRuntime.*FATAL" "$OUT/logcat.txt" >&2 || true
   exit 1
