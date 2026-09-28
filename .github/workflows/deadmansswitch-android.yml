@@ -59,7 +59,8 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          html=Path("$PROJECT_DIR/app/src/main/assets/index.html").read_text(encoding="utf-8")
+          import os
+          html=(Path(os.environ["PROJECT_DIR"]) / "app/src/main/assets/index.html").read_text(encoding="utf-8")
           a=html.index("<script>")+len("<script>")
           b=html.index("</script>",a)
           Path("/tmp/deadmansswitch-inline.js").write_text(html[a:b],encoding="utf-8")
