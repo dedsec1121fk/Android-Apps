@@ -37,12 +37,13 @@ jobs:
           base64 -d "$PROJECT_DIR/DeadMansSwitch-Android-Source.zip.b64" > /tmp/deadmansswitch-source.zip
           unzip -q -o /tmp/deadmansswitch-source.zip -d "$PROJECT_DIR"
 
-      - name: Apply Android v1.1 update
+      - name: Validate Android v1.1 source
         shell: bash
         run: |
           set -euo pipefail
-          python3 "$PROJECT_DIR/patch_v110.py" "$PROJECT_DIR"
           ! grep -Rni --include='*.html' 'Termux' "$PROJECT_DIR/app/src/main/assets"
+          grep -q 'github_device_start_json' "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
+          grep -q 'Dark Purple' "$PROJECT_DIR/app/src/main/assets/index.html"
           python3 -m py_compile "$PROJECT_DIR/app/src/main/python/dead_switch_core.py"
 
       - name: Java 17
@@ -218,12 +219,6 @@ jobs:
           cat > DeadMansSwitch/Maintenance/04-signing.json <<JSON
           {"signed":true,"signing_alias":"deadmansswitch","certificate_sha256":"$CERT_SHA","keystore_private_material_committed_to_source":false,"private_key_persistence":"GitHub Actions cache (not a public release asset)","update_rule":"Reuse the cached signing identity and increase versionCode for future installable updates."}
           JSON
-          (
-            cd "$PROJECT_DIR"
-            rm -f /tmp/deadmansswitch-source-v1.1.0.zip
-            zip -qr /tmp/deadmansswitch-source-v1.1.0.zip               settings.gradle app README-ANDROID.md gradle.properties build.gradle               -x 'app/build/*' 'app/.gradle/*'
-            base64 -w0 /tmp/deadmansswitch-source-v1.1.0.zip > DeadMansSwitch-Android-Source.zip.b64
-          )
           git config user.name "dedsec1121fk"
           git config user.email "172995856+dedsec1121fk@users.noreply.github.com"
           git add -A -- DeadMansSwitch
