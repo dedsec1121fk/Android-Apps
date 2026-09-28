@@ -10,6 +10,7 @@
     "Use a foreground service when a phone-hosted server must remain reachable in the background.",
     "Keep same-Wi-Fi access independent of internet; use a tunnel such as Cloudflare for public HTTPS.",
     "Build ABI-specific APKs plus a universal APK when dependencies support all Android ABIs.",
+    "Every Android app must present an immediate loading/splash screen while its runtime or WebView initializes.",
     "Never claim success only from compilation; install the signed APK on emulators and verify real runtime behavior.",
     "Do not expose or commit signing private keys. Persist only certificate fingerprints and non-secret signing metadata."
   ],
@@ -26,13 +27,14 @@
     ]
   },
   "artifact_policy": {
-    "output_folder_pattern": "<AppName>/",
+    "output_folder_pattern": "APPS/<AppName>/",
     "final_folder_should_contain": [
       "signed final APK",
       "Maintenance/*.json"
     ],
     "source_location": "Python-to-APK-AI-Toolkit/projects/<AppName>/",
     "release_signing_required": true,
+    "loading_screen_required": true,
     "emulator_runtime_tests": [
       "API 26",
       "latest configured API"
