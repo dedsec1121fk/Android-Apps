@@ -1,0 +1,7 @@
+{
+  "source_location": "Python-to-APK-AI-Toolkit/projects/DevicesFinder",
+  "build_workflow": ".github/workflows/standalone-tools-android.yml",
+  "loading_screen_required": true,
+  "update_rule": "Reuse the signing identity and increase versionCode for future installable updates.",
+  "hardware_note": "Features which depend on a real LAN, camera, microphone, storage provider, or OEM networking behavior still require physical-device acceptance testing."
+}
