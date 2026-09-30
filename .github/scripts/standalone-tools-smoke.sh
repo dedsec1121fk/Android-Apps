@@ -22,9 +22,16 @@ for entry in "${apps[@]}"; do
   IFS='|' read -r name package apk <<<"$entry"
   echo "=== Smoke testing $name ($package) ==="
   test -s "$apk"
+  meta="APPS/$name/Maintenance/00-project.json"
+  test -s "$meta"
+  expected_version_name="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["version_name"])' "$meta")"
+  expected_version_code="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["version_code"])' "$meta")"
 
   adb uninstall "$package" >/dev/null 2>&1 || true
   adb install -r -g "$apk" | tee "$OUT/${name}-install.txt"
+  adb shell dumpsys package "$package" > "$OUT/${name}-package.txt"
+  grep -F "versionName=$expected_version_name" "$OUT/${name}-package.txt" >/dev/null
+  grep -F "versionCode=$expected_version_code" "$OUT/${name}-package.txt" >/dev/null
 
   adb logcat -c || true
   adb shell am force-stop "$package" || true
@@ -204,4 +211,4 @@ PY
   echo "PASS: $name"
 done
 
-echo "All five standalone apps passed install, launch, UI, embedded-service, crash/ANR and WebView JavaScript checks."
+echo "All five standalone apps passed version-metadata, install, launch, UI, embedded-service, crash/ANR and WebView JavaScript checks."
