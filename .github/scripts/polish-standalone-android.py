@@ -247,6 +247,80 @@ if app == "Connections":
         )
     if 'setContentDescription("Open menu")' not in java or 'Reload workspace' not in java:
         raise SystemExit("Connections burger menu injection failed")
+    # Connections native/web theme bridge. The web UI already supports dark/light themes;
+    # expose the same preference through the Android burger menu and keep the native shell in sync.
+    java = java.replace(
+        'String purple="#8B5CF6",panel="#120D19",border="#4D2B66";',
+        'String purple="#8B5CF6",panel="#120D19",border="#4D2B66",themeName="dark",bgMain="#000000",titleColor="#C4B5FD"; android.content.SharedPreferences uiPrefs;',
+        1,
+    )
+    java = java.replace(
+        '@Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);showSplash();new Handler().postDelayed(this::start,350);}',
+        '@Override public void onCreate(Bundle b){super.onCreate(b);uiPrefs=getSharedPreferences("ui",MODE_PRIVATE);themeName=uiPrefs.getString("theme","dark");applyNativeTheme();showSplash();new Handler().postDelayed(this::start,350);}void applyNativeTheme(){boolean light="light".equals(themeName);if(light){bgMain="#F7F3FF";panel="#FFFFFF";border="#8B5CF6";purple="#6D28D9";titleColor="#5B21B6";getWindow().setStatusBarColor(Color.parseColor(bgMain));getWindow().setNavigationBarColor(Color.parseColor(bgMain));if(Build.VERSION.SDK_INT>=26)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);else if(Build.VERSION.SDK_INT>=23)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}else{bgMain="#000000";panel="#120D19";border="#4D2B66";purple="#8B5CF6";titleColor="#C4B5FD";getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);if(Build.VERSION.SDK_INT>=23)getWindow().getDecorView().setSystemUiVisibility(0);}}int textColor(){return Color.parseColor("light".equals(themeName)?"#1B1325":"#FFFFFF");}int mutedColor(){return Color.parseColor("light".equals(themeName)?"#62566F":"#C8C8C8");}void syncWebTheme(){if(web!=null){String t="light".equals(themeName)?"light":"dark";web.evaluateJavascript("try{applyTheme(\\\'"+t+"\\\');localStorage.setItem(\\\'theme\\\',\\\'"+t+"\\\')}catch(e){}",null);}}',
+        1,
+    )
+    java = java.replace(
+        'v.setTextColor(Color.WHITE);v.setTextSize(sp);',
+        'v.setTextColor(textColor());v.setTextSize(sp);',
+        1,
+    )
+    java = java.replace(
+        'l.setBackgroundColor(Color.BLACK);ImageView mark=',
+        'l.setBackgroundColor(Color.parseColor(bgMain));ImageView mark=',
+        1,
+    )
+    java = java.replace(
+        't.setTextColor(Color.parseColor("#C4B5FD"));',
+        't.setTextColor(Color.parseColor(titleColor));',
+        1,
+    )
+    java = java.replace(
+        'sub.setTextColor(Color.LTGRAY);',
+        'sub.setTextColor(mutedColor());',
+        1,
+    )
+    java = java.replace(
+        'root.setBackgroundColor(Color.BLACK);',
+        'root.setBackgroundColor(Color.parseColor(bgMain));',
+        1,
+    )
+    java = java.replace(
+        'title.setTextColor(Color.parseColor("#C4B5FD"));',
+        'title.setTextColor(Color.parseColor(titleColor));',
+        1,
+    )
+    java = java.replace(
+        'pm.getMenu().add(0,4,3,"Reload workspace");',
+        'pm.getMenu().add(0,4,3,"Reload workspace");pm.getMenu().add(0,5,4,"Theme: "+("light".equals(themeName)?"Dark":"Light"));',
+        1,
+    )
+    java = java.replace(
+        'case 4:if(web!=null)web.reload();return true;default:return false;',
+        'case 4:if(web!=null)web.reload();return true;case 5:themeName="light".equals(themeName)?"dark":"light";uiPrefs.edit().putString("theme",themeName).apply();recreate();return true;default:return false;',
+        1,
+    )
+    java = java.replace(
+        'warning.setTextColor(Color.LTGRAY);',
+        'warning.setTextColor(mutedColor());',
+        1,
+    )
+    java = java.replace(
+        'webStatus.setTextColor(Color.LTGRAY);',
+        'webStatus.setTextColor(mutedColor());',
+        1,
+    )
+    java = java.replace(
+        'web=new WebView(this); web.setBackgroundColor(Color.BLACK);',
+        'web=new WebView(this); web.setBackgroundColor(Color.parseColor(bgMain));',
+        1,
+    )
+    java = java.replace(
+        'webStatus.setText("Local workspace ready");updateWebBackHandler();',
+        'webStatus.setText("Local workspace ready");syncWebTheme();updateWebBackHandler();',
+        1,
+    )
+    if 'Theme: "+("light".equals(themeName)?"Dark":"Light")' not in java or 'syncWebTheme()' not in java:
+        raise SystemExit("Connections theme bridge injection failed")
     activity.write_text(java, encoding="utf-8")
 
     core = project / "app" / "src" / "main" / "python" / "connections_core.py"
