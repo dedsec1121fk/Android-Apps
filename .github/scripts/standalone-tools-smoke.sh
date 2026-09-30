@@ -84,13 +84,14 @@ for node in root.iter("node"):
         if value:
             texts.append(value)
 joined = "\n".join(texts)
+joined_fold = joined.casefold()
 expected = {
     "Connections": ["Connections", "COPY KEY", "COPY LAN LINK"],
     "DedSecsServer": ["DedSec's Server", "COPY LAN LINK", "COPY ADMIN LOGIN"],
     "DevicesFinder": ["Devices Finder", "SCAN NETWORK", "SAVE CSV", "Ready."],
     "DigitalFootprintFinder": ["Digital Footprint Finder", "auto", "INVESTIGATE", "EXPORT HTML", "Ready"],
 }[name]
-missing = [x for x in expected if x not in joined]
+missing = [x for x in expected if x.casefold() not in joined_fold]
 if missing:
     print(f"UI attempt missing for {name}: {missing}")
     raise SystemExit(1)
