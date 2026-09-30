@@ -1,0 +1,35 @@
+name: Audit Standalone Android Sources
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-source-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  expand:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [Connections, DedSecsServer, DevicesFinder, DigitalFootprintFinder, SimpleWebsitesCreator]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Expand and polish source
+        shell: bash
+        run: |
+          set -euo pipefail
+          P="Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}"
+          cat "$P/${{ matrix.app }}-Android-Source.zip.b64.part"* | base64 -d > /tmp/source.zip
+          unzip -q -o /tmp/source.zip -d "$P"
+          python3 .github/scripts/polish-standalone-android.py "$P" "${{ matrix.app }}"
+          find "$P/app/src/main" -type f -maxdepth 10 -print
+      - name: Upload polished source
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-polished-source
+          path: Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}/app/src/main
+          retention-days: 1
