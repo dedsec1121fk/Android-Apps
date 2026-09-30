@@ -1,0 +1,83 @@
+name: Smoke Test Standalone DedSec Tools on Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "APPS/Connections/**"
+      - "APPS/DedSecsServer/**"
+      - "APPS/DevicesFinder/**"
+      - "APPS/DigitalFootprintFinder/**"
+      - "APPS/SimpleWebsitesCreator/**"
+      - ".github/scripts/standalone-tools-smoke.sh"
+      - ".github/workflows/standalone-tools-device-smoke.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standalone-tools-device-smoke
+  cancel-in-progress: true
+
+jobs:
+  emulator-smoke:
+    name: Android ${{ matrix.api-level }} smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [26, 36]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate published APK layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          for APP in Connections DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
+            test -s "APPS/$APP/$APP.apk"
+            test -d "APPS/$APP/Maintenance"
+            python3 - "APPS/$APP/Maintenance/00-project.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          data = json.loads(p.read_text(encoding="utf-8"))
+          assert data["version_name"] == "1.0.0"
+          assert data["version_code"] == 1
+          assert data["standalone"] is True
+          assert data["termux_required"] is False
+          assert data["min_sdk"] == 26
+          assert data["icon_palette"] == ["#000000", "#8B5CF6"]
+          PY
+          done
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+
+      - name: Boot emulator and launch all apps
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
+          script: bash .github/scripts/standalone-tools-smoke.sh
+
+      - name: Upload smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: standalone-tools-smoke-api-${{ matrix.api-level }}
+          path: /tmp/standalone-tools-smoke/
+          if-no-files-found: warn
