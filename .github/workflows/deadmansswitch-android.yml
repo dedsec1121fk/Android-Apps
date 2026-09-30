@@ -17,8 +17,8 @@ on:
 
 env:
   PROJECT_DIR: Python-to-APK-AI-Toolkit/projects/DeadMansSwitch
-  APP_VERSION: 1.0.0
-  APP_VERSION_CODE: 1
+  APP_VERSION: 1.0.1
+  APP_VERSION_CODE: 2
   APP_AUTHOR: dedsec1121fk
   PACKAGE_NAME: com.dedsec.deadmansswitch
 
@@ -37,7 +37,52 @@ jobs:
           base64 -d "$PROJECT_DIR/DeadMansSwitch-Android-Source.zip.b64" > /tmp/deadmansswitch-source.zip
           unzip -q -o /tmp/deadmansswitch-source.zip -d "$PROJECT_DIR"
 
-      - name: Validate Android v1.0 source
+      - name: Apply Android 15+ inset and v1.0.1 update patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+
+          root = Path(os.environ["PROJECT_DIR"])
+          gradle = root / "app/build.gradle"
+          text = gradle.read_text(encoding="utf-8")
+          text = re.sub(r"versionCode\s+\d+", "versionCode 2", text, count=1)
+          text = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.0.1"', text, count=1)
+          text = re.sub(r'resValue "string", "app_version_display", "[^"]+"', 'resValue "string", "app_version_display", "1.0.1"', text, count=1)
+          gradle.write_text(text, encoding="utf-8")
+
+          manifest = root / "app/src/main/AndroidManifest.xml"
+          text = manifest.read_text(encoding="utf-8").replace('android:value="1.0.0"', 'android:value="1.0.1"')
+          manifest.write_text(text, encoding="utf-8")
+
+          core = root / "app/src/main/python/dead_switch_core.py"
+          text = core.read_text(encoding="utf-8").replace("DeadMansSwitch-Android/1.0.0", "DeadMansSwitch-Android/1.0.1")
+          core.write_text(text, encoding="utf-8")
+
+          java_path = root / "app/src/main/java/com/dedsec/deadmansswitch/MainActivity.java"
+          java = java_path.read_text(encoding="utf-8")
+          marker = "ANDROID_15_EDGE_TO_EDGE_INSETS"
+          if marker not in java:
+              old = "FrameLayout root = new FrameLayout(this);"
+              new = (
+                  "FrameLayout root = new FrameLayout(this);\n"
+                  "        // ANDROID_15_EDGE_TO_EDGE_INSETS: targetSdk 35+ draws under system bars by default.\n"
+                  "        if (Build.VERSION.SDK_INT >= 35) {\n"
+                  "            root.setOnApplyWindowInsetsListener((v, insets) -> {\n"
+                  "                v.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());\n"
+                  "                return insets;\n"
+                  "            });\n"
+                  "        }"
+              )
+              if old not in java:
+                  raise SystemExit("Dead Man's Switch root FrameLayout anchor not found")
+              java = java.replace(old, new, 1)
+          java_path.write_text(java, encoding="utf-8")
+          PY
+
+      - name: Validate Android v1.0.1 source
         shell: bash
         run: |
           set -euo pipefail
@@ -78,6 +123,7 @@ jobs:
               "Python.start(new AndroidPlatform(getApplicationContext()))",
               "Preparing app...",
               "DMSStartup",
+              "ANDROID_15_EDGE_TO_EDGE_INSETS",
               "LOADING_SCREEN_HIDDEN visible_ms",
               "pendingQuickNotification = true",
               "requestCode == REQ_NOTIFY && pendingQuickNotification",
@@ -98,6 +144,8 @@ jobs:
           assert "requestNotificationPermissionIfNeeded" not in java[pos:pos+240], "notification permission must not interrupt startup"
 
           py_compile.compile(str(core_path), doraise=True)
+          assert 'versionCode 2' in (root/"app/build.gradle").read_text(encoding="utf-8")
+          assert 'versionName "1.0.1"' in (root/"app/build.gradle").read_text(encoding="utf-8")
           print("Expanded source validation passed.")
           PY
 
@@ -209,6 +257,17 @@ jobs:
           test -s "$KEYSTORE"
           keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 \
             -storepass android -alias deadmansswitch | tee /tmp/deadmansswitch-key-info.txt
+          CURRENT_CERT="$(grep -m1 'SHA256:' /tmp/deadmansswitch-key-info.txt | sed 's/.*SHA256: //')"
+          META="APPS/DeadMansSwitch/Maintenance/04-signing.json"
+          if [ -f "$META" ]; then
+            EXPECTED_CERT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8")).get("certificate_sha256",""))' "$META" 2>/dev/null || true)"
+            if [ -n "$EXPECTED_CERT" ] && [ "$CURRENT_CERT" != "$EXPECTED_CERT" ]; then
+              echo "Dead Man's Switch signing certificate mismatch." >&2
+              echo "Expected: $EXPECTED_CERT" >&2
+              echo "Current:  $CURRENT_CERT" >&2
+              exit 1
+            fi
+          fi
 
       - name: Save signing identity privately in Actions cache
         if: steps.signing-cache.outputs.cache-hit != 'true'
@@ -320,5 +379,5 @@ jobs:
           else
             gh release create "$TAG" "$OUT"/*.apk "$OUT/DeadMansSwitch-v$APP_VERSION.sha256" \
               --title "Dead Man's Switch v$APP_VERSION" \
-              --notes "Standalone Android 8.0+ first public release with a launch/loading screen, GitHub browser verification, encrypted authorization storage, five app themes, GitHub sync, static Pages site, visible I Need Help foreground capture, configured-contact SMS alerts, native widget, and SAF import/export."
+              --notes "Standalone Android 8.0+ v1.0.1 update with Android 15+ system-bar inset handling, launch/loading screen, GitHub browser verification, encrypted authorization storage, five app themes, GitHub sync, static Pages site, visible I Need Help foreground capture, configured-contact SMS alerts, native widget, and SAF import/export."
           fi
