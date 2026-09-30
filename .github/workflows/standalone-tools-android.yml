@@ -75,23 +75,24 @@ jobs:
           project = Path(sys.argv[1])
           app = sys.argv[2]
 
-          # Generated archives had debug{} accidentally nested inside release{}.
-          # Normalize that malformed buildTypes fragment regardless of whitespace/newlines.
+          # Groovy interprets two closure-style build types on one physical line as
+          # a chained call (debug becomes a method on release). Reformat the generated
+          # one-line block into unambiguous Gradle syntax.
           gradle = project / "app" / "build.gradle"
           gradle_text = gradle.read_text(encoding="utf-8")
-          gradle_text, fixes = re.subn(
-              r"(\brelease\s*\{[^{}]*?)\bdebug\s*\{",
-              r"\1}\n        debug {",
-              gradle_text,
-              count=1,
-              flags=re.S,
+          pattern = r"buildTypes\s*\{\s*release\s*\{([^{}]*)\}\s*debug\s*\{([^{}]*)\}\s*\}"
+          match = re.search(pattern, gradle_text, flags=re.S)
+          if not match:
+              raise SystemExit("Expected one-line release/debug buildTypes block was not found")
+          release_body = match.group(1).strip()
+          debug_body = match.group(2).strip()
+          replacement = (
+              "buildTypes {\n"
+              "        release { " + release_body + " }\n"
+              "        debug { " + debug_body + " }\n"
+              "    }"
           )
-          if fixes != 1:
-              print("BUILD_GRADLE_BEGIN")
-              print(gradle_text)
-              print("BUILD_GRADLE_END")
-          if re.search(r"\brelease\s*\{[^{}]*?\bdebug\s*\{", gradle_text, re.S):
-              raise SystemExit("release/debug buildTypes block is still malformed")
+          gradle_text = re.sub(pattern, lambda _m: replacement, gradle_text, count=1, flags=re.S)
           gradle.write_text(gradle_text, encoding="utf-8")
 
           # Python 3.11 rejects the escaped quote inside this legacy f-string expression.
