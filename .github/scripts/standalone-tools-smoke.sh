@@ -135,7 +135,7 @@ for node in root.iter("node"):
 joined = "\n".join(texts)
 joined_fold = joined.casefold()
 expected = {
-    "Connections": ["Connections", "COPY KEY", "COPY LAN LINK"],
+    "Connections": ["Connections", "Open menu", "COPY KEY", "COPY LAN LINK"],
     "DedSecsServer": ["DedSec's Server", "COPY LAN LINK", "COPY ADMIN LOGIN"],
     "DevicesFinder": ["Devices Finder", "SCAN NETWORK", "SAVE CSV", "Ready."],
     "DigitalFootprintFinder": ["Digital Footprint Finder", "auto", "INVESTIGATE", "EXPORT HTML", "EXPORT CASE ZIP", "Ready"],
@@ -161,6 +161,34 @@ PY
       cat "$OUT/${name}-window.xml" >&2 || true
       exit 1
     fi
+  fi
+
+  # Connections must expose a working burger menu with the core local actions.
+  if [ "$name" = "Connections" ]; then
+    menu_xy="$(python3 - "$OUT/Connections-window.xml" <<'PYMENU'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    if (node.attrib.get("content-desc") or "").strip() == "Open menu":
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2 = map(int,m.groups())
+            print((x1+x2)//2, (y1+y2)//2)
+            break
+PYMENU
+)"
+    test -n "$menu_xy"
+    adb shell input tap $menu_xy
+    sleep 1
+    adb shell rm -f /sdcard/connections-menu.xml || true
+    adb shell uiautomator dump /sdcard/connections-menu.xml >/dev/null
+    adb pull /sdcard/connections-menu.xml "$OUT/Connections-menu.xml" >/dev/null
+    for label in "Local workspace" "Copy one-time key" "Copy LAN link" "Reload workspace"; do
+      grep -qi "$label" "$OUT/Connections-menu.xml"
+    done
+    adb exec-out screencap -p > "$OUT/Connections-menu.png" || true
+    test -s "$OUT/Connections-menu.png"
+    adb shell input keyevent KEYCODE_BACK || true
   fi
 
   # Fail on fatal crashes or ANRs belonging to the app under test.
