@@ -42,6 +42,29 @@ for entry in "${apps[@]}"; do
   adb shell dumpsys activity activities > "$OUT/${name}-activity.txt"
   grep -F "$package" "$OUT/${name}-activity.txt" >/dev/null
 
+  # Exercise the embedded HTTP services, not just the native shell.
+  case "$name" in
+    Connections)
+      adb forward --remove tcp:15000 >/dev/null 2>&1 || true
+      adb forward tcp:15000 tcp:5000 >/dev/null
+      for _ in $(seq 1 12); do
+        if curl -fsS --max-time 3 http://127.0.0.1:15000/health > "$OUT/Connections-health.txt"; then break; fi
+        sleep 1
+      done
+      grep -Fx "OK" "$OUT/Connections-health.txt" >/dev/null
+      ;;
+    DedSecsServer)
+      adb forward --remove tcp:18080 >/dev/null 2>&1 || true
+      adb forward tcp:18080 tcp:8080 >/dev/null
+      for _ in $(seq 1 12); do
+        if curl -fsS --max-time 3 http://127.0.0.1:18080/access > "$OUT/DedSecsServer-access.html"; then break; fi
+        sleep 1
+      done
+      test -s "$OUT/DedSecsServer-access.html"
+      grep -qiE "admin|access|dedsec" "$OUT/DedSecsServer-access.html"
+      ;;
+  esac
+
   adb exec-out screencap -p > "$OUT/${name}.png" || true
   adb logcat -d > "$OUT/${name}-logcat.txt" || true
 
@@ -158,6 +181,18 @@ for line in lines:
     if any(p in line for p in anr_patterns) or ("Input dispatching timed out" in line and pkg in line):
         print(line)
         raise SystemExit(f"Android ANR detected for {pkg}")
+
+# A WebView can stay alive while its page JavaScript is completely broken.
+# Treat uncaught parser/runtime errors as a failed app launch.
+web_errors = (
+    "Uncaught SyntaxError",
+    "Uncaught ReferenceError",
+    "Uncaught TypeError",
+)
+for line in lines:
+    if "chromium:" in line and "CONSOLE" in line and any(err in line for err in web_errors):
+        print(line)
+        raise SystemExit(f"WebView JavaScript error detected for {pkg}")
 PY
 
   # Confirm the tested package is still alive and represented in the resumed activity state.
@@ -169,4 +204,4 @@ PY
   echo "PASS: $name"
 done
 
-echo "All five standalone apps launched without a fatal crash or ANR."
+echo "All five standalone apps passed install, launch, UI, embedded-service, crash/ANR and WebView JavaScript checks."
