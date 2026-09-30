@@ -82,27 +82,26 @@ jobs:
           gradle_text = gradle.read_text(encoding="utf-8")
           pattern = r"buildTypes\s*\{\s*release\s*\{([^{}]*)\}\s*debug\s*\{([^{}]*)\}\s*\}"
           match = re.search(pattern, gradle_text, flags=re.S)
-          if not match:
-              raise SystemExit("Expected one-line release/debug buildTypes block was not found")
-          release_body = match.group(1).strip()
-          debug_body = match.group(2).strip()
-          replacement = (
-              "buildTypes {\n"
-              "        release { " + release_body + " }\n"
-              "        debug { " + debug_body + " }\n"
-              "    }"
-          )
-          gradle_text = re.sub(pattern, lambda _m: replacement, gradle_text, count=1, flags=re.S)
-          gradle.write_text(gradle_text, encoding="utf-8")
+          if match:
+              release_body = match.group(1).strip()
+              debug_body = match.group(2).strip()
+              replacement = (
+                  "buildTypes {\n"
+                  "        release { " + release_body + " }\n"
+                  "        debug { " + debug_body + " }\n"
+                  "    }"
+              )
+              gradle_text = re.sub(pattern, lambda _m: replacement, gradle_text, count=1, flags=re.S)
+              gradle.write_text(gradle_text, encoding="utf-8")
+          elif not (re.search(r"\\brelease\\s*\\{", gradle_text) and re.search(r"\\bdebug\\s*\\{", gradle_text)):
+              raise SystemExit("No valid release/debug buildTypes configuration found")
 
-          # Python 3.11 rejects the escaped quote inside this legacy f-string expression.
-          # Keep it as an adjacent f-string literal, but use triple quotes so no backslash
-          # is required inside the expression.
+          # Keep compatibility repairs idempotent: archived sources may already contain
+          # them after a future source refresh.
           if app == "DigitalFootprintFinder":
               core = project / "app" / "src" / "main" / "python" / "digital_footprint_core.py"
               src = core.read_text(encoding="utf-8").splitlines()
               fixed = []
-              changed = False
               for line in src:
                   if "html.escape(e['source_url']" in line and 'f"<td>{' in line:
                       indent = line[:len(line) - len(line.lstrip())]
@@ -110,12 +109,31 @@ jobs:
                           indent
                           + 'f"""<td>{(\'<a href="\' + html.escape(e[\'source_url\'], quote=True) + \'">source</a>\') if e[\'source_url\'] else \'\'}</td>"""'
                       )
-                      changed = True
                   else:
                       fixed.append(line)
-              if not changed:
-                  raise SystemExit("Expected Digital Footprint Finder source-link f-string was not found")
               core.write_text("\n".join(fixed) + "\n", encoding="utf-8")
+
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "digitalfootprint" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              spinner_old = 'mode.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,a));'
+              if spinner_old in java:
+                  spinner_new = (
+                      'ArrayAdapter<String> modeAdapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,a){'
+                      'public View getView(int p,View c,ViewGroup parent){TextView v=(TextView)super.getView(p,c,parent);'
+                      'v.setTextColor(Color.WHITE);v.setBackgroundColor(Color.BLACK);v.setPadding(24,12,24,12);return v;}'
+                      'public View getDropDownView(int p,View c,ViewGroup parent){TextView v=(TextView)super.getDropDownView(p,c,parent);'
+                      'v.setTextColor(Color.WHITE);v.setBackgroundColor(Color.BLACK);v.setPadding(24,18,24,18);return v;}};'
+                      'modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);mode.setAdapter(modeAdapter);'
+                  )
+                  java = java.replace(spinner_old, spinner_new, 1)
+              webview_old = 'report=new WebView(this);report.getSettings().setJavaScriptEnabled(false);'
+              if webview_old in java:
+                  java = java.replace(
+                      webview_old,
+                      'report=new WebView(this);report.setBackgroundColor(Color.BLACK);report.getSettings().setJavaScriptEnabled(false);',
+                      1,
+                  )
+              activity.write_text(java, encoding="utf-8")
           PY
 
       - name: Java 17
