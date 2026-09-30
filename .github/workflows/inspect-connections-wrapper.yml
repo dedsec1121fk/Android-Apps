@@ -1,0 +1,32 @@
+name: Inspect Connections Android wrapper
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/inspect-connections-wrapper.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Expand source and print wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          P="Python-to-APK-AI-Toolkit/projects/Connections"
+          cat "$P"/Connections-Android-Source.zip.b64.part* | base64 -d > /tmp/connections.zip
+          unzip -q /tmp/connections.zip -d "$P"
+          echo '===== MainActivity.java ====='
+          sed -n '1,320p' "$P/app/src/main/java/com/dedsec/connections/MainActivity.java"
+          echo '===== AndroidManifest.xml ====='
+          cat "$P/app/src/main/AndroidManifest.xml"
+          echo '===== build.gradle ====='
+          cat "$P/app/build.gradle"
+          echo '===== Python files ====='
+          find "$P/app/src/main/python" -maxdepth 2 -type f -print
