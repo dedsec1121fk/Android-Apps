@@ -25,6 +25,66 @@
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true
+    },
+    "Connections": {
+      "source": "Python-to-APK-AI-Toolkit/projects/Connections",
+      "final_apk": "APPS/Connections/Connections.apk",
+      "maintenance": "APPS/Connections/Maintenance",
+      "build_workflow": ".github/workflows/build-five-tools-android.yml",
+      "package": "com.dedsec.connections",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "termux_required": false
+    },
+    "DedSecServer": {
+      "source": "Python-to-APK-AI-Toolkit/projects/DedSecServer",
+      "final_apk": "APPS/DedSecServer/DedSecServer.apk",
+      "maintenance": "APPS/DedSecServer/Maintenance",
+      "build_workflow": ".github/workflows/build-five-tools-android.yml",
+      "package": "com.dedsec.server",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "termux_required": false
+    },
+    "DevicesFinder": {
+      "source": "Python-to-APK-AI-Toolkit/projects/DevicesFinder",
+      "final_apk": "APPS/DevicesFinder/DevicesFinder.apk",
+      "maintenance": "APPS/DevicesFinder/Maintenance",
+      "build_workflow": ".github/workflows/build-five-tools-android.yml",
+      "package": "com.dedsec.devicesfinder",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "termux_required": false
+    },
+    "DigitalFootprintFinder": {
+      "source": "Python-to-APK-AI-Toolkit/projects/DigitalFootprintFinder",
+      "final_apk": "APPS/DigitalFootprintFinder/DigitalFootprintFinder.apk",
+      "maintenance": "APPS/DigitalFootprintFinder/Maintenance",
+      "build_workflow": ".github/workflows/build-five-tools-android.yml",
+      "package": "com.dedsec.digitalfootprint",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "termux_required": false
+    },
+    "SimpleWebsitesCreator": {
+      "source": "Python-to-APK-AI-Toolkit/projects/SimpleWebsitesCreator",
+      "final_apk": "APPS/SimpleWebsitesCreator/SimpleWebsitesCreator.apk",
+      "maintenance": "APPS/SimpleWebsitesCreator/Maintenance",
+      "build_workflow": ".github/workflows/build-five-tools-android.yml",
+      "package": "com.dedsec.websitecreator",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "termux_required": false
     }
   },
   "new_project_convention": {
