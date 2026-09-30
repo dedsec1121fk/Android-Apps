@@ -8,7 +8,7 @@
   "min_sdk": 26,
   "target_sdk": 36,
   "final_apk": "APPS/DigitalFootprintFinder/DigitalFootprintFinder.apk",
-  "apk_sha256": "d18e46a24c23684e17610d604c9758df9606f6b7eb1e95f7d124eac646d0ea1e",
+  "apk_sha256": "26b76cf3a7c9b5a5ee22430f8433c0c0178f98d2d9388a00ab00b49a7a9ab7f2",
   "certificate_sha256": "49:6B:AF:F9:E7:20:89:74:DE:00:C6:A5:C9:DC:FF:76:4D:37:A9:A5:D0:F8:0D:73:D0:6D:C7:AC:EA:BF:2F:AB",
   "standalone": true,
   "termux_required": false,

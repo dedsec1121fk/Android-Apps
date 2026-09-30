@@ -8,7 +8,7 @@
   "min_sdk": 26,
   "target_sdk": 36,
   "final_apk": "APPS/DedSecsServer/DedSecsServer.apk",
-  "apk_sha256": "c7dc5b68ff46231c5010d58f110d151b69e7a71e3fbd89526fcd37dfef53286b",
+  "apk_sha256": "8cf8d83fd35aab0a51080be7d2869aa9e60f71434ef78b221b7a57dd6b8dda98",
   "certificate_sha256": "75:9D:EB:B8:43:62:AB:99:54:A0:86:2B:61:6A:97:8C:15:23:77:A9:71:68:7E:04:75:23:C1:6C:65:EF:86:BD",
   "standalone": true,
   "termux_required": false,
