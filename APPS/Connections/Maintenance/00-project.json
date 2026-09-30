@@ -8,7 +8,7 @@
   "min_sdk": 26,
   "target_sdk": 36,
   "final_apk": "APPS/Connections/Connections.apk",
-  "apk_sha256": "509840423dc951fd34259b84f05e6bf95240f2268361d14cde0e6129dfd17bb5",
+  "apk_sha256": "19568505f075fd3bc21b01060ffca4f639faa8bab805ff9312c1e8b572da6575",
   "certificate_sha256": "78:D6:7E:F6:C3:32:CC:12:33:6A:94:41:4D:5C:F4:04:4E:1F:4C:AE:4E:23:9F:41:B6:66:B1:6A:69:AD:B2:0F",
   "standalone": true,
   "termux_required": false,
