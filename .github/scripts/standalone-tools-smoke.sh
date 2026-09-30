@@ -42,10 +42,44 @@ for entry in "${apps[@]}"; do
   adb shell dumpsys activity activities > "$OUT/${name}-activity.txt"
   grep -F "$package" "$OUT/${name}-activity.txt" >/dev/null
 
+  adb shell rm -f /sdcard/window.xml || true
   adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
   adb pull /sdcard/window.xml "$OUT/${name}-window.xml" >/dev/null 2>&1 || true
   adb exec-out screencap -p > "$OUT/${name}.png" || true
   adb logcat -d > "$OUT/${name}-logcat.txt" || true
+
+  # Evidence must belong to this launch, not a stale uiautomator file from a previous app.
+  test -s "$OUT/${name}.png"
+  test "$(stat -c%s "$OUT/${name}.png")" -gt 20000
+  if [ "$name" != "SimpleWebsitesCreator" ]; then
+    test -s "$OUT/${name}-window.xml"
+    python3 - "$OUT/${name}-window.xml" "$name" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+path = Path(sys.argv[1])
+name = sys.argv[2]
+root = ET.parse(path).getroot()
+texts = []
+for node in root.iter("node"):
+    for key in ("text", "content-desc"):
+        value = (node.attrib.get(key) or "").strip()
+        if value:
+            texts.append(value)
+joined = "\n".join(texts)
+expected = {
+    "Connections": ["Connections", "COPY KEY", "COPY LAN LINK"],
+    "DedSecsServer": ["DedSec's Server", "COPY LAN LINK", "COPY ADMIN LOGIN"],
+    "DevicesFinder": ["Devices Finder", "SCAN NETWORK", "SAVE CSV", "Ready."],
+    "DigitalFootprintFinder": ["Digital Footprint Finder", "auto", "INVESTIGATE", "EXPORT HTML", "Ready"],
+}[name]
+missing = [x for x in expected if x not in joined]
+if missing:
+    print(joined)
+    raise SystemExit(f"Missing expected UI text for {name}: {missing}")
+PY
+  fi
 
   # Fail on fatal crashes or ANRs belonging to the app under test.
   python3 - "$OUT/${name}-logcat.txt" "$package" <<'PY'
@@ -73,6 +107,11 @@ for line in lines:
         print(line)
         raise SystemExit(f"Android ANR detected for {pkg}")
 PY
+
+  # Confirm the tested package is still alive and represented in the resumed activity state.
+  pid_after="$(adb shell pidof "$package" 2>/dev/null | tr -d '\r' || true)"
+  test -n "$pid_after"
+  grep -F "$package" "$OUT/${name}-activity.txt" >/dev/null
 
   adb shell am force-stop "$package" || true
   echo "PASS: $name"
