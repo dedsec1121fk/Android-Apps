@@ -79,15 +79,6 @@ jobs:
             Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}/app/build.gradle
           if-no-files-found: error
 
-      - name: Upload expanded source snapshot
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.app }}-expanded-source
-          path: |
-            Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}/app/src/main/
-            Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}/app/build.gradle
-          if-no-files-found: error
-
       - name: Java 17
         uses: actions/setup-java@v4
         with:
