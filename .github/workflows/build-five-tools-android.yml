@@ -1,0 +1,170 @@
+name: Build Five Standalone Android Tools
+
+permissions:
+  contents: write
+
+concurrency:
+  group: five-standalone-android-tools-main
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Python-to-APK-AI-Toolkit/projects/Connections/**'
+      - 'Python-to-APK-AI-Toolkit/projects/DedSecServer/**'
+      - 'Python-to-APK-AI-Toolkit/projects/DevicesFinder/**'
+      - 'Python-to-APK-AI-Toolkit/projects/DigitalFootprintFinder/**'
+      - 'Python-to-APK-AI-Toolkit/projects/SimpleWebsitesCreator/**'
+      - '.github/workflows/build-five-tools-android.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Expand and validate sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in Connections DedSecServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
+            dir="Python-to-APK-AI-Toolkit/projects/$app"
+            base64 -d "$dir/$app-Android-Source.zip.b64" > "/tmp/$app.zip"
+            unzip -q -o "/tmp/$app.zip" -d "$dir"
+            test -s "$dir/app/src/main/AndroidManifest.xml"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, xml.etree.ElementTree as ET
+          apps=['Connections','DedSecServer','DevicesFinder','DigitalFootprintFinder','SimpleWebsitesCreator']
+          root=Path('Python-to-APK-AI-Toolkit/projects')
+          for app in apps:
+              base=root/app
+              for x in base.rglob('*.xml'): ET.parse(x)
+              icon=(base/'app/src/main/res/drawable/ic_launcher.xml').read_text()
+              colors=set(re.findall(r'#[0-9A-Fa-f]{6}',icon))
+              assert colors and colors <= {'#000000','#8B5CF6'}, (app,colors)
+          print('source validation passed')
+          PY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$HOME/android-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -L --fail --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/tools.zip
+          unzip -q /tmp/tools.zip -d /tmp/tools
+          mv /tmp/tools/cmdline-tools "$SDK/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" 'platforms;android-36' 'build-tools;35.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Build release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in Connections DedSecServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
+            (cd "Python-to-APK-AI-Toolkit/projects/$app" && gradle :app:assembleRelease --no-daemon --stacktrace)
+            apk="Python-to-APK-AI-Toolkit/projects/$app/app/build/outputs/apk/release/app-release-unsigned.apk"
+            test -s "$apk"
+            unzip -t "$apk" >/dev/null
+          done
+
+      - name: Preserve signing keys
+        uses: actions/cache@v4
+        with:
+          path: /tmp/dedsec-five-signing
+          key: dedsec-five-standalone-signing-v1
+
+      - name: Sign and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dedsec-five-signing /tmp/dedsec-five-signed
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          package_for() {
+            case "$1" in
+              Connections) echo com.dedsec.connections ;;
+              DedSecServer) echo com.dedsec.server ;;
+              DevicesFinder) echo com.dedsec.devicesfinder ;;
+              DigitalFootprintFinder) echo com.dedsec.digitalfootprint ;;
+              SimpleWebsitesCreator) echo com.dedsec.websitecreator ;;
+            esac
+          }
+          for app in Connections DedSecServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
+            key="/tmp/dedsec-five-signing/$app.p12"
+            alias="$(echo "$app" | tr '[:upper:]' '[:lower:]')"
+            if [ ! -s "$key" ]; then
+              keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass android -keypass android -alias "$alias" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=dedsec1121fk,O=$app,OU=Android"
+            fi
+            src="Python-to-APK-AI-Toolkit/projects/$app/app/build/outputs/apk/release/app-release-unsigned.apk"
+            aligned="/tmp/dedsec-five-signed/$app-aligned.apk"
+            dst="/tmp/dedsec-five-signed/$app.apk"
+            "$BT/zipalign" -p -f 4 "$src" "$aligned"
+            "$BT/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass pass:android --key-pass pass:android --out "$dst" "$aligned"
+            "$BT/apksigner" verify --verbose --print-certs "$dst"
+            "$BT/aapt" dump badging "$dst" > "/tmp/dedsec-five-signed/$app.badging"
+            grep -q "package: name='$(package_for "$app")'" "/tmp/dedsec-five-signed/$app.badging"
+            grep -q "versionName='1.0.0'" "/tmp/dedsec-five-signed/$app.badging"
+            grep -q "sdkVersion:'26'" "/tmp/dedsec-five-signed/$app.badging"
+            rm -f "$aligned"
+          done
+          sha256sum /tmp/dedsec-five-signed/*.apk > /tmp/dedsec-five-signed/SHA256SUMS.txt
+
+      - name: Upload signed APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Five-Standalone-Android-Tools
+          path: |
+            /tmp/dedsec-five-signed/*.apk
+            /tmp/dedsec-five-signed/SHA256SUMS.txt
+
+      - name: Publish APKs to repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, shutil
+          from pathlib import Path
+          apps={
+            'Connections':('Connections','com.dedsec.connections'),
+            'DedSecServer':("DedSec's Server",'com.dedsec.server'),
+            'DevicesFinder':('Devices Finder','com.dedsec.devicesfinder'),
+            'DigitalFootprintFinder':('Digital Footprint Finder','com.dedsec.digitalfootprint'),
+            'SimpleWebsitesCreator':('Simple Websites Creator','com.dedsec.websitecreator'),
+          }
+          for app,(label,pkg) in apps.items():
+              dest=Path('APPS')/app
+              if dest.exists(): shutil.rmtree(dest)
+              (dest/'Maintenance').mkdir(parents=True)
+              apk=dest/f'{app}.apk'
+              shutil.copy2(Path('/tmp/dedsec-five-signed')/f'{app}.apk',apk)
+              sha=hashlib.sha256(apk.read_bytes()).hexdigest()
+              project={'app_name':label,'version_name':'1.0.0','version_code':1,'author':'dedsec1121fk','package_name':pkg,'minimum_android':'8.0','min_sdk':26,'target_sdk':36,'final_apk':str(apk),'termux_required':False,'icon_palette':['#000000','#8B5CF6']}
+              build={'source_location':f'Python-to-APK-AI-Toolkit/projects/{app}','source_commit':os.environ['GITHUB_SHA'],'workflow_run':os.environ['GITHUB_RUN_ID'],'java':'17','gradle':'8.13','android_platform':36,'apk_sha256':sha}
+              safety={'user_initiated':True,'hidden_background_collection':False,'termux_runtime':False}
+              for name,data in [('00-project.json',project),('01-build.json',build),('03-safety.json',safety)]:
+                  (dest/'Maintenance'/name).write_text(json.dumps(data,separators=(',',':'))+'\n')
+          PY
+          git config user.name dedsec1121fk
+          git config user.email '172995856+dedsec1121fk@users.noreply.github.com'
+          git add APPS/Connections APPS/DedSecServer APPS/DevicesFinder APPS/DigitalFootprintFinder APPS/SimpleWebsitesCreator
+          if ! git diff --cached --quiet; then
+            git commit -m 'Publish five standalone Android APKs v1.0.0'
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
