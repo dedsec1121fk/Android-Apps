@@ -71,7 +71,7 @@ The five converted DedSec utility apps are built by `.github/workflows/standalon
 
 ### Easy installation on Android
 
-For normal phone use, open the repository **Releases** page and choose **DedSec Standalone Android Apps v1.0.2**. It contains one installable APK for each of the six requested apps plus `SHA256SUMS.txt` for integrity checking. Connections, DedSec's Server, Devices Finder, Digital Footprint Finder, and Simple Websites Creator are v1.0.2; the bundled Dead Man's Switch universal APK is v1.0.1 and also has a separate release with ABI-specific APKs. The apps run directly on Android; Termux is not required at runtime.
+For normal phone use, open the repository **Releases** page and choose **DedSec Standalone Android Apps v1.0.3**. It contains one installable APK for each of the six requested apps plus `SHA256SUMS.txt` for integrity checking. Connections, DedSec's Server, Devices Finder, Digital Footprint Finder, and Simple Websites Creator are v1.0.3; the bundled Dead Man's Switch universal APK is v1.0.1 and also has a separate release with ABI-specific APKs. The apps run directly on Android; Termux is not required at runtime.
 
 Every Android app in this repository should show an immediate loading/splash screen while its runtime or WebView initializes. ButSystem already provides the reference loading screen; Dead Man's Switch follows the same repository-wide rule.
 
@@ -205,7 +205,7 @@ APPS/<AppName>/Maintenance/*.json
 
 ### Εύκολη εγκατάσταση στο Android
 
-Για κανονική χρήση στο κινητό, ανοίξτε τη σελίδα **Releases** του repository και επιλέξτε **DedSec Standalone Android Apps v1.0.2**. Περιέχει ένα εγκαταστάσιμο APK για καθεμία από τις έξι ζητούμενες εφαρμογές και το `SHA256SUMS.txt` για έλεγχο ακεραιότητας. Τα Connections, DedSec's Server, Devices Finder, Digital Footprint Finder και Simple Websites Creator είναι v1.0.2, ενώ το bundled universal APK του Dead Man's Switch είναι v1.0.1 και διαθέτει επίσης ξεχωριστό release με ABI-specific APKs. Οι εφαρμογές εκτελούνται απευθείας στο Android και δεν απαιτούν Termux κατά το runtime.
+Για κανονική χρήση στο κινητό, ανοίξτε τη σελίδα **Releases** του repository και επιλέξτε **DedSec Standalone Android Apps v1.0.3**. Περιέχει ένα εγκαταστάσιμο APK για καθεμία από τις έξι ζητούμενες εφαρμογές και το `SHA256SUMS.txt` για έλεγχο ακεραιότητας. Τα Connections, DedSec's Server, Devices Finder, Digital Footprint Finder και Simple Websites Creator είναι v1.0.3, ενώ το bundled universal APK του Dead Man's Switch είναι v1.0.1 και διαθέτει επίσης ξεχωριστό release με ABI-specific APKs. Οι εφαρμογές εκτελούνται απευθείας στο Android και δεν απαιτούν Termux κατά το runtime.
 
 Κάθε Android εφαρμογή σε αυτό το repository πρέπει να εμφανίζει άμεσα loading/splash screen όσο αρχικοποιείται το runtime ή το WebView. Το ButSystem αποτελεί το reference loading screen και το Dead Man's Switch ακολουθεί τον ίδιο γενικό κανόνα.
 
