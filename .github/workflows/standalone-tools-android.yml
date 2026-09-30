@@ -1,0 +1,236 @@
+name: Build Standalone DedSec Tools Android
+
+permissions:
+  contents: write
+
+concurrency:
+  group: standalone-dedsec-tools-android-main
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Python-to-APK-AI-Toolkit/projects/Connections/**'
+      - 'Python-to-APK-AI-Toolkit/projects/DedSecsServer/**'
+      - 'Python-to-APK-AI-Toolkit/projects/DevicesFinder/**'
+      - 'Python-to-APK-AI-Toolkit/projects/DigitalFootprintFinder/**'
+      - 'Python-to-APK-AI-Toolkit/projects/SimpleWebsitesCreator/**'
+      - '.github/workflows/standalone-tools-android.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: Connections
+            package: com.dedsec.connections
+            alias: connections
+          - app: DedSecsServer
+            package: com.dedsec.server
+            alias: dedsecsserver
+          - app: DevicesFinder
+            package: com.dedsec.devicesfinder
+            alias: devicesfinder
+          - app: DigitalFootprintFinder
+            package: com.dedsec.digitalfootprint
+            alias: digitalfootprintfinder
+          - app: SimpleWebsitesCreator
+            package: com.dedsec.webcreator
+            alias: simplewebsitescreator
+
+    env:
+      APP_VERSION: 1.0.0
+      APP_VERSION_CODE: 1
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Expand Android source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_DIR="Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}"
+          cat "$PROJECT_DIR/${{ matrix.app }}-Android-Source.zip.b64.part"* | base64 -d > "/tmp/${{ matrix.app }}-source.zip"
+          unzip -t "/tmp/${{ matrix.app }}-source.zip" >/dev/null
+          unzip -q -o "/tmp/${{ matrix.app }}-source.zip" -d "$PROJECT_DIR"
+          test -f "$PROJECT_DIR/app/build.gradle"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          curl -L --fail --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/android-cmdline
+          mv /tmp/android-cmdline/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Validate embedded Python
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_DIR="Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}"
+          if [ -d "$PROJECT_DIR/app/src/main/python" ]; then
+            find "$PROJECT_DIR/app/src/main/python" -maxdepth 1 -type f -name '*.py' -print0 | xargs -0 -r python3 -m py_compile
+          fi
+          grep -RqiE 'Loading|Preparing|Opening visual editor|Starting local file server' "$PROJECT_DIR/app/src/main/java"
+          grep -q '#000000' "$PROJECT_DIR/app/src/main/res/drawable/ic_launcher.xml"
+          grep -q '#8B5CF6' "$PROJECT_DIR/app/src/main/res/drawable/ic_launcher.xml"
+
+      - name: Build release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}"
+          gradle :app:assembleRelease --stacktrace --no-daemon
+          find app/build/outputs/apk/release -type f -name '*.apk' -print -exec ls -lh {} \;
+
+      - name: Restore signing identity
+        id: signing-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/dedsec-signing/${{ matrix.app }}-release.p12
+          key: standalone-${{ matrix.alias }}-signing-key-v1
+
+      - name: Prepare signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dedsec-signing
+          KEYSTORE="/tmp/dedsec-signing/${{ matrix.app }}-release.p12"
+          if [ ! -s "$KEYSTORE" ]; then
+            keytool -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -storepass android -keypass android -alias "${{ matrix.alias }}" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=dedsec1121fk, O=${{ matrix.app }}, OU=Android"
+          fi
+          keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 -storepass android -alias "${{ matrix.alias }}" | tee "/tmp/${{ matrix.app }}-key-info.txt"
+
+      - name: Save signing identity
+        if: steps.signing-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/dedsec-signing/${{ matrix.app }}-release.p12
+          key: standalone-${{ matrix.alias }}-signing-key-v1
+
+      - name: Sign and verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_DIR="Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}"
+          BASE="$PROJECT_DIR/app/build/outputs/apk/release"
+          SRC="$(find "$BASE" -maxdepth 1 -type f -name '*release-unsigned.apk' | head -n1)"
+          if [ -z "$SRC" ]; then SRC="$(find "$BASE" -maxdepth 1 -type f -name '*release.apk' | head -n1)"; fi
+          test -s "$SRC"
+          OUT="/tmp/${{ matrix.app }}-signed"
+          mkdir -p "$OUT"
+          ALIGNED="$OUT/${{ matrix.app }}-aligned.apk"
+          APK="$OUT/${{ matrix.app }}.apk"
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/zipalign" -p -f 4 "$SRC" "$ALIGNED"
+          "$BT/apksigner" sign --ks "/tmp/dedsec-signing/${{ matrix.app }}-release.p12" --ks-type PKCS12 --ks-key-alias "${{ matrix.alias }}" --ks-pass pass:android --key-pass pass:android --out "$APK" "$ALIGNED"
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          "$BT/aapt" dump badging "$APK" | tee "$OUT/badging.txt"
+          grep -q "package: name='${{ matrix.package }}'" "$OUT/badging.txt"
+          grep -q "versionName='$APP_VERSION'" "$OUT/badging.txt"
+          grep -q "versionCode='$APP_VERSION_CODE'" "$OUT/badging.txt"
+          grep -q "sdkVersion:'26'" "$OUT/badging.txt"
+          unzip -t "$APK" >/dev/null
+          sha256sum "$APK" | tee "$OUT/sha256.txt"
+          grep -m1 'SHA256:' "/tmp/${{ matrix.app }}-key-info.txt" > "$OUT/certificate.txt"
+          rm -f "$ALIGNED"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-signed
+          path: /tmp/${{ matrix.app }}-signed/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download signed APKs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-signed'
+          path: /tmp/signed
+
+      - name: Publish APKs and maintenance metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          for APP in Connections DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
+            SRC="/tmp/signed/${APP}-signed/${APP}.apk"
+            test -s "$SRC"
+            mkdir -p "APPS/$APP/Maintenance"
+            cp "$SRC" "APPS/$APP/$APP.apk"
+            SHA="$(sha256sum "$SRC" | awk '{print $1}')"
+            CERT="$(cat "/tmp/signed/${APP}-signed/certificate.txt" | sed 's/.*SHA256: //')"
+            cat > "APPS/$APP/Maintenance/00-project.json" <<JSON
+          {
+            "app_name": "$APP",
+            "version_name": "1.0.0",
+            "version_code": 1,
+            "author": "dedsec1121fk",
+            "minimum_android": "8.0",
+            "min_sdk": 26,
+            "target_sdk": 36,
+            "final_apk": "APPS/$APP/$APP.apk",
+            "apk_sha256": "$SHA",
+            "certificate_sha256": "$CERT",
+            "standalone": true,
+            "termux_required": false,
+            "icon_palette": ["#000000", "#8B5CF6"]
+          }
+          JSON
+            cat > "APPS/$APP/Maintenance/01-maintenance.json" <<JSON
+          {
+            "source_location": "Python-to-APK-AI-Toolkit/projects/$APP",
+            "build_workflow": ".github/workflows/standalone-tools-android.yml",
+            "loading_screen_required": true,
+            "update_rule": "Reuse the signing identity and increase versionCode for future installable updates.",
+            "hardware_note": "Features which depend on a real LAN, camera, microphone, storage provider, or OEM networking behavior still require physical-device acceptance testing."
+          }
+          JSON
+          done
+          git config user.name "dedsec1121fk"
+          git config user.email "172995856+dedsec1121fk@users.noreply.github.com"
+          git add APPS/Connections APPS/DedSecsServer APPS/DevicesFinder APPS/DigitalFootprintFinder APPS/SimpleWebsitesCreator
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish five standalone Android apps"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
