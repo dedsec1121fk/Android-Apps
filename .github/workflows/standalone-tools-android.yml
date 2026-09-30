@@ -131,6 +131,8 @@ jobs:
               grep -q 'NEARBY_WIFI_DEVICES' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
               grep -q 'ACCESS_LOCAL_NETWORK' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
               grep -q 'M30,28L54,54L78,32' "$PROJECT_DIR/app/src/main/res/drawable/ic_launcher.xml"
+              grep -q 'setContentDescription("Open menu")' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
+              grep -q 'Reload workspace' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
               ;;
             DedSecsServer)
               grep -q 'Trusted LAN only' "$PROJECT_DIR/app/src/main/java/com/dedsec/server/MainActivity.java"
