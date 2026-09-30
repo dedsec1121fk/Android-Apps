@@ -196,8 +196,8 @@ if app == "Connections":
         1,
     )
     java = java.replace(
-        'TextView info=tv("One-time key: "+secret+"\nLAN: "+lan,12); info.setTextIsSelectable(true); root.addView(info);',
-        'TextView info=tv("One-time key: "+secret+"\nLAN: "+lan,13);info.setTextIsSelectable(true);info.setBackground(bg(panel,14,true));info.setPadding(dp(14),dp(12),dp(14),dp(12));root.addView(info);',
+        'TextView info=tv("One-time key: "+secret+"\\nLAN: "+lan,12); info.setTextIsSelectable(true); root.addView(info);',
+        'TextView info=tv("One-time key: "+secret+"\\nLAN: "+lan,13);info.setTextIsSelectable(true);info.setBackground(bg(panel,14,true));info.setPadding(dp(14),dp(12),dp(14),dp(12));root.addView(info);',
         1,
     )
     java = java.replace(
@@ -274,8 +274,8 @@ if app == "DedSecsServer":
         1,
     )
     java = java.replace(
-        'TextView i=t("LAN: "+lan+"\nAdmin: "+user+(pass.isEmpty()?"":"  Password: "+pass),12);i.setTextIsSelectable(true);r.addView(i);',
-        'TextView i=t("LAN: "+lan+"\nAdmin: "+user+(pass.isEmpty()?"":"  Password: "+pass),13);i.setTextIsSelectable(true);i.setBackground(bg(panel,14,true));i.setPadding(dp(14),dp(12),dp(14),dp(12));r.addView(i);',
+        'TextView i=t("LAN: "+lan+"\\nAdmin: "+user+(pass.isEmpty()?"":"  Password: "+pass),12);i.setTextIsSelectable(true);r.addView(i);',
+        'TextView i=t("LAN: "+lan+"\\nAdmin: "+user+(pass.isEmpty()?"":"  Password: "+pass),13);i.setTextIsSelectable(true);i.setBackground(bg(panel,14,true));i.setPadding(dp(14),dp(12),dp(14),dp(12));r.addView(i);',
         1,
     )
     java = java.replace(
@@ -325,7 +325,7 @@ if app == "DevicesFinder":
     )
     java = java.replace(
         'results=t("Ready.",13);sv.addView(results);',
-        'results=t("Ready.\n\nTap Scan network to check common TCP services on your private /24.",13);results.setBackground(bg(panel,14,true));results.setPadding(dp(14),dp(12),dp(14),dp(12));sv.addView(results);',
+        'results=t("Ready.\\n\\nTap Scan network to check common TCP services on your private /24.",13);results.setBackground(bg(panel,14,true));results.setPadding(dp(14),dp(12),dp(14),dp(12));sv.addView(results);',
         1,
     )
     activity.write_text(java, encoding="utf-8")
