@@ -10,8 +10,8 @@ app = sys.argv[2]
 # one-line block into unambiguous Gradle syntax.
 gradle = project / "app" / "build.gradle"
 gradle_text = gradle.read_text(encoding="utf-8")
-gradle_text = re.sub(r"versionCode\s+\d+", "versionCode 3", gradle_text, count=1)
-gradle_text = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.0.2"', gradle_text, count=1)
+gradle_text = re.sub(r"versionCode\s+\d+", "versionCode 4", gradle_text, count=1)
+gradle_text = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.0.3"', gradle_text, count=1)
 pattern = r"buildTypes\s*\{\s*release\s*\{([^{}]*)\}\s*debug\s*\{([^{}]*)\}\s*\}"
 match = re.search(pattern, gradle_text, flags=re.S)
 if match:
@@ -209,6 +209,14 @@ if app == "Connections":
 
     core = project / "app" / "src" / "main" / "python" / "connections_core.py"
     src = core.read_text(encoding="utf-8")
+    # Android 8's bundled WebView does not support JavaScript optional chaining.
+    src = src.replace(
+        "document.querySelector('.close-fullscreen-btn')?.remove();",
+        "var closeFullscreenButton=document.querySelector('.close-fullscreen-btn');if(closeFullscreenButton)closeFullscreenButton.remove();",
+        1,
+    )
+    if "?.remove()" in src:
+        raise SystemExit("Connections still contains Android-8-incompatible optional chaining")
     src = src.replace('--bg-color-main: #121212;', '--bg-color-main: #000000;', 1)
     src = src.replace('--bg-color-header: #1e1e1e;', '--bg-color-header: #120D19;', 1)
     src = src.replace('--bg-color-input: #1e1e1e;', '--bg-color-input: #120D19;', 1)
