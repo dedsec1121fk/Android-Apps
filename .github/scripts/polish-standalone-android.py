@@ -557,7 +557,7 @@ if activity:
             java = java.replace("r.addView(report,new LinearLayout.LayoutParams(-1,0,1));setContentView(r);", "r.addView(report,new LinearLayout.LayoutParams(-1,0,1));applySystemInsets(r);setContentView(r);", 1)
         elif app == "SimpleWebsitesCreator":
             java = java.replace("setContentView(l);}", "applySystemInsets(l);setContentView(l);}", 1)
-            java = java.replace('web.setWebViewClient(new WebViewClient());setContentView(web);web.loadUrl', 'web.setWebViewClient(new WebViewClient());applySystemInsets(web);setContentView(web);web.loadUrl', 1)
+            java = java.replace("setContentView(web);web.loadUrl", "applySystemInsets(web);setContentView(web);web.loadUrl", 1)
     activity.write_text(java, encoding="utf-8")
 
 if app in {"Connections", "DedSecsServer", "DevicesFinder"}:
