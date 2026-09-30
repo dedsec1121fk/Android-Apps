@@ -47,23 +47,35 @@ for entry in "${apps[@]}"; do
   adb exec-out screencap -p > "$OUT/${name}.png" || true
   adb logcat -d > "$OUT/${name}-logcat.txt" || true
 
-  # Fail only on a fatal crash belonging to the app under test.
+  # Fail on fatal crashes or ANRs belonging to the app under test.
   python3 - "$OUT/${name}-logcat.txt" "$package" <<'PY'
+import re
 import sys
 from pathlib import Path
+
 text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="ignore")
 pkg = sys.argv[2]
 lines = text.splitlines()
+
 for i, line in enumerate(lines):
     if "FATAL EXCEPTION" in line:
-        window = "\n".join(lines[i:i+40])
+        window = "\n".join(lines[i:i+50])
         if f"Process: {pkg}" in window or pkg in window:
             print(window)
             raise SystemExit(f"Fatal Android crash detected for {pkg}")
+
+anr_patterns = (
+    f"ANR in {pkg}",
+    f"Application Not Responding: {pkg}",
+)
+for line in lines:
+    if any(p in line for p in anr_patterns) or ("Input dispatching timed out" in line and pkg in line):
+        print(line)
+        raise SystemExit(f"Android ANR detected for {pkg}")
 PY
 
   adb shell am force-stop "$package" || true
   echo "PASS: $name"
 done
 
-echo "All five standalone apps launched without a fatal crash."
+echo "All five standalone apps launched without a fatal crash or ANR."
