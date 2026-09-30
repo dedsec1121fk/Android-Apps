@@ -1,3 +1,4 @@
+# Connections theme QA rerun: test the final synchronized native/WebView theme build.
 # Connections burger-menu QA: test the newly published APK, not the pre-publish build.
 # QA trigger: verify published Connections unique-icon build on API 26 and 36.
 # Final QA trigger: v1.0.3 APKs and maintenance metadata are synchronized.
