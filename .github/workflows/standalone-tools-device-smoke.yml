@@ -1,3 +1,4 @@
+# CI gate: published APKs must be free of app crashes and ANRs.
 name: Smoke Test Standalone DedSec Tools on Android
 
 on:
