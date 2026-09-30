@@ -77,10 +77,10 @@ test -n "$(adb shell pidof "$PKG" | tr -d '\r')"
 adb shell dumpsys activity activities >"$OUT/activities.txt"
 grep -q "$PKG/.MainActivity" "$OUT/activities.txt"
 
+dismiss_system_ui_dialog
+sleep 0.5
 adb exec-out screencap -p >"$OUT/main-screen.png" || true
 test -s "$OUT/main-screen.png"
-
-dismiss_system_ui_dialog
 
 # Verify real UI content through accessibility when available. Older WebView /
 # emulator combinations may need a couple retries before exposing the DOM.
