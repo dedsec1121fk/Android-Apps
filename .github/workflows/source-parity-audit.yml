@@ -1,0 +1,39 @@
+name: Expand Android Sources for Parity Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/source-parity-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  expand:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [Connections, DedSecsServer, DevicesFinder, DigitalFootprintFinder, SimpleWebsitesCreator, DeadMansSwitch]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Expand source
+        shell: bash
+        run: |
+          set -euo pipefail
+          P="Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}"
+          if [ "${{ matrix.app }}" = "DeadMansSwitch" ]; then
+            base64 -d "$P/DeadMansSwitch-Android-Source.zip.b64" > /tmp/source.zip
+          else
+            cat "$P/${{ matrix.app }}-Android-Source.zip.b64.part"* | base64 -d > /tmp/source.zip
+          fi
+          unzip -t /tmp/source.zip >/dev/null
+          mkdir -p "/tmp/src/${{ matrix.app }}"
+          unzip -q /tmp/source.zip -d "/tmp/src/${{ matrix.app }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-${{ matrix.app }}
+          path: /tmp/src/${{ matrix.app }}/
+          if-no-files-found: error
