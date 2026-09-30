@@ -228,6 +228,25 @@ if app == "Connections":
         'LinearLayout.LayoutParams p1=new LinearLayout.LayoutParams(0,-2,1),p2=new LinearLayout.LayoutParams(0,-2,1);p1.setMargins(0,dp(8),dp(4),dp(8));p2.setMargins(dp(4),dp(8),0,dp(8));buttons.addView(c1,p1);buttons.addView(c2,p2);root.addView(buttons);',
         1,
     )
+    # Connections burger menu: keep the main screen uncluttered while exposing core actions.
+    if 'setContentDescription("Open menu")' not in java:
+        java = java.replace(
+            'TextView title=tv("Connections",26);title.setTextColor(Color.parseColor("#C4B5FD"));title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);root.addView(title);',
+            'LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(Gravity.CENTER_VERTICAL);'
+            'TextView burger=tv("☰",28);burger.setGravity(Gravity.CENTER);burger.setContentDescription("Open menu");burger.setClickable(true);burger.setFocusable(true);burger.setBackground(bg(panel,12,true));'
+            'LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(dp(54),dp(54));bp.setMargins(0,0,dp(8),0);header.addView(burger,bp);'
+            'TextView title=tv("Connections",26);title.setTextColor(Color.parseColor("#C4B5FD"));title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));root.addView(header);',
+            1,
+        )
+        java = java.replace(
+            'String secret=j.getString("secret"), lan=j.getString("lan_url");',
+            'String secret=j.getString("secret"), lan=j.getString("lan_url"), local=j.getString("localhost_url");'
+            'burger.setOnClickListener(v->{PopupMenu pm=new PopupMenu(this,burger);pm.getMenu().add(0,1,0,"Local workspace");pm.getMenu().add(0,2,1,"Copy one-time key");pm.getMenu().add(0,3,2,"Copy LAN link");pm.getMenu().add(0,4,3,"Reload workspace");'
+            'pm.setOnMenuItemClickListener(item->{switch(item.getItemId()){case 1:if(web!=null)web.loadUrl(local);return true;case 2:copy("Key",secret);return true;case 3:copy("LAN link",lan);return true;case 4:if(web!=null)web.reload();return true;default:return false;}});pm.show();});',
+            1,
+        )
+    if 'setContentDescription("Open menu")' not in java or 'Reload workspace' not in java:
+        raise SystemExit("Connections burger menu injection failed")
     activity.write_text(java, encoding="utf-8")
 
     core = project / "app" / "src" / "main" / "python" / "connections_core.py"
