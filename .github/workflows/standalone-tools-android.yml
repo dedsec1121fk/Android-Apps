@@ -62,6 +62,60 @@ jobs:
           test -f "$PROJECT_DIR/app/build.gradle"
           test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
+      - name: Repair generated source compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_DIR="Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}"
+          python3 - "$PROJECT_DIR" "${{ matrix.app }}" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          project = Path(sys.argv[1])
+          app = sys.argv[2]
+
+          # Older generated archives accidentally nested debug{} inside release{}.
+          gradle = project / "app" / "build.gradle"
+          lines = gradle.read_text(encoding="utf-8").splitlines()
+          out = []
+          depth = 0
+          release_depth = None
+          for line in lines:
+              stripped = line.strip()
+              if release_depth is not None and re.match(r"debug\s*\{", stripped) and depth >= release_depth:
+                  indent = line[:len(line) - len(line.lstrip())]
+                  out.append(indent + "}")
+                  depth -= 1
+                  release_depth = None
+              out.append(line)
+              opens = line.count("{")
+              closes = line.count("}")
+              if re.search(r"\brelease\s*\{", line):
+                  release_depth = depth + opens - closes
+              depth += opens - closes
+              if release_depth is not None and depth < release_depth:
+                  release_depth = None
+          gradle.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+          # Python 3.11 rejects a legacy f-string expression containing escaped quotes.
+          if app == "DigitalFootprintFinder":
+              core = project / "app" / "src" / "main" / "python" / "digital_footprint_core.py"
+              src = core.read_text(encoding="utf-8").splitlines()
+              fixed = []
+              changed = False
+              for line in src:
+                  if "html.escape(e['source_url']" in line and 'f"<td>{' in line:
+                      indent = line[:len(line) - len(line.lstrip())]
+                      fixed.append(indent + '("<td><a href=\\\"" + html.escape(e["source_url"], quote=True) + "\\">source</a></td>" if e["source_url"] else "<td></td>")')
+                      changed = True
+                  else:
+                      fixed.append(line)
+              if not changed:
+                  raise SystemExit("Expected Digital Footprint Finder source-link f-string was not found")
+              core.write_text("\n".join(fixed) + "\n", encoding="utf-8")
+          PY
+
       - name: Java 17
         uses: actions/setup-java@v4
         with:
