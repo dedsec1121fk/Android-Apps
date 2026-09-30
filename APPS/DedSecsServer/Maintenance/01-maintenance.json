@@ -2,7 +2,7 @@
   "source_location": "Python-to-APK-AI-Toolkit/projects/DedSecsServer",
   "build_workflow": ".github/workflows/standalone-tools-android.yml",
   "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
-  "suite_release_tag": "DedSec-Standalone-Apps-v1.0.0",
+  "suite_release_tag": "DedSec-Standalone-Apps-v1.0.1",
   "loading_screen_required": true,
   "update_rule": "Reuse the signing identity and increase versionCode for future installable updates.",
   "hardware_note": "Features which depend on a real LAN, camera, microphone, storage provider, or OEM networking behavior still require physical-device acceptance testing."
