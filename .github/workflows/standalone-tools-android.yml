@@ -588,6 +588,140 @@ jobs:
                   html = html.replace(old_js, new_js, 1)
               editor.write_text(html, encoding="utf-8")
 
+          # v1.0.2 Android 15/16 compatibility hardening.
+          # Keep content clear of enforced edge-to-edge system bars, preserve
+          # WebView back navigation under predictive back, and prepare LAN apps
+          # for Android 16 Local Network Protections.
+          activity_paths = {
+              "Connections": project / "app/src/main/java/com/dedsec/connections/MainActivity.java",
+              "DedSecsServer": project / "app/src/main/java/com/dedsec/server/MainActivity.java",
+              "DevicesFinder": project / "app/src/main/java/com/dedsec/devicesfinder/MainActivity.java",
+              "DigitalFootprintFinder": project / "app/src/main/java/com/dedsec/digitalfootprint/MainActivity.java",
+              "SimpleWebsitesCreator": project / "app/src/main/java/com/dedsec/webcreator/MainActivity.java",
+          }
+          activity = activity_paths.get(app)
+          if activity:
+              java = activity.read_text(encoding="utf-8")
+              if "SYSTEM_BAR_INSETS_V102" not in java:
+                  inset_helper = (
+                      ' void applySystemInsets(View v){/* SYSTEM_BAR_INSETS_V102 */'
+                      'if(Build.VERSION.SDK_INT>=35){final int pl=v.getPaddingLeft(),pt=v.getPaddingTop(),pr=v.getPaddingRight(),pb=v.getPaddingBottom();'
+                      'v.setOnApplyWindowInsetsListener((x,i)->{x.setPadding(pl+i.getSystemWindowInsetLeft(),pt+i.getSystemWindowInsetTop(),pr+i.getSystemWindowInsetRight(),pb+i.getSystemWindowInsetBottom());return i;});}}'
+                  )
+                  pos = java.rfind("}")
+                  if pos < 0:
+                      raise SystemExit(f"{app}: Activity closing brace not found")
+                  java = java[:pos] + inset_helper + java[pos:]
+                  if app == "Connections":
+                      java = java.replace("setContentView(l);}", "applySystemInsets(l);setContentView(l);}", 1)
+                      java = java.replace("setContentView(l); }", "applySystemInsets(l);setContentView(l); }", 1)
+                      java = java.replace(" setContentView(root); web.loadUrl", " applySystemInsets(root);setContentView(root); web.loadUrl", 1)
+                  elif app == "DedSecsServer":
+                      java = java.replace("setContentView(l);}", "applySystemInsets(l);setContentView(l);}", 1)
+                      java = java.replace("r.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(r);web.loadUrl", "r.addView(web,new LinearLayout.LayoutParams(-1,0,1));applySystemInsets(r);setContentView(r);web.loadUrl", 1)
+                  elif app == "DevicesFinder":
+                      java = java.replace("setContentView(l);}", "applySystemInsets(l);setContentView(l);}", 1)
+                      java = java.replace("r.addView(sv,new LinearLayout.LayoutParams(-1,0,1));setContentView(r);", "r.addView(sv,new LinearLayout.LayoutParams(-1,0,1));applySystemInsets(r);setContentView(r);", 1)
+                  elif app == "DigitalFootprintFinder":
+                      java = java.replace("setContentView(l);}", "applySystemInsets(l);setContentView(l);}", 1)
+                      java = java.replace("r.addView(report,new LinearLayout.LayoutParams(-1,0,1));setContentView(r);", "r.addView(report,new LinearLayout.LayoutParams(-1,0,1));applySystemInsets(r);setContentView(r);", 1)
+                  elif app == "SimpleWebsitesCreator":
+                      java = java.replace("setContentView(l);}", "applySystemInsets(l);setContentView(l);}", 1)
+                      java = java.replace('web.setWebViewClient(new WebViewClient());setContentView(web);web.loadUrl', 'web.setWebViewClient(new WebViewClient());applySystemInsets(web);setContentView(web);web.loadUrl', 1)
+              activity.write_text(java, encoding="utf-8")
+
+          if app in {"Connections", "DedSecsServer", "DevicesFinder"}:
+              manifest = project / "app/src/main/AndroidManifest.xml"
+              xml = manifest.read_text(encoding="utf-8")
+              if "android.permission.NEARBY_WIFI_DEVICES" not in xml:
+                  perms = (
+                      '<uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation"/>'
+                      '<uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>'
+                  )
+                  xml = xml.replace("<application", perms + "<application", 1)
+              manifest.write_text(xml, encoding="utf-8")
+
+          if app == "Connections":
+              activity = activity_paths[app]
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace("MEDIA_REQ=45;", "MEDIA_REQ=45, LAN_REQ=46;", 1)
+              java = java.replace("void start(){ new Thread(", 'boolean ensureLanPermission(){if(Build.VERSION.SDK_INT>=36){String p=Build.VERSION.SDK_INT>=37?"android.permission.ACCESS_LOCAL_NETWORK":"android.permission.NEARBY_WIFI_DEVICES";if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{p},LAN_REQ);return false;}}return true;} void start(){if(!ensureLanPermission())return;new Thread(', 1)
+              java = java.replace(
+                  'public void onPageFinished(WebView v,String u){super.onPageFinished(v,u);webStatus.setText("Local workspace ready");}',
+                  'public void onPageFinished(WebView v,String u){super.onPageFinished(v,u);webStatus.setText("Local workspace ready");updateWebBackHandler();}',
+                  1,
+              )
+              java = java.replace(
+                  '@Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==MEDIA_REQ&&pendingMedia!=null){',
+                  '@Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==LAN_REQ){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)start();else error(new Exception("Nearby devices permission is required for local-network chat."));return;}if(r==MEDIA_REQ&&pendingMedia!=null){',
+                  1,
+              )
+              java = java.replace(
+                  '@Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}',
+                  '@Override public void onBackPressed(){if(Build.VERSION.SDK_INT>=33){super.onBackPressed();return;}if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}',
+                  1,
+              )
+              if "PREDICTIVE_WEB_BACK_V102" not in java:
+                  extra = (
+                      ' Object webBackToken=null;'
+                      'void updateWebBackHandler(){/* PREDICTIVE_WEB_BACK_V102 */if(Build.VERSION.SDK_INT>=33){boolean need=web!=null&&web.canGoBack();'
+                      'if(need&&webBackToken==null)webBackToken=Api33Back.register(this);else if(!need&&webBackToken!=null){Api33Back.unregister(this,webBackToken);webBackToken=null;}}}'
+                      'static class Api33Back{static Object register(MainActivity a){android.window.OnBackInvokedCallback cb=()->{if(a.web!=null&&a.web.canGoBack()){a.web.goBack();a.web.postDelayed(a::updateWebBackHandler,120);}};'
+                      'a.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,cb);return cb;}'
+                      'static void unregister(MainActivity a,Object o){a.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback)o);}}'
+                  )
+                  pos = java.rfind("}")
+                  java = java[:pos] + extra + java[pos:]
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "DedSecsServer":
+              activity = activity_paths[app]
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace("static final int FILE=7;", "static final int FILE=7,LAN_REQ=8;", 1)
+              java = java.replace("void start(){new Thread(", 'boolean ensureLanPermission(){if(Build.VERSION.SDK_INT>=36){String p=Build.VERSION.SDK_INT>=37?"android.permission.ACCESS_LOCAL_NETWORK":"android.permission.NEARBY_WIFI_DEVICES";if(checkSelfPermission(p)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{p},LAN_REQ);return false;}}return true;} void start(){if(!ensureLanPermission())return;new Thread(', 1)
+              java = java.replace(
+                  'public void onPageFinished(WebView v,String u){super.onPageFinished(v,u);webStatus.setText("Local file workspace ready");}',
+                  'public void onPageFinished(WebView v,String u){super.onPageFinished(v,u);webStatus.setText("Local file workspace ready");updateWebBackHandler();}',
+                  1,
+              )
+              java = java.replace(
+                  'public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}',
+                  'public void onBackPressed(){if(Build.VERSION.SDK_INT>=33){super.onBackPressed();return;}if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}',
+                  1,
+              )
+              if "PREDICTIVE_WEB_BACK_V102" not in java:
+                  extra = (
+                      ' public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==LAN_REQ){if(g.length>0&&g[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)start();else setContentView(t("Nearby devices permission is required for local file sharing.",15));}}'
+                      'Object webBackToken=null;'
+                      'void updateWebBackHandler(){/* PREDICTIVE_WEB_BACK_V102 */if(Build.VERSION.SDK_INT>=33){boolean need=web!=null&&web.canGoBack();'
+                      'if(need&&webBackToken==null)webBackToken=Api33Back.register(this);else if(!need&&webBackToken!=null){Api33Back.unregister(this,webBackToken);webBackToken=null;}}}'
+                      'static class Api33Back{static Object register(MainActivity a){android.window.OnBackInvokedCallback cb=()->{if(a.web!=null&&a.web.canGoBack()){a.web.goBack();a.web.postDelayed(a::updateWebBackHandler,120);}};'
+                      'a.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,cb);return cb;}'
+                      'static void unregister(MainActivity a,Object o){a.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback)o);}}'
+                  )
+                  pos = java.rfind("}")
+                  java = java[:pos] + extra + java[pos:]
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "DevicesFinder":
+              activity = activity_paths[app]
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace("static final int SAVE=55;", "static final int SAVE=55,LAN_REQ=56;", 1)
+              java = java.replace(
+                  "void startScan(){String me=localIp();",
+                  'boolean ensureLanPermission(){if(Build.VERSION.SDK_INT>=36){String p=Build.VERSION.SDK_INT>=37?"android.permission.ACCESS_LOCAL_NETWORK":"android.permission.NEARBY_WIFI_DEVICES";if(checkSelfPermission(p)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{p},LAN_REQ);return false;}}return true;} void startScan(){if(!ensureLanPermission())return;String me=localIp();',
+                  1,
+              )
+              if "LAN_PERMISSION_RESULT_V102" not in java:
+                  extra = (
+                      ' public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);'
+                      'if(r==LAN_REQ){/* LAN_PERMISSION_RESULT_V102 */if(g.length>0&&g[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startScan();'
+                      'else Toast.makeText(this,"Nearby devices permission is required to scan your local network.",Toast.LENGTH_LONG).show();}}'
+                  )
+                  pos = java.rfind("}")
+                  java = java[:pos] + extra + java[pos:]
+              activity.write_text(java, encoding="utf-8")
+
           PY
 
       - name: Java 17
