@@ -466,7 +466,7 @@ if app == "DevicesFinder":
     )
     java = java.replace(
         'found.sort(Comparator.comparing(x->x.ip));',
-        'found.sort(Comparator.comparingInt(x->{try{return Integer.parseInt(x.ip.substring(x.ip.lastIndexOf('.')+1));}catch(Exception e){return 999;}}));',
+        "found.sort(Comparator.comparingInt(x->{try{return Integer.parseInt(x.ip.substring(x.ip.lastIndexOf('.')+1));}catch(Exception e){return 999;}}));",
         1,
     )
     activity.write_text(java, encoding="utf-8")
