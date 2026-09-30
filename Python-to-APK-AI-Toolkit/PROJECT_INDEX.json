@@ -25,6 +25,91 @@
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true
+    },
+    "Connections": {
+      "source": "Python-to-APK-AI-Toolkit/projects/Connections",
+      "final_apk": "APPS/Connections/Connections.apk",
+      "maintenance": "APPS/Connections/Maintenance",
+      "build_workflow": ".github/workflows/standalone-tools-android.yml",
+      "package": "com.dedsec.connections",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "standalone": true,
+      "termux_required": false,
+      "icon_palette": [
+        "#000000",
+        "#8B5CF6"
+      ]
+    },
+    "DedSecsServer": {
+      "source": "Python-to-APK-AI-Toolkit/projects/DedSecsServer",
+      "final_apk": "APPS/DedSecsServer/DedSecsServer.apk",
+      "maintenance": "APPS/DedSecsServer/Maintenance",
+      "build_workflow": ".github/workflows/standalone-tools-android.yml",
+      "package": "com.dedsec.server",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "standalone": true,
+      "termux_required": false,
+      "icon_palette": [
+        "#000000",
+        "#8B5CF6"
+      ]
+    },
+    "DevicesFinder": {
+      "source": "Python-to-APK-AI-Toolkit/projects/DevicesFinder",
+      "final_apk": "APPS/DevicesFinder/DevicesFinder.apk",
+      "maintenance": "APPS/DevicesFinder/Maintenance",
+      "build_workflow": ".github/workflows/standalone-tools-android.yml",
+      "package": "com.dedsec.devicesfinder",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "standalone": true,
+      "termux_required": false,
+      "icon_palette": [
+        "#000000",
+        "#8B5CF6"
+      ]
+    },
+    "DigitalFootprintFinder": {
+      "source": "Python-to-APK-AI-Toolkit/projects/DigitalFootprintFinder",
+      "final_apk": "APPS/DigitalFootprintFinder/DigitalFootprintFinder.apk",
+      "maintenance": "APPS/DigitalFootprintFinder/Maintenance",
+      "build_workflow": ".github/workflows/standalone-tools-android.yml",
+      "package": "com.dedsec.digitalfootprint",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "standalone": true,
+      "termux_required": false,
+      "icon_palette": [
+        "#000000",
+        "#8B5CF6"
+      ]
+    },
+    "SimpleWebsitesCreator": {
+      "source": "Python-to-APK-AI-Toolkit/projects/SimpleWebsitesCreator",
+      "final_apk": "APPS/SimpleWebsitesCreator/SimpleWebsitesCreator.apk",
+      "maintenance": "APPS/SimpleWebsitesCreator/Maintenance",
+      "build_workflow": ".github/workflows/standalone-tools-android.yml",
+      "package": "com.dedsec.webcreator",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "loading_screen": true,
+      "standalone": true,
+      "termux_required": false,
+      "icon_palette": [
+        "#000000",
+        "#8B5CF6"
+      ]
     }
   },
   "new_project_convention": {
