@@ -24,7 +24,9 @@
       "version": "1.0.0",
       "min_sdk": 26,
       "target_sdk": 36,
-      "loading_screen": true
+      "loading_screen": true,
+      "smoke_workflow": ".github/workflows/deadmansswitch-device-smoke.yml",
+      "smoke_script": ".github/scripts/deadmansswitch-smoke.sh"
     },
     "Connections": {
       "source": "Python-to-APK-AI-Toolkit/projects/Connections",
@@ -41,7 +43,9 @@
       "icon_palette": [
         "#000000",
         "#8B5CF6"
-      ]
+      ],
+      "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
     },
     "DedSecsServer": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsServer",
@@ -58,7 +62,9 @@
       "icon_palette": [
         "#000000",
         "#8B5CF6"
-      ]
+      ],
+      "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
     },
     "DevicesFinder": {
       "source": "Python-to-APK-AI-Toolkit/projects/DevicesFinder",
@@ -75,7 +81,9 @@
       "icon_palette": [
         "#000000",
         "#8B5CF6"
-      ]
+      ],
+      "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
     },
     "DigitalFootprintFinder": {
       "source": "Python-to-APK-AI-Toolkit/projects/DigitalFootprintFinder",
@@ -92,7 +100,9 @@
       "icon_palette": [
         "#000000",
         "#8B5CF6"
-      ]
+      ],
+      "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
     },
     "SimpleWebsitesCreator": {
       "source": "Python-to-APK-AI-Toolkit/projects/SimpleWebsitesCreator",
@@ -109,7 +119,9 @@
       "icon_palette": [
         "#000000",
         "#8B5CF6"
-      ]
+      ],
+      "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
     }
   },
   "new_project_convention": {
