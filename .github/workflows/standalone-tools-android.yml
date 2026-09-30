@@ -476,6 +476,118 @@ jobs:
               java = java.replace('web.setBackgroundColor(Color.BLACK);WebSettings s=web.getSettings();', 'web.setBackgroundColor(Color.BLACK);web.setOverScrollMode(View.OVER_SCROLL_NEVER);WebSettings s=web.getSettings();', 1)
               activity.write_text(java, encoding="utf-8")
 
+
+          # v1.0.2 functional hardening and usability fixes.
+          if app == "Connections":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "connections" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              if "Trusted LAN only" not in java:
+                  java = java.replace(
+                      'root.addView(info); LinearLayout buttons=',
+                      'root.addView(info);TextView warning=tv("Trusted LAN only — the LAN link uses HTTP. Keep the one-time key private and do not expose this port to the internet.",11);warning.setTextColor(Color.LTGRAY);root.addView(warning); LinearLayout buttons=',
+                      1,
+                  )
+              java = java.replace(
+                  's.setAllowFileAccess(true); web.setWebViewClient(new WebViewClient(){public void onPageFinished(WebView v,String u){super.onPageFinished(v,u);webStatus.setText("Local workspace ready");}});',
+                  's.setAllowFileAccess(false);web.setWebViewClient(new WebViewClient(){public boolean shouldOverrideUrlLoading(WebView v,String u){try{Uri x=Uri.parse(u);String h=x.getHost();if("http".equalsIgnoreCase(x.getScheme())&&("127.0.0.1".equals(h)||"localhost".equalsIgnoreCase(h)))return false;startActivity(new Intent(Intent.ACTION_VIEW,x));}catch(Exception e){}return true;}public void onPageFinished(WebView v,String u){super.onPageFinished(v,u);webStatus.setText("Local workspace ready");}});',
+                  1,
+              )
+              old_perm = 'public void onPermissionRequest(PermissionRequest r){ runOnUiThread(()->{pendingMedia=r; if(Build.VERSION.SDK_INT>=23 && (checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)) requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},MEDIA_REQ); else r.grant(r.getResources());}); }'
+              new_perm = 'public void onPermissionRequest(PermissionRequest r){runOnUiThread(()->{Uri o=r.getOrigin();String h=o==null?"":o.getHost();if(!("127.0.0.1".equals(h)||"localhost".equalsIgnoreCase(h))){r.deny();return;}ArrayList<String> allowed=new ArrayList<>();for(String x:r.getResources())if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(x)||PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(x))allowed.add(x);if(allowed.isEmpty()){r.deny();return;}pendingMedia=r;if(Build.VERSION.SDK_INT>=23&&(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED))requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},MEDIA_REQ);else r.grant(allowed.toArray(new String[0]));}); }'
+              java = java.replace(old_perm, new_perm, 1)
+              java = java.replace(
+                  'if(ok)pendingMedia.grant(pendingMedia.getResources());else pendingMedia.deny();',
+                  'if(ok){ArrayList<String> a=new ArrayList<>();for(String x:pendingMedia.getResources())if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(x)||PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(x))a.add(x);if(a.isEmpty())pendingMedia.deny();else pendingMedia.grant(a.toArray(new String[0]));}else pendingMedia.deny();',
+                  1,
+              )
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "DedSecsServer":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "server" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              if "Trusted LAN only" not in java:
+                  java = java.replace(
+                      'r.addView(i);LinearLayout br=',
+                      'r.addView(i);TextView warning=t("Trusted LAN only — this file server uses HTTP. Do not expose the LAN link or port to the public internet.",11);warning.setTextColor(Color.LTGRAY);r.addView(warning);LinearLayout br=',
+                      1,
+                  )
+              java = java.replace(
+                  's.setAllowFileAccess(true);web.setWebViewClient(new WebViewClient(){public void onPageFinished(WebView v,String u){super.onPageFinished(v,u);webStatus.setText("Local file workspace ready");}});',
+                  's.setAllowFileAccess(false);web.setWebViewClient(new WebViewClient(){public boolean shouldOverrideUrlLoading(WebView v,String u){try{Uri x=Uri.parse(u);String h=x.getHost();if("http".equalsIgnoreCase(x.getScheme())&&("127.0.0.1".equals(h)||"localhost".equalsIgnoreCase(h)))return false;startActivity(new Intent(Intent.ACTION_VIEW,x));}catch(Exception e){}return true;}public void onPageFinished(WebView v,String u){super.onPageFinished(v,u);webStatus.setText("Local file workspace ready");}});',
+                  1,
+              )
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "DevicesFinder":
+              manifest = project / "app" / "src" / "main" / "AndroidManifest.xml"
+              manifest_text = manifest.read_text(encoding="utf-8").replace(' android:usesCleartextTraffic="true"', '')
+              manifest.write_text(manifest_text, encoding="utf-8")
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "devicesfinder" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace(
+                  'int[] ports={22,53,80,443,445,554,631,8008,8009,8080,8443,8554,8883,9100,3389};',
+                  'int[] ports={22,53,80,443,445,554,631,1883,5000,5001,8008,8009,8080,8443,8554,8883,9100,3389};',
+                  1,
+              )
+              java = java.replace(
+                  'if(p.contains(80)||p.contains(443)||p.contains(8080))return "Web / IoT device";',
+                  'if(p.contains(1883)||p.contains(8883))return "IoT / MQTT device";if(p.contains(80)||p.contains(443)||p.contains(5000)||p.contains(5001)||p.contains(8080))return "Web / IoT device";',
+                  1,
+              )
+              java = java.replace(
+                  'found.sort(Comparator.comparing(x->x.ip));',
+                  'found.sort(Comparator.comparingInt(x->{try{return Integer.parseInt(x.ip.substring(x.ip.lastIndexOf('.')+1));}catch(Exception e){return 999;}}));',
+                  1,
+              )
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "DigitalFootprintFinder":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "digitalfootprint" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              if 'setAllowUniversalAccessFromFileURLs(false)' not in java:
+                  java = java.replace(
+                      'report.getSettings().setAllowFileAccess(true);',
+                      'report.getSettings().setAllowFileAccess(true);report.getSettings().setAllowUniversalAccessFromFileURLs(false);report.getSettings().setAllowFileAccessFromFileURLs(false);',
+                      1,
+                  )
+              if 'protected void onDestroy(){pool.shutdownNow();super.onDestroy();}' not in java and 'pool.shutdownNow();if(report!=null)report.destroy()' not in java:
+                  pos = java.rfind('}')
+                  java = java[:pos] + 'protected void onDestroy(){pool.shutdownNow();if(report!=null)report.destroy();super.onDestroy();}' + java[pos:]
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "SimpleWebsitesCreator":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "webcreator" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace(
+                  's.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);web.addJavascriptInterface(new Bridge(),"Android");web.setWebViewClient(new WebViewClient());',
+                  's.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);web.addJavascriptInterface(new Bridge(),"Android");web.setWebViewClient(new WebViewClient(){public boolean shouldOverrideUrlLoading(WebView v,String u){try{Uri x=Uri.parse(u);if("file".equalsIgnoreCase(x.getScheme())&&u.startsWith("file:///android_asset/"))return false;if("http".equalsIgnoreCase(x.getScheme())||"https".equalsIgnoreCase(x.getScheme()))startActivity(new Intent(Intent.ACTION_VIEW,x));}catch(Exception e){}return true;}});',
+                  1,
+              )
+              if '@JavascriptInterface public String listProjects()' not in java:
+                  bridge_methods = '@JavascriptInterface public String listProjects(){org.json.JSONArray a=new org.json.JSONArray();File dir=new File(getFilesDir(),"websites");File[] fs=dir.listFiles((d,n)->n.endsWith(".json"));if(fs!=null){Arrays.sort(fs,(x,y)->x.getName().compareToIgnoreCase(y.getName()));for(File f:fs){String n=f.getName();a.put(n.substring(0,n.length()-5));}}return a.toString();}@JavascriptInterface public String loadProject(String name){try{File f=new File(new File(getFilesDir(),"websites"),safe(name)+".json");if(!f.isFile())return "";ByteArrayOutputStream o=new ByteArrayOutputStream();try(InputStream in=new FileInputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)o.write(b,0,n);}return o.toString("UTF-8");}catch(Exception e){return "";}}@JavascriptInterface public void deleteProject(String name){try{File f=new File(new File(getFilesDir(),"websites"),safe(name)+".json");boolean ok=!f.exists()||f.delete();runOnUiThread(()->Toast.makeText(MainActivity.this,ok?"Project deleted":"Could not delete project",Toast.LENGTH_SHORT).show());}catch(Exception e){}}String safe(String name){return (name==null?"website":name).replaceAll("[^A-Za-z0-9._ -]","_");}'
+                  java = java.replace('@JavascriptInterface public void exportHtml(String name,String html)', bridge_methods + '@JavascriptInterface public void exportHtml(String name,String html)', 1)
+                  java = java.replace('String safe=name.replaceAll("[^A-Za-z0-9._ -]","_");', 'String safe=safe(name);', 1)
+              activity.write_text(java, encoding="utf-8")
+
+              editor = project / "app" / "src" / "main" / "assets" / "editor.html"
+              html = editor.read_text(encoding="utf-8")
+              if 'id="projects"' not in html:
+                  html = html.replace(
+                      '.small{opacity:.8;font-size:12px}',
+                      '.small{opacity:.8;font-size:12px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.toolbar>div{flex:1;min-width:150px}details{border:1px solid #8B5CF6;border-radius:10px;padding:10px;margin-top:12px}.danger{background:#2b173d}',
+                      1,
+                  )
+                  html = html.replace(
+                      '<div class="small">Create, preview and export a standalone responsive HTML page — no Termux required.</div>',
+                      '<div class="small">Create, preview, save, reopen and export a standalone responsive HTML page — no Termux required.</div><div class="toolbar"><div><label>Saved projects</label><select id="projects"><option value="">— saved projects —</option></select></div><div><button onclick="loadProject()">Load</button><button class="danger" onclick="deleteProject()">Delete</button><button onclick="newProject()">New</button></div></div>',
+                      1,
+                  )
+                  html = html.replace('<iframe id="preview"></iframe>', '<iframe id="preview" sandbox=""></iframe><details><summary>Publishing guide</summary><p class="small">Export the HTML file, then upload it to a static host such as GitHub Pages, Netlify, Vercel or Firebase Hosting. The exported page is self-contained and does not need this app to run.</p></details>', 1)
+                  old_js = 'function preview(){document.getElementById(\'preview\').srcdoc=html()}function save(){Android.saveProject(title.value,JSON.stringify({title:title.value,nav:nav.value,heading:heading.value,content:content.value,bg:bg.value,accent:accent.value,fg:fg.value,font:font.value,footer:footer.value,html:html()}))}function exportHtml(){Android.exportHtml((title.value||\'website\')+\'.html\',html())}window.onload=preview;'
+                  new_js = 'const ids=[\'title\',\'nav\',\'heading\',\'content\',\'bg\',\'accent\',\'fg\',\'font\',\'footer\'];function state(){let o={};ids.forEach(x=>o[x]=document.getElementById(x).value);return o}function apply(o){if(!o)return;ids.forEach(x=>{if(o[x]!==undefined)document.getElementById(x).value=o[x]});preview();draft()}function preview(){document.getElementById(\'preview\').srcdoc=html()}function draft(){try{localStorage.setItem(\'lastDraft\',JSON.stringify(state()))}catch(e){}}function save(){let o=state();o.html=html();Android.saveProject(title.value,JSON.stringify(o));setTimeout(refreshProjects,120);draft()}function exportHtml(){Android.exportHtml((title.value||\'website\')+\'.html\',html())}function refreshProjects(){let a=[];try{a=JSON.parse(Android.listProjects()||\'[]\')}catch(e){}projects.innerHTML=\'<option value="">— saved projects —</option>\'+a.map(x=>\'<option>\'+esc(x)+\'</option>\').join(\'\')}function loadProject(){if(!projects.value)return;try{let raw=Android.loadProject(projects.value);if(raw)apply(JSON.parse(raw))}catch(e){}}function deleteProject(){if(!projects.value)return;Android.deleteProject(projects.value);setTimeout(refreshProjects,120)}function newProject(){localStorage.removeItem(\'lastDraft\');apply({title:\'My Website\',nav:\'Home,About,Contact\',heading:\'Welcome\',content:\'Build something simple and beautiful.\',bg:\'#0b0710\',accent:\'#8b5cf6\',fg:\'#ffffff\',font:\'Arial\',footer:\'Made with Simple Websites Creator\'})}window.onload=()=>{ids.forEach(x=>document.getElementById(x).addEventListener(\'input\',()=>{preview();draft()}));refreshProjects();try{let d=localStorage.getItem(\'lastDraft\');if(d)apply(JSON.parse(d));else preview()}catch(e){preview()}};'
+                  html = html.replace(old_js, new_js, 1)
+              editor.write_text(html, encoding="utf-8")
+
           PY
 
       - name: Java 17
@@ -521,6 +633,27 @@ jobs:
           grep -RqiE 'Loading|Preparing|Opening visual editor|Starting local file server' "$PROJECT_DIR/app/src/main/java"
           grep -q '#000000' "$PROJECT_DIR/app/src/main/res/drawable/ic_launcher.xml"
           grep -q '#8B5CF6' "$PROJECT_DIR/app/src/main/res/drawable/ic_launcher.xml"
+          case "${{ matrix.app }}" in
+            Connections)
+              grep -q 'Trusted LAN only' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
+              grep -q 'RESOURCE_VIDEO_CAPTURE' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
+              ;;
+            DedSecsServer)
+              grep -q 'Trusted LAN only' "$PROJECT_DIR/app/src/main/java/com/dedsec/server/MainActivity.java"
+              ;;
+            DevicesFinder)
+              grep -q 'comparingInt' "$PROJECT_DIR/app/src/main/java/com/dedsec/devicesfinder/MainActivity.java"
+              grep -q '1883' "$PROJECT_DIR/app/src/main/java/com/dedsec/devicesfinder/MainActivity.java"
+              ;;
+            DigitalFootprintFinder)
+              grep -q 'setAllowUniversalAccessFromFileURLs(false)' "$PROJECT_DIR/app/src/main/java/com/dedsec/digitalfootprint/MainActivity.java"
+              ;;
+            SimpleWebsitesCreator)
+              grep -q 'listProjects()' "$PROJECT_DIR/app/src/main/java/com/dedsec/webcreator/MainActivity.java"
+              grep -q 'id="projects"' "$PROJECT_DIR/app/src/main/assets/editor.html"
+              grep -q 'Publishing guide' "$PROJECT_DIR/app/src/main/assets/editor.html"
+              ;;
+          esac
 
       - name: Build release APK
         shell: bash
