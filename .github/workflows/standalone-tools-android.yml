@@ -134,6 +134,42 @@ jobs:
                       1,
                   )
               activity.write_text(java, encoding="utf-8")
+
+          # Heavy embedded-Python startup must never block Android's UI thread.
+          if app == "Connections":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "connections" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              old = 'void start(){ try{ if(!Python.isStarted())Python.start(new AndroidPlatform(getApplicationContext())); PyObject m=Python.getInstance().getModule("android_entry"); m.callAttr("initialize",getFilesDir().getAbsolutePath()); JSONObject j=new JSONObject(m.callAttr("start_server",true).toString()); buildUi(j);}catch(Exception e){error(e);} }'
+              new = 'void start(){ new Thread(()->{try{if(!Python.isStarted())Python.start(new AndroidPlatform(getApplicationContext()));PyObject m=Python.getInstance().getModule("android_entry");m.callAttr("initialize",getFilesDir().getAbsolutePath());JSONObject j=new JSONObject(m.callAttr("start_server",true).toString());runOnUiThread(()->{try{buildUi(j);}catch(Exception e){error(e);}});}catch(Exception e){runOnUiThread(()->error(e));}},"ConnectionsInit").start(); }'
+              if old in java:
+                  java = java.replace(old, new, 1)
+              elif '"ConnectionsInit"' not in java:
+                  raise SystemExit("Connections startup pattern not found")
+              java = java.replace('web=new WebView(this); WebSettings s=web.getSettings();', 'web=new WebView(this); web.setBackgroundColor(Color.BLACK); WebSettings s=web.getSettings();', 1)
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "DedSecsServer":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "server" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              old = 'void start(){try{if(!Python.isStarted())Python.start(new AndroidPlatform(getApplicationContext()));PyObject m=Python.getInstance().getModule("android_entry");m.callAttr("initialize",getFilesDir().getAbsolutePath());JSONObject j=new JSONObject(m.callAttr("start_server").toString());ui(j);}catch(Exception e){setContentView(t("Start failed:\\n"+e,15));}}'
+              new = 'void start(){new Thread(()->{try{if(!Python.isStarted())Python.start(new AndroidPlatform(getApplicationContext()));PyObject m=Python.getInstance().getModule("android_entry");m.callAttr("initialize",getFilesDir().getAbsolutePath());JSONObject j=new JSONObject(m.callAttr("start_server").toString());runOnUiThread(()->{try{ui(j);}catch(Exception e){setContentView(t("Start failed:\\n"+e,15));}});}catch(Exception e){runOnUiThread(()->setContentView(t("Start failed:\\n"+e,15)));}},"ServerInit").start();}'
+              if old in java:
+                  java = java.replace(old, new, 1)
+              elif '"ServerInit"' not in java:
+                  raise SystemExit("DedSecsServer startup pattern not found")
+              java = java.replace('web=new WebView(this);WebSettings s=web.getSettings();', 'web=new WebView(this);web.setBackgroundColor(Color.BLACK);WebSettings s=web.getSettings();', 1)
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "DigitalFootprintFinder":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "digitalfootprint" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              old = 'void ui(){try{if(!Python.isStarted())Python.start(new AndroidPlatform(getApplicationContext()));Python.getInstance().getModule("android_entry").callAttr("initialize",getFilesDir().getAbsolutePath());}catch(Exception e){setContentView(tx("Initialization failed:\\n"+e,14));return;}LinearLayout r='
+              new = 'void ui(){new Thread(()->{try{if(!Python.isStarted())Python.start(new AndroidPlatform(getApplicationContext()));Python.getInstance().getModule("android_entry").callAttr("initialize",getFilesDir().getAbsolutePath());runOnUiThread(this::buildUi);}catch(Exception e){runOnUiThread(()->setContentView(tx("Initialization failed:\\n"+e,14)));}},"DigitalFootprintInit").start();}void buildUi(){LinearLayout r='
+              if old in java:
+                  java = java.replace(old, new, 1)
+              elif '"DigitalFootprintInit"' not in java:
+                  raise SystemExit("DigitalFootprintFinder startup pattern not found")
+              activity.write_text(java, encoding="utf-8")
           PY
 
       - name: Java 17
