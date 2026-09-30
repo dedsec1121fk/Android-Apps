@@ -760,6 +760,20 @@ if app == "Connections":
         )
         pos = java.rfind("}")
         java = java[:pos] + extra + java[pos:]
+    # Final theme repair must run after LAN/navigation hardening, which rewrites the WebView callback.
+    java = java.replace('warning.setTextColor(Color.LTGRAY);', 'warning.setTextColor(mutedColor());', 1)
+    java = java.replace(
+        'webStatus.setText("Local workspace ready");updateWebBackHandler();',
+        'webStatus.setText("Local workspace ready");syncWebTheme();updateWebBackHandler();',
+        1,
+    )
+    java = java.replace(
+        'v.setBackgroundColor(Color.BLACK);setContentView(v);',
+        'v.setBackgroundColor(Color.parseColor(bgMain));setContentView(v);',
+        1,
+    )
+    if 'syncWebTheme();updateWebBackHandler();' not in java or 'warning.setTextColor(mutedColor());' not in java:
+        raise SystemExit("Connections final theme synchronization was lost during hardening")
     activity.write_text(java, encoding="utf-8")
 
 if app == "DedSecsServer":
