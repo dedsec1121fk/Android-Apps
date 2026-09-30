@@ -21,7 +21,7 @@
       "maintenance": "APPS/DeadMansSwitch/Maintenance",
       "build_workflow": ".github/workflows/deadmansswitch-android.yml",
       "package": "com.dedsec.deadmansswitch",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -40,7 +40,7 @@
       "maintenance": "APPS/Connections/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.connections",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -51,7 +51,8 @@
         "#8B5CF6"
       ],
       "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
-      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh",
+      "polish_script": ".github/scripts/polish-standalone-android.py"
     },
     "DedSecsServer": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsServer",
@@ -59,7 +60,7 @@
       "maintenance": "APPS/DedSecsServer/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.server",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -70,7 +71,8 @@
         "#8B5CF6"
       ],
       "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
-      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh",
+      "polish_script": ".github/scripts/polish-standalone-android.py"
     },
     "DevicesFinder": {
       "source": "Python-to-APK-AI-Toolkit/projects/DevicesFinder",
@@ -78,7 +80,7 @@
       "maintenance": "APPS/DevicesFinder/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.devicesfinder",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -89,7 +91,8 @@
         "#8B5CF6"
       ],
       "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
-      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh",
+      "polish_script": ".github/scripts/polish-standalone-android.py"
     },
     "DigitalFootprintFinder": {
       "source": "Python-to-APK-AI-Toolkit/projects/DigitalFootprintFinder",
@@ -97,7 +100,7 @@
       "maintenance": "APPS/DigitalFootprintFinder/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.digitalfootprint",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -108,7 +111,8 @@
         "#8B5CF6"
       ],
       "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
-      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh",
+      "polish_script": ".github/scripts/polish-standalone-android.py"
     },
     "SimpleWebsitesCreator": {
       "source": "Python-to-APK-AI-Toolkit/projects/SimpleWebsitesCreator",
@@ -116,7 +120,7 @@
       "maintenance": "APPS/SimpleWebsitesCreator/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.webcreator",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -127,7 +131,8 @@
         "#8B5CF6"
       ],
       "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
-      "smoke_script": ".github/scripts/standalone-tools-smoke.sh"
+      "smoke_script": ".github/scripts/standalone-tools-smoke.sh",
+      "polish_script": ".github/scripts/polish-standalone-android.py"
     }
   },
   "new_project_convention": {
@@ -137,8 +142,8 @@
     "loading_screen_required": true
   },
   "standalone_suite": {
-    "release_tag": "DedSec-Standalone-Apps-v1.0.1",
-    "version": "1.0.1",
+    "release_tag": "DedSec-Standalone-Apps-v1.0.2",
+    "version": "1.0.2",
     "apps": [
       "Connections",
       "DedSecsServer",
@@ -156,12 +161,14 @@
     ],
     "checksum_asset": "SHA256SUMS.txt",
     "app_versions": {
-      "Connections": "1.0.1",
-      "DedSecsServer": "1.0.1",
-      "DevicesFinder": "1.0.1",
-      "DigitalFootprintFinder": "1.0.1",
-      "SimpleWebsitesCreator": "1.0.1",
-      "DeadMansSwitch": "1.0.0"
-    }
+      "Connections": "1.0.2",
+      "DedSecsServer": "1.0.2",
+      "DevicesFinder": "1.0.2",
+      "DigitalFootprintFinder": "1.0.2",
+      "SimpleWebsitesCreator": "1.0.2",
+      "DeadMansSwitch": "1.0.1"
+    },
+    "build_workflow": ".github/workflows/standalone-tools-android.yml",
+    "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml"
   }
 }
