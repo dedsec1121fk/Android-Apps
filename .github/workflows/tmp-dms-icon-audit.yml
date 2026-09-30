@@ -19,7 +19,11 @@ jobs:
           base64 -d "$P/DeadMansSwitch-Android-Source.zip.b64" > /tmp/dms.zip
           mkdir /tmp/dms
           unzip -q /tmp/dms.zip -d /tmp/dms
-          find /tmp/dms -type f \( -iname '*launcher*' -o -iname '*icon*' \) -print
-          while IFS= read -r f; do
-            case "$f" in *.xml) echo "===== $f ====="; cat "$f";; esac
-          done < <(find /tmp/dms -type f \( -iname '*launcher*' -o -iname '*icon*' \))
+          echo '===== MANIFESTS ====='
+          find /tmp/dms -name AndroidManifest.xml -print -exec cat {} \;
+          echo '===== RESOURCES ====='
+          find /tmp/dms -path '*/src/main/res/*' -type f -print | sort
+          echo '===== RESOURCE XML ====='
+          find /tmp/dms -path '*/src/main/res/*' -type f -name '*.xml' -print -exec cat {} \;
+          echo '===== COLOR REFERENCES ====='
+          grep -RniE '#[0-9A-Fa-f]{6,8}|purple|black' /tmp/dms --include='*.xml' --include='*.java' --include='*.html' | head -300 || true
