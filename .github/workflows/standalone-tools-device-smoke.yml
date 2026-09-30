@@ -35,31 +35,45 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate published APK layout
+      - name: Validate published APK layout and metadata
         shell: bash
         run: |
           set -euo pipefail
           for APP in Connections DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
             test -s "APPS/$APP/$APP.apk"
             test -d "APPS/$APP/Maintenance"
-            python3 - "APPS/$APP/Maintenance/00-project.json" <<'PY'
+            python3 - "APPS/$APP/Maintenance/00-project.json" "$APP" <<'PYMETA'
           import json
           import sys
           from pathlib import Path
+
           p = Path(sys.argv[1])
+          app = sys.argv[2]
           data = json.loads(p.read_text(encoding="utf-8"))
-          assert data["version_name"] == "1.0.0"
-          assert data["version_code"] == 1
-          assert data["standalone"] is True
-          assert data["termux_required"] is False
-          assert data["min_sdk"] == 26
-          assert data["icon_palette"] == ["#000000", "#8B5CF6"]
-          PY
+          expected_packages = {
+              "Connections": "com.dedsec.connections",
+              "DedSecsServer": "com.dedsec.server",
+              "DevicesFinder": "com.dedsec.devicesfinder",
+              "DigitalFootprintFinder": "com.dedsec.digitalfootprint",
+              "SimpleWebsitesCreator": "com.dedsec.webcreator",
+          }
+          assert isinstance(data.get("version_name"), str) and data["version_name"].strip()
+          assert isinstance(data.get("version_code"), int) and data["version_code"] >= 1
+          assert data.get("package_name") == expected_packages[app]
+          assert data.get("standalone") is True
+          assert data.get("termux_required") is False
+          assert data.get("min_sdk") == 26
+          assert int(data.get("target_sdk", 0)) >= 35
+          assert data.get("icon_palette") == ["#000000", "#8B5CF6"]
+          assert data.get("final_apk") == f"APPS/{app}/{app}.apk"
+          assert len(str(data.get("apk_sha256", ""))) == 64
+          assert data.get("certificate_sha256")
+          PYMETA
           done
 
       - name: Enable KVM
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm || true
 
