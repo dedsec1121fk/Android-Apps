@@ -480,6 +480,40 @@ if app == "DigitalFootprintFinder":
             'report.getSettings().setAllowFileAccess(true);report.getSettings().setAllowUniversalAccessFromFileURLs(false);report.getSettings().setAllowFileAccessFromFileURLs(false);',
             1,
         )
+    if 'EXPORT_CASE_ZIP_V102' not in java:
+        java = java.replace('Button run,export;', 'Button run,export,exportCase;', 1)
+        java = java.replace('String lastReport="";', 'String lastReport="",lastPackage="";', 1)
+        java = java.replace('static final int SAVE=91;', 'static final int SAVE=91,SAVE_CASE=92;', 1)
+        java = java.replace(
+            'r.addView(row);progress=new ProgressBar(this);',
+            'r.addView(row);exportCase=b("Export case ZIP");exportCase.setEnabled(false);r.addView(exportCase);progress=new ProgressBar(this);',
+            1,
+        )
+        java = java.replace(
+            'lastReport=j.optString("report");',
+            'lastReport=j.optString("report");lastPackage=j.optString("package");',
+            1,
+        )
+        java = java.replace(
+            'status.setText("Case #"+j.optInt("case_id")+" complete");if(!lastReport.isEmpty())',
+            'status.setText("Case #"+j.optInt("case_id")+" complete");exportCase.setEnabled(!lastPackage.isEmpty());if(!lastReport.isEmpty())',
+            1,
+        )
+        java = java.replace(
+            'run.setOnClickListener(v->go());export.setOnClickListener(v->save());',
+            'run.setOnClickListener(v->go());export.setOnClickListener(v->save());exportCase.setOnClickListener(v->saveCase());',
+            1,
+        )
+        java = java.replace(
+            'void save(){if(lastReport.isEmpty())return;',
+            'void saveCase(){/* EXPORT_CASE_ZIP_V102 */if(lastPackage.isEmpty())return;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Digital-Footprint-Case.zip");startActivityForResult(i,SAVE_CASE);}void save(){if(lastReport.isEmpty())return;',
+            1,
+        )
+        old_result = 'protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==SAVE&&c==RESULT_OK&&d!=null){try(InputStream in=new FileInputStream(lastReport);OutputStream out=getContentResolver().openOutputStream(d.getData())){byte[] buf=new byte[65536];int n;while((n=in.read(buf))>0)out.write(buf,0,n);Toast.makeText(this,"Report exported",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,e.toString(),Toast.LENGTH_LONG).show();}}}'
+        new_result = 'protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(c!=RESULT_OK||d==null)return;String path=r==SAVE?lastReport:(r==SAVE_CASE?lastPackage:"");if(path.isEmpty())return;try(InputStream in=new FileInputStream(path);OutputStream out=getContentResolver().openOutputStream(d.getData())){byte[] buf=new byte[65536];int n;while((n=in.read(buf))>0)out.write(buf,0,n);Toast.makeText(this,r==SAVE_CASE?"Case package exported":"Report exported",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,e.toString(),Toast.LENGTH_LONG).show();}}'
+        if old_result not in java:
+            raise SystemExit("DigitalFootprintFinder export result anchor not found")
+        java = java.replace(old_result, new_result, 1)
     if 'protected void onDestroy(){pool.shutdownNow();super.onDestroy();}' not in java and 'pool.shutdownNow();if(report!=null)report.destroy()' not in java:
         pos = java.rfind('}')
         java = java[:pos] + 'protected void onDestroy(){pool.shutdownNow();if(report!=null)report.destroy();super.onDestroy();}' + java[pos:]
