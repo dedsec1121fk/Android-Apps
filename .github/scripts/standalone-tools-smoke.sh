@@ -42,9 +42,6 @@ for entry in "${apps[@]}"; do
   adb shell dumpsys activity activities > "$OUT/${name}-activity.txt"
   grep -F "$package" "$OUT/${name}-activity.txt" >/dev/null
 
-  adb shell rm -f /sdcard/window.xml || true
-  adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
-  adb pull /sdcard/window.xml "$OUT/${name}-window.xml" >/dev/null 2>&1 || true
   adb exec-out screencap -p > "$OUT/${name}.png" || true
   adb logcat -d > "$OUT/${name}-logcat.txt" || true
 
@@ -52,8 +49,27 @@ for entry in "${apps[@]}"; do
   test -s "$OUT/${name}.png"
   test "$(stat -c%s "$OUT/${name}.png")" -gt 20000
   if [ "$name" != "SimpleWebsitesCreator" ]; then
-    test -s "$OUT/${name}-window.xml"
-    python3 - "$OUT/${name}-window.xml" "$name" <<'PY'
+    ui_ok=0
+    for attempt in 1 2 3 4; do
+      adb shell rm -f /sdcard/window.xml || true
+      rm -f "$OUT/${name}-window.xml"
+      adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+      adb pull /sdcard/window.xml "$OUT/${name}-window.xml" >/dev/null 2>&1 || true
+      if [ ! -s "$OUT/${name}-window.xml" ]; then
+        sleep 2
+        continue
+      fi
+
+      # Android emulator System UI occasionally shows its own ANR dialog over a healthy app.
+      # Dismiss that infrastructure overlay and retry instead of attributing it to this APK.
+      if grep -qiE "System UI isn.t responding|System UI is not responding" "$OUT/${name}-window.xml"; then
+        echo "System UI overlay detected; dismissing and retrying app UI capture (attempt $attempt)."
+        adb shell input keyevent KEYCODE_BACK || true
+        sleep 3
+        continue
+      fi
+
+      if python3 - "$OUT/${name}-window.xml" "$name" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -76,9 +92,25 @@ expected = {
 }[name]
 missing = [x for x in expected if x not in joined]
 if missing:
-    print(joined)
-    raise SystemExit(f"Missing expected UI text for {name}: {missing}")
+    print(f"UI attempt missing for {name}: {missing}")
+    raise SystemExit(1)
 PY
+      then
+        ui_ok=1
+        break
+      fi
+      focus="$(adb shell dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp' || true)"
+      echo "Current focus while retrying: $focus"
+      if ! printf '%s' "$focus" | grep -Fq "$package"; then
+        adb shell input keyevent KEYCODE_BACK || true
+      fi
+      sleep 3
+    done
+    if [ "$ui_ok" -ne 1 ]; then
+      echo "Could not confirm expected UI for $name after retries." >&2
+      cat "$OUT/${name}-window.xml" >&2 || true
+      exit 1
+    fi
   fi
 
   # Fail on fatal crashes or ANRs belonging to the app under test.
