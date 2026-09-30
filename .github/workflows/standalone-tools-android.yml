@@ -627,7 +627,7 @@ jobs:
                       java = java.replace("r.addView(report,new LinearLayout.LayoutParams(-1,0,1));setContentView(r);", "r.addView(report,new LinearLayout.LayoutParams(-1,0,1));applySystemInsets(r);setContentView(r);", 1)
                   elif app == "SimpleWebsitesCreator":
                       java = java.replace("setContentView(l);}", "applySystemInsets(l);setContentView(l);}", 1)
-                      java = java.replace('web.setWebViewClient(new WebViewClient());setContentView(web);web.loadUrl', 'web.setWebViewClient(new WebViewClient());applySystemInsets(web);setContentView(web);web.loadUrl', 1)
+                      java = java.replace("setContentView(web);web.loadUrl", "applySystemInsets(web);setContentView(web);web.loadUrl", 1)
               activity.write_text(java, encoding="utf-8")
 
           if app in {"Connections", "DedSecsServer", "DevicesFinder"}:
@@ -767,23 +767,34 @@ jobs:
           grep -RqiE 'Loading|Preparing|Opening visual editor|Starting local file server' "$PROJECT_DIR/app/src/main/java"
           grep -q '#000000' "$PROJECT_DIR/app/src/main/res/drawable/ic_launcher.xml"
           grep -q '#8B5CF6' "$PROJECT_DIR/app/src/main/res/drawable/ic_launcher.xml"
+          grep -Rqs 'SYSTEM_BAR_INSETS_V102' "$PROJECT_DIR/app/src/main/java"
           case "${{ matrix.app }}" in
             Connections)
               grep -q 'Trusted LAN only' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
               grep -q 'RESOURCE_VIDEO_CAPTURE' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
+              grep -q 'PREDICTIVE_WEB_BACK_V102' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
+              grep -q 'NEARBY_WIFI_DEVICES' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+              grep -q 'ACCESS_LOCAL_NETWORK' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
               ;;
             DedSecsServer)
               grep -q 'Trusted LAN only' "$PROJECT_DIR/app/src/main/java/com/dedsec/server/MainActivity.java"
+              grep -q 'PREDICTIVE_WEB_BACK_V102' "$PROJECT_DIR/app/src/main/java/com/dedsec/server/MainActivity.java"
+              grep -q 'NEARBY_WIFI_DEVICES' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+              grep -q 'ACCESS_LOCAL_NETWORK' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
               ;;
             DevicesFinder)
               grep -q 'comparingInt' "$PROJECT_DIR/app/src/main/java/com/dedsec/devicesfinder/MainActivity.java"
               grep -q '1883' "$PROJECT_DIR/app/src/main/java/com/dedsec/devicesfinder/MainActivity.java"
+              grep -q 'LAN_PERMISSION_RESULT_V102' "$PROJECT_DIR/app/src/main/java/com/dedsec/devicesfinder/MainActivity.java"
+              grep -q 'NEARBY_WIFI_DEVICES' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+              grep -q 'ACCESS_LOCAL_NETWORK' "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
               ;;
             DigitalFootprintFinder)
               grep -q 'setAllowUniversalAccessFromFileURLs(false)' "$PROJECT_DIR/app/src/main/java/com/dedsec/digitalfootprint/MainActivity.java"
               ;;
             SimpleWebsitesCreator)
               grep -q 'listProjects()' "$PROJECT_DIR/app/src/main/java/com/dedsec/webcreator/MainActivity.java"
+              grep -q 'applySystemInsets(web)' "$PROJECT_DIR/app/src/main/java/com/dedsec/webcreator/MainActivity.java"
               grep -q 'id="projects"' "$PROJECT_DIR/app/src/main/assets/editor.html"
               grep -q 'Publishing guide' "$PROJECT_DIR/app/src/main/assets/editor.html"
               ;;
