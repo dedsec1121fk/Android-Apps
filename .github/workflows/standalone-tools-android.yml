@@ -312,7 +312,7 @@ jobs:
           cp APPS/DevicesFinder/DevicesFinder.apk "$OUT/DevicesFinder-v1.0.2.apk"
           cp APPS/DigitalFootprintFinder/DigitalFootprintFinder.apk "$OUT/DigitalFootprintFinder-v1.0.2.apk"
           cp APPS/SimpleWebsitesCreator/SimpleWebsitesCreator.apk "$OUT/SimpleWebsitesCreator-v1.0.2.apk"
-          cp APPS/DeadMansSwitch/DeadMansSwitch.apk "$OUT/DeadMansSwitch-v1.0.0-universal.apk"
+          cp APPS/DeadMansSwitch/DeadMansSwitch.apk "$OUT/DeadMansSwitch-v1.0.1-universal.apk"
           (cd "$OUT" && sha256sum *.apk > SHA256SUMS.txt)
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS.txt" --clobber
@@ -320,7 +320,7 @@ jobs:
             gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS.txt" \
               --target main \
               --title "DedSec Standalone Android Apps v1.0.2" \
-              --notes "Six standalone Android 8.0+ apps: Connections, DedSec's Server, Devices Finder, Digital Footprint Finder, Simple Websites Creator, and Dead Man's Switch. No Termux is required at runtime. Launcher branding uses the black/purple project palette. Dead Man's Switch also has its own release with ABI-specific APK variants."
+              --notes "Six standalone Android 8.0+ apps: Connections, DedSec's Server, Devices Finder, Digital Footprint Finder, Simple Websites Creator, and Dead Man's Switch. No Termux is required at runtime. Launcher branding uses the black/purple project palette. The suite bundles Dead Man's Switch v1.0.1 universal; Dead Man's Switch also has its own release with ABI-specific APK variants."
           fi
           COUNT="$(gh release view "$TAG" --json assets --jq '.assets | length')"
           test "$COUNT" -ge 7
