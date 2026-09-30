@@ -26,7 +26,13 @@
       "target_sdk": 36,
       "loading_screen": true,
       "smoke_workflow": ".github/workflows/deadmansswitch-device-smoke.yml",
-      "smoke_script": ".github/scripts/deadmansswitch-smoke.sh"
+      "smoke_script": ".github/scripts/deadmansswitch-smoke.sh",
+      "standalone": true,
+      "termux_required": false,
+      "icon_palette": [
+        "#000000",
+        "#8B5CF6"
+      ]
     },
     "Connections": {
       "source": "Python-to-APK-AI-Toolkit/projects/Connections",
@@ -129,5 +135,25 @@
     "final": "APPS/<AppName>/<AppName>.apk",
     "metadata": "APPS/<AppName>/Maintenance/*.json",
     "loading_screen_required": true
+  },
+  "standalone_suite": {
+    "release_tag": "DedSec-Standalone-Apps-v1.0.0",
+    "version": "1.0.0",
+    "apps": [
+      "Connections",
+      "DedSecsServer",
+      "DevicesFinder",
+      "DigitalFootprintFinder",
+      "SimpleWebsitesCreator",
+      "DeadMansSwitch"
+    ],
+    "minimum_android": "8.0",
+    "min_sdk": 26,
+    "termux_required": false,
+    "icon_palette": [
+      "#000000",
+      "#8B5CF6"
+    ],
+    "checksum_asset": "SHA256SUMS.txt"
   }
 }
