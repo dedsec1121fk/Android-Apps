@@ -80,6 +80,8 @@ jobs:
           # one-line block into unambiguous Gradle syntax.
           gradle = project / "app" / "build.gradle"
           gradle_text = gradle.read_text(encoding="utf-8")
+          gradle_text = re.sub(r"versionCode\s+\d+", "versionCode 2", gradle_text, count=1)
+          gradle_text = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.0.1"', gradle_text, count=1)
           pattern = r"buildTypes\s*\{\s*release\s*\{([^{}]*)\}\s*debug\s*\{([^{}]*)\}\s*\}"
           match = re.search(pattern, gradle_text, flags=re.S)
           if match:
@@ -95,6 +97,7 @@ jobs:
               gradle.write_text(gradle_text, encoding="utf-8")
           elif not (re.search(r"\\brelease\\s*\\{", gradle_text) and re.search(r"\\bdebug\\s*\\{", gradle_text)):
               raise SystemExit("No valid release/debug buildTypes configuration found")
+          gradle.write_text(gradle_text, encoding="utf-8")
 
           # Keep compatibility repairs idempotent: archived sources may already contain
           # them after a future source refresh.
