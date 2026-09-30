@@ -29,6 +29,8 @@ jobs:
             find "/tmp/src-$APP/app/src/main" -maxdepth 5 -type f -print | sort
             echo "===== $APP MainActivity.java ====="
             find "/tmp/src-$APP/app/src/main/java" -name MainActivity.java -print -exec sed -n '1,420p' {} \;
+            echo "===== $APP Icon ====="
+            cat "/tmp/src-$APP/app/src/main/res/drawable/ic_launcher.xml"
             echo "===== $APP Manifest ====="
             cat "/tmp/src-$APP/app/src/main/AndroidManifest.xml"
           done
