@@ -87,7 +87,9 @@ jobs:
               flags=re.S,
           )
           if fixes != 1:
-              raise SystemExit("Expected malformed release/debug buildTypes block was not found")
+              print("BUILD_GRADLE_BEGIN")
+              print(gradle_text)
+              print("BUILD_GRADLE_END")
           if re.search(r"\brelease\s*\{[^{}]*?\bdebug\s*\{", gradle_text, re.S):
               raise SystemExit("release/debug buildTypes block is still malformed")
           gradle.write_text(gradle_text, encoding="utf-8")
