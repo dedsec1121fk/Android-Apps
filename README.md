@@ -69,6 +69,10 @@ Current app folders:
 
 The five converted DedSec utility apps are built by `.github/workflows/standalone-tools-android.yml`, signed with stable per-app identities, and runtime-smoke-tested on the Android 8.0 minimum baseline and the current Android API level by `.github/workflows/standalone-tools-device-smoke.yml`. Their launcher artwork follows the repository project palette: black (`#000000`) and purple (`#8B5CF6`) only.
 
+### Easy installation on Android
+
+For normal phone use, open the repository **Releases** page and choose **DedSec Standalone Android Apps v1.0.0**. It contains one installable APK for each of the six requested apps plus `SHA256SUMS.txt` for integrity checking. The apps run directly on Android; Termux is not required at runtime. Dead Man's Switch also keeps its separate release with ABI-specific APK variants.
+
 Every Android app in this repository should show an immediate loading/splash screen while its runtime or WebView initializes. ButSystem already provides the reference loading screen; Dead Man's Switch follows the same repository-wide rule.
 
 </details>
