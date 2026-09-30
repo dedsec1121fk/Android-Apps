@@ -79,8 +79,11 @@ jobs:
           for path in sorted((root / "Maintenance").glob("*.json")):
               json.loads(path.read_text(encoding="utf-8"))
           p = json.loads((root / "Maintenance/00-project.json").read_text(encoding="utf-8"))
-          assert p["version_name"] == "1.0.0"
-          assert p["version_code"] == 1
+          assert isinstance(p.get("version_name"), str) and p["version_name"].strip()
+          assert isinstance(p.get("version_code"), int) and p["version_code"] >= 1
+          assert p.get("package_name") == "com.dedsec.deadmansswitch"
+          assert p.get("min_sdk") == 26
+          assert int(p.get("target_sdk", 0)) >= 35
           assert p["final_apk"] == "APPS/DeadMansSwitch/DeadMansSwitch.apk"
           print("Repository layout and metadata validated.")
           PY
