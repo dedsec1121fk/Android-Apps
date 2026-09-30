@@ -241,6 +241,25 @@ jobs:
             keytool -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -storepass android -keypass android -alias "${{ matrix.alias }}" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=dedsec1121fk, O=${{ matrix.app }}, OU=Android"
           fi
           keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 -storepass android -alias "${{ matrix.alias }}" | tee "/tmp/${{ matrix.app }}-key-info.txt"
+          CURRENT_CERT="$(grep -m1 'SHA256:' "/tmp/${{ matrix.app }}-key-info.txt" | sed 's/.*SHA256: //')"
+          META="APPS/${{ matrix.app }}/Maintenance/00-project.json"
+          if [ -f "$META" ]; then
+            EXPECTED_CERT="$(python3 - "$META" <<'PY'
+import json, sys
+try:
+    print(json.load(open(sys.argv[1], encoding='utf-8')).get('certificate_sha256',''))
+except Exception:
+    print('')
+PY
+)"
+            if [ -n "$EXPECTED_CERT" ] && [ "$CURRENT_CERT" != "$EXPECTED_CERT" ]; then
+              echo "Signing certificate mismatch for ${{ matrix.app }}." >&2
+              echo "Expected: $EXPECTED_CERT" >&2
+              echo "Current:  $CURRENT_CERT" >&2
+              echo "Refusing to publish an APK which would break installable updates." >&2
+              exit 1
+            fi
+          fi
 
       - name: Save signing identity
         if: steps.signing-cache.outputs.cache-hit != 'true'
@@ -315,6 +334,7 @@ jobs:
             "version_name": "1.0.0",
             "version_code": 1,
             "author": "dedsec1121fk",
+            "package_name": "${{ matrix.package }}",
             "minimum_android": "8.0",
             "min_sdk": 26,
             "target_sdk": 36,
@@ -330,6 +350,8 @@ jobs:
           {
             "source_location": "Python-to-APK-AI-Toolkit/projects/$APP",
             "build_workflow": ".github/workflows/standalone-tools-android.yml",
+            "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
+            "suite_release_tag": "DedSec-Standalone-Apps-v1.0.0",
             "loading_screen_required": true,
             "update_rule": "Reuse the signing identity and increase versionCode for future installable updates.",
             "hardware_note": "Features which depend on a real LAN, camera, microphone, storage provider, or OEM networking behavior still require physical-device acceptance testing."
@@ -344,3 +366,31 @@ jobs:
             git pull --rebase origin main
             git push origin HEAD:main
           fi
+
+      - name: Publish six-app standalone release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="DedSec-Standalone-Apps-v1.0.0"
+          OUT="/tmp/dedsec-standalone-release"
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+          cp APPS/Connections/Connections.apk "$OUT/Connections-v1.0.0.apk"
+          cp APPS/DedSecsServer/DedSecsServer.apk "$OUT/DedSecsServer-v1.0.0.apk"
+          cp APPS/DevicesFinder/DevicesFinder.apk "$OUT/DevicesFinder-v1.0.0.apk"
+          cp APPS/DigitalFootprintFinder/DigitalFootprintFinder.apk "$OUT/DigitalFootprintFinder-v1.0.0.apk"
+          cp APPS/SimpleWebsitesCreator/SimpleWebsitesCreator.apk "$OUT/SimpleWebsitesCreator-v1.0.0.apk"
+          cp APPS/DeadMansSwitch/DeadMansSwitch.apk "$OUT/DeadMansSwitch-v1.0.0-universal.apk"
+          (cd "$OUT" && sha256sum *.apk > SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS.txt" --clobber
+          else
+            gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS.txt" \
+              --target main \
+              --title "DedSec Standalone Android Apps v1.0.0" \
+              --notes "Six standalone Android 8.0+ apps: Connections, DedSec's Server, Devices Finder, Digital Footprint Finder, Simple Websites Creator, and Dead Man's Switch. No Termux is required at runtime. Launcher branding uses the black/purple project palette. Dead Man's Switch also has its own release with ABI-specific APK variants."
+          fi
+          COUNT="$(gh release view "$TAG" --json assets --jq '.assets | length')"
+          test "$COUNT" -ge 7
