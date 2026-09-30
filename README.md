@@ -60,7 +60,14 @@ The repository copy should normally keep the **signed universal APK** plus maint
 Current app folders:
 
 - `APPS/ButSystem/`
+- `APPS/Connections/`
 - `APPS/DeadMansSwitch/`
+- `APPS/DedSecsServer/`
+- `APPS/DevicesFinder/`
+- `APPS/DigitalFootprintFinder/`
+- `APPS/SimpleWebsitesCreator/`
+
+The five converted DedSec utility apps are built by `.github/workflows/standalone-tools-android.yml`, signed with stable per-app identities, and runtime-smoke-tested on the Android 8.0 minimum baseline and the current Android API level by `.github/workflows/standalone-tools-device-smoke.yml`. Their launcher artwork follows the repository project palette: black (`#000000`) and purple (`#8B5CF6`) only.
 
 Every Android app in this repository should show an immediate loading/splash screen while its runtime or WebView initializes. ButSystem already provides the reference loading screen; Dead Man's Switch follows the same repository-wide rule.
 
@@ -183,7 +190,14 @@ APPS/<AppName>/Maintenance/*.json
 Τρέχοντες φάκελοι εφαρμογών:
 
 - `APPS/ButSystem/`
+- `APPS/Connections/`
 - `APPS/DeadMansSwitch/`
+- `APPS/DedSecsServer/`
+- `APPS/DevicesFinder/`
+- `APPS/DigitalFootprintFinder/`
+- `APPS/SimpleWebsitesCreator/`
+
+Οι πέντε μετατρεπόμενες εφαρμογές DedSec χτίζονται από το `.github/workflows/standalone-tools-android.yml`, υπογράφονται με σταθερή ξεχωριστή ταυτότητα ανά εφαρμογή και ελέγχονται με Android emulator τόσο στο ελάχιστο Android 8.0 όσο και στο τρέχον Android API μέσω του `.github/workflows/standalone-tools-device-smoke.yml`. Τα launcher icons χρησιμοποιούν μόνο τη χρωματική παλέτα του project: μαύρο (`#000000`) και μωβ (`#8B5CF6`).
 
 Κάθε Android εφαρμογή σε αυτό το repository πρέπει να εμφανίζει άμεσα loading/splash screen όσο αρχικοποιείται το runtime ή το WebView. Το ButSystem αποτελεί το reference loading screen και το Dead Man's Switch ακολουθεί τον ίδιο γενικό κανόνα.
 
