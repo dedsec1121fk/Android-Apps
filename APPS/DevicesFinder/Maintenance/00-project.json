@@ -8,7 +8,7 @@
   "min_sdk": 26,
   "target_sdk": 36,
   "final_apk": "APPS/DevicesFinder/DevicesFinder.apk",
-  "apk_sha256": "0db2ef8a82e9bc5c9ccff21fb8dc2383850c03bcf67742d91853c42c834a2ddf",
+  "apk_sha256": "cc1cb9136729bda68271593ac2897059eb7d6ce8f8e1381661281c31b6f571ea",
   "certificate_sha256": "2E:31:C9:BB:4E:FC:21:D6:E2:67:3F:0D:48:A1:C5:7F:62:3B:D2:E5:7B:80:E9:73:97:84:5B:DA:5A:2F:2F:56",
   "standalone": true,
   "termux_required": false,
