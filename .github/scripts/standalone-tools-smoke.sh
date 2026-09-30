@@ -108,7 +108,7 @@ expected = {
     "Connections": ["Connections", "COPY KEY", "COPY LAN LINK"],
     "DedSecsServer": ["DedSec's Server", "COPY LAN LINK", "COPY ADMIN LOGIN"],
     "DevicesFinder": ["Devices Finder", "SCAN NETWORK", "SAVE CSV", "Ready."],
-    "DigitalFootprintFinder": ["Digital Footprint Finder", "auto", "INVESTIGATE", "EXPORT HTML", "Ready"],
+    "DigitalFootprintFinder": ["Digital Footprint Finder", "auto", "INVESTIGATE", "EXPORT HTML", "EXPORT CASE ZIP", "Ready"],
 }[name]
 missing = [x for x in expected if x.casefold() not in joined_fold]
 if missing:
