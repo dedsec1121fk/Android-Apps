@@ -106,6 +106,29 @@ if app == "DigitalFootprintFinder":
 
 # UI polish applied after compatibility/startup repairs.
 if app == "Connections":
+    # Unique launcher/splash mark for Connections: a purple network graph on black.
+    icon = project / "app" / "src" / "main" / "res" / "drawable" / "ic_launcher.xml"
+    icon.write_text("""<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#000000" android:pathData="M0,0h108v108h-108z"/>
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#8B5CF6"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M30,28L54,54L78,32M54,54L82,78M54,54L28,78"/>
+    <path android:fillColor="#8B5CF6" android:pathData="M30,19a9,9 0,1 0,0.01,0z"/>
+    <path android:fillColor="#8B5CF6" android:pathData="M78,23a9,9 0,1 0,0.01,0z"/>
+    <path android:fillColor="#8B5CF6" android:pathData="M54,44a10,10 0,1 0,0.01,0z"/>
+    <path android:fillColor="#8B5CF6" android:pathData="M28,69a9,9 0,1 0,0.01,0z"/>
+    <path android:fillColor="#8B5CF6" android:pathData="M82,69a9,9 0,1 0,0.01,0z"/>
+</vector>
+""", encoding="utf-8")
     activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "connections" / "MainActivity.java"
     java = activity.read_text(encoding="utf-8")
     if "Opening local workspace…" not in java:
