@@ -244,14 +244,7 @@ jobs:
           CURRENT_CERT="$(grep -m1 'SHA256:' "/tmp/${{ matrix.app }}-key-info.txt" | sed 's/.*SHA256: //')"
           META="APPS/${{ matrix.app }}/Maintenance/00-project.json"
           if [ -f "$META" ]; then
-            EXPECTED_CERT="$(python3 - "$META" <<'PY'
-import json, sys
-try:
-    print(json.load(open(sys.argv[1], encoding='utf-8')).get('certificate_sha256',''))
-except Exception:
-    print('')
-PY
-)"
+            EXPECTED_CERT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8")).get("certificate_sha256",""))' "$META" 2>/dev/null || true)"
             if [ -n "$EXPECTED_CERT" ] && [ "$CURRENT_CERT" != "$EXPECTED_CERT" ]; then
               echo "Signing certificate mismatch for ${{ matrix.app }}." >&2
               echo "Expected: $EXPECTED_CERT" >&2
@@ -328,13 +321,20 @@ PY
             cp "$SRC" "APPS/$APP/$APP.apk"
             SHA="$(sha256sum "$SRC" | awk '{print $1}')"
             CERT="$(cat "/tmp/signed/${APP}-signed/certificate.txt" | sed 's/.*SHA256: //')"
+            case "$APP" in
+              Connections) PACKAGE="com.dedsec.connections" ;;
+              DedSecsServer) PACKAGE="com.dedsec.server" ;;
+              DevicesFinder) PACKAGE="com.dedsec.devicesfinder" ;;
+              DigitalFootprintFinder) PACKAGE="com.dedsec.digitalfootprint" ;;
+              SimpleWebsitesCreator) PACKAGE="com.dedsec.webcreator" ;;
+            esac
             cat > "APPS/$APP/Maintenance/00-project.json" <<JSON
           {
             "app_name": "$APP",
             "version_name": "1.0.0",
             "version_code": 1,
             "author": "dedsec1121fk",
-            "package_name": "${{ matrix.package }}",
+            "package_name": "$PACKAGE",
             "minimum_android": "8.0",
             "min_sdk": 26,
             "target_sdk": 36,
