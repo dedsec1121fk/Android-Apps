@@ -44,8 +44,8 @@ jobs:
             alias: simplewebsitescreator
 
     env:
-      APP_VERSION: 1.0.1
-      APP_VERSION_CODE: 2
+      APP_VERSION: 1.0.2
+      APP_VERSION_CODE: 3
 
     steps:
       - name: Checkout
@@ -80,8 +80,8 @@ jobs:
           # one-line block into unambiguous Gradle syntax.
           gradle = project / "app" / "build.gradle"
           gradle_text = gradle.read_text(encoding="utf-8")
-          gradle_text = re.sub(r"versionCode\s+\d+", "versionCode 2", gradle_text, count=1)
-          gradle_text = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.0.1"', gradle_text, count=1)
+          gradle_text = re.sub(r"versionCode\s+\d+", "versionCode 3", gradle_text, count=1)
+          gradle_text = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.0.2"', gradle_text, count=1)
           pattern = r"buildTypes\s*\{\s*release\s*\{([^{}]*)\}\s*debug\s*\{([^{}]*)\}\s*\}"
           match = re.search(pattern, gradle_text, flags=re.S)
           if match:
@@ -229,6 +229,252 @@ jobs:
               if 'id="android-safe-area"' not in html:
                   html = html.replace("</head>", safe_css + "</head>", 1)
               editor.write_text(html, encoding="utf-8")
+
+          # v1.0.2 visual polish: make the native shells match the black/purple
+          # quality bar used by Dead Man's Switch while keeping behavior intact.
+          if app == "Connections":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "connections" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace(
+                  'static final int FILE_REQ=44, MEDIA_REQ=45; WebView web; ValueCallback<Uri[]> files; PermissionRequest pendingMedia; String purple="#8B5CF6";',
+                  'static final int FILE_REQ=44, MEDIA_REQ=45; WebView web; ValueCallback<Uri[]> files; PermissionRequest pendingMedia; String purple="#8B5CF6",panel="#120D19",border="#4D2B66";',
+                  1,
+              )
+              java = java.replace(
+                  '@Override public void onCreate(Bundle b){super.onCreate(b); showSplash(); new Handler().postDelayed(this::start,350);}',
+                  '@Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);showSplash();new Handler().postDelayed(this::start,350);} int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);} android.graphics.drawable.GradientDrawable bg(String fill,int radius,boolean outline){android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setColor(Color.parseColor(fill));g.setCornerRadius(dp(radius));if(outline)g.setStroke(dp(1),Color.parseColor(border));return g;}',
+                  1,
+              )
+              java = java.replace(
+                  'TextView tv(String s,int sp){ TextView v=new TextView(this); v.setText(s); v.setTextColor(Color.WHITE); v.setTextSize(sp); v.setPadding(18,10,18,10); return v; }',
+                  'TextView tv(String s,int sp){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(sp);v.setLineSpacing(0,1.08f);v.setPadding(dp(14),dp(9),dp(14),dp(9));return v;}',
+                  1,
+              )
+              java = java.replace(
+                  'void showSplash(){ LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setGravity(Gravity.CENTER); l.setBackgroundColor(Color.BLACK); TextView t=tv("CONNECTIONS",30); t.setTextColor(Color.parseColor(purple)); l.addView(t); l.addView(tv("Loading secure chat & database…",16)); ProgressBar p=new ProgressBar(this); l.addView(p); setContentView(l); }',
+                  'void showSplash(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER);l.setBackgroundColor(Color.BLACK);ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_launcher);l.addView(mark,new LinearLayout.LayoutParams(dp(92),dp(92)));TextView t=tv("CONNECTIONS",30);t.setTextColor(Color.parseColor("#C4B5FD"));t.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);l.addView(t);TextView sub=tv("Loading secure chat & database…",15);sub.setTextColor(Color.LTGRAY);l.addView(sub);ProgressBar p=new ProgressBar(this);l.addView(p);setContentView(l);}',
+                  1,
+              )
+              java = java.replace(
+                  'Button button(String label){ Button b=new Button(this); b.setText(label); b.setTextColor(Color.WHITE); b.setBackgroundColor(Color.parseColor(purple)); return b; }',
+                  'Button button(String label){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(14);b.setMinHeight(dp(50));b.setPadding(dp(12),0,dp(12),0);b.setBackground(bg(purple,14,false));return b;}',
+                  1,
+              )
+              java = java.replace(
+                  'LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.BLACK); TextView title=tv("Connections",24); title.setTextColor(Color.parseColor(purple)); root.addView(title);',
+                  'LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.BLACK);root.setPadding(dp(12),dp(10),dp(12),dp(8));TextView title=tv("Connections",26);title.setTextColor(Color.parseColor("#C4B5FD"));title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);root.addView(title);',
+                  1,
+              )
+              java = java.replace(
+                  'TextView info=tv("One-time key: "+secret+"\nLAN: "+lan,12); info.setTextIsSelectable(true); root.addView(info);',
+                  'TextView info=tv("One-time key: "+secret+"\nLAN: "+lan,13);info.setTextIsSelectable(true);info.setBackground(bg(panel,14,true));info.setPadding(dp(14),dp(12),dp(14),dp(12));root.addView(info);',
+                  1,
+              )
+              java = java.replace(
+                  'buttons.addView(c1,new LinearLayout.LayoutParams(0,-2,1));buttons.addView(c2,new LinearLayout.LayoutParams(0,-2,1));root.addView(buttons);',
+                  'LinearLayout.LayoutParams p1=new LinearLayout.LayoutParams(0,-2,1),p2=new LinearLayout.LayoutParams(0,-2,1);p1.setMargins(0,dp(8),dp(4),dp(8));p2.setMargins(dp(4),dp(8),0,dp(8));buttons.addView(c1,p1);buttons.addView(c2,p2);root.addView(buttons);',
+                  1,
+              )
+              activity.write_text(java, encoding="utf-8")
+
+              core = project / "app" / "src" / "main" / "python" / "connections_core.py"
+              src = core.read_text(encoding="utf-8")
+              src = src.replace('--bg-color-main: #121212;', '--bg-color-main: #000000;', 1)
+              src = src.replace('--bg-color-header: #1e1e1e;', '--bg-color-header: #120D19;', 1)
+              src = src.replace('--bg-color-input: #1e1e1e;', '--bg-color-input: #120D19;', 1)
+              src = src.replace('--bg-color-input-field: #2c2c2c;', '--bg-color-input-field: #1A1325;', 1)
+              src = src.replace('--bg-color-bubble-self: #3737a1;', '--bg-color-bubble-self: #6D4BEF;', 1)
+              src = src.replace('--text-color-header: #9c27b0;', '--text-color-header: #C4B5FD;\n    --accent-purple: #8B5CF6;', 1)
+              src = src.replace('--border-color: #333;', '--border-color: #4D2B66;', 1)
+              src = src.replace('--link-color: #90caf9;', '--link-color: #C4B5FD;', 1)
+              src = src.replace(
+                  '#login-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.8);display:none;justify-content:center;align-items:center;z-index:1000}',
+                  '#login-overlay{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;justify-content:center;align-items:center;z-index:1000;padding:18px;backdrop-filter:blur(10px)}',
+                  1,
+              )
+              src = src.replace(
+                  '#login-box{background:var(--bg-color-header);padding:25px;border-radius:8px;text-align:center;box-shadow:0 0 15px var(--shadow-color)}',
+                  '#login-box{width:min(100%,480px);background:linear-gradient(180deg,#1A1325,var(--bg-color-header));padding:28px 22px;border:1px solid var(--border-color);border-radius:20px;text-align:center;box-shadow:0 20px 60px var(--shadow-color)}',
+                  1,
+              )
+              src = src.replace(
+                  '#login-box input{width:90%;padding:10px;margin:15px 0;background:var(--bg-color-input-field);border:1px solid var(--border-color);color:var(--text-color-main);border-radius:4px}',
+                  '#login-box input{width:100%;box-sizing:border-box;padding:13px 14px;margin:16px 0;background:var(--bg-color-input-field);border:1px solid var(--border-color);color:var(--text-color-main);border-radius:13px;outline:none}',
+                  1,
+              )
+              src = src.replace(
+                  '#login-box button{width:95%;padding:10px;background:var(--accent-color-green);border:none;color:#fff;border-radius:4px;cursor:pointer}',
+                  '#login-box button{width:100%;min-height:48px;padding:11px 14px;background:var(--accent-purple);border:1px solid var(--accent-purple);color:#fff;border-radius:13px;cursor:pointer;font-weight:800}',
+                  1,
+              )
+              src = src.replace('background:var(--accent-color-green);border:none;color:#fff;border-radius:4px;cursor:pointer;', 'background:var(--accent-purple);border:none;color:#fff;border-radius:12px;cursor:pointer;', 2)
+              core.write_text(src, encoding="utf-8")
+
+          if app == "DedSecsServer":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "server" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace(
+                  'public class MainActivity extends Activity{WebView web;ValueCallback<Uri[]> files;static final int FILE=7;String purple="#8B5CF6";',
+                  'public class MainActivity extends Activity{WebView web;ValueCallback<Uri[]> files;static final int FILE=7;String purple="#8B5CF6",panel="#120D19",border="#4D2B66";',
+                  1,
+              )
+              java = java.replace(
+                  'public void onCreate(Bundle b){super.onCreate(b);splash();new Handler().postDelayed(this::start,350);}',
+                  'public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);splash();new Handler().postDelayed(this::start,350);} int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);} android.graphics.drawable.GradientDrawable bg(String fill,int radius,boolean outline){android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setColor(Color.parseColor(fill));g.setCornerRadius(dp(radius));if(outline)g.setStroke(dp(1),Color.parseColor(border));return g;}',
+                  1,
+              )
+              java = java.replace(
+                  'TextView t(String s,int n){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(n);v.setPadding(16,10,16,10);return v;}',
+                  'TextView t(String s,int n){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(n);v.setLineSpacing(0,1.08f);v.setPadding(dp(14),dp(9),dp(14),dp(9));return v;}',
+                  1,
+              )
+              java = java.replace(
+                  'void splash(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER);l.setOrientation(LinearLayout.VERTICAL);l.setBackgroundColor(Color.BLACK);TextView x=t("DEDSEC\'S SERVER",27);x.setTextColor(Color.parseColor(purple));l.addView(x);l.addView(t("Starting local file server…",15));l.addView(new ProgressBar(this));setContentView(l);}',
+                  'void splash(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER);l.setOrientation(LinearLayout.VERTICAL);l.setBackgroundColor(Color.BLACK);ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_launcher);l.addView(mark,new LinearLayout.LayoutParams(dp(92),dp(92)));TextView x=t("DEDSEC\'S SERVER",27);x.setTextColor(Color.parseColor("#C4B5FD"));x.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);l.addView(x);TextView sub=t("Starting local file server…",15);sub.setTextColor(Color.LTGRAY);l.addView(sub);l.addView(new ProgressBar(this));setContentView(l);}',
+                  1,
+              )
+              java = java.replace(
+                  'Button b(String s){Button b=new Button(this);b.setText(s);b.setTextColor(Color.WHITE);b.setBackgroundColor(Color.parseColor(purple));return b;}',
+                  'Button b(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(14);b.setMinHeight(dp(50));b.setPadding(dp(12),0,dp(12),0);b.setBackground(bg(purple,14,false));return b;}',
+                  1,
+              )
+              java = java.replace(
+                  'LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setBackgroundColor(Color.BLACK);TextView h=t("DedSec\'s Server",23);h.setTextColor(Color.parseColor(purple));r.addView(h);',
+                  'LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setBackgroundColor(Color.BLACK);r.setPadding(dp(12),dp(10),dp(12),dp(8));TextView h=t("DedSec\'s Server",26);h.setTextColor(Color.parseColor("#C4B5FD"));h.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);r.addView(h);',
+                  1,
+              )
+              java = java.replace(
+                  'TextView i=t("LAN: "+lan+"\nAdmin: "+user+(pass.isEmpty()?"":"  Password: "+pass),12);i.setTextIsSelectable(true);r.addView(i);',
+                  'TextView i=t("LAN: "+lan+"\nAdmin: "+user+(pass.isEmpty()?"":"  Password: "+pass),13);i.setTextIsSelectable(true);i.setBackground(bg(panel,14,true));i.setPadding(dp(14),dp(12),dp(14),dp(12));r.addView(i);',
+                  1,
+              )
+              java = java.replace(
+                  'br.addView(c,new LinearLayout.LayoutParams(0,-2,1));br.addView(a,new LinearLayout.LayoutParams(0,-2,1));r.addView(br);',
+                  'LinearLayout.LayoutParams p1=new LinearLayout.LayoutParams(0,-2,1),p2=new LinearLayout.LayoutParams(0,-2,1);p1.setMargins(0,dp(8),dp(4),dp(8));p2.setMargins(dp(4),dp(8),0,dp(8));br.addView(c,p1);br.addView(a,p2);r.addView(br);',
+                  1,
+              )
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "DevicesFinder":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "devicesfinder" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace(
+                  'public class MainActivity extends Activity{String purple="#8B5CF6";',
+                  'public class MainActivity extends Activity{String purple="#8B5CF6",panel="#120D19",border="#4D2B66";',
+                  1,
+              )
+              java = java.replace(
+                  'public void onCreate(Bundle b){super.onCreate(b);splash();new Handler().postDelayed(this::ui,350);}',
+                  'public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);splash();new Handler().postDelayed(this::ui,350);}int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}android.graphics.drawable.GradientDrawable bg(String fill,int radius,boolean outline){android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setColor(Color.parseColor(fill));g.setCornerRadius(dp(radius));if(outline)g.setStroke(dp(1),Color.parseColor(border));return g;}',
+                  1,
+              )
+              java = java.replace(
+                  'TextView t(String s,int z){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(z);v.setPadding(16,10,16,10);return v;}Button b(String s){Button b=new Button(this);b.setText(s);b.setTextColor(Color.WHITE);b.setBackgroundColor(Color.parseColor(purple));return b;}',
+                  'TextView t(String s,int z){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(z);v.setLineSpacing(0,1.08f);v.setPadding(dp(14),dp(9),dp(14),dp(9));return v;}Button b(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(13);b.setMinHeight(dp(50));b.setPadding(dp(9),0,dp(9),0);b.setBackground(bg(purple,14,false));return b;}',
+                  1,
+              )
+              java = java.replace(
+                  'void splash(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER);l.setBackgroundColor(Color.BLACK);TextView h=t("DEVICES FINDER",28);h.setTextColor(Color.parseColor(purple));l.addView(h);l.addView(t("Preparing local-network scanner…",14));l.addView(new ProgressBar(this));setContentView(l);}',
+                  'void splash(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER);l.setBackgroundColor(Color.BLACK);ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_launcher);l.addView(mark,new LinearLayout.LayoutParams(dp(92),dp(92)));TextView h=t("DEVICES FINDER",28);h.setTextColor(Color.parseColor("#C4B5FD"));h.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);l.addView(h);TextView sub=t("Preparing local-network scanner…",14);sub.setTextColor(Color.LTGRAY);l.addView(sub);l.addView(new ProgressBar(this));setContentView(l);}',
+                  1,
+              )
+              java = java.replace(
+                  'LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setBackgroundColor(Color.BLACK);TextView h=t("Devices Finder",24);h.setTextColor(Color.parseColor(purple));r.addView(h);',
+                  'LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setBackgroundColor(Color.BLACK);r.setPadding(dp(12),dp(10),dp(12),dp(10));TextView h=t("Devices Finder",26);h.setTextColor(Color.parseColor("#C4B5FD"));h.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);r.addView(h);',
+                  1,
+              )
+              java = java.replace(
+                  'info=t("Local IP: "+localIp(),13);r.addView(info);',
+                  'info=t("Local IP: "+localIp(),13);info.setBackground(bg(panel,14,true));info.setPadding(dp(14),dp(11),dp(14),dp(11));r.addView(info);',
+                  1,
+              )
+              java = java.replace(
+                  'row.addView(scan,new LinearLayout.LayoutParams(0,-2,1));row.addView(stop,new LinearLayout.LayoutParams(0,-2,1));row.addView(save,new LinearLayout.LayoutParams(0,-2,1));r.addView(row);',
+                  'LinearLayout.LayoutParams p1=new LinearLayout.LayoutParams(0,-2,1),p2=new LinearLayout.LayoutParams(0,-2,1),p3=new LinearLayout.LayoutParams(0,-2,1);p1.setMargins(0,dp(8),dp(3),dp(8));p2.setMargins(dp(3),dp(8),dp(3),dp(8));p3.setMargins(dp(3),dp(8),0,dp(8));row.addView(scan,p1);row.addView(stop,p2);row.addView(save,p3);r.addView(row);',
+                  1,
+              )
+              java = java.replace(
+                  'results=t("Ready.",13);sv.addView(results);',
+                  'results=t("Ready.\n\nTap Scan network to check common TCP services on your private /24.",13);results.setBackground(bg(panel,14,true));results.setPadding(dp(14),dp(12),dp(14),dp(12));sv.addView(results);',
+                  1,
+              )
+              activity.write_text(java, encoding="utf-8")
+
+          if app == "DigitalFootprintFinder":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "digitalfootprint" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace(
+                  'public class MainActivity extends Activity{EditText target;',
+                  'public class MainActivity extends Activity{String panel="#120D19",border="#4D2B66";EditText target;',
+                  1,
+              )
+              java = java.replace(
+                  'public void onCreate(Bundle b){super.onCreate(b);splash();new Handler().postDelayed(this::ui,350);}',
+                  'public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);splash();new Handler().postDelayed(this::ui,350);}int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}android.graphics.drawable.GradientDrawable bg(String fill,int radius,boolean outline){android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setColor(Color.parseColor(fill));g.setCornerRadius(dp(radius));if(outline)g.setStroke(dp(1),Color.parseColor(border));return g;}',
+                  1,
+              )
+              java = java.replace(
+                  'TextView tx(String s,int z){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(z);v.setPadding(16,10,16,10);return v;}',
+                  'TextView tx(String s,int z){TextView v=new TextView(this);v.setText(s);v.setTextColor(Color.WHITE);v.setTextSize(z);v.setLineSpacing(0,1.08f);v.setPadding(dp(14),dp(9),dp(14),dp(9));return v;}',
+                  1,
+              )
+              java = java.replace(
+                  'void splash(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER);l.setBackgroundColor(Color.BLACK);TextView h=tx("DIGITAL FOOTPRINT FINDER",25);h.setTextColor(Color.parseColor(purple));l.addView(h);l.addView(tx("Preparing public-source research workspace…",14));l.addView(new ProgressBar(this));setContentView(l);}',
+                  'void splash(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER);l.setBackgroundColor(Color.BLACK);ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_launcher);l.addView(mark,new LinearLayout.LayoutParams(dp(92),dp(92)));TextView h=tx("DIGITAL FOOTPRINT FINDER",25);h.setTextColor(Color.parseColor("#C4B5FD"));h.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);l.addView(h);TextView sub=tx("Preparing public-source research workspace…",14);sub.setTextColor(Color.LTGRAY);l.addView(sub);l.addView(new ProgressBar(this));setContentView(l);}',
+                  1,
+              )
+              java = java.replace(
+                  'Button b(String s){Button b=new Button(this);b.setText(s);b.setTextColor(Color.WHITE);b.setBackgroundColor(Color.parseColor(purple));return b;}',
+                  'Button b(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setTextSize(14);b.setMinHeight(dp(50));b.setPadding(dp(12),0,dp(12),0);b.setBackground(bg(purple,14,false));return b;}',
+                  1,
+              )
+              java = java.replace(
+                  'LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setBackgroundColor(Color.BLACK);TextView h=tx("Digital Footprint Finder",23);h.setTextColor(Color.parseColor(purple));r.addView(h);',
+                  'LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setBackgroundColor(Color.BLACK);r.setPadding(dp(12),dp(10),dp(12),dp(8));TextView h=tx("Digital Footprint Finder",26);h.setTextColor(Color.parseColor("#C4B5FD"));h.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);r.addView(h);',
+                  1,
+              )
+              java = java.replace(
+                  'target.setTextColor(Color.WHITE);target.setHintTextColor(Color.LTGRAY);target.setSingleLine(true);r.addView(target);',
+                  'target.setTextColor(Color.WHITE);target.setHintTextColor(Color.LTGRAY);target.setSingleLine(true);target.setPadding(dp(14),dp(11),dp(14),dp(11));target.setBackground(bg(panel,14,true));r.addView(target);',
+                  1,
+              )
+              java = java.replace(
+                  'row.addView(run,new LinearLayout.LayoutParams(0,-2,1));row.addView(export,new LinearLayout.LayoutParams(0,-2,1));r.addView(row);',
+                  'LinearLayout.LayoutParams p1=new LinearLayout.LayoutParams(0,-2,1),p2=new LinearLayout.LayoutParams(0,-2,1);p1.setMargins(0,dp(8),dp(4),dp(8));p2.setMargins(dp(4),dp(8),0,dp(8));row.addView(run,p1);row.addView(export,p2);r.addView(row);',
+                  1,
+              )
+              java = java.replace(
+                  'status=tx("Ready",12);r.addView(status);',
+                  'status=tx("Ready",12);status.setTextColor(Color.LTGRAY);status.setBackground(bg(panel,12,true));r.addView(status);',
+                  1,
+              )
+              activity.write_text(java, encoding="utf-8")
+
+              core = project / "app" / "src" / "main" / "python" / "digital_footprint_core.py"
+              src = core.read_text(encoding="utf-8")
+              src = src.replace(':root {{ color-scheme: dark light; }}', ':root {{ color-scheme: dark; --bg:#000000; --panel:#120D19; --border:#4D2B66; --purple:#C4B5FD; --muted:#B9AEC5; }}', 1)
+              src = src.replace('body {{ font-family: system-ui, sans-serif; margin: 0; padding: 24px; max-width: 1400px; margin-inline:auto; }}', 'body {{ font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:24px;max-width:1400px;margin-inline:auto;background:radial-gradient(circle at 15% 0,rgba(139,92,246,.16),transparent 34rem),var(--bg);color:#F8F5FF; }}', 1)
+              src = src.replace('header {{ border-bottom: 1px solid #7775; margin-bottom: 24px; }}', 'header {{ border-bottom:1px solid var(--border);margin-bottom:24px;padding:8px 0 18px; }}\nheader h1,header h2,h2,h3 {{ color:var(--purple); }}\na {{ color:var(--purple); }}', 1)
+              src = src.replace('.card {{ border:1px solid #7775; border-radius:14px; padding:16px; margin:16px 0; overflow:auto; }}', '.card {{ border:1px solid var(--border);border-radius:18px;padding:18px;margin:16px 0;overflow:auto;background:linear-gradient(180deg,#1A1325,var(--panel));box-shadow:0 16px 46px rgba(0,0,0,.28); }}', 1)
+              src = src.replace('th,td {{ border-bottom:1px solid #7774; padding:8px; text-align:left; vertical-align:top; }}', 'th,td {{ border-bottom:1px solid rgba(77,43,102,.72);padding:9px;text-align:left;vertical-align:top; }}\nth {{ color:var(--purple); }}', 1)
+              src = src.replace('.small {{ opacity:.75; }}', '.small {{ color:var(--muted); }}', 1)
+              core.write_text(src, encoding="utf-8")
+
+          if app == "SimpleWebsitesCreator":
+              activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "webcreator" / "MainActivity.java"
+              java = activity.read_text(encoding="utf-8")
+              java = java.replace(
+                  'public class MainActivity extends Activity{WebView web;String pendingName="website.html",pendingHtml="";static final int SAVE=12;String purple="#8B5CF6";public void onCreate(Bundle b){super.onCreate(b);splash();new Handler().postDelayed(this::ui,350);}',
+                  'public class MainActivity extends Activity{WebView web;String pendingName="website.html",pendingHtml="";static final int SAVE=12;String purple="#8B5CF6";int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(Color.BLACK);getWindow().setNavigationBarColor(Color.BLACK);splash();new Handler().postDelayed(this::ui,350);}',
+                  1,
+              )
+              java = java.replace(
+                  'void splash(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER);l.setBackgroundColor(Color.BLACK);TextView h=t("SIMPLE WEBSITES CREATOR",25);h.setTextColor(Color.parseColor(purple));l.addView(h);l.addView(t("Opening visual editor…",14));l.addView(new ProgressBar(this));setContentView(l);}',
+                  'void splash(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER);l.setBackgroundColor(Color.BLACK);ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_launcher);l.addView(mark,new LinearLayout.LayoutParams(dp(92),dp(92)));TextView h=t("SIMPLE WEBSITES CREATOR",25);h.setTextColor(Color.parseColor("#C4B5FD"));h.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);l.addView(h);TextView sub=t("Opening visual editor…",14);sub.setTextColor(Color.LTGRAY);l.addView(sub);l.addView(new ProgressBar(this));setContentView(l);}',
+                  1,
+              )
+              java = java.replace('web.setBackgroundColor(Color.BLACK);WebSettings s=web.getSettings();', 'web.setBackgroundColor(Color.BLACK);web.setOverScrollMode(View.OVER_SCROLL_NEVER);WebSettings s=web.getSettings();', 1)
+              activity.write_text(java, encoding="utf-8")
 
           PY
 
@@ -391,8 +637,8 @@ jobs:
             cat > "APPS/$APP/Maintenance/00-project.json" <<JSON
           {
             "app_name": "$APP",
-            "version_name": "1.0.1",
-            "version_code": 2,
+            "version_name": "1.0.2",
+            "version_code": 3,
             "author": "dedsec1121fk",
             "package_name": "$PACKAGE",
             "minimum_android": "8.0",
@@ -411,7 +657,7 @@ jobs:
             "source_location": "Python-to-APK-AI-Toolkit/projects/$APP",
             "build_workflow": ".github/workflows/standalone-tools-android.yml",
             "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
-            "suite_release_tag": "DedSec-Standalone-Apps-v1.0.1",
+            "suite_release_tag": "DedSec-Standalone-Apps-v1.0.2",
             "loading_screen_required": true,
             "update_rule": "Reuse the signing identity and increase versionCode for future installable updates.",
             "hardware_note": "Features which depend on a real LAN, camera, microphone, storage provider, or OEM networking behavior still require physical-device acceptance testing."
@@ -433,15 +679,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="DedSec-Standalone-Apps-v1.0.1"
+          TAG="DedSec-Standalone-Apps-v1.0.2"
           OUT="/tmp/dedsec-standalone-release"
           rm -rf "$OUT"
           mkdir -p "$OUT"
-          cp APPS/Connections/Connections.apk "$OUT/Connections-v1.0.1.apk"
-          cp APPS/DedSecsServer/DedSecsServer.apk "$OUT/DedSecsServer-v1.0.1.apk"
-          cp APPS/DevicesFinder/DevicesFinder.apk "$OUT/DevicesFinder-v1.0.1.apk"
-          cp APPS/DigitalFootprintFinder/DigitalFootprintFinder.apk "$OUT/DigitalFootprintFinder-v1.0.1.apk"
-          cp APPS/SimpleWebsitesCreator/SimpleWebsitesCreator.apk "$OUT/SimpleWebsitesCreator-v1.0.1.apk"
+          cp APPS/Connections/Connections.apk "$OUT/Connections-v1.0.2.apk"
+          cp APPS/DedSecsServer/DedSecsServer.apk "$OUT/DedSecsServer-v1.0.2.apk"
+          cp APPS/DevicesFinder/DevicesFinder.apk "$OUT/DevicesFinder-v1.0.2.apk"
+          cp APPS/DigitalFootprintFinder/DigitalFootprintFinder.apk "$OUT/DigitalFootprintFinder-v1.0.2.apk"
+          cp APPS/SimpleWebsitesCreator/SimpleWebsitesCreator.apk "$OUT/SimpleWebsitesCreator-v1.0.2.apk"
           cp APPS/DeadMansSwitch/DeadMansSwitch.apk "$OUT/DeadMansSwitch-v1.0.0-universal.apk"
           (cd "$OUT" && sha256sum *.apk > SHA256SUMS.txt)
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -449,7 +695,7 @@ jobs:
           else
             gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS.txt" \
               --target main \
-              --title "DedSec Standalone Android Apps v1.0.1" \
+              --title "DedSec Standalone Android Apps v1.0.2" \
               --notes "Six standalone Android 8.0+ apps: Connections, DedSec's Server, Devices Finder, Digital Footprint Finder, Simple Websites Creator, and Dead Man's Switch. No Termux is required at runtime. Launcher branding uses the black/purple project palette. Dead Man's Switch also has its own release with ABI-specific APK variants."
           fi
           COUNT="$(gh release view "$TAG" --json assets --jq '.assets | length')"
