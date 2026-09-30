@@ -183,12 +183,84 @@ PYMENU
     adb shell rm -f /sdcard/connections-menu.xml || true
     adb shell uiautomator dump /sdcard/connections-menu.xml >/dev/null
     adb pull /sdcard/connections-menu.xml "$OUT/Connections-menu.xml" >/dev/null
-    for label in "Local workspace" "Copy one-time key" "Copy LAN link" "Reload workspace"; do
+    for label in "Local workspace" "Copy one-time key" "Copy LAN link" "Reload workspace" "Theme: Light"; do
       grep -qi "$label" "$OUT/Connections-menu.xml"
     done
     adb exec-out screencap -p > "$OUT/Connections-menu.png" || true
     test -s "$OUT/Connections-menu.png"
-    adb shell input keyevent KEYCODE_BACK || true
+
+    # Switch to Light from the menu and prove the persisted state survives Activity recreation.
+    theme_xy="$(python3 - "$OUT/Connections-menu.xml" <<'PYTHEME'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    if (node.attrib.get("text") or "").strip() == "Theme: Light":
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2 = map(int,m.groups())
+            print((x1+x2)//2, (y1+y2)//2)
+            break
+PYTHEME
+)"
+    test -n "$theme_xy"
+    adb shell input tap $theme_xy
+
+    light_ready=0
+    for _ in $(seq 1 20); do
+      sleep 1
+      adb shell rm -f /sdcard/connections-light.xml || true
+      adb shell uiautomator dump /sdcard/connections-light.xml >/dev/null 2>&1 || true
+      adb pull /sdcard/connections-light.xml "$OUT/Connections-light.xml" >/dev/null 2>&1 || true
+      if [ -s "$OUT/Connections-light.xml" ] &&
+         grep -q 'content-desc="Open menu"' "$OUT/Connections-light.xml" &&
+         grep -qi 'Connections' "$OUT/Connections-light.xml"; then
+        light_ready=1
+        break
+      fi
+    done
+    test "$light_ready" -eq 1
+    adb exec-out screencap -p > "$OUT/Connections-light-theme.png" || true
+    test -s "$OUT/Connections-light-theme.png"
+
+    light_menu_xy="$(python3 - "$OUT/Connections-light.xml" <<'PYLIGHTMENU'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    if (node.attrib.get("content-desc") or "").strip() == "Open menu":
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2 = map(int,m.groups())
+            print((x1+x2)//2, (y1+y2)//2)
+            break
+PYLIGHTMENU
+)"
+    test -n "$light_menu_xy"
+    adb shell input tap $light_menu_xy
+    sleep 1
+    adb shell rm -f /sdcard/connections-light-menu.xml || true
+    adb shell uiautomator dump /sdcard/connections-light-menu.xml >/dev/null
+    adb pull /sdcard/connections-light-menu.xml "$OUT/Connections-light-menu.xml" >/dev/null
+    grep -qi "Theme: Dark" "$OUT/Connections-light-menu.xml"
+    adb exec-out screencap -p > "$OUT/Connections-light-menu.png" || true
+    test -s "$OUT/Connections-light-menu.png"
+
+    # Restore Dark so subsequent checks and manual use start from the project default.
+    dark_xy="$(python3 - "$OUT/Connections-light-menu.xml" <<'PYDARK'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    if (node.attrib.get("text") or "").strip() == "Theme: Dark":
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2 = map(int,m.groups())
+            print((x1+x2)//2, (y1+y2)//2)
+            break
+PYDARK
+)"
+    test -n "$dark_xy"
+    adb shell input tap $dark_xy
+    sleep 2
+    adb logcat -d > "$OUT/Connections-logcat.txt" || true
   fi
 
   # Fail on fatal crashes or ANRs belonging to the app under test.
