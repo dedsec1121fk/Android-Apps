@@ -29,3 +29,5 @@ jobs:
                   raise SystemExit(f'tab at line {i}')
           print('No tab indentation.')
           PY
+          go install github.com/rhysd/actionlint/cmd/actionlint@latest
+          "$(go env GOPATH)/bin/actionlint" .github/workflows/standalone-tools-android.yml
