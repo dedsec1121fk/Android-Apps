@@ -133,6 +133,8 @@ jobs:
               grep -q 'M30,28L54,54L78,32' "$PROJECT_DIR/app/src/main/res/drawable/ic_launcher.xml"
               grep -q 'setContentDescription("Open menu")' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
               grep -q 'Reload workspace' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
+              grep -q 'Theme: ' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
+              grep -q 'syncWebTheme' "$PROJECT_DIR/app/src/main/java/com/dedsec/connections/MainActivity.java"
               ;;
             DedSecsServer)
               grep -q 'Trusted LAN only' "$PROJECT_DIR/app/src/main/java/com/dedsec/server/MainActivity.java"
