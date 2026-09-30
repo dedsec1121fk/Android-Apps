@@ -40,7 +40,7 @@
       "maintenance": "APPS/Connections/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.connections",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -59,7 +59,7 @@
       "maintenance": "APPS/DedSecsServer/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.server",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -78,7 +78,7 @@
       "maintenance": "APPS/DevicesFinder/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.devicesfinder",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -97,7 +97,7 @@
       "maintenance": "APPS/DigitalFootprintFinder/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.digitalfootprint",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -116,7 +116,7 @@
       "maintenance": "APPS/SimpleWebsitesCreator/Maintenance",
       "build_workflow": ".github/workflows/standalone-tools-android.yml",
       "package": "com.dedsec.webcreator",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "min_sdk": 26,
       "target_sdk": 36,
       "loading_screen": true,
@@ -137,8 +137,8 @@
     "loading_screen_required": true
   },
   "standalone_suite": {
-    "release_tag": "DedSec-Standalone-Apps-v1.0.0",
-    "version": "1.0.0",
+    "release_tag": "DedSec-Standalone-Apps-v1.0.1",
+    "version": "1.0.1",
     "apps": [
       "Connections",
       "DedSecsServer",
@@ -154,6 +154,14 @@
       "#000000",
       "#8B5CF6"
     ],
-    "checksum_asset": "SHA256SUMS.txt"
+    "checksum_asset": "SHA256SUMS.txt",
+    "app_versions": {
+      "Connections": "1.0.1",
+      "DedSecsServer": "1.0.1",
+      "DevicesFinder": "1.0.1",
+      "DigitalFootprintFinder": "1.0.1",
+      "SimpleWebsitesCreator": "1.0.1",
+      "DeadMansSwitch": "1.0.0"
+    }
   }
 }
