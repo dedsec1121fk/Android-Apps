@@ -75,30 +75,26 @@ jobs:
           project = Path(sys.argv[1])
           app = sys.argv[2]
 
-          # Older generated archives accidentally nested debug{} inside release{}.
+          # Generated archives had debug{} accidentally nested inside release{}.
+          # Normalize that malformed buildTypes fragment regardless of whitespace/newlines.
           gradle = project / "app" / "build.gradle"
-          lines = gradle.read_text(encoding="utf-8").splitlines()
-          out = []
-          depth = 0
-          release_depth = None
-          for line in lines:
-              stripped = line.strip()
-              if release_depth is not None and re.match(r"debug\s*\{", stripped) and depth >= release_depth:
-                  indent = line[:len(line) - len(line.lstrip())]
-                  out.append(indent + "}")
-                  depth -= 1
-                  release_depth = None
-              out.append(line)
-              opens = line.count("{")
-              closes = line.count("}")
-              if re.search(r"\brelease\s*\{", line):
-                  release_depth = depth + opens - closes
-              depth += opens - closes
-              if release_depth is not None and depth < release_depth:
-                  release_depth = None
-          gradle.write_text("\n".join(out) + "\n", encoding="utf-8")
+          gradle_text = gradle.read_text(encoding="utf-8")
+          gradle_text, fixes = re.subn(
+              r"(\brelease\s*\{[^{}]*?)\bdebug\s*\{",
+              r"\1}\n        debug {",
+              gradle_text,
+              count=1,
+              flags=re.S,
+          )
+          if fixes != 1:
+              raise SystemExit("Expected malformed release/debug buildTypes block was not found")
+          if re.search(r"\brelease\s*\{[^{}]*?\bdebug\s*\{", gradle_text, re.S):
+              raise SystemExit("release/debug buildTypes block is still malformed")
+          gradle.write_text(gradle_text, encoding="utf-8")
 
-          # Python 3.11 rejects a legacy f-string expression containing escaped quotes.
+          # Python 3.11 rejects the escaped quote inside this legacy f-string expression.
+          # Keep it as an adjacent f-string literal, but use triple quotes so no backslash
+          # is required inside the expression.
           if app == "DigitalFootprintFinder":
               core = project / "app" / "src" / "main" / "python" / "digital_footprint_core.py"
               src = core.read_text(encoding="utf-8").splitlines()
@@ -107,7 +103,10 @@ jobs:
               for line in src:
                   if "html.escape(e['source_url']" in line and 'f"<td>{' in line:
                       indent = line[:len(line) - len(line.lstrip())]
-                      fixed.append(indent + '("<td><a href=\\\"" + html.escape(e["source_url"], quote=True) + "\\">source</a></td>" if e["source_url"] else "<td></td>")')
+                      fixed.append(
+                          indent
+                          + 'f"""<td>{(\'<a href="\' + html.escape(e[\'source_url\'], quote=True) + \'">source</a>\') if e[\'source_url\'] else \'\'}</td>"""'
+                      )
                       changed = True
                   else:
                       fixed.append(line)
