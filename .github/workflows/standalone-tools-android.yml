@@ -17,6 +17,7 @@ on:
       - 'Python-to-APK-AI-Toolkit/projects/DigitalFootprintFinder/**'
       - 'Python-to-APK-AI-Toolkit/projects/SimpleWebsitesCreator/**'
       - '.github/workflows/standalone-tools-android.yml'
+      - '.github/scripts/polish-standalone-android.py'
   workflow_dispatch:
 
 jobs:
