@@ -1,0 +1,25 @@
+name: Temporary DMS icon audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tmp-dms-icon-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect icon resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          P='Python-to-APK-AI-Toolkit/projects/DeadMansSwitch'
+          base64 -d "$P/DeadMansSwitch-Android-Source.zip.b64" > /tmp/dms.zip
+          mkdir /tmp/dms
+          unzip -q /tmp/dms.zip -d /tmp/dms
+          find /tmp/dms -type f \( -iname '*launcher*' -o -iname '*icon*' \) -print
+          while IFS= read -r f; do
+            case "$f" in *.xml) echo "===== $f ====="; cat "$f";; esac
+          done < <(find /tmp/dms -type f \( -iname '*launcher*' -o -iname '*icon*' \))
