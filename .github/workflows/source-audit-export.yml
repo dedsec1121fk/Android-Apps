@@ -1,0 +1,36 @@
+name: Export Android Sources For Audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/source-audit-export.yml']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Expand Android source archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT=/tmp/android-source-audit
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+          for APP in Connections DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
+            SRC="Python-to-APK-AI-Toolkit/projects/$APP"
+            mkdir -p "$OUT/$APP"
+            cat "$SRC/$APP-Android-Source.zip.b64.part"* | base64 -d > "/tmp/$APP.zip"
+            unzip -q "/tmp/$APP.zip" -d "$OUT/$APP"
+          done
+          SRC="Python-to-APK-AI-Toolkit/projects/DeadMansSwitch"
+          mkdir -p "$OUT/DeadMansSwitch"
+          base64 -d "$SRC/DeadMansSwitch-Android-Source.zip.b64" > /tmp/DeadMansSwitch.zip
+          unzip -q /tmp/DeadMansSwitch.zip -d "$OUT/DeadMansSwitch"
+          find "$OUT" -type f | sort
+      - name: Upload expanded source
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-source-audit
+          path: /tmp/android-source-audit
+          if-no-files-found: error
