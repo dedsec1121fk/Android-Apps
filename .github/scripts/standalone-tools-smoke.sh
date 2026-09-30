@@ -63,9 +63,28 @@ for entry in "${apps[@]}"; do
       # Android emulator System UI occasionally shows its own ANR dialog over a healthy app.
       # Dismiss that infrastructure overlay and retry instead of attributing it to this APK.
       if grep -qiE "System UI isn.t responding|System UI is not responding" "$OUT/${name}-window.xml"; then
-        echo "System UI overlay detected; dismissing and retrying app UI capture (attempt $attempt)."
-        adb shell input keyevent KEYCODE_BACK || true
-        sleep 3
+        echo "System UI overlay detected; choosing Wait and retrying app UI capture (attempt $attempt)."
+        coords="$(python3 - "$OUT/${name}-window.xml" <<'PYWAIT'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+    for node in root.iter("node"):
+        if (node.attrib.get("text") or "").strip().lower() == "wait":
+            m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
+            if m:
+                x1,y1,x2,y2 = map(int,m.groups())
+                print((x1+x2)//2, (y1+y2)//2)
+                break
+except Exception:
+    pass
+PYWAIT
+)"
+        if [ -n "$coords" ]; then
+          adb shell input tap $coords || true
+        else
+          adb shell input keyevent KEYCODE_BACK || true
+        fi
+        sleep 5
         continue
       fi
 
