@@ -456,12 +456,12 @@ if app == "DevicesFinder":
     java = activity.read_text(encoding="utf-8")
     java = java.replace(
         'int[] ports={22,53,80,443,445,554,631,8008,8009,8080,8443,8554,8883,9100,3389};',
-        'int[] ports={22,53,80,443,445,554,631,1883,5000,5001,8008,8009,8080,8443,8554,8883,9100,3389};',
+        'int[] ports={22,53,80,81,88,139,443,445,515,548,554,631,1025,1400,1883,3389,5000,5001,5357,5900,62078,7000,7001,8008,8009,8060,8080,8081,8443,8554,8883,8888,9000,9100,32400,34567,37777};',
         1,
     )
     java = java.replace(
         'if(p.contains(80)||p.contains(443)||p.contains(8080))return "Web / IoT device";',
-        'if(p.contains(1883)||p.contains(8883))return "IoT / MQTT device";if(p.contains(80)||p.contains(443)||p.contains(5000)||p.contains(5001)||p.contains(8080))return "Web / IoT device";',
+        'if(p.contains(9100)||p.contains(631)||p.contains(515)||p.contains(5357))return "Printer";if(p.contains(554)||p.contains(8554)||p.contains(9000)||p.contains(34567)||p.contains(37777))return "Camera / RTSP device";if(p.contains(1400))return "Speaker / media device";if(p.contains(8008)||p.contains(8009)||p.contains(8060)||p.contains(32400))return "TV / media device";if(p.contains(62078)||p.contains(7000)||p.contains(7001))return "Phone / mobile device";if(p.contains(139)||p.contains(445)||p.contains(548))return "Computer / NAS";if(p.contains(3389)||p.contains(5900)||p.contains(22))return "Computer / server";if(p.contains(1883)||p.contains(8883))return "IoT / MQTT device";if(p.contains(53)&&(p.contains(80)||p.contains(443)||p.contains(8080)||p.contains(8443)))return "Router / network appliance";if(p.contains(80)||p.contains(81)||p.contains(88)||p.contains(443)||p.contains(5000)||p.contains(5001)||p.contains(8080)||p.contains(8081)||p.contains(8443)||p.contains(8888))return "Web / IoT device";',
         1,
     )
     java = java.replace(
