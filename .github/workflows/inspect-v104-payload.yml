@@ -1,0 +1,37 @@
+name: Inspect v1.0.4 Android Feature Payload
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-v104-payload.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/v104-inspect/extracted
+          cat .github/android-overrides/v1.0.4/payload.b64.part* | tr -d '\n\r ' | base64 -d > /tmp/v104-inspect/payload.gz
+          gzip -t /tmp/v104-inspect/payload.gz
+          gzip -dc /tmp/v104-inspect/payload.gz > /tmp/v104-inspect/payload.raw
+          file /tmp/v104-inspect/payload.gz /tmp/v104-inspect/payload.raw | tee /tmp/v104-inspect/file.txt
+          if tar -tf /tmp/v104-inspect/payload.raw > /tmp/v104-inspect/list.txt 2>/dev/null; then
+            tar -xf /tmp/v104-inspect/payload.raw -C /tmp/v104-inspect/extracted
+          else
+            cp /tmp/v104-inspect/payload.raw /tmp/v104-inspect/extracted/payload.raw
+            head -c 4096 /tmp/v104-inspect/payload.raw > /tmp/v104-inspect/head.bin
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v104-feature-payload-inspection
+          path: /tmp/v104-inspect/
+          if-no-files-found: error
