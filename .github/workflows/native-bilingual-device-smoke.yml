@@ -76,11 +76,7 @@ jobs:
           disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            bash .github/scripts/native-bilingual-smoke.sh /tmp/dedsec-native-apks
-            if [[ "${{ inputs.run_feature_tests }}" == "true" ]]; then
-              python3 .github/scripts/native-bilingual-feature-test.py
-            fi
+          script: bash .github/scripts/native-bilingual-ci-entry.sh /tmp/dedsec-native-apks "${{ inputs.run_feature_tests }}"
 
       - name: Upload emulator feature QA evidence (only when requested)
         if: always() && inputs.run_feature_tests
