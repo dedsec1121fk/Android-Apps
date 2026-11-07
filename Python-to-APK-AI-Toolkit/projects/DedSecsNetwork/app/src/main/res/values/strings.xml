@@ -16,11 +16,11 @@
   <string name="authorized_title">Authorization required</string>
   <string name="authorized">Only scan hosts you own or are explicitly authorized to test. Continue?</string>
   <string name="continue_action">Continue</string>
-  <string name="privacy">Public IP and RDAP checks contact third-party services. Other tools may send traffic to the chosen host.</string>
+  <string name="privacy">Checks send traffic only to the selected host, except public-IP, RDAP and optional download sampling which use third-party services. Results stay on this device unless you copy or export them.</string>
   <string name="failure">Check failed: %1$s</string>
   <string name="complete">Check complete.</string>
   <string name="copied">Copied.</string>
-  <string name="tool_note">No password guessing, SQL injection, or active exploit attempts are included.</string>
+  <string name="tool_note">Read-only diagnostics with bounded requests. No password guessing or active exploit attempts.</string>
   <string-array name="tools">
     <item>Local network interfaces</item>
     <item>DNS lookup (A / AAAA)</item>
@@ -32,5 +32,14 @@
     <item>Public IP (ipify)</item>
     <item>Domain registration (RDAP)</item>
     <item>Website title and CMS hints</item>
+    <item>HTTPS security headers</item>
+    <item>robots.txt viewer</item>
+    <item>Same-site homepage links</item>
+    <item>Small download sample (512 KiB)</item>
   </string-array>
+  <string name="save_report">Save as TXT</string>
+  <string name="report_saved">Report saved successfully.</string>
+  <string name="no_report">Run a check before exporting a report.</string>
+  <string name="speed_title">Mobile data usage</string>
+  <string name="speed_warning">Download up to 512 KiB from speed.cloudflare.com? This uses your internet connection and may incur mobile data charges.</string>
 </resources>
