@@ -186,12 +186,7 @@ def app_laucher_tests():
     # Re-open on the same installed test app and exercise the real document UI.
     tap("DedSec's Network", exact=True)
     tap("Export APK / split ZIP")
-    time.sleep(2)
-    root, _ = device_snapshot()
-    texts = [display_text(e).strip() for e in elements(root)]
-    if not any(any(t in text.casefold() for t in ["save", "documents", "downloads", "recent"])
-               for text in texts):
-        raise TestFailure("Android document picker did not appear: %s" % texts[:25])
+    assert_visible("SAVE", timeout=25, exact=True)  # File picker may animate in slowly.
     screenshot("launcher-export-picker")
     tap("Save", exact=True)
     assert_visible("Android App Launcher", timeout=16)
@@ -333,9 +328,25 @@ def main():
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
 
-    case("Launcher: bilingual UI, offline permission report and export picker", app_laucher_tests)
-    case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
-         network_tests)
+    scope = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if scope == "focused":
+        case("Launcher: bilingual UI, offline report and completed APK file export",
+             app_laucher_tests)
+        def validate_rdap():
+            launch(APP_NETWORK)
+            assert_visible("Network diagnostics for systems you own or administer")
+            result = run_diagnostic("Domain registration (RDAP)", "example.com",
+                                    "RDAP: example.com", timeout=32)
+            if "example.com" not in result.lower():
+                raise TestFailure("RDAP result did not identify the requested domain")
+            screenshot("network-rdap")
+        case("Network RDAP redirect and JSON parsing", validate_rdap, optional=True)
+    elif scope == "all":
+        case("Launcher: bilingual UI, offline permission report and export picker", app_laucher_tests)
+        case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
+             network_tests)
+    else:
+        raise SystemExit("Unknown test scope; choose 'all' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
