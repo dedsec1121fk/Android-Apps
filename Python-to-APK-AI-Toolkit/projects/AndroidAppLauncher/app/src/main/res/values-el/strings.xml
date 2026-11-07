@@ -11,19 +11,23 @@
 <string name="open">Εκκίνηση</string>
 <string name="settings">Ρυθμίσεις εφαρμογής</string>
 <string name="remove">Απεγκατάσταση (επιβεβαίωση Android)</string>
-<string name="export">Εξαγωγή βασικού APK</string>
-<string name="permissions">Έλεγχος δικαιωμάτων</string>
+<string name="export">Εξαγωγή APK / ZIP πολλών APK</string>
+<string name="permissions">Αναλυτική αναφορά εφαρμογής</string>
 <string name="permission_info">Τα παρακάτω δικαιώματα είναι δηλώσεις, όχι απόδειξη κακόβουλης συμπεριφοράς.</string>
 <string name="no_permissions">Δεν δηλώθηκαν δικαιώματα</string>
 <string name="granted">παραχωρήθηκε</string>
 <string name="not_granted">δεν παραχωρήθηκε / άγνωστο</string>
 <string name="sensitive">ευαίσθητο</string>
 <string name="other">άλλο</string>
-<string name="split_warning">Η εφαρμογή χρησιμοποιεί split APKs. Εξάγεται μόνο το base.apk, που μπορεί να μην εγκαθίσταται μόνο του.</string>
+<string name="split_warning">Αυτή η εφαρμογή χρησιμοποιεί split APKs. Θα αποθηκευτούν το base.apk και όλα τα splits σε ένα ZIP· για εγκατάσταση απαιτείται συμβατός εγκαταστάτης split APK.</string>
 <string name="save_done">Το APK αποθηκεύτηκε στην επιλεγμένη τοποθεσία.</string>
 <string name="cancelled">Ακυρώθηκε η εξαγωγή.</string>
 <string name="cannot_launch">Το Android δεν μπορεί να εκκινήσει την εφαρμογή.</string>
-<string name="visibility">Εμφανίζονται μόνο εφαρμογές ορατές στον launcher· κρυφά/συστημικά πακέτα ενδέχεται να εξαιρούνται.</string>
+<string name="visibility">Εμφανίζονται μόνο εφαρμογές ορατές στον launcher. Παρατεταμένο πάτημα για αναφορά χωρίς διαδίκτυο. Το Android ενδέχεται να κρύβει πακέτα.</string>
 <string name="close">Κλείσιμο</string>
 <string name="error">Σφάλμα: %1$s</string>
+<string name="export_zip">Αποθήκευση ZIP APK</string>
+<string name="inspect_loading">Τοπικός έλεγχος εφαρμογής…</string>
+<string name="share_report">Κοινοποίηση αναφοράς</string>
+<string name="report_title">Αναφορά: %1$s</string>
 </resources>
