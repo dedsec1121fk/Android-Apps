@@ -1,6 +1,6 @@
 <resources>
-  <string name="app_name">DedSec's Network</string>
-  <string name="heading">DedSec's Network</string>
+  <string name="app_name">DedSec\'s Network</string>
+  <string name="heading">DedSec\'s Network</string>
   <string name="subtitle">Διαγνωστικά δικτύου για συστήματα που διαχειρίζεσαι</string>
   <string name="language">English</string>
   <string name="tool">Εργαλείο</string>
