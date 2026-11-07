@@ -89,7 +89,7 @@ def assert_visible(needle: str, timeout=CHECK_TIMEOUT, exact=False):
     while time.monotonic() < end:
         root, _ = device_snapshot()
         match = pick(root, needle, exact)
-        if match:
+        if match is not None:
             return match
         observed = [display_text(n).strip()[:65] for n in elements(root) if display_text(n).strip()][:30]
         time.sleep(0.5)
@@ -200,7 +200,7 @@ def network_spinner(choice: str):
     """Select a tool by visible native dropdown item, scrolling the list if needed."""
     root, _ = device_snapshot()
     spinner = pick(root, "", classname="android.widget.Spinner")
-    if not spinner:
+    if spinner is None:
         raise TestFailure("Spinner not present")
     x, y, _ = node_bounds(spinner)
     adb("shell", "input", "tap", str(x), str(y))
@@ -208,7 +208,7 @@ def network_spinner(choice: str):
     for attempt in range(7):
         root, _ = device_snapshot()
         item = pick(root, choice, exact=True)
-        if item:
+        if item is not None:
             x, y, _ = node_bounds(item)
             adb("shell", "input", "tap", str(x), str(y))
             time.sleep(0.4)
