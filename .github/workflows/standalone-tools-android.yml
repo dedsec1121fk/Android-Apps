@@ -64,6 +64,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.app }}-expanded-source
+          retention-days: 3
           path: |
             Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}/app/src/main/
             Python-to-APK-AI-Toolkit/projects/${{ matrix.app }}/app/build.gradle
@@ -227,6 +228,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.app }}-signed
+          retention-days: 7
           path: /tmp/${{ matrix.app }}-signed/
           if-no-files-found: error
 
