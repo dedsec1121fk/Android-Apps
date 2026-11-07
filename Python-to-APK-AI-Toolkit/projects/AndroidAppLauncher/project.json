@@ -1,0 +1,24 @@
+{
+  "name": "Android App Launcher",
+  "package": "com.dedsec.applauncher",
+  "version": "1.0.0",
+  "min_sdk": 26,
+  "target_sdk": 36,
+  "source_branch": "feat/bilingual-launcher-network-manual-build",
+  "source_state": "available_on_main",
+  "apk_state": "not_built_or_verified",
+  "language_resources": [
+    "values",
+    "values-el"
+  ],
+  "manual_build": ".github/workflows/native-bilingual-android.yml",
+  "feature_parity_with_python": "partial",
+  "features": [
+    "Launch installed launcher-visible apps",
+    "Open Android settings and uninstall confirmation",
+    "Export a base APK using Storage Access Framework",
+    "Inspect declared Android permissions"
+  ],
+  "limitations": "Android package visibility excludes hidden/system apps. Split APK exports may not be reinstallable as a standalone base APK.",
+  "expected_final_apk": "APPS/AndroidAppLauncher/AndroidAppLauncher.apk"
+}

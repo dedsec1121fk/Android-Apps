@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "policy": {
+    "write_branch": "main",
+    "new_branches": false,
+    "pull_requests": false,
+    "actions": "workflow_dispatch_only"
+  },
+  "history_preserved": "Octopus merge commit abe2879400b7f2f6d1075afec640f02b3ddafae1",
+  "old_branch_tips": {
+    "build/dead-mans-switch-android": "d750ca6744edaaad6aaac41e33669aa4188a5172",
+    "feat/bilingual-launcher-network-manual-build": "28c63a24018a1641f80943b3335ea31fdb313b19",
+    "native-suite-v1": "04215d2f3e3350cdfd5d8aff52db71f48e49a7a1",
+    "standalone-six-apps": "9f37e431703ddd21dac783cf74955b6ccde4ef3b",
+    "v1.1-parity": "5dd3aa94cd191fb1758e15a76f3d727af5a7b819"
+  },
+  "note": "Each old tip is a parent/ancestor of main and can be deleted without loss of committed history. Historical stale sources may only exist in Git history, not current main working tree; two new native projects were copied into current main. Deletion of branch refs is user-controlled."
+}
