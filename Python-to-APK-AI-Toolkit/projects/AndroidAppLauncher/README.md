@@ -25,3 +25,25 @@
 **Artifact:** `bilingual-native-android-debug` (both APKs and SHA256SUMS.txt), valid until 2026-11-10 09:07:58 UTC. No physical-device test has been performed. Production-release signing remains unconfigured.
 
 **Λήψη:** Artifact `bilingual-native-android-debug` με δύο APK και SHA256SUMS.txt, διαθέσιμο έως 10/11/2026 11:07:58 ώρα Ελλάδας. Δεν έχει γίνει δοκιμή σε φυσική συσκευή ούτε υπογραφή παραγωγής.
+
+## Verified incremental update / Επαληθευμένη νεότερη έκδοση
+
+### English
+
+The latest manually triggered combined build completed successfully for both APKs and verified their APK v2 signatures. [Run 42359471643](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643). Download the `bilingual-native-android-debug` artifact, which includes both APKs and `SHA256SUMS.txt` (expires 2026-11-10 09:24 UTC). The APKs are debug-signed with a runner-generated certificate and cannot be considered stable production updates. No physical device testing is claimed.
+
+- Offline report with Android permission protection levels and granted status
+- App version, SDK levels, install/update dates, APK size and signing certificate SHA-256
+- Best-effort, bounded local DEX fingerprint hints for common analytics SDKs
+- Split APK ZIP export of base and installed splits
+- Long-press report, share via Android chooser, and picker state restoration
+
+### Ελληνικά
+
+Η τελευταία χειροκίνητη εκτέλεση [42359471643](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643) ολοκληρώθηκε επιτυχώς για τα δύο APK και επαλήθευσε την υπογραφή APK v2. Το artifact `bilingual-native-android-debug` περιέχει δύο APK και SHA256SUMS.txt και λήγει στις 10/11/2026 11:24 ώρα Ελλάδας. Τα debug-signed APK δεν είναι εκδόσεις παραγωγής με σταθερή υπογραφή. Δεν υπάρχει ακόμη επιβεβαιωμένη δοκιμή σε πραγματική συσκευή.
+
+- Αναφορά δικαιωμάτων με πραγματική ταξινόμηση Android και κατάσταση παραχώρησης
+- Έκδοση, SDK, ημερομηνίες, μέγεθος APK και SHA-256 πιστοποιητικού
+- Ενδεικτικός offline έλεγχος DEX για γνωστά analytics SDKs με όριο ανάγνωσης
+- Εξαγωγή base + split APK σε ZIP
+- Αναφορά με παρατεταμένο πάτημα, κοινοποίηση και διατήρηση επιλογής αρχείου
