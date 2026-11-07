@@ -1,0 +1,36 @@
+<resources>
+  <string name="app_name">DedSec's Network</string>
+  <string name="heading">DedSec's Network</string>
+  <string name="subtitle">Διαγνωστικά δικτύου για συστήματα που διαχειρίζεσαι</string>
+  <string name="language">English</string>
+  <string name="tool">Εργαλείο</string>
+  <string name="target">Host, URL, IP ή IPv4/CIDR</string>
+  <string name="ports">Θύρες (με κόμματα, έως 32)</string>
+  <string name="run">Εκτέλεση ελέγχου</string>
+  <string name="cancel">Ακύρωση</string>
+  <string name="copy">Αντιγραφή αποτελέσματος</string>
+  <string name="ready">Επίλεξε εργαλείο και εκτέλεσε έλεγχο.</string>
+  <string name="running">Εκτέλεση…</string>
+  <string name="cancelled">Ακυρώθηκε.</string>
+  <string name="empty">Γράψε host, URL, IP ή CIDR.</string>
+  <string name="authorized_title">Απαιτείται εξουσιοδότηση</string>
+  <string name="authorized">Έλεγξε μόνο συστήματα που σου ανήκουν ή έχεις ρητή άδεια να ελέγξεις. Συνέχεια;</string>
+  <string name="continue_action">Συνέχεια</string>
+  <string name="privacy">Οι έλεγχοι δημόσιας IP και RDAP επικοινωνούν με τρίτες υπηρεσίες. Τα άλλα εργαλεία μπορεί να στείλουν δεδομένα στον επιλεγμένο host.</string>
+  <string name="failure">Αποτυχία ελέγχου: %1$s</string>
+  <string name="complete">Ο έλεγχος ολοκληρώθηκε.</string>
+  <string name="copied">Αντιγράφηκε.</string>
+  <string name="tool_note">Δεν περιλαμβάνονται δοκιμές κωδικών, SQL injection ή ενεργές επιθέσεις.</string>
+  <string-array name="tools">
+    <item>Τοπικές διεπαφές δικτύου</item>
+    <item>Αναζήτηση DNS (A / AAAA)</item>
+    <item>Κεφαλίδες HTTP</item>
+    <item>Έλεγχος προσβασιμότητας TCP</item>
+    <item>Υπολογιστής υποδικτύου IPv4</item>
+    <item>Πιστοποιητικό TLS</item>
+    <item>Αντίστροφο DNS</item>
+    <item>Δημόσια IP (ipify)</item>
+    <item>Στοιχεία domain (RDAP)</item>
+    <item>Τίτλος ιστοσελίδας και ενδείξεις CMS</item>
+  </string-array>
+</resources>
