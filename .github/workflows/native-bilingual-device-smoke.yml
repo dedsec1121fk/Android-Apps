@@ -7,6 +7,11 @@ on:
         description: Successful manual build run ID containing both APKs
         required: true
         type: string
+      run_feature_tests:
+        description: Test English/Greek UI, offline diagnostic functions and safe external reads
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   actions: read
@@ -71,4 +76,17 @@ jobs:
           disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash .github/scripts/native-bilingual-smoke.sh /tmp/dedsec-native-apks
+          script: |
+            bash .github/scripts/native-bilingual-smoke.sh /tmp/dedsec-native-apks
+            if [[ "${{ inputs.run_feature_tests }}" == "true" ]]; then
+              python3 .github/scripts/native-bilingual-feature-test.py
+            fi
+
+      - name: Upload emulator feature QA evidence (only when requested)
+        if: always() && inputs.run_feature_tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-bilingual-feature-qa
+          path: /tmp/native-android-feature-qa/
+          retention-days: 1
+          if-no-files-found: warn
