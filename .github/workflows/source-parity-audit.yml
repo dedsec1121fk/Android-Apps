@@ -1,10 +1,6 @@
 name: Expand Android Sources for Parity Audit
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/source-parity-audit.yml'
   workflow_dispatch:
 
 permissions:
