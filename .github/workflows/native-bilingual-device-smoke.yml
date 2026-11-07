@@ -1,0 +1,74 @@
+name: Smoke Test Bilingual Native Android Apps (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful manual build run ID containing both APKs
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: bilingual-native-smoke-main
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Read main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Download exact tested APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: bilingual-native-android-debug
+          path: /tmp/dedsec-native-apks
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify downloaded APK layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s /tmp/dedsec-native-apks/AndroidAppLauncher-debug.apk
+          test -s /tmp/dedsec-native-apks/DedSecsNetwork-debug.apk
+          test -s /tmp/dedsec-native-apks/SHA256SUMS.txt
+          (cd /tmp/dedsec-native-apks && sha256sum -c SHA256SUMS.txt)
+
+      - name: Configure local Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_HOME"
+          MANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$MANAGER"
+          "$MANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+
+      - name: Enable KVM acceleration
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-dedsec-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+
+      - name: Android 16 emulator — verify install, UI launch and crash absence
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/native-bilingual-smoke.sh /tmp/dedsec-native-apks
