@@ -28,6 +28,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.IDN;
@@ -487,9 +488,44 @@ public final class MainActivity extends Activity {
     }
     private String rdap(String value) throws Exception {
         String domain=host(value);
-        if(domain.contains(":")) throw new IllegalArgumentException("Domain required");
-        HttpURLConnection conn=connection(new URL("https://rdap.org/domain/"+domain),"GET");
-        String response=read(conn,256*1024);
+        if(domain.contains(":") || !domain.matches("[A-Za-z0-9.-]{1,253}"))
+            throw new IllegalArgumentException(tr("Valid domain required", "Χρειάζεται έγκυρο domain"));
+        // rdap.org bootstraps registrations by redirecting to registry-specific
+        // RDAP endpoints. We follow at most four HTTPS redirects explicitly:
+        // the shared connection() helper intentionally disables redirects.
+        URL endpoint=new URL("https://rdap.org/domain/"+domain);
+        String response=null;
+        for(int redirect=0; redirect<=4; redirect++) {
+            if(stopped || Thread.currentThread().isInterrupted())
+                throw new InterruptedException(tr("Cancelled", "Ακυρώθηκε"));
+            HttpURLConnection conn=connection(endpoint,"GET");
+            try {
+                conn.setRequestProperty("Accept", "application/rdap+json, application/json");
+                int status=conn.getResponseCode();
+                if(status>=300 && status<400) {
+                    if(redirect>=4)
+                        throw new IOException("Too many RDAP redirects");
+                    String location=conn.getHeaderField("Location");
+                    if(location==null || location.trim().isEmpty())
+                        throw new IOException("RDAP redirect missing Location");
+                    URL next=new URL(endpoint,location);
+                    if(!"https".equalsIgnoreCase(next.getProtocol())
+                        || next.getHost()==null || next.getHost().isEmpty()
+                        || next.getUserInfo()!=null)
+                        throw new IOException("Unsafe RDAP redirect rejected");
+                    endpoint=next;
+                    continue;
+                }
+                if(status!=200) throw new IOException("RDAP HTTP "+status);
+                response=read(conn,256*1024);
+                if(response.trim().isEmpty())
+                    throw new IOException("RDAP returned an empty response");
+                break;
+            } finally {
+                conn.disconnect();
+            }
+        }
+        if(response==null) throw new IOException("RDAP response unavailable");
         JSONObject data=new JSONObject(response);
         StringBuilder out=new StringBuilder("RDAP: ").append(domain).append("\n\n");
         out.append("Handle: ").append(data.optString("handle","—")).append("\n");
