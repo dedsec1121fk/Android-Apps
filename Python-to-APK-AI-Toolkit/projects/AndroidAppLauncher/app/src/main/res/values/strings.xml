@@ -11,19 +11,23 @@
 <string name="open">Launch</string>
 <string name="settings">App settings</string>
 <string name="remove">Uninstall (Android confirmation)</string>
-<string name="export">Export base APK</string>
-<string name="permissions">Permission inspector</string>
+<string name="export">Export APK / split ZIP</string>
+<string name="permissions">Detailed app report</string>
 <string name="permission_info">Permissions listed below are declarations, not proof of malicious behavior.</string>
 <string name="no_permissions">No permissions declared</string>
 <string name="granted">granted</string>
 <string name="not_granted">not granted / unknown</string>
 <string name="sensitive">sensitive</string>
 <string name="other">other</string>
-<string name="split_warning">This app uses split APKs. Only base.apk will be exported and may not reinstall by itself.</string>
+<string name="split_warning">This app uses split APKs. Exporting saves base.apk and every installed split into one ZIP archive; the ZIP needs a compatible installer, not the normal Android APK installer.</string>
 <string name="save_done">Saved the APK to the selected location.</string>
 <string name="cancelled">Export cancelled.</string>
 <string name="cannot_launch">Android cannot launch this application.</string>
-<string name="visibility">Showing launcher-visible apps only; some system/hidden packages are excluded by Android.</string>
+<string name="visibility">Showing launcher-visible apps only. Long-press an app for a detailed offline report. Android may hide other packages.</string>
 <string name="close">Close</string>
 <string name="error">Error: %1$s</string>
+<string name="export_zip">Save APK ZIP</string>
+<string name="inspect_loading">Inspecting app locally…</string>
+<string name="share_report">Share report</string>
+<string name="report_title">Report: %1$s</string>
 </resources>
