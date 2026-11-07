@@ -6,7 +6,7 @@
   "target_sdk": 36,
   "source_branch": "feat/bilingual-launcher-network-manual-build",
   "source_state": "available_on_main",
-  "apk_state": "not_built_or_verified",
+  "apk_state": "debug_build_passed_android_signature_v2_verified",
   "language_resources": [
     "values",
     "values-el"
@@ -20,5 +20,11 @@
     "Inspect declared Android permissions"
   ],
   "limitations": "Android package visibility excludes hidden/system apps. Split APK exports may not be reinstallable as a standalone base APK.",
-  "expected_final_apk": "APPS/AndroidAppLauncher/AndroidAppLauncher.apk"
+  "expected_final_apk": "APPS/AndroidAppLauncher/AndroidAppLauncher.apk",
+  "build_verified_run": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42358309883",
+  "build_artifact_name": "bilingual-native-android-debug",
+  "artifact_expires_at_utc": "2026-11-10T09:07:58Z",
+  "production_signed_release": false,
+  "physical_device_smoke_test": "not_tested",
+  "build_test_note": "Both Android Java apps compiled in one manual runner job; apksigner v2 signature verification passed for both. Debug key is ephemeral."
 }
