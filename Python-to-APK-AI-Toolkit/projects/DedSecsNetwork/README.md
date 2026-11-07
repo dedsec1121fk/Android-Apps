@@ -25,3 +25,27 @@
 **Artifact:** `bilingual-native-android-debug` (both APKs and SHA256SUMS.txt), valid until 2026-11-10 09:07:58 UTC. No physical-device test has been performed. Production-release signing remains unconfigured.
 
 **Λήψη:** Artifact `bilingual-native-android-debug` με δύο APK και SHA256SUMS.txt, διαθέσιμο έως 10/11/2026 11:07:58 ώρα Ελλάδας. Δεν έχει γίνει δοκιμή σε φυσική συσκευή ούτε υπογραφή παραγωγής.
+
+## Verified incremental update / Επαληθευμένη νεότερη έκδοση
+
+### English
+
+The latest manually triggered combined build completed successfully for both APKs and verified their APK v2 signatures. [Run 42359471643](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643). Download the `bilingual-native-android-debug` artifact, which includes both APKs and `SHA256SUMS.txt` (expires 2026-11-10 09:24 UTC). The APKs are debug-signed with a runner-generated certificate and cannot be considered stable production updates. No physical device testing is claimed.
+
+- HTTPS security-header review
+- robots.txt inspection
+- Bounded same-site link extraction from one webpage (max 30 links)
+- Opt-in 512 KiB internet download sample
+- TXT report export using Android document picker
+- Cancellation generation guard to avoid stale results and contextual TCP-port field
+
+### Ελληνικά
+
+Η τελευταία χειροκίνητη εκτέλεση [42359471643](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643) ολοκληρώθηκε επιτυχώς για τα δύο APK και επαλήθευσε την υπογραφή APK v2. Το artifact `bilingual-native-android-debug` περιέχει δύο APK και SHA256SUMS.txt και λήγει στις 10/11/2026 11:24 ώρα Ελλάδας. Τα debug-signed APK δεν είναι εκδόσεις παραγωγής με σταθερή υπογραφή. Δεν υπάρχει ακόμη επιβεβαιωμένη δοκιμή σε πραγματική συσκευή.
+
+- Έλεγχος κεφαλίδων ασφάλειας HTTPS
+- Επιθεώρηση robots.txt
+- Έως 30 σύνδεσμοι ίδιας ιστοσελίδας από μία σελίδα
+- Προαιρετική μικρή δοκιμή λήψης 512 KiB με συναίνεση
+- Εξαγωγή TXT με τον επιλογέα αρχείων Android
+- Ασφαλέστερη ακύρωση και εμφάνιση πεδίου θυρών μόνο όπου χρειάζεται
