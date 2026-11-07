@@ -198,6 +198,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ButSystem-signed
+          retention-days: 7
           path: |
             /tmp/butsystem-signed/*.apk
             /tmp/butsystem-signed/*.sha256
