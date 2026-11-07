@@ -39,5 +39,23 @@
     "Best-effort, bounded local DEX fingerprint hints for common analytics SDKs",
     "Split APK ZIP export of base and installed splits",
     "Long-press report, share via Android chooser, and picker state restoration"
-  ]
+  ],
+  "emulator_smoke": {
+    "api": 36,
+    "android_version": "16",
+    "status": "passed",
+    "run_id": 42359885676,
+    "run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676",
+    "checks": [
+      "sha256sum artifact integrity",
+      "APK v2 signature validation",
+      "package and minSdk verification",
+      "APK install",
+      "Activity launch status ok",
+      "app process alive after startup",
+      "accessibility hierarchy captured",
+      "no fatal Java exception for app on launch"
+    ]
+  },
+  "feature_interaction_tests": "pending_manual_device_validation"
 }
