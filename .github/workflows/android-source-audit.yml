@@ -1,10 +1,6 @@
 name: Audit Standalone Android Sources
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/android-source-audit.yml'
   workflow_dispatch:
 
 permissions:
