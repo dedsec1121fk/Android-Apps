@@ -6,7 +6,7 @@
   "target_sdk": 36,
   "source_branch": "feat/bilingual-launcher-network-manual-build",
   "source_state": "available_on_main",
-  "apk_state": "not_built_or_verified",
+  "apk_state": "debug_build_passed_android_signature_v2_verified",
   "language_resources": [
     "values",
     "values-el"
@@ -22,5 +22,11 @@
     "Public IP through ipify, RDAP registration and CMS hints"
   ],
   "limitations": "This is a safe native subset: it does not implement Python shell scripts, SSH password guessing, SQL injection tests, vulnerability exploitation or external scanners.",
-  "expected_final_apk": "APPS/DedSecsNetwork/DedSecsNetwork.apk"
+  "expected_final_apk": "APPS/DedSecsNetwork/DedSecsNetwork.apk",
+  "build_verified_run": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42358309883",
+  "build_artifact_name": "bilingual-native-android-debug",
+  "artifact_expires_at_utc": "2026-11-10T09:07:58Z",
+  "production_signed_release": false,
+  "physical_device_smoke_test": "not_tested",
+  "build_test_note": "Both Android Java apps compiled in one manual runner job; apksigner v2 signature verification passed for both. Debug key is ephemeral."
 }
