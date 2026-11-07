@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -12,6 +14,7 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -25,6 +28,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.IDN;
 import java.net.Inet4Address;
@@ -35,6 +39,8 @@ import java.net.Socket;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.text.DateFormat;
@@ -49,12 +55,14 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.net.ssl.HttpsURLConnection;
 
 public final class MainActivity extends Activity {
+    private static final int REQUEST_SAVE_REPORT = 3051;
     private static final int BLACK=0xFF000000, PANEL=0xFF170F21, PURPLE=0xFF8B5CF6;
     private static final int MUTED=0xFFBAAED0;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -64,6 +72,8 @@ public final class MainActivity extends Activity {
     private TextView output;
     private Button start, cancel;
     private volatile boolean stopped=false;
+    private final AtomicInteger generation = new AtomicInteger();
+    private String reportToSave;
 
     @Override protected void attachBaseContext(Context original) {
         String language=original.getSharedPreferences("ui",MODE_PRIVATE).getString("language","");
@@ -121,6 +131,15 @@ public final class MainActivity extends Activity {
         ports.setHint(R.string.ports);
         ports.setText("22,80,443,8080,8443");
         root.addView(ports,new LinearLayout.LayoutParams(-1,dp(52)));
+        ports.setVisibility(View.GONE);
+        tool.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                ports.setVisibility(pos == 3 ? View.VISIBLE : View.GONE);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {
+                ports.setVisibility(View.GONE);
+            }
+        });
 
         LinearLayout actions=new LinearLayout(this);
         start=button(getString(R.string.run));
@@ -130,6 +149,7 @@ public final class MainActivity extends Activity {
         cancel.setEnabled(false);
         cancel.setOnClickListener(v->{
             stopped=true;
+            generation.incrementAndGet();
             if(active!=null) active.cancel(true);
             output.setText(R.string.cancelled);
             buttons(false);
@@ -139,13 +159,20 @@ public final class MainActivity extends Activity {
         actions.addView(cancel,gap);
         root.addView(actions);
 
+        LinearLayout reportActions = new LinearLayout(this);
         Button copy=button(getString(R.string.copy));
         copy.setOnClickListener(v->{
             ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newPlainText("DedSec Network",output.getText()));
             Toast.makeText(this,R.string.copied,Toast.LENGTH_SHORT).show();
         });
-        root.addView(copy,new LinearLayout.LayoutParams(-1,dp(44)));
+        reportActions.addView(copy,new LinearLayout.LayoutParams(0,dp(44),1));
+        Button save=button(getString(R.string.save_report));
+        save.setOnClickListener(v->saveReport());
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0,dp(44),1);
+        saveParams.leftMargin=dp(8);
+        reportActions.addView(save,saveParams);
+        root.addView(reportActions);
         root.addView(label(getString(R.string.privacy),11,MUTED));
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
@@ -157,6 +184,11 @@ public final class MainActivity extends Activity {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(label(getString(R.string.tool_note),11,MUTED));
         setContentView(root);
+        if (state != null) {
+            reportToSave = state.getString("pendingReport");
+            String previous = state.getString("lastOutput");
+            if (previous != null) output.setText(previous);
+        }
     }
 
     private int dp(int x) { return Math.round(x*getResources().getDisplayMetrics().density); }
@@ -185,7 +217,7 @@ public final class MainActivity extends Activity {
         int index=tool.getSelectedItemPosition();
         String input=target.getText().toString().trim();
         String specifiedPorts=ports.getText().toString().trim();
-        if(index!=0 && index!=7 && input.isEmpty()) {
+        if(index!=0 && index!=7 && index!=13 && input.isEmpty()) {
             output.setText(R.string.empty); return;
         }
         if(index==3) {
@@ -193,11 +225,17 @@ public final class MainActivity extends Activity {
                 .setMessage(R.string.authorized)
                 .setPositiveButton(R.string.continue_action,(d,w)->perform(index,input,specifiedPorts))
                 .setNegativeButton(android.R.string.cancel,null).show();
+        } else if(index==13) {
+            new AlertDialog.Builder(this).setTitle(R.string.speed_title)
+                .setMessage(R.string.speed_warning)
+                .setPositiveButton(R.string.continue_action,(d,w)->perform(index,input,specifiedPorts))
+                .setNegativeButton(android.R.string.cancel,null).show();
         } else perform(index,input,specifiedPorts);
     }
     private void perform(int operation,String value,String portList) {
         if(active!=null) active.cancel(true);
         stopped=false;
+        final int id = generation.incrementAndGet();
         buttons(true);
         output.setText(R.string.running);
         active=worker.submit(()->{
@@ -214,6 +252,10 @@ public final class MainActivity extends Activity {
                     case 7: result=externalIp(); break;
                     case 8: result=rdap(value); break;
                     case 9: result=webHints(value); break;
+                    case 10: result=NetworkExtraTools.securityHeaders(value, isGreek()); break;
+                    case 11: result=NetworkExtraTools.robots(value, isGreek()); break;
+                    case 12: result=NetworkExtraTools.links(value, isGreek()); break;
+                    case 13: result=NetworkExtraTools.smallDownloadSample(isGreek()); break;
                     default: result="Invalid operation";
                 }
             } catch(Exception error) {
@@ -221,9 +263,63 @@ public final class MainActivity extends Activity {
                 result=getString(R.string.failure,detail);
             }
             final String text=stopped?getString(R.string.cancelled):result;
-            runOnUiThread(()->{ output.setText(text); buttons(false); });
+            runOnUiThread(()->{
+                if (generation.get() != id || isFinishing() || isDestroyed()) return;
+                output.setText(text);
+                buttons(false);
+            });
         });
     }
+    private boolean isGreek() {
+        return getResources().getConfiguration().getLocales().get(0).getLanguage().equals("el");
+    }
+
+    private void saveReport() {
+        String text = output.getText().toString();
+        if (text.trim().isEmpty() || text.equals(getString(R.string.ready))
+                || text.equals(getString(R.string.running))) {
+            Toast.makeText(this, R.string.no_report, Toast.LENGTH_LONG).show();
+            return;
+        }
+        reportToSave = text;
+        Intent document = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        document.addCategory(Intent.CATEGORY_OPENABLE);
+        document.setType("text/plain");
+        String when = new SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(new Date());
+        document.putExtra(Intent.EXTRA_TITLE, "DedSecNetwork-" + when + ".txt");
+        startActivityForResult(document, REQUEST_SAVE_REPORT);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        if (reportToSave != null && reportToSave.length() <= 30000) {
+            out.putString("pendingReport", reportToSave);
+        }
+        out.putString("lastOutput", output.getText().toString().substring(0,
+            Math.min(30000, output.getText().length())));
+        super.onSaveInstanceState(out);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQUEST_SAVE_REPORT) return;
+        if (result != RESULT_OK || data == null || data.getData() == null || reportToSave == null)
+            return;
+        final Uri uri = data.getData();
+        final String report = reportToSave;
+        reportToSave = null;
+        new Thread(() -> {
+            try (OutputStream stream = getContentResolver().openOutputStream(uri)) {
+                if (stream == null) throw new IllegalStateException("Document is not writable");
+                stream.write(report.getBytes(StandardCharsets.UTF_8));
+                runOnUiThread(() -> Toast.makeText(this, R.string.report_saved,
+                    Toast.LENGTH_SHORT).show());
+            } catch (Exception ex) {
+                runOnUiThread(() -> Toast.makeText(this,
+                    getString(R.string.failure, ex.getMessage()), Toast.LENGTH_LONG).show());
+            }
+        }, "network-report-export").start();
+    }
+
     private String interfaces() throws Exception {
         StringBuilder out=new StringBuilder(tr("Local interfaces","Τοπικές διεπαφές")).append("\n\n");
         Enumeration<NetworkInterface> list=NetworkInterface.getNetworkInterfaces();
@@ -421,6 +517,7 @@ public final class MainActivity extends Activity {
         return out.toString();
     }
     @Override protected void onDestroy() {
+        generation.incrementAndGet();
         stopped=true;
         if(active!=null) active.cancel(true);
         worker.shutdownNow();
