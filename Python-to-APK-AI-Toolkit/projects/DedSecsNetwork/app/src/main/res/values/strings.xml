@@ -1,0 +1,36 @@
+<resources>
+  <string name="app_name">DedSec's Network</string>
+  <string name="heading">DedSec's Network</string>
+  <string name="subtitle">Network diagnostics for systems you own or administer</string>
+  <string name="language">Ελληνικά</string>
+  <string name="tool">Tool</string>
+  <string name="target">Host, URL, IP or IPv4/CIDR</string>
+  <string name="ports">Ports (comma-separated; up to 32)</string>
+  <string name="run">Run check</string>
+  <string name="cancel">Cancel</string>
+  <string name="copy">Copy result</string>
+  <string name="ready">Select a tool and run a check.</string>
+  <string name="running">Running…</string>
+  <string name="cancelled">Cancelled.</string>
+  <string name="empty">Please enter a host, URL, IP or CIDR.</string>
+  <string name="authorized_title">Authorization required</string>
+  <string name="authorized">Only scan hosts you own or are explicitly authorized to test. Continue?</string>
+  <string name="continue_action">Continue</string>
+  <string name="privacy">Public IP and RDAP checks contact third-party services. Other tools may send traffic to the chosen host.</string>
+  <string name="failure">Check failed: %1$s</string>
+  <string name="complete">Check complete.</string>
+  <string name="copied">Copied.</string>
+  <string name="tool_note">No password guessing, SQL injection, or active exploit attempts are included.</string>
+  <string-array name="tools">
+    <item>Local network interfaces</item>
+    <item>DNS lookup (A / AAAA)</item>
+    <item>HTTP response headers</item>
+    <item>TCP port reachability</item>
+    <item>IPv4 subnet calculator</item>
+    <item>TLS certificate</item>
+    <item>Reverse DNS</item>
+    <item>Public IP (ipify)</item>
+    <item>Domain registration (RDAP)</item>
+    <item>Website title and CMS hints</item>
+  </string-array>
+</resources>
