@@ -8,16 +8,6 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'Python-to-APK-AI-Toolkit/projects/Connections/**'
-      - 'Python-to-APK-AI-Toolkit/projects/DedSecsServer/**'
-      - 'Python-to-APK-AI-Toolkit/projects/DevicesFinder/**'
-      - 'Python-to-APK-AI-Toolkit/projects/DigitalFootprintFinder/**'
-      - 'Python-to-APK-AI-Toolkit/projects/SimpleWebsitesCreator/**'
-      - '.github/workflows/standalone-tools-android.yml'
-      - '.github/scripts/polish-standalone-android.py'
   workflow_dispatch:
 
 jobs:

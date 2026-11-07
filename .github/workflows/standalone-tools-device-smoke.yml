@@ -7,16 +7,6 @@ name: Smoke Test Standalone DedSec Tools on Android
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "APPS/Connections/**"
-      - "APPS/DedSecsServer/**"
-      - "APPS/DevicesFinder/**"
-      - "APPS/DigitalFootprintFinder/**"
-      - "APPS/SimpleWebsitesCreator/**"
-      - ".github/scripts/standalone-tools-smoke.sh"
-      - ".github/workflows/standalone-tools-device-smoke.yml"
 
 permissions:
   contents: read
