@@ -148,7 +148,7 @@
         "en",
         "el"
       ],
-      "status": "verified_debug_apk_build_in_actions_artifact",
+      "status": "verified_debug_apk_build_in_actions_artifact__emulator_qa_pending",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -157,9 +157,18 @@
       "build_result": "success",
       "apk_signature": "v2_verified",
       "artifact_name": "bilingual-native-android-debug",
-      "build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42358309883",
+      "build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643",
       "physical_device_tested": false,
-      "production_signed": false
+      "production_signed": false,
+      "artifact_expiry_utc": "2026-11-10T09:24:03Z",
+      "smoke_workflow": ".github/workflows/native-bilingual-device-smoke.yml",
+      "native_android_source": true,
+      "expanded_features": [
+        "read-only offline app permission and SDK analysis",
+        "base and split APK ZIP export",
+        "app metadata and signing SHA-256",
+        "share report through Android"
+      ]
     },
     "DedSecsNetwork": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsNetwork",
@@ -175,7 +184,7 @@
         "en",
         "el"
       ],
-      "status": "verified_debug_apk_build_in_actions_artifact",
+      "status": "verified_debug_apk_build_in_actions_artifact__emulator_qa_pending",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -184,9 +193,19 @@
       "build_result": "success",
       "apk_signature": "v2_verified",
       "artifact_name": "bilingual-native-android-debug",
-      "build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42358309883",
+      "build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643",
       "physical_device_tested": false,
-      "production_signed": false
+      "production_signed": false,
+      "artifact_expiry_utc": "2026-11-10T09:24:03Z",
+      "smoke_workflow": ".github/workflows/native-bilingual-device-smoke.yml",
+      "native_android_source": true,
+      "expanded_features": [
+        "HTTPS security headers",
+        "robots.txt viewer",
+        "same-origin link map with 30-link limit",
+        "512 KiB opt-in sample",
+        "TXT export and request cancellation"
+      ]
     }
   },
   "new_project_convention": {
