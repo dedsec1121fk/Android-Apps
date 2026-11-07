@@ -148,7 +148,7 @@
         "en",
         "el"
       ],
-      "status": "verified_debug_apk_build_in_actions_artifact__emulator_qa_pending",
+      "status": "debug_apk_compiled_v2_signed_api36_emulator_launch_passed",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -168,7 +168,11 @@
         "base and split APK ZIP export",
         "app metadata and signing SHA-256",
         "share report through Android"
-      ]
+      ],
+      "smoke_result": "success",
+      "emulator_api_36_launch_tested": true,
+      "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676",
+      "full_feature_interaction_tested": false
     },
     "DedSecsNetwork": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsNetwork",
@@ -184,7 +188,7 @@
         "en",
         "el"
       ],
-      "status": "verified_debug_apk_build_in_actions_artifact__emulator_qa_pending",
+      "status": "debug_apk_compiled_v2_signed_api36_emulator_launch_passed",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -205,7 +209,11 @@
         "same-origin link map with 30-link limit",
         "512 KiB opt-in sample",
         "TXT export and request cancellation"
-      ]
+      ],
+      "smoke_result": "success",
+      "emulator_api_36_launch_tested": true,
+      "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676",
+      "full_feature_interaction_tested": false
     }
   },
   "new_project_convention": {
