@@ -22,7 +22,7 @@ The repository is intentionally organized so an AI maintainer can understand bot
 - **Historical branches:** The five former branch tips were included as merge parents in commit `abe2879400b7f2f6d1075afec640f02b3ddafae1`. All five are verified behind `main` by zero ahead commits; users may delete their remote references if not needed by outside tooling. Git commit history survives deletion.
 - **Actions:** All existing build, audit, and emulator workflows have been configured to run by manual `workflow_dispatch` only. No automatic GitHub Actions builds are needed for normal pushes.
 - **Two new bilingual native Android source projects:** `AndroidAppLauncher` and `DedSecsNetwork`. The single manual workflow `.github/workflows/native-bilingual-android.yml` builds either project or both in one job, and uploads test/debug-signed APKs (three-day retention).
-- **Status:** These two projects have source files on `main` but no compiled or device-verified APK from this change. They provide selected Android-native functions, **not complete Python-script feature parity**. Previously built APKs under `APPS/` were left unchanged.
+- **Status:** These two projects have verified **debug APK builds** in [manual Actions run 42358309883](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42358309883), but are not yet physical-device-tested or production-signed. They provide selected Android-native functions, **not complete Python-script feature parity**. Previously built APKs under `APPS/` were left unchanged.
 
 </details>
 
@@ -167,7 +167,7 @@ The current compatibility baseline used by the Android projects in this reposito
 - **Παλαιότερα branches:** Τα πέντε παλιά branch tips διατηρούνται ως πρόγονοι του merge commit `abe2879400b7f2f6d1075afec640f02b3ddafae1`. Επαληθεύτηκε ότι κανένα δεν είναι μπροστά από το `main`. Μπορούν να διαγραφούν από το GitHub εφόσον δεν τα χρειάζονται εξωτερικά εργαλεία, χωρίς απώλεια commit ιστορικού.
 - **Actions:** Τα υπάρχοντα build, audit και emulator workflows εκτελούνται μόνο χειροκίνητα μέσω `workflow_dispatch`, όχι αυτόματα σε push.
 - **Δύο νέα Android-native projects:** `AndroidAppLauncher` και `DedSecsNetwork`, με UI στα Ελληνικά/Αγγλικά. Με ένα χειροκίνητο workflow `.github/workflows/native-bilingual-android.yml` χτίζεις τη μία ή και τις δύο εφαρμογές στην ίδια εργασία. Τα δοκιμαστικά υπογεγραμμένα debug APK διατηρούνται τρεις ημέρες.
-- **Κατάσταση:** Υπάρχει ο πηγαίος κώδικας στο `main`, αλλά **δεν έχουν γίνει ακόμη build και device test τα δύο νέα APK**. Έχει μεταφερθεί μέρος των λειτουργιών των Python scripts, όχι το σύνολό τους. Τα υπάρχοντα APK στο `APPS/` δεν άλλαξαν.
+- **Κατάσταση:** Υπάρχει ο πηγαίος κώδικας στο `main`, αλλά **έγινε επιτυχές build των δύο debug APK και έλεγχος υπογραφής v2**, αλλά δεν έχει γίνει δοκιμή σε πραγματική συσκευή. Έχει μεταφερθεί μέρος των λειτουργιών των Python scripts, όχι το σύνολό τους. Τα υπάρχοντα APK στο `APPS/` δεν άλλαξαν.
 
 </details>
 
