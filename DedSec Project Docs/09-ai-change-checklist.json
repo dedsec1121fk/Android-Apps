@@ -23,5 +23,28 @@
     "Confirm docs match the actual implementation.",
     "Review staged files for secrets, personal data, build junk, and unintended deletions."
   ],
-  "failure_rule": "If a required check fails, fix or explicitly document the unverified item; do not describe the release as fully verified."
+  "failure_rule": "If a required check fails, fix or explicitly document the unverified item; do not describe the release as fully verified.",
+  "main_only_policy": {
+    "mandatory": true,
+    "branch": "main",
+    "never_create_branches": true,
+    "never_create_pull_requests": true,
+    "never_force_push": true,
+    "verify_main_before_write": true,
+    "en": "All code, apps, docs and workflows must be modified only on main. Preserve historical Git ancestors before deleting old refs.",
+    "el": "Όλες οι αλλαγές κώδικα, εφαρμογών, τεκμηρίωσης και workflows αποκλειστικά στο main. Ποτέ νέα branches ή pull requests."
+  },
+  "actions_cost_policy": {
+    "trigger": "workflow_dispatch_only",
+    "forbid": [
+      "push",
+      "pull_request",
+      "workflow_run",
+      "schedule"
+    ],
+    "minimize_build_matrix": true,
+    "builds_must_be_user_requested": true,
+    "en": "Run only the selected manual workflow. Avoid unneeded emulators, duplicate builds and long-lived artifacts.",
+    "el": "Τρέξε μόνο το χειροκίνητο workflow που χρειάζεται. Όχι άσκοπα emulator tests ή πολλαπλά builds."
+  }
 }
