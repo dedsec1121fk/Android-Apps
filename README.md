@@ -15,6 +15,17 @@ This repository is the working repository used to help **AI systems maintain, co
 
 The repository is intentionally organized so an AI maintainer can understand both the finished APK outputs and the build source used to reproduce them.
 
+<details>
+<summary><strong>Main-only development, branch consolidation and minimum GitHub Actions</strong></summary>
+
+- **Main-only:** All repository edits and commits go directly to `main`; never create branches or pull requests. Rules: `AGENTS.md`, `.github/copilot-instructions.md`, and `DedSec Project Docs/09-ai-change-checklist.json`.
+- **Historical branches:** The five former branch tips were included as merge parents in commit `abe2879400b7f2f6d1075afec640f02b3ddafae1`. All five are verified behind `main` by zero ahead commits; users may delete their remote references if not needed by outside tooling. Git commit history survives deletion.
+- **Actions:** All existing build, audit, and emulator workflows have been configured to run by manual `workflow_dispatch` only. No automatic GitHub Actions builds are needed for normal pushes.
+- **Two new bilingual native Android source projects:** `AndroidAppLauncher` and `DedSecsNetwork`. The single manual workflow `.github/workflows/native-bilingual-android.yml` builds either project or both in one job, and uploads test/debug-signed APKs (three-day retention).
+- **Status:** These two projects have source files on `main` but no compiled or device-verified APK from this change. They provide selected Android-native functions, **not complete Python-script feature parity**. Previously built APKs under `APPS/` were left unchanged.
+
+</details>
+
 ## Repository map
 
 - `APPS/` — finished signed Android app folders and per-app maintenance metadata.
@@ -148,6 +159,17 @@ The current compatibility baseline used by the Android projects in this reposito
 Αυτό το αποθετήριο είναι το αποθετήριο εργασίας που χρησιμοποιείται για να βοηθά **συστήματα AI να συντηρούν, μετατρέπουν, χτίζουν, υπογράφουν, ελέγχουν και δημοσιεύουν Android APK** για συμβατά εργαλεία του DedSec Project και αυτόνομες εφαρμογές.
 
 Η δομή του αποθετηρίου είναι σκόπιμα οργανωμένη έτσι ώστε ένα AI που κάνει συντήρηση να μπορεί να καταλάβει τόσο τα τελικά APK όσο και τον πηγαίο κώδικα/build source που απαιτείται για την αναπαραγωγή τους.
+
+<details>
+<summary><strong>Εργασία μόνο στο main, συγχώνευση branches και ελάχιστα GitHub Actions</strong></summary>
+
+- **Μόνο main:** Όλες οι αλλαγές γίνονται απευθείας στο `main`, χωρίς δημιουργία νέων branches ή pull requests. Κανόνες στα `AGENTS.md`, `.github/copilot-instructions.md` και `DedSec Project Docs/09-ai-change-checklist.json`.
+- **Παλαιότερα branches:** Τα πέντε παλιά branch tips διατηρούνται ως πρόγονοι του merge commit `abe2879400b7f2f6d1075afec640f02b3ddafae1`. Επαληθεύτηκε ότι κανένα δεν είναι μπροστά από το `main`. Μπορούν να διαγραφούν από το GitHub εφόσον δεν τα χρειάζονται εξωτερικά εργαλεία, χωρίς απώλεια commit ιστορικού.
+- **Actions:** Τα υπάρχοντα build, audit και emulator workflows εκτελούνται μόνο χειροκίνητα μέσω `workflow_dispatch`, όχι αυτόματα σε push.
+- **Δύο νέα Android-native projects:** `AndroidAppLauncher` και `DedSecsNetwork`, με UI στα Ελληνικά/Αγγλικά. Με ένα χειροκίνητο workflow `.github/workflows/native-bilingual-android.yml` χτίζεις τη μία ή και τις δύο εφαρμογές στην ίδια εργασία. Τα δοκιμαστικά υπογεγραμμένα debug APK διατηρούνται τρεις ημέρες.
+- **Κατάσταση:** Υπάρχει ο πηγαίος κώδικας στο `main`, αλλά **δεν έχουν γίνει ακόμη build και device test τα δύο νέα APK**. Έχει μεταφερθεί μέρος των λειτουργιών των Python scripts, όχι το σύνολό τους. Τα υπάρχοντα APK στο `APPS/` δεν άλλαξαν.
+
+</details>
 
 ## Δομή αποθετηρίου
 
