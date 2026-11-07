@@ -133,6 +133,48 @@
       "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml",
       "smoke_script": ".github/scripts/standalone-tools-smoke.sh",
       "polish_script": ".github/scripts/polish-standalone-android.py"
+    },
+    "AndroidAppLauncher": {
+      "source": "Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher",
+      "planned_apk": "APPS/AndroidAppLauncher/AndroidAppLauncher.apk",
+      "build_workflow": ".github/workflows/native-bilingual-android.yml",
+      "package": "com.dedsec.applauncher",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "standalone": true,
+      "termux_required": false,
+      "languages": [
+        "en",
+        "el"
+      ],
+      "status": "source_on_main__apk_not_yet_built",
+      "feature_parity": "partial",
+      "icon_palette": [
+        "#000000",
+        "#8B5CF6"
+      ]
+    },
+    "DedSecsNetwork": {
+      "source": "Python-to-APK-AI-Toolkit/projects/DedSecsNetwork",
+      "planned_apk": "APPS/DedSecsNetwork/DedSecsNetwork.apk",
+      "build_workflow": ".github/workflows/native-bilingual-android.yml",
+      "package": "com.dedsec.network",
+      "version": "1.0.0",
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "standalone": true,
+      "termux_required": false,
+      "languages": [
+        "en",
+        "el"
+      ],
+      "status": "source_on_main__apk_not_yet_built",
+      "feature_parity": "partial",
+      "icon_palette": [
+        "#000000",
+        "#8B5CF6"
+      ]
     }
   },
   "new_project_convention": {
@@ -170,5 +212,12 @@
     },
     "build_workflow": ".github/workflows/standalone-tools-android.yml",
     "smoke_workflow": ".github/workflows/standalone-tools-device-smoke.yml"
+  },
+  "branch_and_actions_policy": {
+    "only_branch": "main",
+    "new_branches": false,
+    "pull_requests": false,
+    "trigger": "workflow_dispatch_only",
+    "note": "All five prior branch heads are retained in main merge ancestry."
   }
 }
