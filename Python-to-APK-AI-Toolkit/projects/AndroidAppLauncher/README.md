@@ -47,3 +47,9 @@ The latest manually triggered combined build completed successfully for both APK
 - Ενδεικτικός offline έλεγχος DEX για γνωστά analytics SDKs με όριο ανάγνωσης
 - Εξαγωγή base + split APK σε ZIP
 - Αναφορά με παρατεταμένο πάτημα, κοινοποίηση και διατήρηση επιλογής αρχείου
+
+## Android 16 emulator result / Έλεγχος σε Android 16
+
+**English:** A single manual emulator workflow reused the already built APKs (no recompile). Both APKs installed, returned `Status: ok` on launch, exposed a UI hierarchy, remained alive, and showed no detected fatal startup exception. Verified in [smoke run 42359885676](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676). This does not establish complete feature, real-device, or Android 8 compatibility. Network requests, file export and language switching require further hands-on checks.
+
+**Ελληνικά:** Ένα μόνο χειροκίνητο workflow χρησιμοποίησε τα ήδη έτοιμα APK (χωρίς νέο build). Και τα δύο εγκαταστάθηκαν, ξεκίνησαν με `Status: ok`, εμφάνισαν UI και παρέμειναν ενεργά χωρίς εντοπισμένο σφάλμα εκκίνησης. [Αποτελέσματα 42359885676](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676). Η πλήρης λειτουργικότητα, το Android 8 και η πραγματική συσκευή δεν έχουν επαληθευθεί. Απαιτούνται επιπλέον δοκιμές για ενέργειες δικτύου, αποθήκευση αρχείων και αλλαγή γλώσσας.
