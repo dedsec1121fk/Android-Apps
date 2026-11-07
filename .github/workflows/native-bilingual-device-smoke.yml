@@ -12,6 +12,14 @@ on:
         required: true
         default: false
         type: boolean
+      feature_scope:
+        description: Use focused checks for APK export and RDAP after a fix
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - focused
 
 permissions:
   actions: read
@@ -76,7 +84,7 @@ jobs:
           disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash .github/scripts/native-bilingual-ci-entry.sh /tmp/dedsec-native-apks "${{ inputs.run_feature_tests }}"
+          script: bash .github/scripts/native-bilingual-ci-entry.sh /tmp/dedsec-native-apks "${{ inputs.run_feature_tests }}" "${{ inputs.feature_scope }}"
 
       - name: Upload emulator feature QA evidence (only when requested)
         if: always() && inputs.run_feature_tests
