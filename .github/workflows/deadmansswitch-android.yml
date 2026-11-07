@@ -8,11 +8,6 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'Python-to-APK-AI-Toolkit/projects/DeadMansSwitch/**'
-      - '.github/workflows/deadmansswitch-android.yml'
   workflow_dispatch:
 
 env:
