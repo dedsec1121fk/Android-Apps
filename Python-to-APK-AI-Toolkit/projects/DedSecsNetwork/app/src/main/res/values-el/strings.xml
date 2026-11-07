@@ -16,11 +16,11 @@
   <string name="authorized_title">Απαιτείται εξουσιοδότηση</string>
   <string name="authorized">Έλεγξε μόνο συστήματα που σου ανήκουν ή έχεις ρητή άδεια να ελέγξεις. Συνέχεια;</string>
   <string name="continue_action">Συνέχεια</string>
-  <string name="privacy">Οι έλεγχοι δημόσιας IP και RDAP επικοινωνούν με τρίτες υπηρεσίες. Τα άλλα εργαλεία μπορεί να στείλουν δεδομένα στον επιλεγμένο host.</string>
+  <string name="privacy">Οι έλεγχοι επικοινωνούν με τον επιλεγμένο host, εκτός από τη δημόσια IP, το RDAP και την προαιρετική δοκιμή λήψης που χρησιμοποιούν υπηρεσίες τρίτων. Τα αποτελέσματα μένουν στη συσκευή μέχρι να τα αντιγράψεις ή εξαγάγεις.</string>
   <string name="failure">Αποτυχία ελέγχου: %1$s</string>
   <string name="complete">Ο έλεγχος ολοκληρώθηκε.</string>
   <string name="copied">Αντιγράφηκε.</string>
-  <string name="tool_note">Δεν περιλαμβάνονται δοκιμές κωδικών, SQL injection ή ενεργές επιθέσεις.</string>
+  <string name="tool_note">Διαγνωστικά μόνο για ανάγνωση με περιορισμένες αιτήσεις. Δεν περιλαμβάνονται δοκιμές κωδικών ή ενεργές επιθέσεις.</string>
   <string-array name="tools">
     <item>Τοπικές διεπαφές δικτύου</item>
     <item>Αναζήτηση DNS (A / AAAA)</item>
@@ -32,5 +32,14 @@
     <item>Δημόσια IP (ipify)</item>
     <item>Στοιχεία domain (RDAP)</item>
     <item>Τίτλος ιστοσελίδας και ενδείξεις CMS</item>
+    <item>Κεφαλίδες ασφάλειας HTTPS</item>
+    <item>Προβολή robots.txt</item>
+    <item>Σύνδεσμοι ίδιας ιστοσελίδας</item>
+    <item>Μικρή δοκιμή λήψης (512 KiB)</item>
   </string-array>
+  <string name="save_report">Αποθήκευση TXT</string>
+  <string name="report_saved">Η αναφορά αποθηκεύτηκε.</string>
+  <string name="no_report">Εκτέλεσε έναν έλεγχο πριν εξαγάγεις αναφορά.</string>
+  <string name="speed_title">Χρήση δεδομένων</string>
+  <string name="speed_warning">Λήψη έως 512 KiB από speed.cloudflare.com; Χρησιμοποιούνται δεδομένα Internet και ενδέχεται να υπάρξει χρέωση κινητής. Συνέχεια;</string>
 </resources>
