@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Real Android UI/feature checks against installed bilingual debug APKs.
+
+Uses adb and Android's own accessibility hierarchy; no app test hooks, secrets,
+private devices, automated exploitation, or external scanners. All network tests
+are read-only and bounded; TCP checks target emulator loopback port 1 only.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+OUT = Path("/tmp/native-android-feature-qa")
+OUT.mkdir(parents=True, exist_ok=True)
+RESULTS = []
+APP_LAUNCHER = "com.dedsec.applauncher"
+APP_NETWORK = "com.dedsec.network"
+CHECK_TIMEOUT = 24
+DUMP_COUNTER = 0
+
+class TestFailure(RuntimeError):
+    pass
+
+def adb(*args: str, timeout=45, check=True) -> str:
+    command = ["adb", *map(str, args)]
+    p = subprocess.run(command, capture_output=True, timeout=timeout)
+    output = p.stdout.decode("utf-8", errors="replace")
+    if check and p.returncode:
+        raise TestFailure(
+            "adb returned %d for %s: %s"
+            % (p.returncode, " ".join(command[:5]), p.stderr.decode("utf-8", errors="replace")[-450:])
+        )
+    return output
+
+def device_snapshot() -> tuple[ET.Element, str]:
+    global DUMP_COUNTER
+    DUMP_COUNTER += 1
+    error = None
+    for _ in range(3):
+        try:
+            adb("shell", "uiautomator", "dump", "/sdcard/window.xml", timeout=32)
+            xml = adb("exec-out", "cat", "/sdcard/window.xml", timeout=20)
+            root = ET.fromstring(xml)
+            if root.tag != "hierarchy":
+                raise ValueError("Unexpected Android UI hierarchy")
+            return root, xml
+        except (ValueError, ET.ParseError, TestFailure, subprocess.TimeoutExpired) as exc:
+            error = exc
+            time.sleep(1)
+    raise TestFailure("Unable to inspect Android screen: %s" % error)
+
+def elements(root: ET.Element):
+    return list(root.iter("node"))
+
+def display_text(el: ET.Element) -> str:
+    return el.attrib.get("text", "") + " " + el.attrib.get("content-desc", "")
+
+def node_bounds(el: ET.Element):
+    coords = list(map(int, re.findall(r"\d+", el.attrib.get("bounds", ""))))
+    if len(coords) != 4:
+        return None
+    left, top, right, bottom = coords
+    if right <= left or bottom <= top:
+        return None
+    return (left + right) // 2, (top + bottom) // 2, coords
+
+def pick(root: ET.Element, needle: str, exact=False, classname=None):
+    matches = []
+    for e in elements(root):
+        if classname and e.attrib.get("class") != classname:
+            continue
+        text = display_text(e).strip()
+        if needle and (text == needle if exact else needle in text):
+            if node_bounds(e):
+                matches.append(e)
+        elif not needle and classname and node_bounds(e):
+            matches.append(e)
+    return matches[0] if matches else None
+
+def assert_visible(needle: str, timeout=CHECK_TIMEOUT, exact=False):
+    end = time.monotonic() + timeout
+    observed = []
+    while time.monotonic() < end:
+        root, _ = device_snapshot()
+        match = pick(root, needle, exact)
+        if match:
+            return match
+        observed = [display_text(n).strip()[:65] for n in elements(root) if display_text(n).strip()][:30]
+        time.sleep(0.5)
+    raise TestFailure("Text not visible %r. Screen: %s" % (needle, observed))
+
+def tap(needle: str = "", exact=False, classname=None):
+    root, _ = device_snapshot()
+    match = pick(root, needle, exact=exact, classname=classname)
+    if match is None:
+        raise TestFailure("No clickable coordinates for %r / %r" % (needle, classname))
+    x, y, _ = node_bounds(match)
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(0.5)
+    return match
+
+def long_tap(needle: str):
+    e = assert_visible(needle)
+    x, y, _ = node_bounds(e)
+    adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
+    time.sleep(0.7)
+
+def key(*names: str):
+    adb("shell", "input", "keyevent", *names)
+    time.sleep(0.3)
+
+def launch(package: str):
+    adb("shell", "am", "force-stop", package)
+    output = adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
+    if "Status: ok" not in output:
+        raise TestFailure("Launch failed: " + output[-400:])
+    time.sleep(1.3)
+
+def screenshot(name: str):
+    try:
+        content = subprocess.run(["adb", "exec-out", "screencap", "-p"],
+                                 capture_output=True, timeout=20, check=True).stdout
+        (OUT / (name + ".png")).write_bytes(content)
+        root, xml = device_snapshot()
+        (OUT / (name + ".xml")).write_text(xml, encoding="utf-8")
+    except Exception as exc:
+        print("[SCREENSHOT] unavailable %s: %s" % (name, exc), flush=True)
+
+def case(name, fn, optional=False):
+    print("[TEST] " + name, flush=True)
+    try:
+        fn()
+        RESULTS.append({"name": name, "status": "PASS"})
+        print("[PASS] " + name, flush=True)
+    except Exception as exc:
+        status = "SKIP" if optional else "FAIL"
+        RESULTS.append({"name": name, "status": status, "reason": str(exc)[:500]})
+        print("[%s] %s: %s" % (status, name, exc), flush=True)
+        screenshot("failed-" + str(len(RESULTS)).zfill(2))
+
+def edit_text(new_text: str, position=0):
+    root, _ = device_snapshot()
+    edits = [e for e in elements(root) if e.attrib.get("class") == "android.widget.EditText"
+             and node_bounds(e)]
+    if len(edits) <= position:
+        raise TestFailure("Expected text field %d, found %d" % (position, len(edits)))
+    x, y, _ = node_bounds(edits[position])
+    adb("shell", "input", "tap", str(x), str(y))
+    # Delete old text with Android key events. No shell clipboard injection.
+    key("KEYCODE_MOVE_END")
+    adb("shell", "input", "keyevent", *(["KEYCODE_DEL"] * 72))
+    if new_text:
+        adb("shell", "input", "text", new_text)
+    key("KEYCODE_BACK")
+    time.sleep(0.3)
+
+def app_laucher_tests():
+    launch(APP_LAUNCHER)
+    assert_visible("Launch, inspect and manage your apps")
+    assert_visible("Ελληνικά")
+    screenshot("launcher-english")
+    tap("Ελληνικά", exact=True)
+    assert_visible("Εκκίνηση, έλεγχος και διαχείριση εφαρμογών")
+    assert_visible("Ανανέωση")
+    screenshot("launcher-greek")
+    tap("English", exact=True)
+    assert_visible("Launch, inspect and manage your apps")
+    edit_text(APP_NETWORK)
+    assert_visible(APP_NETWORK, timeout=18)
+
+    tap(APP_NETWORK)
+    assert_visible("Detailed app report")
+    tap("Detailed app report")
+    assert_visible("APPLICATION REPORT", timeout=25)
+    assert_visible("Signing SHA-256", timeout=12)
+    screenshot("launcher-report")
+    tap("Close", exact=True)
+
+    # Re-open on the same installed test app and exercise the real document UI.
+    tap(APP_NETWORK)
+    tap("Export APK / split ZIP")
+    time.sleep(2)
+    root, _ = device_snapshot()
+    texts = [display_text(e).strip() for e in elements(root)]
+    if not any("Save" in text or "Documents" in text or "Downloads" in text
+               or "Recent" in text for text in texts):
+        raise TestFailure("Android document picker did not appear: %s" % texts[:25])
+    screenshot("launcher-export-picker")
+    key("KEYCODE_BACK")
+    # The app must remain usable after cancellation.
+    assert_visible("Android App Launcher", timeout=12)
+
+def network_spinner(choice: str):
+    """Select a tool by visible native dropdown item, scrolling the list if needed."""
+    root, _ = device_snapshot()
+    spinner = pick(root, "", classname="android.widget.Spinner")
+    if not spinner:
+        raise TestFailure("Spinner not present")
+    x, y, _ = node_bounds(spinner)
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(0.4)
+    for attempt in range(7):
+        root, _ = device_snapshot()
+        item = pick(root, choice, exact=True)
+        if item:
+            x, y, _ = node_bounds(item)
+            adb("shell", "input", "tap", str(x), str(y))
+            time.sleep(0.4)
+            assert_visible(choice, timeout=8, exact=True)
+            return
+        adb("shell", "input", "swipe", "580", "1310", "580", "530", "370")
+        time.sleep(0.2)
+    key("KEYCODE_BACK")
+    raise TestFailure("Could not select tool from Android spinner: " + choice)
+
+def run_diagnostic(choice: str, target: str, required: str, requires_confirmation=False, timeout=22):
+    network_spinner(choice)
+    if target is not None:
+        edit_text(target, 0)
+    tap("Run check", exact=True)
+    if requires_confirmation:
+        assert_visible("Continue", timeout=8, exact=True)
+        tap("Continue", exact=True)
+    assert_visible(required, timeout=timeout)
+    root, _ = device_snapshot()
+    visible = " ".join(display_text(e) for e in elements(root))
+    if "Check failed:" in visible:
+        raise TestFailure("Diagnostic returned an error (check network availability): " + visible[-200:])
+    return visible
+
+def network_tests():
+    launch(APP_NETWORK)
+    assert_visible("Network diagnostics for systems you own or administer")
+    assert_visible("Local network interfaces")
+    screenshot("network-english")
+    tap("Ελληνικά", exact=True)
+    assert_visible("Διαγνωστικά δικτύου για συστήματα που διαχειρίζεσαι")
+    assert_visible("Αποθήκευση TXT")
+    screenshot("network-greek")
+    tap("English", exact=True)
+    assert_visible("Network diagnostics for systems you own or administer")
+
+    run_diagnostic("Local network interfaces", None, "Local interfaces")
+    run_diagnostic("IPv4 subnet calculator", "192.168.10.42/24", "Network: 192.168.10.0")
+    assert_visible("Broadcast: 192.168.10.255")
+    screenshot("network-subnet")
+
+    tap("Save as TXT", exact=True)
+    time.sleep(1.5)
+    root, _ = device_snapshot()
+    texts = [display_text(e).strip() for e in elements(root)]
+    if not any("Save" in text or "Documents" in text or "Downloads" in text
+               or "Recent" in text for text in texts):
+        raise TestFailure("TXT document picker did not appear: " + str(texts[:25]))
+    screenshot("network-save-picker")
+    key("KEYCODE_BACK")
+
+    run_diagnostic("DNS lookup (A / AAAA)", "localhost", "DNS: localhost")
+    run_diagnostic("Reverse DNS", "127.0.0.1", "PTR:")
+    run_diagnostic("TCP port reachability", "127.0.0.1", "TCP reachability on",
+                   requires_confirmation=True)
+
+    # Reachability of outside services varies by the hosted Android emulator;
+    # the tests below record that limitation separately from offline features.
+    online = [
+        ("HTTP response headers", "example.com", "HTTP "),
+        ("TLS certificate", "example.com", "TLS: "),
+        ("Public IP (ipify)", None, "Public IPv4:"),
+        ("Domain registration (RDAP)", "example.com", "RDAP: "),
+        ("Website title and CMS hints", "example.com", "CMS hints"),
+        ("HTTPS security headers", "example.com", "HSTS ("),
+        ("robots.txt viewer", "example.com", "GET https://example.com/robots.txt"),
+        ("Same-site homepage links", "example.com", "Same-site links (homepage only)"),
+    ]
+    for choice, target, expected in online:
+        case("Network online: " + choice,
+             lambda c=choice, t=target, e=expected: run_diagnostic(c, t, e, timeout=24),
+             optional=True)
+
+    def data_sample():
+        network_spinner("Small download sample (512 KiB)")
+        tap("Run check", exact=True)
+        assert_visible("Mobile data usage", timeout=8)
+        tap("Continue", exact=True)
+        assert_visible("Estimated throughput:", timeout=22)
+        screenshot("network-download-sample")
+    case("Network optional download sample (512 KiB)", data_sample, optional=True)
+
+def main():
+    # Verify clean install was done by the preceding smoke script.
+    packages = adb("shell", "pm", "list", "packages")
+    for package in [APP_LAUNCHER, APP_NETWORK]:
+        if "package:" + package not in packages:
+            raise TestFailure("Missing preinstalled APK: " + package)
+
+    case("Launcher: bilingual UI, offline permission report and export picker", app_laucher_tests)
+    case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
+         network_tests)
+    (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
+    passes = sum(x["status"] == "PASS" for x in RESULTS)
+    fails = sum(x["status"] == "FAIL" for x in RESULTS)
+    skips = sum(x["status"] == "SKIP" for x in RESULTS)
+    print("[FEATURE SUMMARY] PASS=%d FAIL=%d UNVERIFIED=%d" % (passes, fails, skips), flush=True)
+    # Skipped online tests are not claimed as verified.
+    if fails:
+        raise SystemExit(1)
+
+if __name__ == "__main__":
+    main()
