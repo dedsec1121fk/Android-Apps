@@ -75,8 +75,9 @@ def pick(root: ET.Element, needle: str, exact=False, classname=None):
     for e in elements(root):
         if classname and e.attrib.get("class") != classname:
             continue
-        text = display_text(e).strip()
-        if needle and (text == needle if exact else needle in text):
+        text = display_text(e).strip().casefold()
+        normalized = needle.casefold()
+        if needle and (text == normalized if exact else normalized in text):
             if node_bounds(e):
                 matches.append(e)
         elif not needle and classname and node_bounds(e):
@@ -174,7 +175,7 @@ def app_laucher_tests():
     edit_text(APP_NETWORK)
     assert_visible(APP_NETWORK, timeout=18)
 
-    tap(APP_NETWORK)
+    tap("DedSec's Network", exact=True)
     assert_visible("Detailed app report")
     tap("Detailed app report")
     assert_visible("APPLICATION REPORT", timeout=25)
@@ -183,18 +184,24 @@ def app_laucher_tests():
     tap("Close", exact=True)
 
     # Re-open on the same installed test app and exercise the real document UI.
-    tap(APP_NETWORK)
+    tap("DedSec's Network", exact=True)
     tap("Export APK / split ZIP")
     time.sleep(2)
     root, _ = device_snapshot()
     texts = [display_text(e).strip() for e in elements(root)]
-    if not any("Save" in text or "Documents" in text or "Downloads" in text
-               or "Recent" in text for text in texts):
+    if not any(any(t in text.casefold() for t in ["save", "documents", "downloads", "recent"])
+               for text in texts):
         raise TestFailure("Android document picker did not appear: %s" % texts[:25])
     screenshot("launcher-export-picker")
-    key("KEYCODE_BACK")
-    # The app must remain usable after cancellation.
-    assert_visible("Android App Launcher", timeout=12)
+    tap("Save", exact=True)
+    assert_visible("Android App Launcher", timeout=16)
+    apk_name = APP_NETWORK + ".apk"
+    saved_apk = subprocess.run(
+        ["adb", "exec-out", "cat", "/sdcard/Download/" + apk_name],
+        capture_output=True, timeout=25)
+    if saved_apk.returncode != 0 or len(saved_apk.stdout) < 1024 or not saved_apk.stdout.startswith(b"PK\x03\x04"):
+        raise TestFailure("APK export did not produce a valid-looking ZIP/APK in Downloads")
+    print("[EVIDENCE] Saved full APK: %s, %d bytes" % (apk_name, len(saved_apk.stdout)), flush=True)
 
 def network_spinner(choice: str):
     """Select a tool by visible native dropdown item, scrolling the list if needed."""
@@ -219,6 +226,28 @@ def network_spinner(choice: str):
     key("KEYCODE_BACK")
     raise TestFailure("Could not select tool from Android spinner: " + choice)
 
+def current_network_result(root: ET.Element):
+    """Read output text specifically from the TextView inside the scroll panel."""
+    for node in elements(root):
+        if node.attrib.get("class") == "android.widget.ScrollView":
+            for child in node.iter("node"):
+                if child is not node and child.attrib.get("class") == "android.widget.TextView":
+                    return child.attrib.get("text", "")
+    return ""
+
+def wait_network_result(required: str, timeout=25):
+    deadline = time.monotonic() + timeout
+    latest = ""
+    while time.monotonic() < deadline:
+        root, _ = device_snapshot()
+        latest = current_network_result(root)
+        if "Check failed:" in latest or "Αποτυχία ελέγχου:" in latest:
+            raise TestFailure("Diagnostic returned an error: " + latest[:230])
+        if required.casefold() in latest.casefold():
+            return latest
+        time.sleep(0.4)
+    raise TestFailure("Expected actual output %r, got %r" % (required, latest[:230]))
+
 def run_diagnostic(choice: str, target: str, required: str, requires_confirmation=False, timeout=22):
     network_spinner(choice)
     if target is not None:
@@ -227,12 +256,7 @@ def run_diagnostic(choice: str, target: str, required: str, requires_confirmatio
     if requires_confirmation:
         assert_visible("Continue", timeout=8, exact=True)
         tap("Continue", exact=True)
-    assert_visible(required, timeout=timeout)
-    root, _ = device_snapshot()
-    visible = " ".join(display_text(e) for e in elements(root))
-    if "Check failed:" in visible:
-        raise TestFailure("Diagnostic returned an error (check network availability): " + visible[-200:])
-    return visible
+    return wait_network_result(required, timeout)
 
 def network_tests():
     launch(APP_NETWORK)
@@ -255,11 +279,21 @@ def network_tests():
     time.sleep(1.5)
     root, _ = device_snapshot()
     texts = [display_text(e).strip() for e in elements(root)]
-    if not any("Save" in text or "Documents" in text or "Downloads" in text
-               or "Recent" in text for text in texts):
+    if not any(any(t in text.casefold() for t in ["save", "documents", "downloads", "recent"])
+               for text in texts):
         raise TestFailure("TXT document picker did not appear: " + str(texts[:25]))
     screenshot("network-save-picker")
-    key("KEYCODE_BACK")
+    tap("Save", exact=True)
+    assert_visible("Run check", timeout=18)
+    names = adb("shell", "ls", "-1", "/sdcard/Download")
+    report_files = [x.strip() for x in names.splitlines() if x.strip().startswith("DedSecNetwork-")
+                    and x.strip().endswith(".txt")]
+    if not report_files:
+        raise TestFailure("TXT report missing from Downloads after save")
+    result_txt = adb("exec-out", "cat", "/sdcard/Download/" + report_files[-1])
+    if "Network: 192.168.10.0" not in result_txt:
+        raise TestFailure("Saved TXT is missing calculated subnet content")
+    print("[EVIDENCE] Saved TXT report contains subnet: " + report_files[-1], flush=True)
 
     run_diagnostic("DNS lookup (A / AAAA)", "localhost", "DNS: localhost")
     run_diagnostic("Reverse DNS", "127.0.0.1", "PTR:")
@@ -288,7 +322,7 @@ def network_tests():
         tap("Run check", exact=True)
         assert_visible("Mobile data usage", timeout=8)
         tap("Continue", exact=True)
-        assert_visible("Estimated throughput:", timeout=22)
+        wait_network_result("Estimated throughput:", timeout=22)
         screenshot("network-download-sample")
     case("Network optional download sample (512 KiB)", data_sample, optional=True)
 
