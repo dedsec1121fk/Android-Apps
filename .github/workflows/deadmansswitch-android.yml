@@ -307,6 +307,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DeadMansSwitch-signed
+          retention-days: 7
           path: |
             /tmp/deadmansswitch-signed/*.apk
             /tmp/deadmansswitch-signed/*.sha256
