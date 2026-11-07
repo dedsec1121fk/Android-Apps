@@ -7,5 +7,5 @@ feature_mode="${2:-false}"
 
 bash .github/scripts/native-bilingual-smoke.sh "$apk_folder"
 if [[ "$feature_mode" == "true" ]]; then
-    python3 .github/scripts/native-bilingual-feature-test.py
+    python3 .github/scripts/native-bilingual-feature-test.py "${3:-all}"
 fi
