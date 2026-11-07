@@ -1,10 +1,6 @@
 name: Inspect v1.0.4 Android Feature Payload
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/inspect-v104-payload.yml"
   workflow_dispatch:
 
 permissions:
