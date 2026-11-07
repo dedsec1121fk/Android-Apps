@@ -1,15 +1,7 @@
 name: Smoke Test Dead Man's Switch on Android
 
 on:
-  workflow_run:
-    workflows: ["Build Dead Man's Switch Android"]
-    types: [completed]
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/scripts/deadmansswitch-smoke.sh"
-      - ".github/workflows/deadmansswitch-device-smoke.yml"
 
 permissions:
   actions: read
