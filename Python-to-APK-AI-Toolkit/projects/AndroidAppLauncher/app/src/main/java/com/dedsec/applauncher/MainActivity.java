@@ -40,6 +40,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public final class MainActivity extends Activity {
     private static final int REQUEST_EXPORT = 901;
@@ -53,6 +55,7 @@ public final class MainActivity extends Activity {
     private TextView status;
     private EditText search;
     private AppEntry pendingExport;
+    private boolean pendingBundle;
 
     private static final class AppEntry {
         final String label, packageName;
@@ -74,6 +77,11 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (saved != null && saved.containsKey("exportPackage")) {
+            pendingExport = new AppEntry(saved.getString("exportLabel", ""),
+                saved.getString("exportPackage", ""), null);
+            pendingBundle = saved.getBoolean("exportBundle", false);
+        }
         getWindow().setStatusBarColor(BLACK);
         getWindow().setNavigationBarColor(BLACK);
         LinearLayout root = new LinearLayout(this);
@@ -144,6 +152,10 @@ public final class MainActivity extends Activity {
         };
         list.setAdapter(adapter);
         list.setOnItemClickListener((parent,view,index,id)->actionsFor(filtered.get(index)));
+        list.setOnItemLongClickListener((parent,view,index,id)->{
+            inspect(filtered.get(index));
+            return true;
+        });
         root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(text(getString(R.string.visibility),11,MUTED));
         setContentView(root);
@@ -235,73 +247,127 @@ public final class MainActivity extends Activity {
     }
 
     private void beginExport(AppEntry app) throws PackageManager.NameNotFoundException {
-        ApplicationInfo ai=getPackageManager().getApplicationInfo(app.packageName,0);
-        if(ai.splitSourceDirs!=null && ai.splitSourceDirs.length>0)
-            new AlertDialog.Builder(this).setTitle(R.string.export)
+        ApplicationInfo ai = getPackageManager().getApplicationInfo(app.packageName, 0);
+        boolean isSplit = ai.splitSourceDirs != null && ai.splitSourceDirs.length > 0;
+        if (isSplit) {
+            new AlertDialog.Builder(this)
+                .setTitle(R.string.export)
                 .setMessage(R.string.split_warning)
-                .setPositiveButton(android.R.string.ok,(dialog,index)->pickExport(app))
-                .setNegativeButton(android.R.string.cancel,null).show();
-        else pickExport(app);
-    }
-
-    private void pickExport(AppEntry app) {
-        pendingExport=app;
-        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        save.addCategory(Intent.CATEGORY_OPENABLE);
-        save.setType("application/vnd.android.package-archive");
-        save.putExtra(Intent.EXTRA_TITLE,app.packageName+".apk");
-        startActivityForResult(save,REQUEST_EXPORT);
-    }
-
-    @Override protected void onActivityResult(int request,int result,Intent data) {
-        super.onActivityResult(request,result,data);
-        if(request!=REQUEST_EXPORT) return;
-        AppEntry app=pendingExport; pendingExport=null;
-        if(result!=RESULT_OK || data==null || data.getData()==null || app==null) {
-            toast(R.string.cancelled); return;
+                .setPositiveButton(R.string.export_zip, (dialog, index) -> pickExport(app, true))
+                .setNegativeButton(android.R.string.cancel, null).show();
+        } else {
+            pickExport(app, false);
         }
-        Uri uri=data.getData();
-        new Thread(()->{
+    }
+
+    private void pickExport(AppEntry app, boolean bundle) {
+        pendingExport = app;
+        pendingBundle = bundle;
+        Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        save.addCategory(Intent.CATEGORY_OPENABLE);
+        save.setType(bundle ? "application/zip" : "application/vnd.android.package-archive");
+        save.putExtra(Intent.EXTRA_TITLE, app.packageName + (bundle ? ".zip" : ".apk"));
+        startActivityForResult(save, REQUEST_EXPORT);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        if (pendingExport != null) {
+            state.putString("exportLabel", pendingExport.label);
+            state.putString("exportPackage", pendingExport.packageName);
+            state.putBoolean("exportBundle", pendingBundle);
+        }
+        super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQUEST_EXPORT) return;
+        AppEntry app = pendingExport;
+        boolean bundle = pendingBundle;
+        pendingExport = null;
+        pendingBundle = false;
+        if (result != RESULT_OK || data == null || data.getData() == null || app == null) {
+            toast(R.string.cancelled);
+            return;
+        }
+        Uri uri = data.getData();
+        new Thread(() -> {
             try {
-                ApplicationInfo ai=getPackageManager().getApplicationInfo(app.packageName,0);
-                File apk=new File(ai.sourceDir);
-                if(!apk.isFile()) throw new IllegalStateException("APK not accessible");
-                try(InputStream input=new FileInputStream(apk);
-                    OutputStream output=getContentResolver().openOutputStream(uri)) {
-                    if(output==null) throw new IllegalStateException("Output unavailable");
-                    byte[] bytes=new byte[65536]; int n;
-                    while((n=input.read(bytes))!=-1) output.write(bytes,0,n);
+                ApplicationInfo ai = getPackageManager().getApplicationInfo(app.packageName, 0);
+                File base = new File(ai.sourceDir);
+                if (!base.isFile()) throw new IllegalStateException("APK is not accessible");
+                try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+                    if (output == null) throw new IllegalStateException("Output unavailable");
+                    if (bundle) {
+                        try (ZipOutputStream zip = new ZipOutputStream(output)) {
+                            zipFile(zip, base, "base.apk");
+                            int index = 1;
+                            if (ai.splitSourceDirs != null) {
+                                for (String split : ai.splitSourceDirs) {
+                                    zipFile(zip, new File(split),
+                                        String.format(Locale.ROOT, "split_%02d.apk", index++));
+                                }
+                            }
+                        }
+                    } else {
+                        try (InputStream input = new FileInputStream(base)) {
+                            copy(input, output);
+                        }
+                    }
                 }
-                runOnUiThread(()->toast(R.string.save_done));
-            } catch(Exception e) {
-                runOnUiThread(()->toast(getString(R.string.error,e.getMessage())));
+                runOnUiThread(() -> toast(R.string.save_done));
+            } catch (Exception e) {
+                runOnUiThread(() -> toast(getString(R.string.error,
+                    e.getMessage() == null ? e.toString() : e.getMessage())));
             }
-        },"apk-export").start();
+        }, "apk-export").start();
+    }
+
+    private void zipFile(ZipOutputStream archive, File apk, String name) throws Exception {
+        if (!apk.isFile()) throw new IllegalStateException("Missing APK split");
+        archive.putNextEntry(new ZipEntry(name));
+        try (InputStream stream = new FileInputStream(apk)) {
+            copy(stream, archive);
+        }
+        archive.closeEntry();
+    }
+
+    private void copy(InputStream input, OutputStream output) throws Exception {
+        byte[] bytes = new byte[65536];
+        int n;
+        while ((n = input.read(bytes)) != -1) output.write(bytes, 0, n);
     }
 
     private void inspect(AppEntry app) {
-        try {
-            PackageInfo pkg=getPackageManager().getPackageInfo(app.packageName,PackageManager.GET_PERMISSIONS);
-            StringBuilder description=new StringBuilder(getString(R.string.permission_info)).append("\n\n");
-            if(pkg.requestedPermissions==null || pkg.requestedPermissions.length==0)
-                description.append(getString(R.string.no_permissions));
-            else for(int i=0;i<pkg.requestedPermissions.length;i++) {
-                String permission=pkg.requestedPermissions[i];
-                boolean granted=pkg.requestedPermissionsFlags!=null
-                    && i<pkg.requestedPermissionsFlags.length
-                    && (pkg.requestedPermissionsFlags[i]&PackageInfo.REQUESTED_PERMISSION_GRANTED)!=0;
-                boolean sensitive=permission.matches(".*(LOCATION|CAMERA|RECORD_AUDIO|CONTACTS|SMS|CALL_LOG|PHONE_STATE|CALENDAR|BODY_SENSORS|MICROPHONE).*");
-                description.append("• ").append(permission.substring(permission.lastIndexOf('.')+1))
-                    .append("\n  ")
-                    .append(getString(sensitive?R.string.sensitive:R.string.other))
-                    .append(" · ")
-                    .append(getString(granted?R.string.granted:R.string.not_granted))
-                    .append("\n\n");
+        toast(R.string.inspect_loading);
+        final boolean greek =
+            getResources().getConfiguration().getLocales().get(0).getLanguage().equals("el");
+        new Thread(() -> {
+            try {
+                final String report = AppInspector.analyze(this, app.packageName, greek);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    new AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.report_title, app.label))
+                        .setMessage(report)
+                        .setPositiveButton(R.string.close, null)
+                        .setNeutralButton(R.string.share_report, (dialog, which) -> shareReport(report))
+                        .show();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> toast(getString(R.string.error,
+                    e.getMessage() == null ? e.toString() : e.getMessage())));
             }
-            new AlertDialog.Builder(this).setTitle(app.label).setMessage(description.toString())
-                .setPositiveButton(R.string.close,null).show();
-        } catch(Exception e) { toast(getString(R.string.error,e.getMessage())); }
+        }, "offline-app-inspector").start();
     }
+
+    private void shareReport(String report) {
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_TEXT, report);
+        startActivity(Intent.createChooser(share, getString(R.string.share_report)));
+    }
+
     private void toast(int stringId) { toast(getString(stringId)); }
     private void toast(String content) { Toast.makeText(this,content,Toast.LENGTH_LONG).show(); }
 }
