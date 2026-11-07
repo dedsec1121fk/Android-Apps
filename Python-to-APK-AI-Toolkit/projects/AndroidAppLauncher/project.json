@@ -25,6 +25,19 @@
   "build_artifact_name": "bilingual-native-android-debug",
   "artifact_expires_at_utc": "2026-11-10T09:07:58Z",
   "production_signed_release": false,
-  "physical_device_smoke_test": "not_tested",
-  "build_test_note": "Both Android Java apps compiled in one manual runner job; apksigner v2 signature verification passed for both. Debug key is ephemeral."
+  "physical_device_smoke_test": "not_yet_performed",
+  "build_test_note": "Both Android Java apps compiled in one manual runner job; apksigner v2 signature verification passed for both. Debug key is ephemeral.",
+  "last_verified_build_run": 42359471643,
+  "last_verified_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643",
+  "last_verified_artifact": "bilingual-native-android-debug",
+  "last_verified_artifact_expiry_utc": "2026-11-10T09:24:03Z",
+  "apksigner_v2_verified": true,
+  "compile_verified": true,
+  "functionality_changes": [
+    "Offline report with Android permission protection levels and granted status",
+    "App version, SDK levels, install/update dates, APK size and signing certificate SHA-256",
+    "Best-effort, bounded local DEX fingerprint hints for common analytics SDKs",
+    "Split APK ZIP export of base and installed splits",
+    "Long-press report, share via Android chooser, and picker state restoration"
+  ]
 }
