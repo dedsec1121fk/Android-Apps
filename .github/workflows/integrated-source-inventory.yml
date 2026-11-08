@@ -34,6 +34,11 @@ jobs:
             grep -E 'plugins|chaquo|implementation |pip|applicationId|namespace|abiFilters' "$dir/app/build.gradle" | head -50 || true
             echo "=== JAVA PACKAGES AND CLASSES: $app ==="
             grep -R -h -E '^(package |public (final )?class |class )' "$dir/app/src/main/java" | head -35 || true
+            echo "=== JAVA RESOURCE REFERENCES AND PYTHON LOADS: $app ==="
+            grep -R -h -oE 'R\.(string|array|drawable|layout|color|xml|id|style)\.[A-Za-z_0-9]+' "$dir/app/src/main/java" | sort -u | head -55 || true
+            grep -R -h -E '(getModule\(|Python.start\(|new AndroidPlatform|Python.getInstance|System.loadLibrary)' "$dir/app/src/main/java" | head -28 || true
+            echo "=== PYTHON IMPORT REFERENCES: $app ==="
+            grep -R -h -E '^(from|import) (android_entry|.*_core|chaquopy)' "$dir/app/src/main/python" | head -20 || true
             echo "=== PYTHON FILES AND SIZES: $app ==="
             find "$dir/app/src/main/python" -type f -name '*.py' -printf '%P %s bytes\n' 2>/dev/null | head -35 || true
           done
