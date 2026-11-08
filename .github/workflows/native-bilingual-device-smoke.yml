@@ -21,10 +21,11 @@ on:
           - all
           - focused
           - home
+          - updates
       launcher_edition:
-        description: Test small Lite launcher or full signed offline APK bundle
+        description: Test the primary Offline launcher or explicitly requested Lite edition
         required: true
-        default: lite
+        default: offline
         type: choice
         options:
           - lite
@@ -53,29 +54,10 @@ jobs:
       - name: Download exact tested APKs
         uses: actions/download-artifact@v4
         with:
-          name: bilingual-native-android-debug
+          name: dedsec-android-main-debug
           path: /tmp/dedsec-native-apks
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ github.token }}
-
-      - name: Download full offline launcher only for offline QA
-        if: inputs.launcher_edition == 'offline'
-        uses: actions/download-artifact@v4
-        with:
-          name: dedsec-launcher-offline-bundle-debug
-          path: /tmp/dedsec-offline-edition
-          run-id: ${{ inputs.build_run_id }}
-          github-token: ${{ github.token }}
-
-      - name: Verify and select full offline launcher APK
-        if: inputs.launcher_edition == 'offline'
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd /tmp/dedsec-offline-edition && sha256sum -c SHA256SUMS.txt)
-          test -s /tmp/dedsec-offline-edition/DedSecLauncher-Offline-debug.apk
-          cp /tmp/dedsec-offline-edition/DedSecLauncher-Offline-debug.apk /tmp/dedsec-native-apks/AndroidAppLauncher-debug.apk
-          (cd /tmp/dedsec-native-apks && sha256sum *-debug.apk > SHA256SUMS.txt)
 
       - name: Verify downloaded APK layout
         shell: bash
