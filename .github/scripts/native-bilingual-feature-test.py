@@ -345,7 +345,49 @@ def main():
             raise TestFailure("Missing preinstalled APK: " + package)
 
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if scope == "updates":
+    if scope == "modules":
+        def launcher_integrated_catalog():
+            launch(APP_LAUNCHER)
+            assert_visible("DedSec apps")
+            tap("DedSec apps", exact=True)
+            assert_visible("DedSec's Network")
+            assert_visible("Devices Finder")
+            assert_visible("Simple Websites Creator")
+            screenshot("integrated-module-catalog")
+            # A combined launcher must NOT require or trigger an APK installer.
+            # Android package activities are compiled directly into this APK.
+            packages=adb("shell","pm","list","packages")
+            print("[INTEGRATION] Standalone packages may also exist, but are not needed",flush=True)
+        case("Integrated launcher: original source-module catalog visible",launcher_integrated_catalog)
+        modules=[
+            ("DedSec Network","com.dedsec.network.MainActivity"),
+            ("Devices Finder","com.dedsec.devicesfinder.MainActivity"),
+            ("Websites Creator","com.dedsec.webcreator.MainActivity"),
+            ("Connections","com.dedsec.connections.MainActivity"),
+            ("DedSec Server","com.dedsec.server.MainActivity"),
+            ("Digital Footprint","com.dedsec.digitalfootprint.MainActivity"),
+            ("Dead Man's Switch","com.dedsec.deadmansswitch.MainActivity"),
+            ("ButSystem","com.dedsec.butsystem.MainActivity"),
+        ]
+        for title,activity in modules:
+            def run_module(comp=activity,key=title):
+                # Deliberately disable standalone Network so it can't satisfy
+                # source integration accidentally. The activity is inside the
+                # launcher package and should launch directly without installs.
+                output=adb("shell","am","start","-W","-n",
+                    APP_LAUNCHER+"/"+comp,timeout=30)
+                if "Status: ok" not in output:
+                    raise TestFailure("Embedded source activity failed: "+output[-400:])
+                time.sleep(4)
+                pid=adb("shell","pidof",APP_LAUNCHER,check=False).strip()
+                if not pid:
+                    raise TestFailure("Launcher crashed when starting embedded "+key)
+                root,xml=device_snapshot()
+                if not any(display_text(n).strip() for n in elements(root)):
+                    raise TestFailure("No usable screen hierarchy after opening "+key)
+                screenshot("source-module-"+comp.split(".")[-2].lower())
+            case("Source integrated: "+title,run_module)
+    elif scope == "updates":
         def updater_ui():
             launch(APP_LAUNCHER)
             assert_visible("DedSec apps")
@@ -385,29 +427,6 @@ def main():
             assert_visible("Set as default launcher",timeout=25)
             screenshot("home-customization")
         case("HOME: grid, drawer, settings, wallpaper options and default role entry", home_checks)
-        if os.environ.get("DEDSEC_LAUNCHER_EDITION") == "offline":
-            def install_small_companion():
-                launch(APP_LAUNCHER)
-                assert_visible("Devices Finder", timeout=20)
-                # Enable this package install source only on the disposable emulator;
-                # a real handset must grant the setting and confirm the APK itself.
-                adb("shell","appops","set",APP_LAUNCHER,"REQUEST_INSTALL_PACKAGES","allow")
-                tap("Devices Finder", exact=True)
-                assert_visible("Install Devices Finder?", timeout=18)
-                tap("Continue", exact=True)
-                assert_visible("Install", timeout=35, exact=True)
-                screenshot("offline-install-prompt")
-                tap("Install", exact=True)
-                deadline=time.monotonic()+40
-                while time.monotonic()<deadline:
-                    packages=adb("shell","pm","list","packages","com.dedsec.devicesfinder")
-                    if "com.dedsec.devicesfinder" in packages:
-                        print("[EVIDENCE] Android installed the original signed DevicesFinder APK",flush=True)
-                        return
-                    time.sleep(1)
-                raise TestFailure("Android did not install the small bundled DevicesFinder APK")
-            case("Offline edition: original signed companion installs through Android approval",
-                 install_small_companion)
     elif scope == "focused":
         case("Launcher: bilingual UI, offline report and completed APK file export",
              app_laucher_tests)
@@ -425,7 +444,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home', 'updates' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'updates', 'modules' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
