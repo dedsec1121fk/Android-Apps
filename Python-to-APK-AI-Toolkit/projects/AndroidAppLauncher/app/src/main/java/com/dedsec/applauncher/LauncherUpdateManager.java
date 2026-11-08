@@ -73,6 +73,12 @@ final class LauncherUpdateManager {
         return f!=null && f.isFile() && f.length()==p.getLong("ready_size",-1);
     }
     static void bootstrap(Context c) {
+        SharedPreferences p=prefs(c);
+        if(p.getBoolean("ready",false)) {
+            try{
+                if(p.getInt("ready_version",0)<=installedVersion(c))discard(c);
+            }catch(Exception ignored){}
+        }
         if(!enabled(c))return;
         LauncherUpdateJobs.scheduleDaily(c);
         String today=LocalDate.now().toString();
@@ -267,7 +273,10 @@ final class LauncherUpdateManager {
         DownloadManager dm=(DownloadManager)c.getSystemService(Context.DOWNLOAD_SERVICE);
         if(dm==null)return;
         try(android.database.Cursor cursor=dm.query(new DownloadManager.Query().setFilterById(id))){
-            if(cursor==null||!cursor.moveToFirst())return;
+            if(cursor==null||!cursor.moveToFirst()){
+                downloadError(c,new IllegalStateException("Pending download was removed by Android"));
+                return;
+            }
             int state=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
             if(state==DownloadManager.STATUS_SUCCESSFUL || state==DownloadManager.STATUS_FAILED)
                 LauncherUpdateJobs.scheduleVerification(c);
