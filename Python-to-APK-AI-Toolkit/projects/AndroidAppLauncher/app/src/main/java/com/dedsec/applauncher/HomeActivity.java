@@ -1,6 +1,8 @@
 package com.dedsec.applauncher;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.WallpaperManager;
@@ -34,6 +36,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridView;
@@ -68,6 +71,12 @@ public final class HomeActivity extends Activity {
     private TextView count, modeText;
     private ImageView wallpaperPreview;
     private Dialog drawer;
+    private TextView updateSummary, updateNotes;
+    private Button updateInstall, updateDiscard;
+    private boolean updateReceiverRegistered=false;
+    private final BroadcastReceiver updateReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent i){refreshUpdateSettings();}
+    };
     private int columns, rows, labelSize, wallpaper;
     private boolean drawerMode, firstLoad=true, offlineReady=false;
     private int refreshGeneration=0;
@@ -113,6 +122,7 @@ public final class HomeActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         buildHome();
         refreshApps();
+        LauncherUpdateManager.bootstrap(this);
     }
 
     private int dp(int n) {
@@ -536,6 +546,7 @@ public final class HomeActivity extends Activity {
         body.setPadding(dp(18),dp(14),dp(18),dp(14));
         body.setBackgroundColor(BG);
         body.addView(text(getString(R.string.launcher_settings),23,true));
+        addUpdateSettings(body);
         slider(body,R.string.text_size,10,20,labelSize,v->{
             labelSize=v;config.edit().putInt("text",v).apply();showHomeApps();
         });
@@ -579,6 +590,81 @@ public final class HomeActivity extends Activity {
         scroller.addView(body);
         new AlertDialog.Builder(this).setView(scroller)
             .setPositiveButton(R.string.close,null).show();
+    }
+
+    private void addUpdateSettings(LinearLayout body){
+        body.addView(text(getString(R.string.updates_heading),19,true));
+        TextView source=text(getString(R.string.updates_source),13,false);
+        source.setTextColor(HINT);
+        body.addView(source);
+        CheckBox automatic=new CheckBox(this);
+        automatic.setText(R.string.updates_auto);
+        automatic.setTextColor(INK);
+        automatic.setTextSize(13);
+        automatic.setChecked(LauncherUpdateManager.enabled(this));
+        automatic.setOnCheckedChangeListener((v,on)->{
+            LauncherUpdateManager.enabled(this,on);
+            refreshUpdateSettings();
+        });
+        body.addView(automatic,new LinearLayout.LayoutParams(-1,-2));
+
+        Button wifi=button(getString(LauncherUpdateManager.wifiOnly(this)?
+            R.string.updates_wifi_yes:R.string.updates_wifi_no));
+        wifi.setOnClickListener(v->{
+            boolean next=!LauncherUpdateManager.wifiOnly(this);
+            LauncherUpdateManager.wifiOnly(this,next);
+            wifi.setText(getString(next?R.string.updates_wifi_yes:R.string.updates_wifi_no));
+            refreshUpdateSettings();
+        });
+        body.addView(wifi,new LinearLayout.LayoutParams(-1,dp(49)));
+
+        updateSummary=text(LauncherUpdateManager.describe(this),13,false);
+        updateSummary.setTextColor(HINT);
+        body.addView(updateSummary,new LinearLayout.LayoutParams(-1,-2));
+        updateNotes=text(LauncherUpdateManager.changelog(this),13,false);
+        body.addView(updateNotes,new LinearLayout.LayoutParams(-1,-2));
+
+        Button check=button(getString(R.string.updates_check));
+        check.setOnClickListener(v->{
+            check.setEnabled(false);
+            LauncherUpdateManager.checkManually(this,()->{
+                refreshUpdateSettings();
+                check.setEnabled(true);
+            });
+            refreshUpdateSettings();
+        });
+        body.addView(check,new LinearLayout.LayoutParams(-1,dp(49)));
+
+        updateInstall=button(getString(R.string.updates_install));
+        updateInstall.setOnClickListener(v->LauncherUpdateManager.install(this));
+        body.addView(updateInstall,new LinearLayout.LayoutParams(-1,dp(49)));
+
+        updateDiscard=button(getString(R.string.updates_discard));
+        updateDiscard.setOnClickListener(v->{
+            LauncherUpdateManager.discard(this);
+            refreshUpdateSettings();
+        });
+        body.addView(updateDiscard,new LinearLayout.LayoutParams(-1,dp(49)));
+
+        TextView explanation=text(getString(R.string.updates_note),12,false);
+        explanation.setTextColor(HINT);
+        body.addView(explanation,new LinearLayout.LayoutParams(-1,-2));
+
+        View divider=new View(this);
+        divider.setBackgroundColor(0x883E3055);
+        LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(-1,dp(1));
+        dividerParams.topMargin=dp(12);dividerParams.bottomMargin=dp(12);
+        body.addView(divider,dividerParams);
+        refreshUpdateSettings();
+    }
+    private void refreshUpdateSettings(){
+        if(updateSummary!=null)
+            updateSummary.setText(LauncherUpdateManager.describe(this));
+        if(updateNotes!=null)
+            updateNotes.setText(LauncherUpdateManager.changelog(this));
+        boolean ready=LauncherUpdateManager.ready(this);
+        if(updateInstall!=null)updateInstall.setVisibility(ready?View.VISIBLE:View.GONE);
+        if(updateDiscard!=null)updateDiscard.setVisibility(ready?View.VISIBLE:View.GONE);
     }
 
     private void applyWallpaper(int choice){
@@ -639,7 +725,23 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onResume(){
         super.onResume();
-        if(config!=null && installed!=null && !firstLoad)refreshApps();
+        LauncherUpdateManager.bootstrap(this);
+        if(!updateReceiverRegistered){
+            IntentFilter filter=new IntentFilter(LauncherUpdateManager.STATUS_ACTION);
+            if(Build.VERSION.SDK_INT>=33)
+                registerReceiver(updateReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(updateReceiver,filter);
+            updateReceiverRegistered=true;
+        }
+        refreshUpdateSettings();
+        if(config!=null && !firstLoad)refreshApps();
+    }
+    @Override protected void onPause(){
+        if(updateReceiverRegistered){
+            unregisterReceiver(updateReceiver);
+            updateReceiverRegistered=false;
+        }
+        super.onPause();
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
