@@ -31,7 +31,7 @@
 <string name="share_report">Share report</string>
 <string name="report_title">Report: %1$s</string>
 <string name="catalog">DedSec apps</string>
-<string name="catalog_note">Includes installed companions and the optional offline APK catalog. Android asks before every new app installation.</string>
+<string name="catalog_note">These DedSec programs run directly inside the launcher from compiled source code. Their standalone Android APKs remain available separately.</string>
 <string name="launcher_settings">Customize</string>
 <string name="pinned_apps">Home favorites</string>
 <string name="all_apps">Applications</string>
@@ -50,13 +50,13 @@
 <string name="wallpaper_light">White butterfly wallpaper</string>
 <string name="set_default_launcher">Set as default launcher</string>
 <string name="open_home_settings">Android Home settings</string>
-<string name="privacy_note">No internet required for this launcher. The optional full APK edition stores app installers offline; each installation requires Android approval.</string>
+<string name="privacy_note">Eight original DedSec program modules run inside this launcher, using the permissions needed for each function. No companion APK installation is required.</string>
 <string name="wallpaper_applying">Applying your wallpaper…</string>
 <string name="wallpaper_saved">DedSec wallpaper applied to your Home screen.</string>
 <string name="already_default">DedSec is already your default launcher.</string>
 <string name="install">Install</string>
 <string name="open_settings">Open Android settings</string>
-<string name="offline_bundle_needed">This is the lightweight edition. To install DedSec apps without downloads, install the Offline Edition APK. If an app is already installed, it appears in All apps.</string>
+<string name="offline_bundle_needed">The launcher now integrates source modules directly, without packaged standalone APK files.</string>
 <string name="install_permission_info">To install bundled APKs, Android requires you to allow this launcher as an installation source. You can disable that permission anytime.</string>
 <string name="install_title">Install %1$s?</string>
 <string name="install_confirmation">This APK is included inside the offline launcher. Android will verify it and ask for your confirmation. No app installs automatically.</string>
@@ -65,7 +65,7 @@
 <string name="storage_low">Not enough free storage to prepare this APK. Free some space and try again.</string>
 <string name="apk_integrity_failed">APK checksum does not match its trusted build manifest.</string>
 <string name="apk_package_mismatch">APK package identity did not match the app catalog.</string>
-<string name="tap_to_install">Tap to install</string>
+<string name="tap_to_install">Integrated module</string>
 <string name="updates_heading">Repository updates</string>
 <string name="updates_auto">Automatic daily update checks (local midnight)</string>
 <string name="updates_wifi">Wi-Fi only downloads</string>
