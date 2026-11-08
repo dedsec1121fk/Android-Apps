@@ -28,7 +28,12 @@ for spec in "AndroidAppLauncher:com.dedsec.applauncher" "DedSecsNetwork:com.deds
     adb shell logcat -c
     adb shell am force-stop "$package" || true
 
-    start_output="$(adb shell am start -W -n "$package/.MainActivity")"
+    if [[ "$app" == "AndroidAppLauncher" ]]; then
+        component="$package/.HomeActivity"
+    else
+        component="$package/.MainActivity"
+    fi
+    start_output="$(adb shell am start -W -n "$component")"
     printf '%s\n' "$start_output"
     echo "$start_output" | grep -q 'Status: ok'
     sleep 4
@@ -39,6 +44,20 @@ for spec in "AndroidAppLauncher:com.dedsec.applauncher" "DedSecsNetwork:com.deds
         exit 1
     fi
     echo "[SMOKE] $app process alive pid=$pid"
+    if [[ "$app" == "AndroidAppLauncher" ]]; then
+        # The HOME/DEFAULT intent-filter must be present for Android's
+        # default-launcher picker and RoleManager. Shell launch alone is insufficient.
+        manifest="$("$aapt" dump xmltree "$apk" AndroidManifest.xml)"
+        if ! grep -q 'android.intent.category.HOME' <<< "$manifest"; then
+            echo "Launcher APK does not declare android.intent.category.HOME" >&2
+            exit 1
+        fi
+        if ! grep -q 'android.intent.category.DEFAULT' <<< "$manifest"; then
+            echo "Launcher APK does not declare android.intent.category.DEFAULT" >&2
+            exit 1
+        fi
+        echo "[SMOKE] Launcher declares real HOME/DEFAULT intent filter"
+    fi
 
     # Accessibility snapshot is helpful but not required for launch verification.
     adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
