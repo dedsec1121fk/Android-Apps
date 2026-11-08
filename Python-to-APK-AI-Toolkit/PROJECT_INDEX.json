@@ -148,7 +148,7 @@
         "en",
         "el"
       ],
-      "status": "verified_debug_home_launcher_and_8_offline_apk_bundle_emulator_qa_pending",
+      "status": "beta_debug_home_and_offline_bundle_built_verified_and_emulator_qa_passed",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -189,7 +189,24 @@
       "bundled_offline_apps": 8,
       "offline_asset_integrity": "all 8 APK signatures, package IDs, sizes and SHA-256 verified",
       "offline_artifact_name": "dedsec-launcher-offline-bundle-debug",
-      "offline_artifact_expiry": "2026-11-09T12:59:46Z"
+      "offline_artifact_expiry": "2026-11-09T12:59:46Z",
+      "offline_emulator_qa": {
+        "run_id": 42482957022,
+        "url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482957022",
+        "android_api": 36,
+        "pass": 2,
+        "fail": 0,
+        "tested": [
+          "real HOME/DEFAULT registration",
+          "home layout and customization UI",
+          "original signed DevicesFinder embedded install via Android confirmation"
+        ],
+        "unverified": [
+          "physical device",
+          "all 8 companion installs individually",
+          "default HOME role accepted by user"
+        ]
+      }
     },
     "DedSecsNetwork": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsNetwork",
