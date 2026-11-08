@@ -4,14 +4,14 @@ set -euo pipefail
 # Stage original repository APKs only during an explicit manual full offline build,
 # without committing redundant binary copies to Git history.
 # Usage: bash .github/scripts/prepare-launcher-offline.sh /path/to/DedSecsNetwork-debug.apk
-network_apk="\${1:?Pass the latest compiled DedSecsNetwork debug APK}"
+network_apk="${1:?Pass the latest compiled DedSecsNetwork debug APK}"
 root="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/offline/assets"
 dest="$root/apk"
 mkdir -p "$dest"
 rm -f "$dest"/*.apk "$root/apk_inventory.tsv"
 manifest="$root/apk_inventory.tsv"
 
-test -n "\${ANDROID_HOME:-}"
+test -n "${ANDROID_HOME:-}"
 signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
 aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
 test -x "$signer"
@@ -28,7 +28,7 @@ apps=(
   "DedSecsNetwork|com.dedsec.network"
 )
 
-for item in "\${apps[@]}"; do
+for item in "${apps[@]}"; do
   IFS='|' read -r short expected <<< "$item"
   if [[ "$short" == "DedSecsNetwork" ]]; then
     source_apk="$network_apk"
