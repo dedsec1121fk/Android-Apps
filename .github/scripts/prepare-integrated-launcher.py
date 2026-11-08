@@ -151,7 +151,7 @@ def stage_all()->None:
                 if kind not in ("string","string-array"):continue
                 field="array" if kind=="string-array" else kind
                 for old in names:
-                    content=re.sub(r"\bR\."+field+r"\."+re.escape(old)+r"\b",
+                    content=re.sub(r"(?<![\\w.])R\\."+field+r"\\."+re.escape(old)+r"\\b",
                         "R."+field+".embedded_"+prefix+"_"+old,content)
             if name=="DeadMansSwitch":
                 for kind,field in (("layout","widget_dead_switch"),("xml","dead_switch_widget_info"),("id","widget_help"),("id","widget_update")):
