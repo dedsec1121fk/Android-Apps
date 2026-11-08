@@ -91,6 +91,8 @@ jobs:
               gradle -p "$launcher" --no-daemon --max-workers=2 :app:assembleOfflineDebug
               full="$launcher/app/build/outputs/apk/offline/debug/app-offline-debug.apk"
               test -s "$full"
+              python3 .github/scripts/verify-launcher-offline-contents.py "$full"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$full" AndroidManifest.xml | grep -F "android.intent.category.HOME"
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$full"
               cp "$full" "$RUNNER_TEMP/offline-apks/DedSecLauncher-Offline-debug.apk"
               (cd "$RUNNER_TEMP/offline-apks" && sha256sum *.apk > SHA256SUMS.txt)
