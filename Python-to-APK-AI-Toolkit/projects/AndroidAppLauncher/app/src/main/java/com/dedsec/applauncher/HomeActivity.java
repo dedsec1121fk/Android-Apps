@@ -1,0 +1,608 @@
+package com.dedsec.applauncher;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Dialog;
+import android.app.WallpaperManager;
+import android.app.role.RoleManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextClock;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** A real Android HOME launcher. Does not need root, accessibility or background services. */
+public final class HomeActivity extends Activity {
+    static final String PREF = "launcher";
+    private static final int BG=0xFF0A0911, INK=0xFFFFFFFF, ACCENT=0xFF8B5CF6;
+    private static final int HINT=0xFFDDD3EF;
+    private final ArrayList<LaunchEntry> installed=new ArrayList<>();
+    private final ArrayList<LaunchEntry> visible=new ArrayList<>();
+    private final LinkedHashSet<String> pinned=new LinkedHashSet<>();
+    private SharedPreferences config;
+    private GridView homeGrid;
+    private BaseAdapter gridAdapter;
+    private EditText search;
+    private TextView count, modeText;
+    private ImageView wallpaperPreview;
+    private Dialog drawer;
+    private int columns, rows, labelSize, wallpaper;
+    private boolean drawerMode, firstLoad=true;
+    private int refreshGeneration=0;
+
+    static final class LaunchEntry {
+        final String label, pkg;
+        final Drawable icon;
+        LaunchEntry(String label,String pkg,Drawable icon) {
+            this.label=label; this.pkg=pkg; this.icon=icon;
+        }
+    }
+
+    @Override protected void attachBaseContext(Context base) {
+        String language=base.getSharedPreferences("ui",MODE_PRIVATE).getString("language","");
+        if (!"el".equals(language) && !"en".equals(language)) {
+            super.attachBaseContext(base);
+            return;
+        }
+        Configuration c=new Configuration(base.getResources().getConfiguration());
+        c.setLocale(new Locale(language));
+        super.attachBaseContext(base.createConfigurationContext(c));
+    }
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        config=getSharedPreferences(PREF, MODE_PRIVATE);
+        columns=clamp(config.getInt("columns",4),3,7);
+        rows=clamp(config.getInt("rows",5),3,8);
+        labelSize=clamp(config.getInt("text",12),10,20);
+        drawerMode=config.getBoolean("drawer",true);
+        wallpaper=config.getInt("wallpaper",0);
+        String savedPins=config.getString("pinned","");
+        if(!savedPins.isEmpty()) for(String p:savedPins.split("\\|")) if(!p.isEmpty()) pinned.add(p);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        buildHome();
+        refreshApps();
+    }
+
+    private int dp(int n) {
+        return Math.round(n * getResources().getDisplayMetrics().density);
+    }
+    private int clamp(int n,int low,int high){return Math.max(low,Math.min(high,n));}
+    private boolean greek(){return getResources().getConfiguration().getLocales().get(0).getLanguage().equals("el");}
+
+    private TextView text(String text,int sp,boolean strong) {
+        TextView v=new TextView(this);
+        v.setText(text);
+        v.setTextColor(INK);
+        v.setTextSize(sp);
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        if(strong)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        return v;
+    }
+    private Button button(String value){
+        Button b=new Button(this);
+        b.setText(value);
+        b.setTextColor(INK);
+        b.setTextSize(13);
+        b.setAllCaps(false);
+        b.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
+        return b;
+    }
+
+    private void buildHome() {
+        FrameLayout background=new FrameLayout(this);
+        background.setBackgroundColor(wallpaper==1?0xFFF4F1F9:BG);
+        wallpaperPreview=new ImageView(this);
+        wallpaperPreview.setImageResource(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
+        wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
+        View scrim=new View(this);
+        scrim.setBackgroundColor(wallpaper==1?0xB8000010:0x85000008);
+        background.addView(scrim,new FrameLayout.LayoutParams(-1,-1));
+
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(14),dp(14),dp(14),dp(14));
+        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets safe=insets.getInsets(android.view.WindowInsets.Type.systemBars());
+            v.setPadding(dp(14)+safe.left,dp(12)+safe.top,dp(14)+safe.right,dp(14)+safe.bottom);
+            return insets;
+        });
+        background.addView(root,new FrameLayout.LayoutParams(-1,-1));
+
+        TextClock clock=new TextClock(this);
+        clock.setFormat24Hour("HH:mm");
+        clock.setFormat12Hour("h:mm");
+        clock.setTextColor(INK);
+        clock.setTextSize(44);
+        clock.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        root.addView(clock,new LinearLayout.LayoutParams(-1,dp(61)));
+        TextClock date=new TextClock(this);
+        date.setFormat24Hour("EEEE, d MMMM");
+        date.setFormat12Hour("EEEE, d MMMM");
+        date.setTextColor(HINT);
+        date.setTextSize(15);
+        root.addView(date,new LinearLayout.LayoutParams(-1,dp(31)));
+
+        LinearLayout quick=new LinearLayout(this);
+        quick.setGravity(Gravity.CENTER_VERTICAL);
+        Button apps=button(getString(R.string.catalog));
+        apps.setOnClickListener(v->showCatalog());
+        quick.addView(apps,new LinearLayout.LayoutParams(0,dp(48),1));
+        Button options=button(getString(R.string.launcher_settings));
+        LinearLayout.LayoutParams opt=new LinearLayout.LayoutParams(0,dp(48),1);
+        opt.leftMargin=dp(8);
+        options.setOnClickListener(v->showSettings());
+        quick.addView(options,opt);
+        root.addView(quick);
+
+        search=new EditText(this);
+        search.setSingleLine(true);
+        search.setTextColor(INK);
+        search.setHintTextColor(HINT);
+        search.setTextSize(16);
+        search.setHint(R.string.search);
+        search.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
+        LinearLayout.LayoutParams searchParams=new LinearLayout.LayoutParams(-1,dp(56));
+        root.addView(search,searchParams);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            @Override public void onTextChanged(CharSequence s,int st,int before,int count){showHomeApps();}
+            @Override public void afterTextChanged(Editable e){}
+        });
+
+        LinearLayout head=new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        modeText=text(getString(drawerMode?R.string.pinned_apps:R.string.all_apps),16,true);
+        head.addView(modeText,new LinearLayout.LayoutParams(0,dp(43),1));
+        count=text("",12,false);
+        count.setTextColor(HINT);
+        head.addView(count);
+        root.addView(head);
+
+        homeGrid=new GridView(this);
+        homeGrid.setNumColumns(columns);
+        homeGrid.setHorizontalSpacing(dp(4));
+        homeGrid.setVerticalSpacing(dp(5));
+        homeGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        homeGrid.setSelector(android.R.color.transparent);
+        homeGrid.setClipToPadding(false);
+        gridAdapter=new BaseAdapter(){
+            @Override public int getCount(){return visible.size();}
+            @Override public Object getItem(int position){return visible.get(position);}
+            @Override public long getItemId(int position){return position;}
+            @Override public View getView(int position,View old,ViewGroup parent){
+                return tile(visible.get(position), false);
+            }
+        };
+        homeGrid.setAdapter(gridAdapter);
+        homeGrid.setOnItemClickListener((p,v,index,id)->open(visible.get(index)));
+        homeGrid.setOnItemLongClickListener((p,v,index,id)->{
+            contextMenu(visible.get(index));return true;
+        });
+        root.addView(homeGrid,new LinearLayout.LayoutParams(-1,0,1));
+
+        LinearLayout dock=new LinearLayout(this);
+        dock.setGravity(Gravity.CENTER);
+        Button drawerButton=button(getString(R.string.apps_drawer));
+        drawerButton.setOnClickListener(v->showDrawer());
+        dock.addView(drawerButton,new LinearLayout.LayoutParams(0,dp(50),1));
+        Button inspector=button(getString(R.string.inspector));
+        inspector.setOnClickListener(v->startActivity(new Intent(this,MainActivity.class)));
+        LinearLayout.LayoutParams dockIns=new LinearLayout.LayoutParams(0,dp(50),1);
+        dockIns.leftMargin=dp(8);
+        dock.addView(inspector,dockIns);
+        root.addView(dock);
+        setContentView(background);
+    }
+
+    private View tile(LaunchEntry entry,boolean isDrawer){
+        LinearLayout tile=new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        int available=getResources().getDisplayMetrics().heightPixels-dp(270);
+        int tileHeight=clamp(available/rows,dp(65),dp(136));
+        tile.setMinimumHeight(tileHeight);
+        tile.setPadding(dp(3),dp(3),dp(3),dp(6));
+        ImageView icon=new ImageView(this);
+        icon.setImageDrawable(entry.icon);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int iconDp=clamp(tileHeight/2,dp(36),dp(58));
+        tile.addView(icon,new LinearLayout.LayoutParams(iconDp,iconDp));
+        TextView title=text(entry.label,labelSize,true);
+        title.setGravity(Gravity.CENTER);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setTextShadowLayer(3f,0,1,0xFF000000);
+        tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        return tile;
+    }
+
+    private void refreshApps(){
+        final int generation=++refreshGeneration;
+        new Thread(()->{
+            ArrayList<LaunchEntry> found=new ArrayList<>();
+            try {
+                PackageManager pm=getPackageManager();
+                Intent intent=new Intent(Intent.ACTION_MAIN);
+                intent.addCategory(Intent.CATEGORY_LAUNCHER);
+                Set<String> packages=new HashSet<>();
+                for(ResolveInfo activity:pm.queryIntentActivities(intent,0)){
+                    if(activity.activityInfo==null)continue;
+                    String pkg=activity.activityInfo.packageName;
+                    if(!packages.add(pkg)||pkg.equals(getPackageName()))continue;
+                    CharSequence label=activity.loadLabel(pm);
+                    found.add(new LaunchEntry(label==null?pkg:label.toString(),
+                        pkg,activity.loadIcon(pm)));
+                }
+                Collator collator=Collator.getInstance();
+                Collections.sort(found,(a,b)->collator.compare(a.label,b.label));
+                runOnUiThread(()->{
+                    if(generation!=refreshGeneration || isDestroyed())return;
+                    installed.clear(); installed.addAll(found);
+                    if(firstLoad && pinned.isEmpty()) {
+                        // First launch is usable even when no bundled DedSec apps are installed yet.
+                        for(DedSecCatalog.Item item:DedSecCatalog.APPS)
+                            if(hasInstalled(item.packageName))pinned.add(item.packageName);
+                        for(LaunchEntry item:installed)
+                            if(pinned.size()<8)pinned.add(item.pkg);
+                        savePins();
+                    }
+                    firstLoad=false;
+                    showHomeApps();
+                });
+            }catch(Exception e){runOnUiThread(()->Toast.makeText(this,
+                getString(R.string.error,e.getMessage()),Toast.LENGTH_LONG).show());}
+        },"launcher-app-discovery").start();
+    }
+
+    private boolean hasInstalled(String pkg) {
+        for(LaunchEntry e:installed)if(e.pkg.equals(pkg))return true;
+        return false;
+    }
+    private void showHomeApps(){
+        if(search==null || homeGrid==null)return;
+        String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
+        boolean searching=!needle.isEmpty();
+        visible.clear();
+        for(LaunchEntry e:installed){
+            if(searching){
+                if(e.label.toLowerCase(Locale.ROOT).contains(needle) ||
+                   e.pkg.toLowerCase(Locale.ROOT).contains(needle))visible.add(e);
+            } else if(!drawerMode || pinned.contains(e.pkg))visible.add(e);
+        }
+        homeGrid.setNumColumns(columns);
+        gridAdapter.notifyDataSetChanged();
+        count.setText(String.valueOf(visible.size()));
+        modeText.setText(getString(searching||!drawerMode?R.string.all_apps:R.string.pinned_apps));
+    }
+
+    private void open(LaunchEntry e){
+        try{
+            Intent launch=getPackageManager().getLaunchIntentForPackage(e.pkg);
+            if(launch!=null){launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(launch);}
+            else Toast.makeText(this,R.string.cannot_launch,Toast.LENGTH_LONG).show();
+        }catch(Exception error){Toast.makeText(this,
+            getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
+    }
+
+    private void savePins() {
+        config.edit().putString("pinned",TextUtils.join("|",pinned)).apply();
+    }
+
+    private void contextMenu(LaunchEntry e){
+        boolean isPinned=pinned.contains(e.pkg);
+        String[] options={getString(R.string.open),
+            getString(isPinned?R.string.unpin:R.string.pin),
+            getString(R.string.settings),getString(R.string.permissions)};
+        new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
+            switch(index){
+                case 0:open(e);break;
+                case 1:
+                    if(isPinned)pinned.remove(e.pkg);
+                    else pinned.add(e.pkg);
+                    savePins();showHomeApps();break;
+                case 2:
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:"+e.pkg)));break;
+                case 3:
+                    Intent details=new Intent(this,MainActivity.class);
+                    details.putExtra("searchPackage",e.pkg);
+                    startActivity(details);
+            }
+        }).show();
+    }
+
+    private void showDrawer(){
+        if(drawer!=null && drawer.isShowing())return;
+        Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        dialog.getWindow();
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(14),dp(28),dp(14),dp(14));
+        root.setBackgroundColor(BG);
+        TextView title=text(getString(R.string.apps_drawer),24,true);
+        root.addView(title,new LinearLayout.LayoutParams(-1,dp(52)));
+        EditText find=new EditText(this);
+        find.setHint(R.string.search);
+        find.setTextColor(INK);
+        find.setHintTextColor(HINT);
+        find.setSingleLine(true);
+        root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
+        GridView grid=new GridView(this);
+        grid.setNumColumns(columns);
+        grid.setVerticalSpacing(dp(8));
+        final ArrayList<LaunchEntry> matches=new ArrayList<>(installed);
+        BaseAdapter adapter=new BaseAdapter(){
+            @Override public int getCount(){return matches.size();}
+            @Override public Object getItem(int p){return matches.get(p);}
+            @Override public long getItemId(int p){return p;}
+            @Override public View getView(int p,View old,ViewGroup parent){
+                return tile(matches.get(p),true);
+            }
+        };
+        grid.setAdapter(adapter);
+        grid.setOnItemClickListener((p,v,i,id)->{LaunchEntry e=matches.get(i);dialog.dismiss();open(e);});
+        grid.setOnItemLongClickListener((p,v,i,id)->{
+            LaunchEntry e=matches.get(i);dialog.dismiss();contextMenu(e);return true;
+        });
+        root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
+        Button close=button(getString(R.string.close));
+        close.setOnClickListener(v->dialog.dismiss());
+        root.addView(close,new LinearLayout.LayoutParams(-1,dp(48)));
+        find.addTextChangedListener(new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            @Override public void onTextChanged(CharSequence s,int st,int before,int c){
+                matches.clear();
+                String query=s.toString().toLowerCase(Locale.ROOT);
+                for(LaunchEntry e:installed)
+                    if(e.label.toLowerCase(Locale.ROOT).contains(query)
+                        ||e.pkg.toLowerCase(Locale.ROOT).contains(query))matches.add(e);
+                adapter.notifyDataSetChanged();
+            }
+            @Override public void afterTextChanged(Editable s){}
+        });
+        dialog.setContentView(root);
+        dialog.getWindow().setLayout(-1,-1);
+        dialog.show();
+        dialog.getWindow().setLayout(-1,-1);
+        drawer=dialog;
+    }
+
+    private void showCatalog(){
+        Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(14),dp(24),dp(14),dp(12));
+        root.setBackgroundColor(BG);
+        root.addView(text(getString(R.string.catalog),23,true));
+        root.addView(text(getString(R.string.catalog_note),13,false));
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout listing=new LinearLayout(this);
+        listing.setOrientation(LinearLayout.VERTICAL);
+        for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+            LinearLayout row=new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(2),dp(8),dp(2),dp(8));
+            DedSecIconView icon=new DedSecIconView(this,item.iconId,item.accent);
+            row.addView(icon,new LinearLayout.LayoutParams(dp(60),dp(60)));
+            LinearLayout info=new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setPadding(dp(10),0,dp(4),0);
+            info.addView(text(item.name,15,true));
+            TextView sub=text(item.detail(greek()),12,false);
+            sub.setTextColor(HINT);
+            info.addView(sub);
+            info.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+            row.addView(info);
+            boolean installedNow=hasInstalled(item.packageName);
+            Button action=button(getString(installedNow?R.string.open:R.string.install));
+            action.setContentDescription(item.name);
+            action.setOnClickListener(v->{
+                dialog.dismiss();
+                if(installedNow){
+                    for(LaunchEntry e:installed)if(e.pkg.equals(item.packageName)){open(e);break;}
+                }else OfflineInstaller.install(this,item,()->refreshApps());
+            });
+            row.addView(action,new LinearLayout.LayoutParams(dp(95),dp(48)));
+            listing.addView(row);
+            View line=new View(this);
+            line.setBackgroundColor(0x553F3155);
+            listing.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
+        }
+        scroll.addView(listing);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        Button close=button(getString(R.string.close));
+        close.setOnClickListener(v->dialog.dismiss());
+        root.addView(close,new LinearLayout.LayoutParams(-1,dp(50)));
+        dialog.setContentView(root);
+        dialog.show();
+        dialog.getWindow().setLayout(-1,-1);
+    }
+
+    private void slider(LinearLayout content,int title,int min,int max,int value,
+                        java.util.function.IntConsumer change){
+        TextView text=text(getString(title)+": "+value,15,false);
+        content.addView(text);
+        SeekBar bar=new SeekBar(this);
+        bar.setMax(max-min);
+        bar.setProgress(value-min);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar b,int progress,boolean fromUser){
+                int next=progress+min;
+                text.setText(getString(title)+": "+next);
+                change.accept(next);
+            }
+            @Override public void onStartTrackingTouch(SeekBar b){}
+            @Override public void onStopTrackingTouch(SeekBar b){}
+        });
+        content.addView(bar);
+    }
+
+    private void showSettings(){
+        ScrollView scroller=new ScrollView(this);
+        LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(18),dp(14),dp(18),dp(14));
+        body.setBackgroundColor(BG);
+        body.addView(text(getString(R.string.launcher_settings),23,true));
+        slider(body,R.string.text_size,10,20,labelSize,v->{
+            labelSize=v;config.edit().putInt("text",v).apply();showHomeApps();
+        });
+        slider(body,R.string.columns,3,7,columns,v->{
+            columns=v;config.edit().putInt("columns",v).apply();showHomeApps();
+        });
+        slider(body,R.string.rows,3,8,rows,v->{
+            rows=v;config.edit().putInt("rows",v).apply();showHomeApps();
+        });
+        Button mode=button(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
+        mode.setOnClickListener(v->{
+            drawerMode=!drawerMode;config.edit().putBoolean("drawer",drawerMode).apply();
+            mode.setText(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
+            showHomeApps();
+        });
+        body.addView(text(getString(R.string.layout_mode),15,true));
+        body.addView(mode,new LinearLayout.LayoutParams(-1,dp(51)));
+
+        body.addView(text(getString(R.string.wallpapers),18,true));
+        Button dark=button(getString(R.string.wallpaper_dark));
+        dark.setOnClickListener(v->applyWallpaper(0));
+        body.addView(dark,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button light=button(getString(R.string.wallpaper_light));
+        light.setOnClickListener(v->applyWallpaper(1));
+        body.addView(light,new LinearLayout.LayoutParams(-1,dp(48)));
+
+        Button language=button(getString(R.string.language));
+        language.setOnClickListener(v->{
+            String now=greek()?"en":"el";
+            getSharedPreferences("ui",MODE_PRIVATE).edit().putString("language",now).apply();
+            recreate();
+        });
+        body.addView(language,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button defaultHome=button(getString(R.string.set_default_launcher));
+        defaultHome.setOnClickListener(v->requestDefaultHome());
+        body.addView(defaultHome,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button systemHome=button(getString(R.string.open_home_settings));
+        systemHome.setOnClickListener(v->startHomeSettings());
+        body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
+        body.addView(text(getString(R.string.privacy_note),12,false));
+        scroller.addView(body);
+        new AlertDialog.Builder(this).setView(scroller)
+            .setPositiveButton(R.string.close,null).show();
+    }
+
+    private void applyWallpaper(int choice){
+        wallpaper=choice;
+        config.edit().putInt("wallpaper",choice).apply();
+        wallpaperPreview.setImageResource(choice==1?
+            R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
+        FrameLayout background=(FrameLayout)wallpaperPreview.getParent();
+        background.setBackgroundColor(choice==1?0xFFF4F1F9:BG);
+        final int id=choice==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark;
+        Toast.makeText(this,R.string.wallpaper_applying,Toast.LENGTH_SHORT).show();
+        new Thread(()->{
+            try{
+                DisplayMetrics display=getResources().getDisplayMetrics();
+                WallpaperManager manager=WallpaperManager.getInstance(this);
+                int width=clamp(Math.max(display.widthPixels,manager.getDesiredMinimumWidth()),720,2200);
+                int height=clamp(Math.max(display.heightPixels,manager.getDesiredMinimumHeight()),1280,3200);
+                Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565);
+                Bitmap logo=BitmapFactory.decodeResource(getResources(),id);
+                Canvas canvas=new Canvas(bitmap);
+                canvas.drawColor(choice==1?Color.WHITE:Color.BLACK);
+                float scale=Math.min(width*0.91f/logo.getWidth(),
+                    height*0.69f/logo.getHeight());
+                float w=logo.getWidth()*scale,h=logo.getHeight()*scale;
+                RectF dst=new RectF((width-w)/2f,(height-h)/2f,
+                    (width+w)/2f,(height+h)/2f);
+                Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                canvas.drawBitmap(logo,null,dst,brush);
+                if(Build.VERSION.SDK_INT>=24)
+                    manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM);
+                else manager.setBitmap(bitmap);
+                logo.recycle();bitmap.recycle();
+                runOnUiThread(()->Toast.makeText(this,R.string.wallpaper_saved,
+                    Toast.LENGTH_LONG).show());
+            }catch(Exception e){
+                runOnUiThread(()->Toast.makeText(this,getString(R.string.error,
+                    e.getMessage()),Toast.LENGTH_LONG).show());
+            }
+        },"wallpaper-update").start();
+    }
+
+    private void requestDefaultHome(){
+        if(Build.VERSION.SDK_INT>=29){
+            RoleManager manager=(RoleManager)getSystemService(Context.ROLE_SERVICE);
+            if(manager!=null && manager.isRoleAvailable(RoleManager.ROLE_HOME)){
+                if(manager.isRoleHeld(RoleManager.ROLE_HOME)){
+                    Toast.makeText(this,R.string.already_default,Toast.LENGTH_SHORT).show();
+                }else startActivityForResult(manager.createRequestRoleIntent(RoleManager.ROLE_HOME),735);
+                return;
+            }
+        }
+        startHomeSettings();
+    }
+    private void startHomeSettings(){
+        try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}
+        catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}
+    }
+
+    @Override protected void onResume(){
+        super.onResume();
+        if(config!=null && installed!=null && !firstLoad)refreshApps();
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if(search!=null)search.setText("");
+        if(homeGrid!=null)homeGrid.smoothScrollToPosition(0);
+    }
+    @Override public void onBackPressed(){
+        // HOME should remain on screen when the user presses Back.
+        if(search!=null && search.length()>0)search.setText("");
+        else super.onBackPressed();
+    }
+}
