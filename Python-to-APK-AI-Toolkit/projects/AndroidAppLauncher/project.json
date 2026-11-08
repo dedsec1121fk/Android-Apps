@@ -4,7 +4,6 @@
   "version": "2.0.0",
   "min_sdk": 26,
   "target_sdk": 36,
-  "source_branch": "feat/bilingual-launcher-network-manual-build",
   "source_state": "available_on_main",
   "apk_state": "both_lite_and_offline_debug_apks_compiled_and_signature_v2_verified",
   "language_resources": [
@@ -131,5 +130,8 @@
   "latest_offline_artifact": "dedsec-launcher-offline-bundle-debug",
   "latest_offline_artifact_expiry_utc": "2026-11-09T12:59:46Z",
   "latest_lite_artifact_expiry_utc": "2026-11-10T12:59:44Z",
-  "home_ui_emulator_interactions": "in_progress; full offline run 42482957022"
+  "home_ui_emulator_interactions": "in_progress; full offline run 42482957022",
+  "only_branch": "main",
+  "new_branches_allowed": false,
+  "pull_requests_allowed": false
 }
