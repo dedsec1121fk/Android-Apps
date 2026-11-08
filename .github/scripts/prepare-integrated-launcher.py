@@ -212,7 +212,7 @@ def stage_all()->None:
         "implementation 'info.guardianproject:jtorctl:0.4.5.7'"]
     gradle_lines=[
         "// Generated from the original maintained standalone projects.",
-        "chaquopy { defaultConfig { version = '3.11'; pip {",
+        "chaquopy { defaultConfig { version = '3.12'; pip {",
     ]
     gradle_lines.extend(f'    install "{value}"' for value in pip_specs.values())
     gradle_lines.extend(["} } }","dependencies {",*(f"    {d}" for d in dependencies),"}"])
