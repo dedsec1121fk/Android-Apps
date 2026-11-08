@@ -56,10 +56,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Python 3.11 for embedded Chaquopy modules
+      - name: Python 3.12 for embedded Chaquopy modules
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - name: Provision Android SDK once
         shell: bash
