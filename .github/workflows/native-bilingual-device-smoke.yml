@@ -22,14 +22,15 @@ on:
           - focused
           - home
           - updates
+          - modules
       launcher_edition:
-        description: Test the primary Offline launcher or explicitly requested Lite edition
+        description: Legacy compatibility selection (launcher now always includes source modules)
         required: true
-        default: offline
+        default: integrated
         type: choice
         options:
           - lite
-          - offline
+          - integrated
 
 permissions:
   actions: read
