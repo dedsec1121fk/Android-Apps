@@ -1,55 +1,49 @@
-# Android App Launcher
+# DedSec Launcher — native HOME / Αρχική οθόνη Android
 
 ## English
 
-**Bilingual native Android source** migrated directly to `main`. Separate Android installable app, using standard Android APIs and no Termux runtime. Black / purple UI; English and Greek in `values` and `values-el` resources, and in-app language switch.
+DedSec Launcher v2 is a **real Android HOME launcher**, not only an app-inspection tool. It declares the Android `MAIN + HOME + DEFAULT` intent and can be selected through Android's default Home role/settings. Package: `com.dedsec.applauncher`, minimum Android 8.0 (API 26), target Android 16 (API 36). Source is on `main` only; no new branches or pull requests.
 
-- Package: `com.dedsec.applauncher`; Android 8.0+ (`minSdk 26`), target API 36.
-- Implemented: Launch installed launcher-visible apps; Open Android settings and uninstall confirmation; Export a base APK using Storage Access Framework; Inspect declared Android permissions.
-- Limitations: Android package visibility excludes hidden/system apps. Split APK exports may not be reinstallable as a standalone base APK.
-- Build: GitHub **Actions → Build Bilingual Native Android Apps (manual) → Run workflow**; choose this app or both apps in one job. Every other workflow is also manually triggered only.
-- **Current build status: DEBUG APK successfully compiled and APK v2 signature-verified in GitHub Actions run [42358309883](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42358309883).** The workflow generates an Android-debug-signed APK for testing, retained for 3 days. Debug signing is not a replacement for a persistent production signing certificate; it may prevent updates over builds from a different keystore.
-- Before publication: build successfully, install on physical phone, exercise language switch and functional checks, verify package and signatures. App is **not a complete parity port** of the Python script.
+**Home features:** Native searchable launcher grid, live time/date, native Android icons for non-DedSec apps, distinct drawn icons for eight DedSec apps, long-press pin/unpin, single scrolling home screen **or** favorites home with a full app drawer, adjustable **text size (10–20 sp)**, **grid columns (3–7)** and **rows (3–8)**. Settings and favorites persist locally. English/Greek can be switched in-app. App inspection, permission details, signing hashes and APK export remain available under **App inspector**.
+
+**Wallpapers:** The actual `Black Purple Butterfly Logo.jpeg` and `White Purple Butterfly Logo.jpeg` from the official website repo are stored unchanged in `drawable-nodpi`. The Wallpaper settings construct screen-sized, aspect-safe dark/white wallpapers from those original images and apply them only when the user taps a preset. Standard Android `SET_WALLPAPER`; no root or background monitoring.
+
+### Choose an edition
+
+- **Lite:** Small standalone launcher. Displays already installed applications and the DedSec app catalog. No external APK binaries are bundled, so uninstalled companions must be installed separately.
+- **Offline:** Includes **eight verified companion APKs**: DedSec's Network, ButSystem, Connections, Dead Man's Switch, DedSec's Server, Devices Finder, Digital Footprint Finder and Simple Websites Creator. Uninstalled companions appear as installable tiles on the home grid/drawer, and in the DedSec catalog. They are *included APK installers*, not silently preinstalled apps. Android's official package installer requires user approval for each app, including any one-time “Install unknown apps” permission.
+
+The seven original signed APKs are **not changed, recompiled, re-signed, or copied into Git history a second time**. The eighth (DedSec's Network) is built from the current native source in the same manual run. The build verifies signatures and package names, then stages all APKs only into the Offline flavor. A SHA-256 and byte-count manifest accompanies those exact APK bytes. On device, the installer streams one selected APK to a private cache, checks free space, SHA-256, size and expected Android package ID, then grants Android's package installer temporary read access through a read-only private provider. Installation is never silent. Large APKs need free storage beyond the size of the launcher; the offline build is approximately **312 MB**.
+
+### Build and use
+
+Go to **GitHub Actions → Build Bilingual Native Android Apps (manual) → Run workflow**, select `AndroidAppLauncher` or `both`, and set `include_offline_bundle=true` if you want the full offline package. One run produces `bilingual-native-android-debug` (Lite launcher and Network) and, if explicitly requested, `dedsec-launcher-offline-bundle-debug`. Full offline artifacts are kept **1 day** to conserve Actions storage; Lite artifacts are kept **2 days**.
+
+Install the chosen APK, open **DedSec Launcher → Customize → Set as default launcher** and accept the Android Home role prompt, or select it in **Settings → Apps → Default apps → Home app**. For the Offline edition, tap any uninstalled DedSec tile and approve Android's separate installation request.
+
+**Important limitations:** Builds are *debug signed* with a temporary runner-generated certificate; production signing with a stable protected key is still needed. A different debug key cannot upgrade an installed APK without uninstalling it. A phone with an existing default Home launcher remains recoverable through Android Settings. Full interaction testing on physical Android devices, Android 8 compatibility, automatic app updates, and widget hosting are not verified or implemented. This is not equivalent to installing eight APKs at operating-system build time (which requires an OEM/managed-device installation).
 
 ## Ελληνικά
 
-**Android-native εφαρμογή στα Ελληνικά και Αγγλικά**, με πηγαίο κώδικα απευθείας στο `main`. Δεν απαιτείται Termux. Μαύρη/μωβ εμφάνιση, κουμπί αλλαγής γλώσσας, Android 8.0+.
+Ο **DedSec Launcher v2** είναι πραγματικός **launcher αρχικής οθόνης (HOME)** για Android 8+, όχι απλώς εργαλείο διαχείρισης εφαρμογών. Δηλώνει `MAIN + HOME + DEFAULT` και μπορεί να επιλεγεί ως προεπιλεγμένη αρχική οθόνη από το Android. Όλος ο πηγαίος κώδικας βρίσκεται απευθείας στο `main`.
 
-- Αναγνωριστικό: `com.dedsec.applauncher`.
-- Λειτουργίες: Launch installed launcher-visible apps; Open Android settings and uninstall confirmation; Export a base APK using Storage Access Framework; Inspect declared Android permissions.
-- Περιορισμοί: Android package visibility excludes hidden/system apps. Split APK exports may not be reinstallable as a standalone base APK.
-- Build: Στο GitHub **Actions → Build Bilingual Native Android Apps (manual) → Run workflow** επιλέγεις αυτή την εφαρμογή ή και τις δύο. Καμία εκτέλεση σε push.
-- **Κατάσταση: επιτυχές build DEBUG APK και επιβεβαίωση υπογραφής APK v2 στο GitHub Actions run [42358309883](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42358309883).** Τα debug APK είναι για δοκιμές και δεν έχουν μόνιμο κλειδί υπογραφής παραγωγής.
-- Πριν τη δημοσίευση χρειάζονται επιτυχές build, εγκατάσταση σε συσκευή και πρακτικές δοκιμές. Δεν έχουν μεταφερθεί όλες οι λειτουργίες του αρχικού Python script.
+**Λειτουργίες:** Πλέγμα εφαρμογών με αναζήτηση, ρολόι/ημερομηνία, ξεχωριστά εικονίδια για κάθε DedSec εφαρμογή, καρφίτσωμα αγαπημένων με παρατεταμένο πάτημα, **μία αρχική με όλες τις εφαρμογές** ή **αρχική με αγαπημένα και συρτάρι**, ρύθμιση **μεγέθους γραμμάτων (10–20)**, **στηλών (3–7)** και **σειρών (3–8)**, μόνιμη αποθήκευση ρυθμίσεων και UI στα Ελληνικά/Αγγλικά. Ο παλιός έλεγχος δικαιωμάτων/υπογραφών και η εξαγωγή APK υπάρχουν στο «Έλεγχος εφαρμογών».
 
-**Artifact:** `bilingual-native-android-debug` (both APKs and SHA256SUMS.txt), valid until 2026-11-10 09:07:58 UTC. No physical-device test has been performed. Production-release signing remains unconfigured.
+**Ταπετσαρίες:** Οι πραγματικές μαύρη και λευκή πεταλούδες του DedSec Project από το επίσημο website repo βρίσκονται στο app. Ο χρήστης μπορεί να τις ορίσει ως ταπετσαρία αρχικής μέσα από την «Προσαρμογή». Δεν απαιτείται root.
 
-**Λήψη:** Artifact `bilingual-native-android-debug` με δύο APK και SHA256SUMS.txt, διαθέσιμο έως 10/11/2026 11:07:58 ώρα Ελλάδας. Δεν έχει γίνει δοκιμή σε φυσική συσκευή ούτε υπογραφή παραγωγής.
+**Εκδόσεις:** Η `Lite` είναι ελαφριά χωρίς άλλους εγκαταστάτες. Η `Offline` περιλαμβάνει και τα **8 APK** των DedSec εφαρμογών με ξεχωριστά εικονίδια, ακόμη και πριν την εγκατάστασή τους. Για πραγματική εγκατάσταση, το Android ζητά έγκριση για κάθε APK. Ο launcher δεν μπορεί να τα εγκαταστήσει αθόρυβα χωρίς προνόμια συστήματος.
 
-## Verified incremental update / Επαληθευμένη νεότερη έκδοση
+**Ασφάλεια και χώρος:** Τα 7 παλιά υπογεγραμμένα APK μένουν αμετάβλητα· το DedSec's Network χτίζεται από το νέο πηγαίο έργο. Όλα επαληθεύονται με υπογραφή, αναγνωριστικό πακέτου και SHA-256. Η Offline έκδοση είναι περίπου **312 MB** και η εγκατάσταση κάθε εφαρμογής απαιτεί πρόσθετο χώρο. Οι εγκαταστάτες ενσωματώνονται μόνο κατά το χειροκίνητο build, χωρίς διπλασιασμό των αρχείων μέσα στο Git.
 
-### English
+**Ορισμός ως προεπιλεγμένη:** Άνοιξε `DedSec Launcher → Προσαρμογή → Ορισμός ως προεπιλεγμένη αρχική` και αποδέξου το παράθυρο Android. Εναλλακτικά, `Ρυθμίσεις → Εφαρμογές → Προεπιλεγμένες εφαρμογές → Εφαρμογή αρχικής οθόνης`.
 
-The latest manually triggered combined build completed successfully for both APKs and verified their APK v2 signatures. [Run 42359471643](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643). Download the `bilingual-native-android-debug` artifact, which includes both APKs and `SHA256SUMS.txt` (expires 2026-11-10 09:24 UTC). The APKs are debug-signed with a runner-generated certificate and cannot be considered stable production updates. No physical device testing is claimed.
+**Εκκρεμότητες:** Οι δοκιμαστικές εκδόσεις έχουν προσωρινή υπογραφή debug, όχι μόνιμο κλειδί παραγωγής. Δεν υπάρχει ακόμη πλήρης δοκιμή σε φυσικό κινητό ή σε όλες τις εκδόσεις Android, ούτε υποστήριξη widgets/αυτόματων ενημερώσεων. Η εγκατάσταση οκτώ APK ως πραγματικές εφαρμογές συστήματος απαιτεί διαχειριζόμενη συσκευή ή firmware OEM.
 
-- Offline report with Android permission protection levels and granted status
-- App version, SDK levels, install/update dates, APK size and signing certificate SHA-256
-- Best-effort, bounded local DEX fingerprint hints for common analytics SDKs
-- Split APK ZIP export of base and installed splits
-- Long-press report, share via Android chooser, and picker state restoration
+## Maintenance / Συντήρηση
 
-### Ελληνικά
-
-Η τελευταία χειροκίνητη εκτέλεση [42359471643](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643) ολοκληρώθηκε επιτυχώς για τα δύο APK και επαλήθευσε την υπογραφή APK v2. Το artifact `bilingual-native-android-debug` περιέχει δύο APK και SHA256SUMS.txt και λήγει στις 10/11/2026 11:24 ώρα Ελλάδας. Τα debug-signed APK δεν είναι εκδόσεις παραγωγής με σταθερή υπογραφή. Δεν υπάρχει ακόμη επιβεβαιωμένη δοκιμή σε πραγματική συσκευή.
-
-- Αναφορά δικαιωμάτων με πραγματική ταξινόμηση Android και κατάσταση παραχώρησης
-- Έκδοση, SDK, ημερομηνίες, μέγεθος APK και SHA-256 πιστοποιητικού
-- Ενδεικτικός offline έλεγχος DEX για γνωστά analytics SDKs με όριο ανάγνωσης
-- Εξαγωγή base + split APK σε ZIP
-- Αναφορά με παρατεταμένο πάτημα, κοινοποίηση και διατήρηση επιλογής αρχείου
-
-## Android 16 emulator result / Έλεγχος σε Android 16
-
-**English:** A single manual emulator workflow reused the already built APKs (no recompile). Both APKs installed, returned `Status: ok` on launch, exposed a UI hierarchy, remained alive, and showed no detected fatal startup exception. Verified in [smoke run 42359885676](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676). This does not establish complete feature, real-device, or Android 8 compatibility. Network requests, file export and language switching require further hands-on checks.
-
-**Ελληνικά:** Ένα μόνο χειροκίνητο workflow χρησιμοποίησε τα ήδη έτοιμα APK (χωρίς νέο build). Και τα δύο εγκαταστάθηκαν, ξεκίνησαν με `Status: ok`, εμφάνισαν UI και παρέμειναν ενεργά χωρίς εντοπισμένο σφάλμα εκκίνησης. [Αποτελέσματα 42359885676](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676). Η πλήρης λειτουργικότητα, το Android 8 και η πραγματική συσκευή δεν έχουν επαληθευθεί. Απαιτούνται επιπλέον δοκιμές για ενέργειες δικτύου, αποθήκευση αρχείων και αλλαγή γλώσσας.
+- Source: `Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/`
+- Manual build: `.github/workflows/native-bilingual-android.yml`
+- Offline staging: `.github/scripts/prepare-launcher-offline.sh`
+- Emulator QA: `.github/workflows/native-bilingual-device-smoke.yml`, `.github/scripts/native-bilingual-feature-test.py`
+- Source of original wallpapers: `dedsec1121fk/dedsec1121fk.github.io`, `DedSec-Project-Website/dedsec/Assets/Images/Logos/`
+- Preserve existing APK signatures; never commit keystores, never create branches, and never enable automatic Actions triggers.
