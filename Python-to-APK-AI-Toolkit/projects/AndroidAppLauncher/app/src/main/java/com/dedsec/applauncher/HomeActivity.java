@@ -78,7 +78,7 @@ public final class HomeActivity extends Activity {
         @Override public void onReceive(Context c,Intent i){refreshUpdateSettings();}
     };
     private int columns, rows, labelSize, wallpaper;
-    private boolean drawerMode, firstLoad=true, offlineReady=false;
+    private boolean drawerMode, firstLoad=true;
     private int refreshGeneration=0;
 
     static final class LaunchEntry {
@@ -107,10 +107,6 @@ public final class HomeActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         config=getSharedPreferences(PREF, MODE_PRIVATE);
-        try {
-            String[] packaged=getAssets().list("apk");
-            offlineReady=packaged!=null && packaged.length>=8;
-        } catch(Exception ignored) { offlineReady=false; }
         columns=clamp(config.getInt("columns",4),3,7);
         rows=clamp(config.getInt("rows",5),3,8);
         labelSize=clamp(config.getInt("text",12),10,20);
@@ -267,8 +263,9 @@ public final class HomeActivity extends Activity {
         tile.setPadding(dp(3),dp(3),dp(3),dp(6));
         // DedSec companions always keep their own clearly distinct launcher icon,
         // regardless of the icon embedded in older signed APKs.
-        DedSecCatalog.Item companion=DedSecCatalog.byPackage(entry.pkg);
-        int iconDp=clamp(tileHeight/2,dp(32),entry.placeholder?dp(46):dp(58));
+        DedSecCatalog.Item companion=DedSecCatalog.byPackage(
+            entry.pkg.startsWith("embedded:")?entry.pkg.substring(9):entry.pkg);
+        int iconDp=clamp(tileHeight/2,dp(32),dp(58));
         if(companion!=null){
             tile.addView(new DedSecIconView(this,companion.iconId,companion.accent),
                 new LinearLayout.LayoutParams(iconDp,iconDp));
@@ -284,12 +281,6 @@ public final class HomeActivity extends Activity {
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setShadowLayer(3f,0,1,0xFF000000);
         tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        if(entry.placeholder){
-            TextView needed=text(getString(R.string.tap_to_install),10,false);
-            needed.setTextColor(0xFFDEB7FF);
-            needed.setGravity(Gravity.CENTER);
-            tile.addView(needed,new LinearLayout.LayoutParams(-1,-2));
-        }
         return tile;
     }
 
@@ -310,13 +301,11 @@ public final class HomeActivity extends Activity {
                     found.add(new LaunchEntry(label==null?pkg:label.toString(),
                         pkg,activity.loadIcon(pm)));
                 }
-                // Include uninstalled DedSec apps as real Home tiles in the offline
-                // edition; tapping a tile explicitly invokes the Android installer.
-                if(offlineReady) {
-                    for(DedSecCatalog.Item item:DedSecCatalog.APPS)
-                        if(packages.add(item.packageName))
-                            found.add(new LaunchEntry(item.name,item.packageName,null,true));
-                }
+                // Integrated DedSec source modules run inside THIS application's
+                // process, independently of whether their standalone APKs exist.
+                // The separate installs can still appear as normal Android apps.
+                for(DedSecCatalog.Item item:DedSecCatalog.APPS)
+                    found.add(new LaunchEntry(item.name,"embedded:"+item.packageName,null));
                 Collator collator=Collator.getInstance();
                 Collections.sort(found,(a,b)->collator.compare(a.label,b.label));
                 runOnUiThread(()->{
@@ -325,8 +314,7 @@ public final class HomeActivity extends Activity {
                     if(firstLoad && pinned.isEmpty()) {
                         // First launch is usable even when no bundled DedSec apps are installed yet.
                         for(DedSecCatalog.Item item:DedSecCatalog.APPS)
-                            if(offlineReady || hasInstalled(item.packageName))
-                                pinned.add(item.packageName);
+                            pinned.add("embedded:"+item.packageName);
                         for(LaunchEntry item:installed)
                             if(pinned.size()<8)pinned.add(item.pkg);
                         savePins();
@@ -361,9 +349,8 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(LaunchEntry e){
-        if(e.placeholder){
-            DedSecCatalog.Item item=DedSecCatalog.byPackage(e.pkg);
-            if(item!=null)OfflineInstaller.install(this,item,()->refreshApps());
+        if(e.pkg.startsWith("embedded:")){
+            openEmbedded(e.pkg.substring("embedded:".length()));
             return;
         }
         try{
@@ -374,14 +361,29 @@ public final class HomeActivity extends Activity {
             getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
     }
 
+    private void openEmbedded(String packageName){
+        try {
+            if(DedSecCatalog.byPackage(packageName)==null)
+                throw new SecurityException("Unknown embedded module");
+            Class<?> main=Class.forName(packageName+".MainActivity");
+            startActivity(new Intent(this,main));
+        }catch(Exception error){
+            new AlertDialog.Builder(this)
+                .setTitle(R.string.catalog)
+                .setMessage(getString(R.string.error,
+                    error.getMessage()==null?error.toString():error.getMessage()))
+                .setPositiveButton(android.R.string.ok,null).show();
+        }
+    }
+
     private void savePins() {
         config.edit().putString("pinned",TextUtils.join("|",pinned)).apply();
     }
 
     private void contextMenu(LaunchEntry e){
         boolean isPinned=pinned.contains(e.pkg);
-        if(e.placeholder){
-            String[] actions={getString(R.string.install),
+        if(e.pkg.startsWith("embedded:")){
+            String[] actions={getString(R.string.open),
                 getString(isPinned?R.string.unpin:R.string.pin)};
             new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
                 if(n==0)open(e);
@@ -495,14 +497,11 @@ public final class HomeActivity extends Activity {
             info.addView(sub);
             info.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
             row.addView(info);
-            boolean installedNow=hasInstalled(item.packageName);
-            Button action=button(getString(installedNow?R.string.open:R.string.install));
+            Button action=button(getString(R.string.open));
             action.setContentDescription(item.name);
             action.setOnClickListener(v->{
                 dialog.dismiss();
-                if(installedNow){
-                    for(LaunchEntry e:installed)if(e.pkg.equals(item.packageName)){open(e);break;}
-                }else OfflineInstaller.install(this,item,()->refreshApps());
+                openEmbedded(item.packageName);
             });
             row.addView(action,new LinearLayout.LayoutParams(dp(95),dp(48)));
             listing.addView(row);
