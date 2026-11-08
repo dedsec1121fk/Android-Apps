@@ -118,7 +118,8 @@ def key(*names: str):
 
 def launch(package: str):
     adb("shell", "am", "force-stop", package)
-    output = adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity")
+    activity = ".HomeActivity" if package == APP_LAUNCHER else ".MainActivity"
+    output = adb("shell", "am", "start", "-W", "-n", package + "/" + activity)
     if "Status: ok" not in output:
         raise TestFailure("Launch failed: " + output[-400:])
     time.sleep(1.3)
@@ -163,6 +164,8 @@ def edit_text(new_text: str, position=0):
 
 def app_laucher_tests():
     launch(APP_LAUNCHER)
+    assert_visible("DedSec apps")
+    tap("App inspector", exact=True)
     assert_visible("Launch, inspect and manage your apps")
     assert_visible("Ελληνικά")
     screenshot("launcher-english")
@@ -329,7 +332,23 @@ def main():
             raise TestFailure("Missing preinstalled APK: " + package)
 
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if scope == "focused":
+    if scope == "home":
+        def home_checks():
+            launch(APP_LAUNCHER)
+            assert_visible("DedSec apps")
+            assert_visible("Customize")
+            assert_visible("All apps")
+            screenshot("home-launcher")
+            tap("Customize", exact=True)
+            assert_visible("Text size")
+            assert_visible("Grid columns")
+            assert_visible("Grid rows")
+            assert_visible("Set as default launcher")
+            assert_visible("Black butterfly wallpaper")
+            assert_visible("White butterfly wallpaper")
+            screenshot("home-customization")
+        case("HOME: grid, drawer, settings, wallpaper options and default role entry", home_checks)
+    elif scope == "focused":
         case("Launcher: bilingual UI, offline report and completed APK file export",
              app_laucher_tests)
         def validate_rdap():
@@ -346,7 +365,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
