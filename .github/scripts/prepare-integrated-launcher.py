@@ -234,8 +234,9 @@ def stage_all()->None:
             output.parent.mkdir(parents=True,exist_ok=True)
             with z.open(entry) as fp, output.open("wb") as dest:
                 shutil.copyfileobj(fp,dest,1024*1024)
-            if not output.read_bytes().startswith(b"\\x7fELF"):
-                raise ValueError("Unrecognized native cloudflared binary")
+            with output.open("rb") as binary:
+                if binary.read(4)!=b"\x7fELF":
+                    raise ValueError("Unrecognized native cloudflared binary")
             extracted+=1
             print(f"[EMBED] Native ButSystem tunnel code for {abi}: {size} bytes",flush=True)
     if extracted==0:
