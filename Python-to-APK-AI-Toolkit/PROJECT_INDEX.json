@@ -139,7 +139,7 @@
       "planned_apk": "APPS/AndroidAppLauncher/AndroidAppLauncher.apk",
       "build_workflow": ".github/workflows/native-bilingual-android.yml",
       "package": "com.dedsec.applauncher",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "min_sdk": 26,
       "target_sdk": 36,
       "standalone": true,
@@ -148,7 +148,7 @@
         "en",
         "el"
       ],
-      "status": "beta_debug_home_and_offline_bundle_built_verified_and_emulator_qa_passed",
+      "status": "offline_default_debug_built_signed_with_local_midnight_update_system",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -156,7 +156,7 @@
       ],
       "build_result": "success",
       "apk_signature": "v2_verified",
-      "artifact_name": "bilingual-native-android-debug",
+      "artifact_name": "dedsec-android-main-debug",
       "build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482667536",
       "physical_device_tested": false,
       "production_signed": false,
@@ -188,7 +188,7 @@
       ],
       "bundled_offline_apps": 8,
       "offline_asset_integrity": "all 8 APK signatures, package IDs, sizes and SHA-256 verified",
-      "offline_artifact_name": "dedsec-launcher-offline-bundle-debug",
+      "offline_artifact_name": "dedsec-android-main-debug",
       "offline_artifact_expiry": "2026-11-09T12:59:46Z",
       "offline_emulator_qa": {
         "run_id": 42482957022,
@@ -206,6 +206,26 @@
           "all 8 companion installs individually",
           "default HOME role accepted by user"
         ]
+      },
+      "version_code": 3,
+      "primary_build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42488919537",
+      "primary_distribution": "full_offline",
+      "lite_distribution": "manual_only_when_offline_bundle_false",
+      "updates": {
+        "public_feed": "https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/main/launcher-updates/stable.json",
+        "local_midnight_check": "best effort via Android JobScheduler",
+        "default_download_connection": "unmetered Wi-Fi",
+        "auto_download": true,
+        "verified_before_offer": [
+          "SHA-256",
+          "file length",
+          "package",
+          "version",
+          "installed signer"
+        ],
+        "install_requires_user_approval": true,
+        "publication": "manual signed stable GitHub release via publisher workflow; secrets not yet verified",
+        "no_public_update_published_yet": true
       }
     },
     "DedSecsNetwork": {
