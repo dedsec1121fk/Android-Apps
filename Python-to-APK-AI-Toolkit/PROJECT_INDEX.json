@@ -139,7 +139,7 @@
       "planned_apk": "APPS/AndroidAppLauncher/AndroidAppLauncher.apk",
       "build_workflow": ".github/workflows/native-bilingual-android.yml",
       "package": "com.dedsec.applauncher",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "min_sdk": 26,
       "target_sdk": 36,
       "standalone": true,
@@ -148,7 +148,7 @@
         "en",
         "el"
       ],
-      "status": "offline_default_debug_built_signed_with_local_midnight_update_system",
+      "status": "source_integrated_launcher_build_success_emulator_modules_pending",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -171,7 +171,7 @@
       ],
       "smoke_result": "success",
       "emulator_api_36_launch_tested": true,
-      "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676",
+      "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42499568484",
       "full_feature_interaction_tested": false,
       "focused_emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42450840897",
       "focused_emulator_checks": {
@@ -186,9 +186,9 @@
         "lite",
         "offline"
       ],
-      "bundled_offline_apps": 8,
-      "offline_asset_integrity": "all 8 APK signatures, package IDs, sizes and SHA-256 verified",
-      "offline_artifact_name": "dedsec-android-main-debug",
+      "bundled_offline_apps": 0,
+      "offline_asset_integrity": null,
+      "offline_artifact_name": null,
       "offline_artifact_expiry": "2026-11-09T12:59:46Z",
       "offline_emulator_qa": {
         "run_id": 42482957022,
@@ -207,9 +207,9 @@
           "default HOME role accepted by user"
         ]
       },
-      "version_code": 3,
-      "primary_build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42488919537",
-      "primary_distribution": "offline",
+      "version_code": 4,
+      "primary_build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42499335533",
+      "primary_distribution": "source_integrated_one_apk",
       "lite_distribution": "manual_only_when_offline_bundle_false",
       "updates": {
         "public_feed": "https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/main/launcher-updates/stable.json",
@@ -247,7 +247,19 @@
         ],
         "scope": "updater UI and feed check; signed public APK download and upgrade not yet tested"
       },
-      "production_signed_release": false
+      "production_signed_release": false,
+      "integrated_programs": 8,
+      "nested_apk_count": 0,
+      "source_language": [
+        "Java",
+        "Python 3.12"
+      ],
+      "integrated_java_files": 17,
+      "integrated_python_files": 10,
+      "installer_modules_removed": true,
+      "independent_apks_preserved": true,
+      "main_launcher_apk_bytes": 44663581,
+      "integrated_emulator_qa": "in_progress"
     },
     "DedSecsNetwork": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsNetwork",
