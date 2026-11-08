@@ -21,12 +21,22 @@ The repository is intentionally organized so an AI maintainer can understand bot
 - **Main-only:** All repository edits and commits go directly to `main`; never create branches or pull requests. Rules: `AGENTS.md`, `.github/copilot-instructions.md`, and `DedSec Project Docs/09-ai-change-checklist.json`.
 - **Historical branches:** The five former branch tips were included as merge parents in commit `abe2879400b7f2f6d1075afec640f02b3ddafae1`. All five are verified behind `main` by zero ahead commits; users may delete their remote references if not needed by outside tooling. Git commit history survives deletion.
 - **Actions:** All existing build, audit, and emulator workflows have been configured to run by manual `workflow_dispatch` only. No automatic GitHub Actions builds are needed for normal pushes.
-- **Two new bilingual native Android source projects:** `AndroidAppLauncher` and `DedSecsNetwork`. The single manual workflow `.github/workflows/native-bilingual-android.yml` builds either project or both in one job, and uploads test/debug-signed APKs (three-day retention).
+- **Two new bilingual native Android source projects:** `AndroidAppLauncher` and `DedSecsNetwork`. The single manual workflow `.github/workflows/native-bilingual-android.yml` builds either project or both in one job, and uploads debug-signed Lite APKs (2-day retention), and an optional full Offline APK (1-day retention).
 - **Status:** These two projects have verified **debug APK builds** in [manual Actions run 42359471643](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643), and passed an [Android 16 emulator startup test](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676), but remain untested on a physical device and are not production-signed. They provide selected Android-native functions, **not complete Python-script feature parity**. Previously built APKs under `APPS/` were left unchanged.
 
 </details>
 
 A separate **manual-only** API 36 emulator workflow (`.github/workflows/native-bilingual-device-smoke.yml`) downloads the exact built artifacts and validates install, activity launch and absence of immediate fatal errors. Its latest run [42359885676](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676) passed for both native apps. Interactive feature testing and persistent release signing are not complete.
+
+## DedSec Launcher v2 — actual Android HOME (Lite + Offline)
+
+The `AndroidAppLauncher` project now builds **DedSec Launcher**, a genuine Android HOME app (`MAIN + HOME + DEFAULT`) selectable under **Settings → Default apps → Home app**, or via its own **Customize → Set as default launcher** button. Its native EN/GR UI includes a searchable desktop, optional single-screen/all-apps mode or favorites plus drawer, configurable grid rows/columns, text sizes, eight distinct DedSec app icons, and the original black/white butterfly logo wallpaper presets from the official DedSec website.
+
+The **Lite** APK is small; the **Offline** APK includes all **eight companion APK installers** in one signed application: seven original `APPS/` files and the latest compiled DedSec's Network. Every included APK passed its package-name and APK signature checks, and all **311,659,714 companion APK bytes** were re-verified inside the finished offline launcher using SHA-256. **No app can be silently preinstalled by a normal unprivileged launcher:** tap any uninstalled DedSec tile and explicitly approve the standard Android package installer. The source APKs and their signing identities are preserved.
+
+- [Verified Lite and full offline build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482667536) — separate `bilingual-native-android-debug` and `dedsec-launcher-offline-bundle-debug` artifacts.
+- Offline builds are large (~312 MB) and kept **1 day** to minimize GitHub Actions storage; Lite builds are kept **2 days**. The APKs are debug-signed and not production releases. Physical-device testing remains outstanding.
+- Full details: `Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/README.md`.
 
 ## Repository map
 
@@ -168,12 +178,22 @@ The current compatibility baseline used by the Android projects in this reposito
 - **Μόνο main:** Όλες οι αλλαγές γίνονται απευθείας στο `main`, χωρίς δημιουργία νέων branches ή pull requests. Κανόνες στα `AGENTS.md`, `.github/copilot-instructions.md` και `DedSec Project Docs/09-ai-change-checklist.json`.
 - **Παλαιότερα branches:** Τα πέντε παλιά branch tips διατηρούνται ως πρόγονοι του merge commit `abe2879400b7f2f6d1075afec640f02b3ddafae1`. Επαληθεύτηκε ότι κανένα δεν είναι μπροστά από το `main`. Μπορούν να διαγραφούν από το GitHub εφόσον δεν τα χρειάζονται εξωτερικά εργαλεία, χωρίς απώλεια commit ιστορικού.
 - **Actions:** Τα υπάρχοντα build, audit και emulator workflows εκτελούνται μόνο χειροκίνητα μέσω `workflow_dispatch`, όχι αυτόματα σε push.
-- **Δύο νέα Android-native projects:** `AndroidAppLauncher` και `DedSecsNetwork`, με UI στα Ελληνικά/Αγγλικά. Με ένα χειροκίνητο workflow `.github/workflows/native-bilingual-android.yml` χτίζεις τη μία ή και τις δύο εφαρμογές στην ίδια εργασία. Τα δοκιμαστικά υπογεγραμμένα debug APK διατηρούνται τρεις ημέρες.
+- **Δύο νέα Android-native projects:** `AndroidAppLauncher` και `DedSecsNetwork`, με UI στα Ελληνικά/Αγγλικά. Με ένα χειροκίνητο workflow `.github/workflows/native-bilingual-android.yml` χτίζεις τη μία ή και τις δύο εφαρμογές στην ίδια εργασία. Τα debug APK της Lite διατηρούνται 2 ημέρες και η προαιρετική Offline 1 ημέρα.
 - **Κατάσταση:** Υπάρχει ο πηγαίος κώδικας στο `main`, αλλά **έγινε επιτυχές build των δύο debug APK και έλεγχος υπογραφής v2**, και επιτυχής [έλεγχος εκκίνησης σε Android 16 emulator](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676), αλλά δεν έχει γίνει δοκιμή σε πραγματική συσκευή. Έχει μεταφερθεί μέρος των λειτουργιών των Python scripts, όχι το σύνολό τους. Τα υπάρχοντα APK στο `APPS/` δεν άλλαξαν.
 
 </details>
 
 Ένα επιπλέον **μόνο χειροκίνητο** workflow API 36 (`.github/workflows/native-bilingual-device-smoke.yml`) εγκαθιστά τα ακριβή APK και ελέγχει την εκκίνηση και την απουσία άμεσων κρίσιμων σφαλμάτων. Το [run 42359885676](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676) πέτυχε και για τις δύο εφαρμογές. Παραμένουν ανοιχτοί οι διαδραστικοί έλεγχοι λειτουργιών και η σταθερή υπογραφή έκδοσης παραγωγής.
+
+## DedSec Launcher v2 — πραγματική αρχική Android (Lite + Offline)
+
+Το `AndroidAppLauncher` έγινε **DedSec Launcher**, πραγματικός launcher αρχικής οθόνης με `MAIN + HOME + DEFAULT`. Μπορεί να επιλεγεί στις **Ρυθμίσεις → Προεπιλεγμένες εφαρμογές → Αρχική οθόνη** ή από το κουμπί **Προσαρμογή → Ορισμός ως προεπιλεγμένη**. Διαθέτει UI στα Ελληνικά/Αγγλικά, αναζήτηση, μία αρχική με όλες τις εφαρμογές ή αρχική με αγαπημένα και συρτάρι, ρυθμιζόμενες σειρές/στήλες/μέγεθος γραμμάτων, ξεχωριστά εικονίδια DedSec και τις αυθεντικές μαύρη/λευκή ταπετσαρίες πεταλούδας.
+
+Η έκδοση **Lite** είναι ελαφριά. Η **Offline** περιέχει **οκτώ επιπλέον APK εγκατάστασης**: τα επτά αρχικά από το `APPS/` και το νεότερο DedSec's Network. Επαληθεύτηκαν τα αναγνωριστικά πακέτων και οι υπογραφές, καθώς και **311.659.714 bytes** μέσα στο τελικό APK μέσω SHA-256. **Καμία εφαρμογή δεν εγκαθίσταται αθόρυβα από κανονικό launcher**: ο χρήστης πατάει το εικονίδιο και εγκρίνει κάθε εγκατάσταση στο Android.
+
+- [Επιτυχές build Lite και Offline](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482667536) — artifacts `bilingual-native-android-debug` και `dedsec-launcher-offline-bundle-debug`.
+- Η Offline είναι περίπου **312 MB** και διατηρείται **1 ημέρα** για εξοικονόμηση GitHub Actions, η Lite **2 ημέρες**. Οι υπογραφές είναι δοκιμαστικές debug, όχι παραγωγής. Χρειάζονται δοκιμές σε φυσική συσκευή.
+- Αναλυτικές οδηγίες: `Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/README.md`.
 
 ## Δομή αποθετηρίου
 
