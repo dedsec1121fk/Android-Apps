@@ -130,8 +130,30 @@
   "latest_offline_artifact": "dedsec-launcher-offline-bundle-debug",
   "latest_offline_artifact_expiry_utc": "2026-11-09T12:59:46Z",
   "latest_lite_artifact_expiry_utc": "2026-11-10T12:59:44Z",
-  "home_ui_emulator_interactions": "in_progress; full offline run 42482957022",
+  "home_ui_emulator_interactions": "passed_on_full_offline_api36",
   "only_branch": "main",
   "new_branches_allowed": false,
-  "pull_requests_allowed": false
+  "pull_requests_allowed": false,
+  "offline_emulator_qa": {
+    "status": "passed",
+    "run_id": 42482957022,
+    "run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482957022",
+    "android_version": "16",
+    "api_level": 36,
+    "tests_passed": 2,
+    "tests_failed": 0,
+    "unverified": 0,
+    "verified": [
+      "offline APK installed and launched",
+      "HOME/DEFAULT intent filters detected",
+      "HOME grid, drawer, customization, wallpaper and default role option visible",
+      "Devices Finder bundled APK installed with standard Android confirmation"
+    ],
+    "limitations": [
+      "Only Devices Finder installation was tested end to end",
+      "Not tested on physical Android device",
+      "Not a production signed launcher",
+      "Default HOME role choice presented but not accepted on user's device"
+    ]
+  }
 }
