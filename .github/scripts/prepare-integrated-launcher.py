@@ -207,6 +207,19 @@ def stage_all()->None:
                     print(f"[EMBED] Python constraint conflict {base}: {pip_specs[base]} vs {spec}; using original first",flush=True)
                 pip_specs.setdefault(base,spec)
         print(f"[EMBED] Linked original source: {name} ({package})",flush=True)
+    # Fail before Gradle if resource source sets would define the same ID twice.
+    for locale in ("values","values-el"):
+        claimed={}
+        for file in sorted((RES/locale).glob("*.xml")):
+            resource_root=ET.parse(file).getroot()
+            for child in resource_root:
+                rid=child.attrib.get("name")
+                if not rid:continue
+                key=(child.tag,rid)
+                if key in claimed:
+                    raise ValueError(f"Duplicate Android resource {key} in {claimed[key]} and {file}")
+                claimed[key]=str(file)
+    print("[EMBED] Android resources have no conflicting IDs",flush=True)
     # Extras: these packaged resources are used by directly embedded Java WebViews.
     # A single Python runtime serves every Python-based module.
     dependencies=["implementation 'androidx.biometric:biometric:1.1.0'",
