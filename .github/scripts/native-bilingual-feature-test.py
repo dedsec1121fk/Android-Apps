@@ -362,6 +362,29 @@ def main():
             assert_visible("Set as default launcher",timeout=25)
             screenshot("home-customization")
         case("HOME: grid, drawer, settings, wallpaper options and default role entry", home_checks)
+        if os.environ.get("DEDSEC_LAUNCHER_EDITION") == "offline":
+            def install_small_companion():
+                launch(APP_LAUNCHER)
+                assert_visible("Devices Finder", timeout=20)
+                # Enable this package install source only on the disposable emulator;
+                # a real handset must grant the setting and confirm the APK itself.
+                adb("shell","appops","set",APP_LAUNCHER,"REQUEST_INSTALL_PACKAGES","allow")
+                tap("Devices Finder", exact=True)
+                assert_visible("Install Devices Finder?", timeout=18)
+                tap("Continue", exact=True)
+                assert_visible("Install", timeout=35, exact=True)
+                screenshot("offline-install-prompt")
+                tap("Install", exact=True)
+                deadline=time.monotonic()+40
+                while time.monotonic()<deadline:
+                    packages=adb("shell","pm","list","packages","com.dedsec.devicesfinder")
+                    if "com.dedsec.devicesfinder" in packages:
+                        print("[EVIDENCE] Android installed the original signed DevicesFinder APK",flush=True)
+                        return
+                    time.sleep(1)
+                raise TestFailure("Android did not install the small bundled DevicesFinder APK")
+            case("Offline edition: original signed companion installs through Android approval",
+                 install_small_companion)
     elif scope == "focused":
         case("Launcher: bilingual UI, offline report and completed APK file export",
              app_laucher_tests)
