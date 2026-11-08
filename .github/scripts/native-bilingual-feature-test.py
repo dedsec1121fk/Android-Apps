@@ -345,7 +345,30 @@ def main():
             raise TestFailure("Missing preinstalled APK: " + package)
 
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if scope == "home":
+    if scope == "updates":
+        def updater_ui():
+            launch(APP_LAUNCHER)
+            assert_visible("DedSec apps")
+            tap("Customize", exact=True)
+            assert_visible("Repository updates", timeout=18)
+            assert_visible("Automatic daily update checks (local midnight)")
+            assert_visible("Wi-Fi only: ON")
+            assert_visible("Check repository now")
+            screenshot("launcher-updates-default")
+            tap("Check repository now")
+            assert_visible("Last checked:",timeout=30)
+            screen,xml=device_snapshot()
+            if "No new version published" not in xml and "latest published" not in xml:
+                # The public feed might not be reachable inside an emulator;
+                # a clear network failure must not crash the launcher.
+                if "Update check failed" not in xml:
+                    raise TestFailure("Unexpected updater state: "+xml[-350:])
+            screenshot("launcher-repository-check")
+            jobs=adb("shell","dumpsys","jobscheduler",timeout=22,check=False)
+            if "com.dedsec.applauncher" not in jobs:
+                raise TestFailure("No launcher background update job registered")
+        case("Updater: auto midnight scheduling, Wi-Fi policy, manual public feed check and settings status",updater_ui)
+    elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
             assert_visible("DedSec apps")
@@ -402,7 +425,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'updates' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
