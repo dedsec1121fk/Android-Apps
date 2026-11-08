@@ -47,3 +47,11 @@ Install the chosen APK, open **DedSec Launcher → Customize → Set as default 
 - Emulator QA: `.github/workflows/native-bilingual-device-smoke.yml`, `.github/scripts/native-bilingual-feature-test.py`
 - Source of original wallpapers: `dedsec1121fk/dedsec1121fk.github.io`, `DedSec-Project-Website/dedsec/Assets/Images/Logos/`
 - Preserve existing APK signatures; never commit keystores, never create branches, and never enable automatic Actions triggers.
+
+## Verified Android 16 offline emulator QA (8 November 2026)
+
+[Run 42482957022](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482957022) finished **successfully: 2 passes, 0 failures** with the actual full Offline APK from [build 42482667536](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482667536). Android installed and launched DedSec Launcher, confirmed the HOME/DEFAULT intent categories, and the GUI test saw the grid, customization, wallpaper choices and default Home role button. The second test selected an uninstalled companion on the HOME screen, opened the standard user-approved Android package installer, and **installed the original signed Devices Finder APK**. Captured QA screenshots and data are in the run's `native-bilingual-feature-qa` artifact. Other bundled APK assets have signature, package, byte count and SHA-256 verification, but their installation was not tested one by one. No physical-device test and no release signing is claimed.
+
+## Επιβεβαιωμένες δοκιμές Offline σε Android 16 (8 Νοεμβρίου 2026)
+
+Το [run 42482957022](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482957022) ολοκληρώθηκε **επιτυχώς με 2 επιτυχίες, 0 αποτυχίες** χρησιμοποιώντας το πλήρες APK της [έκδοσης 42482667536](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482667536). Το Android εγκατέστησε και εκκίνησε το DedSec Launcher, επαλήθευσε τους τύπους HOME/DEFAULT και εμφάνισε το πλέγμα, την προσαρμογή, τις ταπετσαρίες και την επιλογή προεπιλεγμένης αρχικής. Στη δεύτερη δοκιμή, η εφαρμογή άνοιξε τον επίσημο εγκαταστάτη Android και **εγκατέστησε το αρχικό υπογεγραμμένο Devices Finder APK** από το ενσωματωμένο πακέτο μετά από επιβεβαίωση. Τα υπόλοιπα APK έχουν επαληθευμένες υπογραφές και SHA-256, αλλά δεν έγιναν ξεχωριστές εγκαταστάσεις για καθένα. Δεν έχει γίνει δοκιμή σε φυσική συσκευή ούτε υπογραφή παραγωγής.
