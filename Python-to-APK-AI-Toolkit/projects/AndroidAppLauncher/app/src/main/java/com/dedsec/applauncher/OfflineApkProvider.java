@@ -21,13 +21,28 @@ public final class OfflineApkProvider extends ContentProvider {
         return new Uri.Builder().scheme("content").authority(AUTHORITY)
             .appendPath("apk").appendPath(filename).build();
     }
+    static Uri uriForUpdate(String filename) {
+        return new Uri.Builder().scheme("content").authority(AUTHORITY)
+            .appendPath("updates").appendPath(filename).build();
+    }
     private File checked(Uri uri) throws FileNotFoundException {
         if(uri==null || !AUTHORITY.equals(uri.getAuthority())
             || uri.getPathSegments().size()!=2
             || !"apk".equals(uri.getPathSegments().get(0)))
             throw new FileNotFoundException("Invalid APK URI");
         String filename=uri.getPathSegments().get(1);
-        if(!filename.matches("[A-Za-z0-9_-]{1,80}\\.apk"))
+        String area=uri.getPathSegments().get(0);
+        if("updates".equals(area)){
+            if(!LauncherUpdateManager.ready(getContext())
+                || !filename.equals(LauncherUpdateManager.prefs(getContext())
+                        .getString("ready_file","")))
+                throw new FileNotFoundException("No verified launcher update");
+            File verified=LauncherUpdateManager.file(getContext(),filename);
+            if(verified==null || !verified.isFile())
+                throw new FileNotFoundException("Verified update file unavailable");
+            return verified;
+        }
+        if(!"apk".equals(area) || !filename.matches("[A-Za-z0-9_-]{1,80}\\.apk"))
             throw new FileNotFoundException("Invalid APK filename");
         File file=new File(getContext().getCacheDir(),"install-cache/"+filename);
         if(!file.isFile())throw new FileNotFoundException("APK unavailable");
