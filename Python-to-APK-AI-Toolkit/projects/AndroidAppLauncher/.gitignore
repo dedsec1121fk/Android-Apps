@@ -1,0 +1,8 @@
+# Build-only offline APK staging. Sources remain in /APPS and in the native Network project.
+app/src/offline/assets/apk/
+app/src/offline/assets/apk_inventory.tsv
+app/build/
+build/
+.gradle/
+*.jks
+*.keystore
