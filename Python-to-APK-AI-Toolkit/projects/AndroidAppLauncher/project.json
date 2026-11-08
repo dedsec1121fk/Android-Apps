@@ -1,11 +1,11 @@
 {
   "name": "DedSec Launcher",
   "package": "com.dedsec.applauncher",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "min_sdk": 26,
   "target_sdk": 36,
   "source_state": "available_on_main",
-  "apk_state": "both_lite_and_offline_debug_apks_compiled_and_signature_v2_verified",
+  "apk_state": "source_integrated_debug_built_signed_no_embedded_apks",
   "language_resources": [
     "values",
     "values-el"
@@ -26,10 +26,10 @@
   "production_signed_release": false,
   "physical_device_smoke_test": "not_yet_performed",
   "build_test_note": "Main Offline v2.1 built and APK v2 signature verified with eight embedded APKs; one 312MB artifact, one-day retention.",
-  "last_verified_build_run": 42489993980,
-  "last_verified_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42489993980",
-  "last_verified_artifact": "bilingual-native-android-debug",
-  "last_verified_artifact_expiry_utc": "2026-11-10T09:24:03Z",
+  "last_verified_build_run": 42499335533,
+  "last_verified_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42499335533",
+  "last_verified_artifact": "dedsec-android-main-debug",
+  "last_verified_artifact_expiry_utc": "2026-11-09T16:21:47Z",
   "apksigner_v2_verified": true,
   "compile_verified": true,
   "functionality_changes": [
@@ -87,32 +87,12 @@
   ],
   "request_default_role": "android.app.role.HOME",
   "editions": [
-    "offline_default",
-    "lite_explicit_opt_out"
+    "source_integrated"
   ],
-  "offline_bundle": {
-    "status": "verified",
-    "edition": "offline",
-    "bundled_apk_count": 8,
-    "bundled_apk_bytes": 311659714,
-    "offline_asset_integrity": "individual APK v2 signatures, expected package IDs, byte size and SHA-256 validated",
-    "original_source_modified": false,
-    "install_behavior": "Android consent required for each APK; no silent preinstallation",
-    "original_apks": [
-      "ButSystem",
-      "Connections",
-      "DeadMansSwitch",
-      "DedSecsServer",
-      "DevicesFinder",
-      "DigitalFootprintFinder",
-      "SimpleWebsitesCreator"
-    ],
-    "compiled_apk": "DedSecsNetwork"
-  },
+  "offline_bundle": null,
   "home_features": [
     "Android HOME/DEFAULT role support",
     "searchable installed app grid",
-    "eight installable DedSec tiles in full offline edition",
     "native app drawer or all-apps home",
     "favorites pin/unpin",
     "text size 10-20",
@@ -121,13 +101,14 @@
     "clock and date",
     "dark and light DedSec original butterfly wallpapers",
     "English/Greek UI",
-    "installed APK inspection"
+    "installed APK inspection",
+    "eight original in-package Android source Activities; no companion APK installation"
   ],
   "source_wallpapers": [
     "DedSec-Project-Website/dedsec/Assets/Images/Logos/Black Purple Butterfly Logo.jpeg",
     "DedSec-Project-Website/dedsec/Assets/Images/Logos/White Purple Butterfly Logo.jpeg"
   ],
-  "latest_offline_artifact": "dedsec-android-main-debug",
+  "latest_offline_artifact": null,
   "latest_offline_artifact_expiry_utc": "2026-11-09T14:30:17Z",
   "latest_lite_artifact_expiry_utc": "2026-11-10T12:59:44Z",
   "home_ui_emulator_interactions": "passed_on_full_offline_api36",
@@ -156,8 +137,8 @@
       "Default HOME role choice presented but not accepted on user's device"
     ]
   },
-  "version_code": 3,
-  "primary_distribution": "offline",
+  "version_code": 4,
+  "primary_distribution": "source_integrated",
   "primary_artifact": "dedsec-android-main-debug",
   "primary_build_run": 42489993980,
   "primary_build_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42489993980",
@@ -187,7 +168,8 @@
     "publishing_workflow": ".github/workflows/publish-dedsec-launcher-update.yml",
     "public_feed_currently_available": false,
     "stable_signing_secrets_required": true,
-    "limitation": "The first production-signed version cannot update ephemeral debug-signed beta builds in place"
+    "limitation": "The first production-signed version cannot update ephemeral debug-signed beta builds in place",
+    "version_source": "source-integrated APK releases, not a collection of other APK installers"
   },
   "updater_ui_emulator_qa": {
     "run_id": 42489111619,
@@ -201,5 +183,35 @@
       "manual check showed no published release"
     ],
     "scope": "updater UI and feed check; signed public APK download and upgrade not yet tested"
+  },
+  "bundled_apk_count": 0,
+  "integrated_source_modules": [
+    "DedSecsNetwork",
+    "DevicesFinder",
+    "SimpleWebsitesCreator",
+    "Connections",
+    "DedSecsServer",
+    "DigitalFootprintFinder",
+    "DeadMansSwitch",
+    "ButSystem"
+  ],
+  "integrated_source": {
+    "status": "compiled_verified",
+    "source_projects": 8,
+    "java_files": 17,
+    "python_files": 10,
+    "python_runtime": "Chaquopy 3.12",
+    "arch": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "signed_debug_apk_bytes": 44663581,
+    "nested_apk_count": 0,
+    "source_stager": ".github/scripts/prepare-integrated-launcher.py",
+    "verifier": ".github/scripts/verify-launcher-source-bundle.py",
+    "independent_standalone_apps_preserved": true,
+    "runtime_feature_parity": "not exhaustively verified; hardware and remote services require testing",
+    "emulator_run": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42499568484",
+    "emulator_status": "in_progress"
   }
 }
