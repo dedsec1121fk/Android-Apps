@@ -6,6 +6,31 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Actual integrated source modules, not embedded APKs. Runtime permissions
+         are requested by the originating module when the related feature is used. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
     <permission android:name="com.dedsec.applauncher.permission.INTERNAL_UPDATE_STATUS"
         android:protectionLevel="signature" />
     <uses-permission android:name="com.dedsec.applauncher.permission.INTERNAL_UPDATE_STATUS" />
@@ -25,7 +50,7 @@
     </queries>
     <application android:allowBackup="false"
         android:icon="@drawable/ic_launcher" android:label="@string/app_name"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme" android:usesCleartextTraffic="true">
         <activity android:name=".HomeActivity" android:exported="true"
             android:launchMode="singleTask" android:stateNotNeeded="true">
             <intent-filter>
@@ -39,6 +64,30 @@
             </intent-filter>
         </activity>
         <activity android:name=".MainActivity" android:exported="false" />
+        <!-- Each launch target is original Android Activity source, compiled into
+             com.dedsec.applauncher; no nested APK installers or external packages. -->
+        <activity android:name="com.dedsec.network.MainActivity" android:exported="false" />
+        <activity android:name="com.dedsec.devicesfinder.MainActivity" android:exported="false" />
+        <activity android:name="com.dedsec.webcreator.MainActivity" android:exported="false" />
+        <activity android:name="com.dedsec.connections.MainActivity" android:exported="false" />
+        <activity android:name="com.dedsec.server.MainActivity" android:exported="false" />
+        <activity android:name="com.dedsec.digitalfootprint.MainActivity" android:exported="false" />
+        <activity android:name="com.dedsec.deadmansswitch.MainActivity" android:exported="false" />
+        <activity android:name="com.dedsec.butsystem.MainActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <service android:name="com.dedsec.butsystem.ServerService" android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
+        <service android:name="com.dedsec.deadmansswitch.EmergencyService" android:exported="false"
+            android:foregroundServiceType="camera|microphone|location" />
+        <receiver android:name="com.dedsec.deadmansswitch.DeadSwitchWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/embedded_dead_dead_switch_widget_info" />
+        </receiver>
+
         <service android:name=".LauncherUpdateJobs"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="true" />
