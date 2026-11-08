@@ -21,6 +21,14 @@ on:
           - all
           - focused
           - home
+      launcher_edition:
+        description: Test small Lite launcher or full signed offline APK bundle
+        required: true
+        default: lite
+        type: choice
+        options:
+          - lite
+          - offline
 
 permissions:
   actions: read
@@ -49,6 +57,25 @@ jobs:
           path: /tmp/dedsec-native-apks
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ github.token }}
+
+      - name: Download full offline launcher only for offline QA
+        if: inputs.launcher_edition == 'offline'
+        uses: actions/download-artifact@v4
+        with:
+          name: dedsec-launcher-offline-bundle-debug
+          path: /tmp/dedsec-offline-edition
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify and select full offline launcher APK
+        if: inputs.launcher_edition == 'offline'
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd /tmp/dedsec-offline-edition && sha256sum -c SHA256SUMS.txt)
+          test -s /tmp/dedsec-offline-edition/DedSecLauncher-Offline-debug.apk
+          cp /tmp/dedsec-offline-edition/DedSecLauncher-Offline-debug.apk /tmp/dedsec-native-apks/AndroidAppLauncher-debug.apk
+          (cd /tmp/dedsec-native-apks && sha256sum *-debug.apk > SHA256SUMS.txt)
 
       - name: Verify downloaded APK layout
         shell: bash
@@ -85,7 +112,7 @@ jobs:
           disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash .github/scripts/native-bilingual-ci-entry.sh /tmp/dedsec-native-apks "${{ inputs.run_feature_tests }}" "${{ inputs.feature_scope }}"
+          script: bash .github/scripts/native-bilingual-ci-entry.sh /tmp/dedsec-native-apks "${{ inputs.run_feature_tests }}" "${{ inputs.feature_scope }}" "${{ inputs.launcher_edition }}"
 
       - name: Upload emulator feature QA evidence (only when requested)
         if: always() && inputs.run_feature_tests
