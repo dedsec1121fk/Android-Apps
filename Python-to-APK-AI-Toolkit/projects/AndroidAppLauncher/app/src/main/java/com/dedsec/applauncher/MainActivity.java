@@ -166,6 +166,8 @@ public final class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable e) {}
         });
         loadApps();
+        String focus=getIntent().getStringExtra("searchPackage");
+        if(focus!=null && !focus.isEmpty())search.setText(focus);
     }
 
     private int dp(int px) { return Math.round(px*getResources().getDisplayMetrics().density); }
