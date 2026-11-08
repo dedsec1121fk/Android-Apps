@@ -104,12 +104,16 @@ final class OfflineInstaller {
                 }
                 if(count!=length || !hex(sha.digest()).equalsIgnoreCase(expected[0]))
                     throw new SecurityException(activity.getString(R.string.apk_integrity_failed));
-                PackageInfo info=activity.getPackageManager().getPackageArchiveInfo(
-                    part.getAbsolutePath(),0);
-                if(info==null || !item.packageName.equals(info.packageName))
-                    throw new SecurityException(activity.getString(R.string.apk_package_mismatch));
+                // PackageManager requires a real .apk filename on some OEM systems,
+                // so verify the exact staged file after its atomic final rename.
                 if(!part.renameTo(out))
                     throw new IllegalStateException("Cannot finalize cached APK");
+                PackageInfo info=activity.getPackageManager().getPackageArchiveInfo(
+                    out.getAbsolutePath(),0);
+                if(info==null || !item.packageName.equals(info.packageName)){
+                    out.delete();
+                    throw new SecurityException(activity.getString(R.string.apk_package_mismatch));
+                }
                 activity.runOnUiThread(()->{
                     if(activity.isFinishing()||activity.isDestroyed())return;
                     busy.dismiss();
