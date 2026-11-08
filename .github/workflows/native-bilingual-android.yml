@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       application:
-        description: Choose one app or build both in one job
+        description: Choose one app or build both together
         type: choice
         required: true
         default: both
@@ -12,6 +12,11 @@ on:
           - both
           - AndroidAppLauncher
           - DedSecsNetwork
+      include_offline_bundle:
+        description: Include the 8 original signed companion APKs in a separate full offline launcher (large)
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -24,7 +29,7 @@ jobs:
   debug-apks:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -38,7 +43,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Use preinstalled runner SDK and install platform once
+      - name: Setup runner Android SDK
         shell: bash
         run: |
           set -euo pipefail
@@ -47,41 +52,66 @@ jobs:
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
 
-      - name: Setup Gradle with dependency cache
+      - name: Gradle 8.13 with cache
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
-      - name: Build, verify and checksum selected debug APKs
+      - name: Build small native APKs, optional full offline edition
         shell: bash
         env:
           SELECTED: ${{ inputs.application }}
+          FULL_OFFLINE: ${{ inputs.include_offline_bundle }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/native-apks"
-          if [[ "$SELECTED" == both ]]; then
-            apps=(AndroidAppLauncher DedSecsNetwork)
-          else
-            apps=("$SELECTED")
+          mkdir -p "$RUNNER_TEMP/native-apks" "$RUNNER_TEMP/offline-apks"
+          if [[ "$SELECTED" != "both" && "$SELECTED" != "AndroidAppLauncher" && "$SELECTED" != "DedSecsNetwork" ]]; then
+            echo "::error::Invalid application selection"
+            exit 2
           fi
-          for app in "${apps[@]}"; do
-            case "$app" in AndroidAppLauncher|DedSecsNetwork) ;; *) exit 2 ;; esac
-            root="Python-to-APK-AI-Toolkit/projects/$app"
-            test -s "$root/app/build.gradle"
-            test -s "$root/app/src/main/res/values/strings.xml"
-            test -s "$root/app/src/main/res/values-el/strings.xml"
-            gradle -p "$root" --no-daemon --max-workers=2 :app:assembleDebug
-            apk="$root/app/build/outputs/apk/debug/app-debug.apk"
-            test -s "$apk"
-            cp "$apk" "$RUNNER_TEMP/native-apks/$app-debug.apk"
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$RUNNER_TEMP/native-apks/$app-debug.apk"
-          done
+          # Network must be built before an offline launcher so its latest signed
+          # APK, and not a stale binary, can be bundled.
+          if [[ "$SELECTED" == "both" || "$SELECTED" == "DedSecsNetwork" || "$FULL_OFFLINE" == "true" ]]; then
+            network="Python-to-APK-AI-Toolkit/projects/DedSecsNetwork"
+            gradle -p "$network" --no-daemon --max-workers=2 :app:assembleDebug
+            network_apk="$network/app/build/outputs/apk/debug/app-debug.apk"
+            test -s "$network_apk"
+            cp "$network_apk" "$RUNNER_TEMP/native-apks/DedSecsNetwork-debug.apk"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$network_apk"
+          fi
+          if [[ "$SELECTED" == "both" || "$SELECTED" == "AndroidAppLauncher" ]]; then
+            launcher="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
+            gradle -p "$launcher" --no-daemon --max-workers=2 :app:assembleLiteDebug
+            lite="$launcher/app/build/outputs/apk/lite/debug/app-lite-debug.apk"
+            test -s "$lite"
+            cp "$lite" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$lite"
+            if [[ "$FULL_OFFLINE" == "true" ]]; then
+              bash .github/scripts/prepare-launcher-offline.sh "$network_apk"
+              gradle -p "$launcher" --no-daemon --max-workers=2 :app:assembleOfflineDebug
+              full="$launcher/app/build/outputs/apk/offline/debug/app-offline-debug.apk"
+              test -s "$full"
+              "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$full"
+              cp "$full" "$RUNNER_TEMP/offline-apks/DedSecLauncher-Offline-debug.apk"
+              (cd "$RUNNER_TEMP/offline-apks" && sha256sum *.apk > SHA256SUMS.txt)
+            fi
+          fi
           (cd "$RUNNER_TEMP/native-apks" && sha256sum *-debug.apk > SHA256SUMS.txt)
 
-      - name: Upload only selected APKs
+      - name: Upload small native APKs
         uses: actions/upload-artifact@v4
         with:
           name: bilingual-native-android-debug
           path: ${{ runner.temp }}/native-apks/
-          retention-days: 3
+          retention-days: 2
+          if-no-files-found: error
+
+      - name: Upload full offline launcher only when requested
+        if: inputs.include_offline_bundle && (inputs.application == 'both' || inputs.application == 'AndroidAppLauncher')
+        uses: actions/upload-artifact@v4
+        with:
+          name: dedsec-launcher-offline-bundle-debug
+          path: ${{ runner.temp }}/offline-apks/
+          retention-days: 1
+          compression-level: 0
           if-no-files-found: error
