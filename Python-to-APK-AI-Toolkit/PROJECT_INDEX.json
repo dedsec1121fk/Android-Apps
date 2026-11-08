@@ -209,7 +209,7 @@
       },
       "version_code": 3,
       "primary_build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42488919537",
-      "primary_distribution": "full_offline",
+      "primary_distribution": "offline",
       "lite_distribution": "manual_only_when_offline_bundle_false",
       "updates": {
         "public_feed": "https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/main/launcher-updates/stable.json",
@@ -226,7 +226,28 @@
         "install_requires_user_approval": true,
         "publication": "manual signed stable GitHub release via publisher workflow; secrets not yet verified",
         "no_public_update_published_yet": true
-      }
+      },
+      "last_verified_build_run": 42489993980,
+      "last_verified_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42489993980",
+      "primary_build_run": 42489993980,
+      "primary_build_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42489993980",
+      "primary_artifact": "dedsec-android-main-debug",
+      "latest_offline_artifact": "dedsec-android-main-debug",
+      "latest_offline_artifact_expiry_utc": "2026-11-09T14:30:17Z",
+      "updater_ui_emulator_qa": {
+        "run_id": 42489111619,
+        "status": "passed",
+        "android_version": "16",
+        "checks": [
+          "public stable.json parsed successfully",
+          "updater settings visible and interactive",
+          "Wi-Fi only default visible",
+          "background update job registered",
+          "manual check showed no published release"
+        ],
+        "scope": "updater UI and feed check; signed public APK download and upgrade not yet tested"
+      },
+      "production_signed_release": false
     },
     "DedSecsNetwork": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsNetwork",
