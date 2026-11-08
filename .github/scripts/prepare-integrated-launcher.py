@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Materialize eight ORIGINAL DedSec Android source projects as in-package modules.
+
+Standalone APKs remain untouched. All source is copied into generated directories
+at build-time; no APK is repackaged, embedded, extracted or installed by launcher.
+
+This stage combines one Chaquopy runtime, assigns unique Python entrypoint names,
+prefixes colliding Android resources and leaves sources in original Java packages.
+"""
+from __future__ import annotations
+import base64
+import json
+import re
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+REPO=Path(__file__).resolve().parents[2]
+PROJECTS=REPO/"Python-to-APK-AI-Toolkit/projects"
+LAUNCHER=PROJECTS/"AndroidAppLauncher/app"
+GENERATED=LAUNCHER/"generated-embedded"
+JAVA=GENERATED/"java"
+PYTHON=GENERATED/"python"
+ASSETS=GENERATED/"assets"
+RES=GENERATED/"res"
+SOURCES=[
+    ("DedSecsNetwork","net","com.dedsec.network"),
+    ("DevicesFinder","devices","com.dedsec.devicesfinder"),
+    ("SimpleWebsitesCreator","webcreator","com.dedsec.webcreator"),
+    ("Connections","connections","com.dedsec.connections"),
+    ("DedSecsServer","server","com.dedsec.server"),
+    ("DigitalFootprintFinder","footprint","com.dedsec.digitalfootprint"),
+    ("DeadMansSwitch","dead","com.dedsec.deadmansswitch"),
+    ("ButSystem","butsystem","com.dedsec.butsystem"),
+]
+
+def unpack(project:Path,name:str)->None:
+    if (project/"app/src/main/java").exists():
+        return
+    chunks=sorted(project.glob(name+"-Android-Source.zip.b64.part*"))
+    if chunks:
+        encoded=b"".join(x.read_bytes() for x in chunks)
+    else:
+        file=project/(name+"-Android-Source.zip.b64")
+        if not file.is_file():
+            raise FileNotFoundError("Source archive absent: "+name)
+        encoded=file.read_bytes()
+    import io
+    archive=zipfile.ZipFile(io.BytesIO(base64.b64decode(encoded)))
+    total=0
+    for member in archive.infolist():
+        p=Path(member.filename)
+        if p.is_absolute() or ".." in p.parts:
+            raise ValueError("Unsafe zip path "+member.filename)
+        total+=member.file_size
+        if total>75_000_000:
+            raise ValueError("Source expansion limit reached for "+name)
+        if not member.filename.startswith("app/"):
+            continue
+        output=project/p
+        if member.is_dir():
+            output.mkdir(parents=True,exist_ok=True)
+        else:
+            output.parent.mkdir(parents=True,exist_ok=True)
+            output.write_bytes(archive.read(member))
+
+def stage_resource_values(src:Path,prefix:str)->dict[str,set[str]]:
+    mapping:dict[str,set[str]]={}
+    if not src.is_dir():return mapping
+    for directory in ("values","values-el"):
+        folder=src/directory
+        if not folder.exists():continue
+        for filename in ("strings.xml",):
+            xml=folder/filename
+            if not xml.is_file():continue
+            tree=ET.parse(xml)
+            root=tree.getroot()
+            # No duplicated Android resource ids between modules or launcher.
+            names={}
+            for child in root:
+                if "name" not in child.attrib:continue
+                old=child.attrib["name"]
+                new="embedded_"+prefix+"_"+old
+                child.set("name",new)
+                names[old]=new
+                mapping.setdefault(child.tag,set()).add(old)
+            for child in root.iter():
+                if child.text:
+                    for old,new in names.items():
+                        child.text=child.text.replace("@string/"+old,"@string/"+new)
+            out=RES/directory/f"embedded_{prefix}.xml"
+            out.parent.mkdir(parents=True,exist_ok=True)
+            tree.write(out,encoding="unicode",xml_declaration=True)
+    return mapping
+
+def stage_dead_layout(src:Path,prefix:str)->None:
+    for typ,filename in [("layout","widget_dead_switch.xml"),("xml","dead_switch_widget_info.xml")]:
+        inp=src/typ/filename
+        if not inp.exists():continue
+        content=inp.read_text(encoding="utf-8")
+        for field in ("widget_help","widget_update"):
+            content=content.replace("@+id/"+field,"@+id/embedded_dead_"+field)
+            content=content.replace("@id/"+field,"@id/embedded_dead_"+field)
+        content=content.replace("@layout/widget_dead_switch","@layout/embedded_dead_widget_dead_switch")
+        content=content.replace("@drawable/dead_switch_logo","@drawable/dedsec_wall_dark")
+        content=content.replace("@string/","@string/embedded_dead_")
+        dest=RES/typ/("embedded_dead_"+filename)
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        dest.write_text(content,encoding="utf-8")
+
+def stage_all()->None:
+    if GENERATED.exists():shutil.rmtree(GENERATED)
+    for directory in (JAVA,PYTHON,ASSETS,RES):directory.mkdir(parents=True,exist_ok=True)
+    pip_specs={}
+    java_files=0
+    source_python=0
+    for name,prefix,package in SOURCES:
+        project=PROJECTS/name
+        unpack(project,name)
+        src=project/"app/src/main"
+        if not (src/"java").is_dir():
+            raise FileNotFoundError("No real Java source for "+name)
+        mapping=stage_resource_values(src/"res",prefix)
+        if name=="DeadMansSwitch":
+            stage_dead_layout(src/"res",prefix)
+            extra=RES/"values/embedded_dead_extra.xml"
+            extra.parent.mkdir(parents=True,exist_ok=True)
+            extra.write_text('<?xml version="1.0"?><resources><string name="embedded_dead_app_author">dedsec1121fk</string><string name="embedded_dead_app_version_display">1.0.0</string></resources>',encoding="utf-8")
+        if name=="ButSystem":
+            extra=RES/"values/embedded_butsystem_extra.xml"
+            extra.parent.mkdir(parents=True,exist_ok=True)
+            extra.write_text('<?xml version="1.0"?><resources><string name="embedded_butsystem_app_version_display">1.0.0</string><string name="embedded_butsystem_server_channel_name">ButSystem background server</string><string name="embedded_butsystem_server_channel_description">Local connection and server service</string></resources>',encoding="utf-8")
+        for java in (src/"java").rglob("*.java"):
+            relative=java.relative_to(src/"java")
+            content=java.read_text(encoding="utf-8")
+            # The Android application generates one R class under the launcher namespace.
+            if "import com.dedsec.applauncher.R;" not in content:
+                content=re.sub(r"(^package [^;]+;)",r"\1\nimport com.dedsec.applauncher.R;",content,count=1,flags=re.M)
+            # Unique resource IDs per formerly standalone package.
+            for kind,names in mapping.items():
+                if kind not in ("string","string-array"):continue
+                field="array" if kind=="string-array" else kind
+                for old in names:
+                    content=re.sub(r"\bR\."+field+r"\."+re.escape(old)+r"\b",
+                        "R."+field+".embedded_"+prefix+"_"+old,content)
+            if name=="DeadMansSwitch":
+                for kind,field in (("layout","widget_dead_switch"),("xml","dead_switch_widget_info"),("id","widget_help"),("id","widget_update")):
+                    content=content.replace("R."+kind+"."+field,"R."+kind+".embedded_dead_"+field)
+                content=content.replace("R.drawable.dead_switch_logo","R.drawable.dedsec_wall_dark")
+                content=content.replace("R.string.app_author","R.string.embedded_dead_app_author")
+                content=content.replace("R.string.app_version_display","R.string.embedded_dead_app_version_display")
+            if name=="ButSystem":
+                content=content.replace("R.string.app_version_display","R.string.embedded_butsystem_app_version_display")
+                content=content.replace("R.string.server_channel_name","R.string.embedded_butsystem_server_channel_name")
+                content=content.replace("R.string.server_channel_description","R.string.embedded_butsystem_server_channel_description")
+            if name in ("Connections","DedSecsServer","DigitalFootprintFinder","ButSystem"):
+                entry="embedded_"+prefix+"_android_entry"
+                content=content.replace('getModule("android_entry")','getModule("'+entry+'")')
+                # Original modules use getFilesDir() as a shared state root.
+                # Keep each module's databases and exports isolated.
+                if name in ("Connections","DedSecsServer","DigitalFootprintFinder"):
+                    content=content.replace("getFilesDir().getAbsolutePath()",
+                        'getDir("embedded_'+prefix+'",0).getAbsolutePath()')
+            destination=JAVA/relative
+            destination.parent.mkdir(parents=True,exist_ok=True)
+            destination.write_text(content,encoding="utf-8")
+            java_files+=1
+        pythonroot=src/"python"
+        if pythonroot.exists():
+            for py in pythonroot.rglob("*"):
+                if not py.is_file():continue
+                relative=py.relative_to(pythonroot)
+                if relative.name=="android_entry.py":
+                    relative=relative.with_name("embedded_"+prefix+"_android_entry.py")
+                dest=PYTHON/relative
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                if dest.exists() and dest.read_bytes()!=py.read_bytes():
+                    raise ValueError("Different Python modules collide: "+str(relative))
+                shutil.copyfile(py,dest)
+                if relative.suffix==".py":source_python+=1
+        # No APKs are ever included. Only source UI assets are copied.
+        assets=src/"assets"
+        if assets.is_dir():
+            for file in assets.rglob("*"):
+                if not file.is_file():continue
+                relative=file.relative_to(assets)
+                target=ASSETS/relative
+                target.parent.mkdir(parents=True,exist_ok=True)
+                if target.exists() and target.read_bytes()!=file.read_bytes():
+                    raise ValueError("Conflicting source UI asset "+str(relative))
+                shutil.copy2(file,target)
+        gradle=project/"app/build.gradle"
+        if gradle.exists():
+            for spec in re.findall(r'\binstall\s*["\']([^"\']+)["\']',gradle.read_text(encoding="utf-8")):
+                base=re.split(r'(?=[<>=!~])',spec)[0].strip().lower().replace("_","-")
+                if base in pip_specs and pip_specs[base]!=spec:
+                    print(f"[EMBED] Python constraint conflict {base}: {pip_specs[base]} vs {spec}; using original first",flush=True)
+                pip_specs.setdefault(base,spec)
+        print(f"[EMBED] Linked original source: {name} ({package})",flush=True)
+    # Extras: these packaged resources are used by directly embedded Java WebViews.
+    # A single Python runtime serves every Python-based module.
+    dependencies=["implementation 'androidx.biometric:biometric:1.1.0'",
+        "implementation 'androidx.core:core:1.15.0'",
+        "implementation 'androidx.lifecycle:lifecycle-service:2.8.7'",
+        "implementation 'androidx.camera:camera-core:1.4.2'",
+        "implementation 'androidx.camera:camera-camera2:1.4.2'",
+        "implementation 'androidx.camera:camera-lifecycle:1.4.2'",
+        "implementation 'androidx.camera:camera-video:1.4.2'",
+        "implementation 'info.guardianproject:tor-android:0.4.8.17.2'",
+        "implementation 'info.guardianproject:jtorctl:0.4.5.7'"]
+    gradle_lines=[
+        "// Generated from the original maintained standalone projects.",
+        "chaquopy { defaultConfig { version = '3.11'; pip {",
+    ]
+    gradle_lines.extend(f'    install "{value}"' for value in pip_specs.values())
+    gradle_lines.extend(["} } }","dependencies {",*(f"    {d}" for d in dependencies),"}"])
+    output=GENERATED/"dependencies.gradle"
+    output.write_text("\n".join(gradle_lines)+"\n",encoding="utf-8")
+    (GENERATED/"source-inventory.json").write_text(json.dumps({
+        "source_projects":[name for name,_,_ in SOURCES],
+        "java_files":java_files,"python_files":source_python,
+        "python_packages":list(pip_specs.values()),
+        "contains_apks":False
+    },indent=2)+"\n",encoding="utf-8")
+    if list(GENERATED.rglob("*.apk")):
+        raise ValueError("Embedded source bundle cannot include APK binaries")
+    print(f"[EMBED] Complete: {len(SOURCES)} original source modules, {java_files} Java, {source_python} Python scripts, {len(pip_specs)} Python dependencies; ZERO nested APK files",flush=True)
+    print(f"[EMBED] Dependencies: {list(pip_specs.values())}",flush=True)
+
+if __name__=="__main__":
+    stage_all()
