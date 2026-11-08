@@ -56,6 +56,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Python 3.11 for embedded Chaquopy modules
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Provision Android SDK once
         shell: bash
         run: |
@@ -78,33 +83,30 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/dedsec-launcher-stable.jks" -storepass "$DEDSEC_LAUNCHER_STORE_PASSWORD" -alias "$DEDSEC_LAUNCHER_KEY_ALIAS" >/dev/null
           echo "DEDSEC_LAUNCHER_KEYSTORE_FILE=$RUNNER_TEMP/dedsec-launcher-stable.jks" >> "$GITHUB_ENV"
 
-      - name: Build and validate permanently signed full Offline launcher
+      - name: Build and validate source-integrated signed launcher
         shell: bash
         run: |
           set -euo pipefail
-          network="Python-to-APK-AI-Toolkit/projects/DedSecsNetwork"
           launcher="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
-          gradle -p "$network" --no-daemon --max-workers=2 :app:assembleDebug
-          network_apk="$network/app/build/outputs/apk/debug/app-debug.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$network_apk"
-          bash .github/scripts/prepare-launcher-offline.sh "$network_apk"
-          gradle -p "$launcher" --no-daemon --max-workers=2 :app:assembleOfflineRelease
-          apk="$launcher/app/build/outputs/apk/offline/release/app-offline-release.apk"
+          python3 .github/scripts/prepare-integrated-launcher.py
+          python3 -m compileall -q "$launcher/app/generated-embedded/python"
+          gradle -p "$launcher" --no-daemon --max-workers=2 :app:assembleRelease
+          apk="$launcher/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
-          python3 .github/scripts/verify-launcher-offline-contents.py "$apk"
+          python3 .github/scripts/verify-launcher-source-bundle.py "$apk" "$launcher/app/generated-embedded/source-inventory.json"
           metadata="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep '^package:')"
           [[ "$metadata" == *"name='com.dedsec.applauncher'"* ]]
-          version_name="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$metadata")"
-          version_code="$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<< "$metadata")"
+          version_name="$(sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" <<< "$metadata")"
+          version_code="$(sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" <<< "$metadata")"
           [[ "$version_code" =~ ^[0-9]+$ ]]
-          [[ "$version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$version_name" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
           cp "$apk" "$RUNNER_TEMP/DedSecLauncher.apk"
           echo "LAUNCHER_CODE=$version_code" >> "$GITHUB_ENV"
           echo "LAUNCHER_VERSION=$version_name" >> "$GITHUB_ENV"
           echo "LAUNCHER_SHA=$(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_ENV"
           echo "LAUNCHER_BYTES=$(stat -c %s "$apk")" >> "$GITHUB_ENV"
-          echo "OFFLINE APK built and signature-verified: version $version_name"
+          echo "Verified one source-integrated launcher APK (no nested APKs): version $version_name"
 
       - name: Publish to PUBLIC GitHub Releases, then atomically publish update manifest
         shell: bash
