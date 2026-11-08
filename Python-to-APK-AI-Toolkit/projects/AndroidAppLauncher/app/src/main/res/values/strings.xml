@@ -66,4 +66,19 @@
 <string name="apk_integrity_failed">APK checksum does not match its trusted build manifest.</string>
 <string name="apk_package_mismatch">APK package identity did not match the app catalog.</string>
 <string name="tap_to_install">Tap to install</string>
+<string name="updates_heading">Repository updates</string>
+<string name="updates_auto">Automatic daily update checks (local midnight)</string>
+<string name="updates_wifi">Wi-Fi only downloads</string>
+<string name="updates_wifi_yes">Wi-Fi only: ON</string>
+<string name="updates_wifi_no">Wi-Fi only: OFF (mobile data allowed)</string>
+<string name="updates_check">Check repository now</string>
+<string name="updates_install">Install downloaded update</string>
+<string name="updates_discard">Delete downloaded update</string>
+<string name="updates_note">Checks aim for 00:00 local time. Android may delay the check for battery or network reasons; a missed day is checked when the launcher is opened. New APKs download automatically after a published release is found, but installation ALWAYS requires your approval.</string>
+<string name="update_missing">No verified update has finished downloading.</string>
+<string name="update_install">Install update</string>
+<string name="update_install_title">Install DedSec Launcher %1$s?</string>
+<string name="update_install_confirm">You choose whether to install. Android will require installation confirmation and will refuse a mismatched signing key. Your current launcher remains installed until Android approves the update.</string>
+<string name="updates_last">Update status</string>
+<string name="updates_source">Public GitHub release channel</string>
 </resources>
