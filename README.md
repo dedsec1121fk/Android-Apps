@@ -38,6 +38,12 @@ The **Lite** APK is small; the **Offline** APK includes all **eight companion AP
 - Offline builds are large (~312 MB) and kept **1 day** to minimize GitHub Actions storage; Lite builds are kept **2 days**. The APKs are debug-signed and not production releases. Physical-device testing remains outstanding.
 - Full details: `Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/README.md`.
 
+## DedSec Launcher 2.1 — Offline is primary; automatic verified updates
+
+**The full Offline launcher (eight bundled signed companion APKs) is now the DEFAULT main build on `main`.** Run [Build Bilingual Native Android Apps (manual)](https://github.com/dedsec1121fk/Android-Apps/actions/workflows/native-bilingual-android.yml) with default inputs. The single main downloadable artifact is `dedsec-android-main-debug` containing the full launcher and DedSec's Network. The older Lite edition is an explicit alternative (`include_offline_bundle=false`), not the default. [Successful main Offline build 42488919537](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42488919537).
+
+The launcher now has **repository updates** in its Customize screen. It targets **00:00 in the phone's current local timezone** for daily checks using Android's battery-friendly JobScheduler; Android can defer the actual time. After reboot or a missed day it recovers automatically. A newer published public GitHub Release APK is **downloaded automatically (Wi-Fi only by default)** using DownloadManager and SHA-256, size, APK package, version and signing-identity checks. Once verified, **Settings displays the downloaded version, localized EN/GR change notes and a separate Install button**; installing always requires user approval in Android. The public update feed lives at [launcher-updates/stable.json](https://github.com/dedsec1121fk/dedsec1121fk.github.io/blob/main/launcher-updates/stable.json), because `Android-Apps` is private and cannot be read anonymously from a phone. **No stable update is published yet**. Stable release publishing is manual via `.github/workflows/publish-dedsec-launcher-update.yml` and requires a persistent production signing key plus a write-scoped token for the public website repo. Debug-signed beta builds cannot upgrade directly to a different production key.
+
 ## Repository map
 
 - `APPS/` — finished signed Android app folders and per-app maintenance metadata.
@@ -194,6 +200,12 @@ The current compatibility baseline used by the Android projects in this reposito
 - [Επιτυχές build Lite και Offline](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42482667536) — artifacts `bilingual-native-android-debug` και `dedsec-launcher-offline-bundle-debug`.
 - Η Offline είναι περίπου **312 MB** και διατηρείται **1 ημέρα** για εξοικονόμηση GitHub Actions, η Lite **2 ημέρες**. Οι υπογραφές είναι δοκιμαστικές debug, όχι παραγωγής. Χρειάζονται δοκιμές σε φυσική συσκευή.
 - Αναλυτικές οδηγίες: `Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/README.md`.
+
+## DedSec Launcher 2.1 — βασική η Offline, ασφαλείς αυτόματες ενημερώσεις
+
+**Η πλήρης έκδοση Offline με τα οκτώ APK είναι πλέον η ΠΡΟΕΠΙΛΟΓΗ του κύριου build στο `main`.** Άνοιξε το [χειροκίνητο Android build](https://github.com/dedsec1121fk/Android-Apps/actions/workflows/native-bilingual-android.yml) με τις προεπιλογές. Το μοναδικό μεγάλο artifact ονομάζεται `dedsec-android-main-debug` και περιλαμβάνει τον Offline launcher και το DedSec's Network. Η Lite χτίζεται μόνο αν επιλεγεί ρητά `include_offline_bundle=false`. [Επιτυχές build 42488919537](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42488919537).
+
+Στην **Προσαρμογή → Ενημερώσεις αποθετηρίου** έχει προστεθεί καθημερινός έλεγχος προγραμματισμένος στις **00:00 τοπική ώρα**. Το Android μπορεί να τον καθυστερήσει λόγω μπαταρίας ή δικτύου· ο launcher αναπληρώνει χαμένους ελέγχους. Μια νέα δημοσιευμένη έκδοση από το δημόσιο GitHub Release **κατεβαίνει αυτόματα μέσω Wi-Fi από προεπιλογή** και επαληθεύονται SHA-256, μέγεθος, πακέτο, έκδοση και υπογραφή. Μόλις ολοκληρωθεί η λήψη, οι Ρυθμίσεις εμφανίζουν **ποια έκδοση κατέβηκε, τι άλλαξε στα Ελληνικά/Αγγλικά και ξεχωριστό κουμπί Εγκατάσταση**. Καμία εγκατάσταση χωρίς έγκριση. Το δημόσιο [stable.json](https://github.com/dedsec1121fk/dedsec1121fk.github.io/blob/main/launcher-updates/stable.json) παραμένει **χωρίς δημοσιευμένη ενημέρωση** μέχρι να ρυθμιστούν το μόνιμο κλειδί υπογραφής και το εξουσιοδοτημένο token δημοσίευσης. Οι προηγούμενες beta έχουν προσωρινή debug υπογραφή και δεν αναβαθμίζονται απευθείας στην πρώτη stable με διαφορετικό κλειδί.
 
 ## Δομή αποθετηρίου
 
