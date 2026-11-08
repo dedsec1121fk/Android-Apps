@@ -55,13 +55,14 @@ final class LauncherUpdateManager {
     static boolean wifiOnly(Context c) {return prefs(c).getBoolean("wifi_only",true);}
     static void enabled(Context c,boolean value) {
         prefs(c).edit().putBoolean("enabled",value).apply();
-        if(value)LauncherUpdateJobs.scheduleDaily(c);
-        else LauncherUpdateJobs.cancelChecks(c);
+        LauncherUpdateJobs.cancelChecks(c);
+        if(value)bootstrap(c);
         changed(c);
     }
     static void wifiOnly(Context c,boolean value){
         prefs(c).edit().putBoolean("wifi_only",value).apply();
-        LauncherUpdateJobs.scheduleDaily(c);
+        LauncherUpdateJobs.cancelChecks(c);
+        if(enabled(c))bootstrap(c);
         changed(c);
     }
     static boolean ready(Context c){
