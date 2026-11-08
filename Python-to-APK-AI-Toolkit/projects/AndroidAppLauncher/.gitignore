@@ -6,3 +6,6 @@ build/
 .gradle/
 *.jks
 *.keystore
+
+# Source assemblies materialized from separately maintained original projects.
+app/generated-embedded/
