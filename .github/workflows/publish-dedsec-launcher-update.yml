@@ -1,0 +1,146 @@
+name: Publish signed DedSec Launcher update (manual only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      changes_en:
+        description: English release notes (one change per line)
+        type: string
+        required: true
+      changes_el:
+        description: Greek release notes (one change per line)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-stable-launcher-publish-main
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      PUBLIC_RELEASE_TOKEN: ${{ secrets.DEDSEC_PUBLIC_RELEASE_TOKEN }}
+      KEYSTORE_B64: ${{ secrets.DEDSEC_LAUNCHER_KEYSTORE_B64 }}
+      DEDSEC_LAUNCHER_STORE_PASSWORD: ${{ secrets.DEDSEC_LAUNCHER_STORE_PASSWORD }}
+      DEDSEC_LAUNCHER_KEY_ALIAS: ${{ secrets.DEDSEC_LAUNCHER_KEY_ALIAS }}
+      DEDSEC_LAUNCHER_KEY_PASSWORD: ${{ secrets.DEDSEC_LAUNCHER_KEY_PASSWORD }}
+      CHANGES_EN: ${{ inputs.changes_en }}
+      CHANGES_EL: ${{ inputs.changes_el }}
+    steps:
+      - name: Require release credentials before any build
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in PUBLIC_RELEASE_TOKEN KEYSTORE_B64 DEDSEC_LAUNCHER_STORE_PASSWORD DEDSEC_LAUNCHER_KEY_ALIAS DEDSEC_LAUNCHER_KEY_PASSWORD; do
+            if [[ -z "$(printenv "$key")" ]]; then
+              echo "::error::Missing required repository secret: $key"
+              exit 1
+            fi
+          done
+
+      - name: Checkout main without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Provision Android SDK once
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+
+      - name: Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Stage stable keystore temporarily, never commit or upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dedsec-launcher-stable.jks"
+          chmod 600 "$RUNNER_TEMP/dedsec-launcher-stable.jks"
+          keytool -list -keystore "$RUNNER_TEMP/dedsec-launcher-stable.jks" -storepass "$DEDSEC_LAUNCHER_STORE_PASSWORD" -alias "$DEDSEC_LAUNCHER_KEY_ALIAS" >/dev/null
+          echo "DEDSEC_LAUNCHER_KEYSTORE_FILE=$RUNNER_TEMP/dedsec-launcher-stable.jks" >> "$GITHUB_ENV"
+
+      - name: Build and validate permanently signed full Offline launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          network="Python-to-APK-AI-Toolkit/projects/DedSecsNetwork"
+          launcher="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
+          gradle -p "$network" --no-daemon --max-workers=2 :app:assembleDebug
+          network_apk="$network/app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$network_apk"
+          bash .github/scripts/prepare-launcher-offline.sh "$network_apk"
+          gradle -p "$launcher" --no-daemon --max-workers=2 :app:assembleOfflineRelease
+          apk="$launcher/app/build/outputs/apk/offline/release/app-offline-release.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          python3 .github/scripts/verify-launcher-offline-contents.py "$apk"
+          metadata="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep '^package:')"
+          [[ "$metadata" == *"name='com.dedsec.applauncher'"* ]]
+          version_name="$(sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" <<< "$metadata")"
+          version_code="$(sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" <<< "$metadata")"
+          [[ "$version_code" =~ ^[0-9]+$ ]]
+          [[ "$version_name" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+          cp "$apk" "$RUNNER_TEMP/DedSecLauncher.apk"
+          echo "LAUNCHER_CODE=$version_code" >> "$GITHUB_ENV"
+          echo "LAUNCHER_VERSION=$version_name" >> "$GITHUB_ENV"
+          echo "LAUNCHER_SHA=$(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "LAUNCHER_BYTES=$(stat -c %s "$apk")" >> "$GITHUB_ENV"
+          echo "OFFLINE APK built and signature-verified: version $version_name"
+
+      - name: Publish to PUBLIC GitHub Releases, then atomically publish update manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DEDSEC_PUBLIC_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          public_repo="dedsec1121fk/dedsec1121fk.github.io"
+          tag="launcher-v$LAUNCHER_VERSION"
+          if gh release view "$tag" --repo "$public_repo" >/dev/null 2>&1; then
+            echo "::error::Release $tag already exists; increment app versionCode and versionName."
+            exit 1
+          fi
+          notes="$RUNNER_TEMP/dedsec-release-notes.md"
+          printf '## Changes (English)\n%s\n\n## Αλλαγές (Ελληνικά)\n%s\n' "$CHANGES_EN" "$CHANGES_EL" > "$notes"
+          gh release create "$tag" "$RUNNER_TEMP/DedSecLauncher.apk" --repo "$public_repo" --title "DedSec Launcher $LAUNCHER_VERSION" --notes-file "$notes" --latest
+          url="https://github.com/$public_repo/releases/download/$tag/DedSecLauncher.apk"
+          # Verify the release asset exists before telling installed launchers to download it.
+          gh release view "$tag" --repo "$public_repo" --json assets --jq '.assets[].name' | grep -Fx 'DedSecLauncher.apk'
+          manifest="$RUNNER_TEMP/stable.json"
+          jq -n --arg pkg 'com.dedsec.applauncher' --arg name "$LAUNCHER_VERSION" \
+             --arg url "$url" --arg sha "$LAUNCHER_SHA" --arg date "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+             --arg en "$CHANGES_EN" --arg el "$CHANGES_EL" \
+             --argjson code "$LAUNCHER_CODE" --argjson size "$LAUNCHER_BYTES" \
+             '{schema:1,channel:"stable",packageName:$pkg,available:true,versionCode:$code,versionName:$name,apkUrl:$url,apkSha256:$sha,apkBytes:$size,publishedAt:$date,changes_en:($en|split("\n")|map(select(length>0))),changes_el:($el|split("\n")|map(select(length>0)))}' > "$manifest"
+          path="launcher-updates/stable.json"
+          old_sha="$(gh api "repos/$public_repo/contents/$path" --jq '.sha')"
+          encoded="$(base64 -w0 "$manifest")"
+          jq -n --arg message "release(launcher): publish verified stable v$LAUNCHER_VERSION" \
+            --arg b64 "$encoded" --arg sha "$old_sha" \
+            '{message:$message,content:$b64,sha:$sha,branch:"main"}' > "$RUNNER_TEMP/manifest-update.json"
+          gh api --method PUT "repos/$public_repo/contents/$path" --input "$RUNNER_TEMP/manifest-update.json" >/dev/null
+          echo "Public APK and stable.json published successfully: $url"
+
+      - name: Destroy temporary keystore
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/dedsec-launcher-stable.jks" "$RUNNER_TEMP/manifest-update.json"
