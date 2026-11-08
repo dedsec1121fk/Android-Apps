@@ -1,19 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <package android:name="com.dedsec.network" />
+        <package android:name="com.dedsec.butsystem" />
+        <package android:name="com.dedsec.connections" />
+        <package android:name="com.dedsec.deadmansswitch" />
+        <package android:name="com.dedsec.server" />
+        <package android:name="com.dedsec.devicesfinder" />
+        <package android:name="com.dedsec.digitalfootprint" />
+        <package android:name="com.dedsec.webcreator" />
     </queries>
-    <application android:allowBackup="false" android:icon="@drawable/ic_launcher"
-        android:label="@string/app_name" android:theme="@style/AppTheme">
-        <activity android:name=".MainActivity" android:exported="true">
+    <application android:allowBackup="false"
+        android:icon="@drawable/ic_launcher" android:label="@string/app_name"
+        android:theme="@style/AppTheme">
+        <activity android:name=".HomeActivity" android:exported="true"
+            android:launchMode="singleTask" android:stateNotNeeded="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".MainActivity" android:exported="false" />
+        <provider android:name=".OfflineApkProvider"
+            android:authorities="com.dedsec.applauncher.offline"
+            android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>
