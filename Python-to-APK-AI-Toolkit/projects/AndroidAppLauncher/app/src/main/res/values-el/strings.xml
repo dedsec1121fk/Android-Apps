@@ -65,4 +65,5 @@
 <string name="storage_low">Δεν υπάρχει αρκετός διαθέσιμος χώρος για την προετοιμασία του APK.</string>
 <string name="apk_integrity_failed">Το checksum του APK δεν συμφωνεί με το αρχείο επαλήθευσης.</string>
 <string name="apk_package_mismatch">Το αναγνωριστικό πακέτου του APK δεν συμφωνεί με τον κατάλογο.</string>
+<string name="tap_to_install">Πάτησε για εγκατάσταση</string>
 </resources>
