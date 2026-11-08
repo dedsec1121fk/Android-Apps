@@ -28,7 +28,8 @@ public final class OfflineApkProvider extends ContentProvider {
     private File checked(Uri uri) throws FileNotFoundException {
         if(uri==null || !AUTHORITY.equals(uri.getAuthority())
             || uri.getPathSegments().size()!=2
-            || !"apk".equals(uri.getPathSegments().get(0)))
+            || (!"apk".equals(uri.getPathSegments().get(0))
+                && !"updates".equals(uri.getPathSegments().get(0))))
             throw new FileNotFoundException("Invalid APK URI");
         String filename=uri.getPathSegments().get(1);
         String area=uri.getPathSegments().get(0);
