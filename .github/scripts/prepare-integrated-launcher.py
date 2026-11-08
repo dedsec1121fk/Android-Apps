@@ -12,6 +12,7 @@ import base64
 import json
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -119,6 +120,13 @@ def stage_all()->None:
     for name,prefix,package in SOURCES:
         project=PROJECTS/name
         unpack(project,name)
+        if name in ("Connections","DedSecsServer","DevicesFinder",
+                    "DigitalFootprintFinder","SimpleWebsitesCreator"):
+            subprocess.run([
+                sys.executable,
+                str(REPO/".github/scripts/polish-standalone-android.py"),
+                str(project),name
+            ],check=True)
         src=project/"app/src/main"
         if not (src/"java").is_dir():
             raise FileNotFoundError("No real Java source for "+name)
