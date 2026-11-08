@@ -171,7 +171,7 @@
       ],
       "smoke_result": "success",
       "emulator_api_36_launch_tested": true,
-      "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42499568484",
+      "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42500140253",
       "full_feature_interaction_tested": false,
       "focused_emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42450840897",
       "focused_emulator_checks": {
@@ -208,7 +208,7 @@
         ]
       },
       "version_code": 4,
-      "primary_build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42499335533",
+      "primary_build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42500521097",
       "primary_distribution": "source_integrated_one_apk",
       "lite_distribution": "manual_only_when_offline_bundle_false",
       "updates": {
@@ -258,8 +258,13 @@
       "integrated_python_files": 10,
       "installer_modules_removed": true,
       "independent_apks_preserved": true,
-      "main_launcher_apk_bytes": 44663581,
-      "integrated_emulator_qa": "in_progress"
+      "main_launcher_apk_bytes": 66814960,
+      "integrated_emulator_qa": "in_progress",
+      "source_native_libraries": [
+        "original ButSystem libcloudflared.so arm64-v8a",
+        "original ButSystem libcloudflared.so x86_64"
+      ],
+      "standalone_apps_available_separately": true
     },
     "DedSecsNetwork": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsNetwork",
