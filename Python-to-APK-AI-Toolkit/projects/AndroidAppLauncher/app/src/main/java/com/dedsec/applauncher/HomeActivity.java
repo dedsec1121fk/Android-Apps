@@ -247,11 +247,19 @@ public final class HomeActivity extends Activity {
         int tileHeight=clamp(available/rows,dp(65),dp(136));
         tile.setMinimumHeight(tileHeight);
         tile.setPadding(dp(3),dp(3),dp(3),dp(6));
-        ImageView icon=new ImageView(this);
-        icon.setImageDrawable(entry.icon);
-        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        // DedSec companions always keep their own clearly distinct launcher icon,
+        // regardless of the icon embedded in older signed APKs.
+        DedSecCatalog.Item companion=DedSecCatalog.byPackage(entry.pkg);
         int iconDp=clamp(tileHeight/2,dp(36),dp(58));
-        tile.addView(icon,new LinearLayout.LayoutParams(iconDp,iconDp));
+        if(companion!=null){
+            tile.addView(new DedSecIconView(this,companion.iconId,companion.accent),
+                new LinearLayout.LayoutParams(iconDp,iconDp));
+        }else{
+            ImageView icon=new ImageView(this);
+            icon.setImageDrawable(entry.icon);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            tile.addView(icon,new LinearLayout.LayoutParams(iconDp,iconDp));
+        }
         TextView title=text(entry.label,labelSize,true);
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
