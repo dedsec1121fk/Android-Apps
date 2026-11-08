@@ -1,0 +1,41 @@
+name: Inspect source for embedded launcher modules (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Extract original source inventories without building APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in Connections DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator DeadMansSwitch; do
+            dir="Python-to-APK-AI-Toolkit/projects/$app"
+            if [[ -f "$dir/$app-Android-Source.zip.b64" ]]; then
+              base64 -d "$dir/$app-Android-Source.zip.b64" > "/tmp/$app.zip"
+            else
+              cat "$dir/$app-Android-Source.zip.b64.part"* | base64 -d > "/tmp/$app.zip"
+            fi
+            echo "=== SOURCE APP: $app ==="
+            unzip -Z1 "/tmp/$app.zip" | grep -E 'app/(build.gradle|src/main/(AndroidManifest.xml|java/|python/|assets/|res/))' | head -100
+            unzip -q -o "/tmp/$app.zip" -d "$dir"
+            echo "=== DEPENDENCIES: $app ==="
+            grep -E 'plugins|chaquo|implementation |pip|applicationId|namespace|abiFilters' "$dir/app/build.gradle" | head -50 || true
+            echo "=== JAVA PACKAGES AND CLASSES: $app ==="
+            grep -R -h -E '^(package |public (final )?class |class )' "$dir/app/src/main/java" | head -35 || true
+            echo "=== PYTHON FILES AND SIZES: $app ==="
+            find "$dir/app/src/main/python" -type f -name '*.py' -printf '%P %s bytes\n' 2>/dev/null | head -35 || true
+          done
+          echo "=== BUTSYSTEM SOURCE ==="
+          find Python-to-APK-AI-Toolkit/projects/ButSystem/app/src/main/python -type f -name '*.py' -printf '%P %s bytes\n' | head -40
