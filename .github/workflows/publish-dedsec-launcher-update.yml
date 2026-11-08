@@ -95,10 +95,10 @@ jobs:
           python3 .github/scripts/verify-launcher-offline-contents.py "$apk"
           metadata="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep '^package:')"
           [[ "$metadata" == *"name='com.dedsec.applauncher'"* ]]
-          version_name="$(sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" <<< "$metadata")"
-          version_code="$(sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" <<< "$metadata")"
+          version_name="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$metadata")"
+          version_code="$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<< "$metadata")"
           [[ "$version_code" =~ ^[0-9]+$ ]]
-          [[ "$version_name" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+          [[ "$version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           cp "$apk" "$RUNNER_TEMP/DedSecLauncher.apk"
           echo "LAUNCHER_CODE=$version_code" >> "$GITHUB_ENV"
           echo "LAUNCHER_VERSION=$version_name" >> "$GITHUB_ENV"
