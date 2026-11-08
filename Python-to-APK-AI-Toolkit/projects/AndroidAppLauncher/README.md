@@ -1,3 +1,27 @@
+# DedSec Launcher v2.2 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## English — Current architecture
+
+**The Launcher is now a single Android package containing code from eight original DedSec programs, not eight APK installers.** The seven existing signed standalone APKs remain separately available under `APPS/<app>/<app>.apk` and DedSec's Network still builds its own APK from its original native project. No standalone Android app is deleted or repackaged.
+
+The launcher build uses `.github/scripts/prepare-integrated-launcher.py` to expand the original source archives and integrate **17 Java classes and 10 Python sources** across DedSec's Network, ButSystem, Connections, Dead Man's Switch, DedSec's Server, Devices Finder, Digital Footprint Finder and Simple Websites Creator. It reuses the existing standalone source-polishing script for the five archived-source projects, assigns unique Python entrypoints to avoid collisions, namespaces Android resources and uses **one shared Chaquopy Python 3.12 runtime**. The native Java Activity of each program is registered as a private in-package Activity. Home tiles and the DedSec app catalog start that Activity directly, without Android APK installation.
+
+**Separate APKs:** Existing independent release assets remain available through each original app's workflow/repository directory. The combined workflow `.github/workflows/native-bilingual-android.yml` builds the unified Launcher and a separate DedSec's Network debug APK; they appear as different files in the `dedsec-android-main-debug` artifact. No APK files are copied into the Launcher build. The test `.github/scripts/verify-launcher-source-bundle.py` rejects any nested `*.apk` asset in the finished launcher.
+
+**Compatibility and limits:** This unified runtime targets 64-bit ARM and x86_64 (emulator), Android API 26+. Original programs may require different permissions, Python libraries and background services, so every integrated module requires separate on-device acceptance tests. Sharing an Android package changes application data directories: standalone-app data is **not** migrated automatically. ButSystem's external tunnel/Tor binaries and Dead Man's Switch safety-sensitive capture/SMS functions must not be assumed production-ready in the combined Launcher without dedicated tests. Earlier v2.1 APK-inside-launcher instructions below are retained for historical reference only; they no longer describe the current build. Automated signed repository updates continue to use the public feed and will need a permanent production signing identity.
+
+## Ελληνικά — Τρέχουσα αρχιτεκτονική
+
+Ο **DedSec Launcher πλέον περιλαμβάνει τον κώδικα οκτώ εφαρμογών**, όχι τους ξεχωριστούς εγκαταστάτες APK. Τα επτά υπάρχοντα αυτόνομα, υπογεγραμμένα APK παραμένουν στα `APPS/`, ενώ το DedSec's Network εξακολουθεί να χτίζεται ως ξεχωριστό APK. Δεν αλλάζουν ή καταργούνται τα αρχικά αυτόνομα προγράμματα.
+
+Το νέο build ενσωματώνει τον πραγματικό **πηγαίο κώδικα Java/Python** των οκτώ προγραμμάτων, χρησιμοποιεί κοινό Chaquopy Python 3.12, χωριστά Python entrypoints για αποφυγή σύγκρουσης, διακριτούς πόρους Android και ξεχωριστά εικονίδια. Πατώντας το εικονίδιο στον launcher, ανοίγει απευθείας η εσωτερική Activity του εργαλείου — **δεν γίνεται εγκατάσταση άλλου APK**.
+
+**Συντήρηση:** Εκτέλεση του `.github/scripts/prepare-integrated-launcher.py` πριν από το Gradle. Το χειροκίνητο `native-bilingual-android.yml` δημιουργεί τον Launcher και το αυτόνομο DedSec's Network ως ξεχωριστά αρχεία. Ο έλεγχος `verify-launcher-source-bundle.py` απορρίπτει κάθε APK ενσωματωμένο μέσα στον Launcher. Το κύριο αποθετήριο παραμένει στο `main` μόνο.
+
+**Σημαντικοί περιορισμοί:** Υποστήριξη Android 8+ σε 64-bit ARM και x86_64. Τα δεδομένα των ξεχωριστών εγκαταστάσεων **δεν μεταφέρονται αυτόματα** στο εσωτερικό του Launcher. Η ενσωμάτωση πραγματικών υπηρεσιών Python/Tor και οι λειτουργίες έκτακτης ανάγκης, κάμερας, μικροφώνου και SMS απαιτούν ουσιαστικές δοκιμές σε φυσική συσκευή πριν θεωρηθούν πλήρως αξιόπιστες. Οι παλιές πληροφορίες v2.1 που ακολουθούν είναι ιστορικές, όχι οι οδηγίες της νέας έκδοσης.
+
+---
+
 # DedSec Launcher — native HOME / Αρχική οθόνη Android
 
 ## English
