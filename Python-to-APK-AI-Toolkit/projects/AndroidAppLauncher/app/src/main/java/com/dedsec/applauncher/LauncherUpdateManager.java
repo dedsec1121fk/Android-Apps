@@ -1,0 +1,411 @@
+package com.dedsec.applauncher;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.os.StatFs;
+import android.provider.Settings;
+import android.util.Log;
+import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.LocalDate;
+import java.util.Locale;
+
+/**
+ * Private GitHub source repo cannot be fetched by anonymous Android clients.
+ * Read this tiny, publicly readable manifest from the user's public website
+ * repository; APK release assets are served by that same public GitHub repo.
+ *
+ * No tokens/keys/passwords are shipped in the APK. No silent installs.
+ */
+final class LauncherUpdateManager {
+    static final String PREF="launcher_updates";
+    static final String FEED="https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/main/launcher-updates/stable.json";
+    static final String RELEASE_PREFIX="https://github.com/dedsec1121fk/dedsec1121fk.github.io/releases/download/";
+    static final String STATUS_ACTION="com.dedsec.applauncher.UPDATE_STATUS";
+    static final String STATUS_PERMISSION="com.dedsec.applauncher.permission.INTERNAL_UPDATE_STATUS";
+    private static final String TAG="DedSecUpdates";
+    private static final int MAX_METADATA=32768;
+    private static final long MIN_BYTES=30000L, MAX_BYTES=800L*1024*1024;
+
+    private LauncherUpdateManager(){}
+
+    static SharedPreferences prefs(Context c) {
+        return c.getApplicationContext().getSharedPreferences(PREF,Context.MODE_PRIVATE);
+    }
+    static boolean enabled(Context c) {return prefs(c).getBoolean("enabled",true);}
+    static boolean wifiOnly(Context c) {return prefs(c).getBoolean("wifi_only",true);}
+    static void enabled(Context c,boolean value) {
+        prefs(c).edit().putBoolean("enabled",value).apply();
+        if(value)LauncherUpdateJobs.scheduleDaily(c);
+        else LauncherUpdateJobs.cancelChecks(c);
+        changed(c);
+    }
+    static void wifiOnly(Context c,boolean value){
+        prefs(c).edit().putBoolean("wifi_only",value).apply();
+        LauncherUpdateJobs.scheduleDaily(c);
+        changed(c);
+    }
+    static boolean ready(Context c){
+        SharedPreferences p=prefs(c);
+        String name=p.getString("ready_file","");
+        if(name.isEmpty() || !p.getBoolean("ready",false))return false;
+        File f=file(c,name);
+        return f!=null && f.isFile() && f.length()==p.getLong("ready_size",-1);
+    }
+    static void bootstrap(Context c) {
+        if(!enabled(c))return;
+        LauncherUpdateJobs.scheduleDaily(c);
+        String today=LocalDate.now().toString();
+        if(!today.equals(prefs(c).getString("last_day",""))) {
+            LauncherUpdateJobs.checkSoon(c);
+        }
+        recoverDownload(c);
+    }
+    static void checkManually(Activity a,Runnable completion) {
+        new Thread(()->{
+            checkOnce(a.getApplicationContext(),true);
+            if(completion!=null)a.runOnUiThread(completion);
+        },"dedsec-update-manual-check").start();
+    }
+    static String describe(Context c) {
+        SharedPreferences p=prefs(c);
+        String status=p.getString("state","not_checked");
+        boolean greek=isGreek(c);
+        String date=p.getString("last_checked","");
+        String prefix=greek?"Τελευταίος έλεγχος: ":"Last checked: ";
+        String result;
+        if(ready(c)){
+            result=(greek?"Έτοιμη για εγκατάσταση: ":"Downloaded, ready to install: ")
+                +p.getString("ready_name","");
+        }else if("downloading".equals(status)){
+            result=greek?"Η ενημέρωση κατεβαίνει στο παρασκήνιο.":"Update downloading in background.";
+        }else if("checking".equals(status)){
+            result=greek?"Έλεγχος ενημερώσεων…":"Checking for updates…";
+        }else if("no_release".equals(status)){
+            result=greek?"Δεν έχει δημοσιευτεί νεότερη έκδοση στο δημόσιο κανάλι.":"No new version published to the public channel.";
+        }else if("up_to_date".equals(status)){
+            result=greek?"Έχεις την πιο πρόσφατη έκδοση.":"You are on the latest published version.";
+        }else if("failed".equals(status)){
+            result=(greek?"Αποτυχία ενημέρωσης: ":"Update check failed: ")
+                +p.getString("error","Unknown");
+        }else{
+            result=greek?"Ο αυτόματος έλεγχος δεν έχει εκτελεστεί ακόμη.":"No update check completed yet.";
+        }
+        return result+(date.isEmpty()?"":"\n"+prefix+date);
+    }
+    static String changelog(Context c) {
+        SharedPreferences p=prefs(c);
+        if(!ready(c))return "";
+        boolean greek=isGreek(c);
+        String text=p.getString(greek?"ready_changes_el":"ready_changes_en","");
+        if(text.isEmpty())text=p.getString(greek?"ready_changes_en":"ready_changes_el","");
+        return (greek?"Αλλαγές νέας έκδοσης:\n":"What's new:\n")+text;
+    }
+    static void changed(Context c) {
+        // Explicit package and signature permission prevent unrelated third-party
+        // applications from spoofing trusted updater UI state changes.
+        Intent i=new Intent(STATUS_ACTION).setPackage(c.getPackageName());
+        c.sendBroadcast(i,STATUS_PERMISSION);
+    }
+    static boolean isGreek(Context c) {
+        return "el".equals(c.getResources().getConfiguration().getLocales().get(0).getLanguage());
+    }
+
+    static void checkOnce(Context c,boolean manual) {
+        if(!enabled(c) && !manual)return;
+        SharedPreferences p=prefs(c);
+        p.edit().putString("state","checking").apply();
+        changed(c);
+        try{
+            JSONObject m=fetchManifest();
+            int candidate=m.getInt("versionCode");
+            String name=m.optString("versionName","");
+            long ownVersion=installedVersion(c);
+            p.edit().putString("last_day",LocalDate.now().toString())
+                .putString("last_checked",java.time.ZonedDateTime.now().toString())
+                .remove("error").apply();
+            if(!m.optBoolean("available",false) || candidate<=0) {
+                p.edit().putString("state","no_release").apply();
+                return;
+            }
+            if(candidate<=ownVersion){
+                p.edit().putString("state","up_to_date").apply();
+                return;
+            }
+            if(ready(c) && p.getInt("ready_version",0)>=candidate){
+                p.edit().putString("state","ready").apply();
+                return;
+            }
+            if(p.getLong("download_id",-1)>=0 && p.getInt("pending_version",0)>=candidate){
+                p.edit().putString("state","downloading").apply();
+                recoverDownload(c);
+                return;
+            }
+            String url=m.getString("apkUrl");
+            String digest=m.getString("apkSha256").toLowerCase(Locale.ROOT);
+            long bytes=m.getLong("apkBytes");
+            if(!url.startsWith(RELEASE_PREFIX) || url.contains("..")
+                || !url.endsWith(".apk") || !digest.matches("[a-f0-9]{64}")
+                || bytes<MIN_BYTES || bytes>MAX_BYTES
+                || !c.getPackageName().equals(m.getString("packageName"))
+                || m.getInt("schema")!=1 || !"stable".equals(m.getString("channel")))
+                throw new SecurityException("Update manifest did not pass validation");
+            String safeName="DedSecLauncher-v"+candidate+".apk";
+            File target=file(c,safeName);
+            if(target==null)throw new IllegalStateException("App download storage unavailable");
+            File dir=target.getParentFile();
+            if(!dir.exists()&&!dir.mkdirs())throw new IllegalStateException("Unable to prepare download folder");
+            StatFs space=new StatFs(dir.getAbsolutePath());
+            if(space.getAvailableBytes()<bytes+32L*1024*1024)
+                throw new IllegalStateException("Not enough storage for offline launcher update");
+            if(target.exists()&&!target.delete())
+                throw new IllegalStateException("Unable to replace pending download");
+            String notesEn=notes(m.optJSONArray("changes_en"));
+            String notesEl=notes(m.optJSONArray("changes_el"));
+            DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url))
+                .setTitle("DedSec Launcher "+name)
+                .setDescription("Verified offline launcher update; installation requires approval")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(!wifiOnly(c))
+                .setAllowedOverRoaming(false)
+                .setDestinationInExternalFilesDir(c,Environment.DIRECTORY_DOWNLOADS,
+                    "launcher-updates/"+safeName);
+            DownloadManager manager=(DownloadManager)c.getSystemService(Context.DOWNLOAD_SERVICE);
+            if(manager==null)throw new IllegalStateException("Android DownloadManager unavailable");
+            long id=manager.enqueue(request);
+            p.edit().putLong("download_id",id)
+                .putInt("pending_version",candidate)
+                .putString("pending_name",name)
+                .putString("pending_file",safeName)
+                .putString("pending_sha",digest)
+                .putLong("pending_bytes",bytes)
+                .putString("pending_changes_en",notesEn)
+                .putString("pending_changes_el",notesEl)
+                .putString("state","downloading").apply();
+            Log.i(TAG,"Queued version "+candidate+" using Android DownloadManager");
+        }catch(Exception e){
+            p.edit().putString("state","failed")
+                .putString("error",e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())
+                .putString("last_day",LocalDate.now().toString())
+                .putString("last_checked",java.time.ZonedDateTime.now().toString())
+                .apply();
+            Log.w(TAG,"Update check unavailable",e);
+        }finally{changed(c);}
+    }
+
+    private static JSONObject fetchManifest() throws Exception{
+        URL url=new URL(FEED);
+        HttpURLConnection connection=(HttpURLConnection)url.openConnection();
+        connection.setConnectTimeout(7000);
+        connection.setReadTimeout(7000);
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestProperty("Accept","application/json");
+        connection.setRequestProperty("User-Agent","DedSecLauncherAndroid/2.1");
+        try{
+            if(connection.getResponseCode()!=200)
+                throw new IllegalStateException("Update feed HTTP "+connection.getResponseCode());
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            try(InputStream in=connection.getInputStream()){
+                byte[] block=new byte[4096];
+                int count;
+                while((count=in.read(block))!=-1){
+                    if(out.size()+count>MAX_METADATA)
+                        throw new SecurityException("Update feed exceeds the size limit");
+                    out.write(block,0,count);
+                }
+            }
+            return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
+        }finally{connection.disconnect();}
+    }
+
+    private static long installedVersion(Context c)throws Exception{
+        PackageInfo p=c.getPackageManager().getPackageInfo(c.getPackageName(),0);
+        return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;
+    }
+    private static String notes(JSONArray array){
+        if(array==null)return "";
+        StringBuilder b=new StringBuilder();
+        for(int i=0;i<Math.min(array.length(),16);i++){
+            String line=array.optString(i,"").trim().replace("\n"," ");
+            if(line.length()>240)line=line.substring(0,240);
+            if(!line.isEmpty())b.append("• ").append(line).append("\n");
+        }
+        return b.toString().trim();
+    }
+    static File file(Context c,String name) {
+        if(name==null || !name.matches("DedSecLauncher-v[0-9]{1,10}\\.apk"))return null;
+        File root=c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if(root==null)return null;
+        return new File(root,"launcher-updates/"+name);
+    }
+
+    static void recoverDownload(Context c){
+        SharedPreferences p=prefs(c);
+        long id=p.getLong("download_id",-1);
+        if(id<0)return;
+        DownloadManager dm=(DownloadManager)c.getSystemService(Context.DOWNLOAD_SERVICE);
+        if(dm==null)return;
+        try(android.database.Cursor cursor=dm.query(new DownloadManager.Query().setFilterById(id))){
+            if(cursor==null||!cursor.moveToFirst())return;
+            int state=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            if(state==DownloadManager.STATUS_SUCCESSFUL || state==DownloadManager.STATUS_FAILED)
+                LauncherUpdateJobs.scheduleVerification(c);
+        }catch(Exception e){Log.w(TAG,"Unable to query download state",e);}
+    }
+    static void verifyDownload(Context c){
+        SharedPreferences p=prefs(c);
+        long id=p.getLong("download_id",-1);
+        if(id<0)return;
+        DownloadManager manager=(DownloadManager)c.getSystemService(Context.DOWNLOAD_SERVICE);
+        if(manager==null)return;
+        try(android.database.Cursor result=manager.query(new DownloadManager.Query().setFilterById(id))){
+            if(result==null || !result.moveToFirst())
+                throw new IllegalStateException("Pending APK download no longer exists");
+            int state=result.getInt(result.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            if(state==DownloadManager.STATUS_PENDING || state==DownloadManager.STATUS_RUNNING
+                || state==DownloadManager.STATUS_PAUSED)return;
+            if(state!=DownloadManager.STATUS_SUCCESSFUL)
+                throw new IllegalStateException("Android download did not complete");
+        }catch(Exception error){
+            downloadError(c,error);return;
+        }
+        File downloaded=file(c,p.getString("pending_file",""));
+        try{
+            if(downloaded==null || !downloaded.isFile()
+                || downloaded.length()!=p.getLong("pending_bytes",-1))
+                throw new SecurityException("Downloaded APK has an invalid length");
+            MessageDigest md=MessageDigest.getInstance("SHA-256");
+            try(InputStream in=new FileInputStream(downloaded)){
+                byte[] buffer=new byte[1024*1024];
+                int count;
+                while((count=in.read(buffer))!=-1)md.update(buffer,0,count);
+            }
+            if(!hex(md.digest()).equalsIgnoreCase(p.getString("pending_sha","")))
+                throw new SecurityException("Downloaded APK checksum mismatch");
+            int flags=Build.VERSION.SDK_INT>=28?
+                PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
+            PackageManager pm=c.getPackageManager();
+            PackageInfo proposed=pm.getPackageArchiveInfo(downloaded.getAbsolutePath(),flags);
+            PackageInfo current=pm.getPackageInfo(c.getPackageName(),flags);
+            if(proposed==null || !c.getPackageName().equals(proposed.packageName))
+                throw new SecurityException("Downloaded APK package mismatch");
+            long candidate=Build.VERSION.SDK_INT>=28?
+                proposed.getLongVersionCode():proposed.versionCode;
+            if(candidate!=p.getInt("pending_version",0)
+                || candidate<=installedVersion(c))
+                throw new SecurityException("Downloaded APK version is not newer");
+            if(!certificateHash(proposed).equals(certificateHash(current)))
+                throw new SecurityException("Different APK signing key; a stable production signing certificate is required");
+            p.edit().putBoolean("ready",true)
+                .putString("ready_file",p.getString("pending_file",""))
+                .putString("ready_name",p.getString("pending_name",""))
+                .putInt("ready_version",p.getInt("pending_version",0))
+                .putLong("ready_size",p.getLong("pending_bytes",-1))
+                .putString("ready_sha",p.getString("pending_sha",""))
+                .putString("ready_changes_en",p.getString("pending_changes_en",""))
+                .putString("ready_changes_el",p.getString("pending_changes_el",""))
+                .putString("state","ready").remove("download_id").apply();
+            changed(c);
+        }catch(Exception e){downloadError(c,e);}
+    }
+    private static String certificateHash(PackageInfo p)throws Exception{
+        Signature[] signatures;
+        if(Build.VERSION.SDK_INT>=28 && p.signingInfo!=null)
+            signatures=p.signingInfo.getApkContentsSigners();
+        else signatures=p.signatures;
+        if(signatures==null || signatures.length!=1)
+            throw new SecurityException("A single verifiable signing certificate is required");
+        return hex(MessageDigest.getInstance("SHA-256").digest(signatures[0].toByteArray()));
+    }
+    private static String hex(byte[] data){
+        StringBuilder b=new StringBuilder(data.length*2);
+        for(byte value:data)b.append(String.format(Locale.ROOT,"%02x",value&255));
+        return b.toString();
+    }
+    private static void downloadError(Context c,Exception error){
+        SharedPreferences p=prefs(c);
+        File bad=file(c,p.getString("pending_file",""));
+        if(bad!=null && bad.exists())bad.delete();
+        p.edit().remove("download_id").putString("state","failed")
+            .putString("error",error.getMessage()==null?error.toString():error.getMessage())
+            .apply();
+        changed(c);
+        Log.w(TAG,"Downloaded update rejected",error);
+    }
+    static void discard(Context c){
+        SharedPreferences p=prefs(c);
+        File f=file(c,p.getString("ready_file",""));
+        if(f!=null)f.delete();
+        p.edit().putBoolean("ready",false).remove("ready_file").remove("ready_name")
+            .remove("ready_changes_en").remove("ready_changes_el").putString("state","not_checked").apply();
+        changed(c);
+    }
+    static void install(Activity activity) {
+        if(!ready(activity)){
+            Toast.makeText(activity,R.string.update_missing,Toast.LENGTH_LONG).show();return;
+        }
+        if(Build.VERSION.SDK_INT>=26 && !activity.getPackageManager().canRequestPackageInstalls()){
+            new AlertDialog.Builder(activity).setTitle(R.string.update_install)
+                .setMessage(R.string.install_permission_info)
+                .setPositiveButton(R.string.open_settings,(d,w)->activity.startActivity(
+                    new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:"+activity.getPackageName()))))
+                .setNegativeButton(android.R.string.cancel,null).show();
+            return;
+        }
+        String title=prefs(activity).getString("ready_name","");
+        new AlertDialog.Builder(activity)
+            .setTitle(activity.getString(R.string.update_install_title,title))
+            .setMessage(R.string.update_install_confirm)
+            .setPositiveButton(R.string.update_install,(d,w)->{
+                new Thread(()->{
+                    // Recheck downloaded file contents immediately before granting it to the installer.
+                    SharedPreferences p=prefs(activity);
+                    File apk=file(activity,p.getString("ready_file",""));
+                    try {
+                        if(apk==null || !apk.isFile()
+                            || apk.length()!=p.getLong("ready_size",-1))
+                            throw new SecurityException("APK no longer matches downloaded update");
+                        MessageDigest md=MessageDigest.getInstance("SHA-256");
+                        try(InputStream in=new FileInputStream(apk)){
+                            byte[] buf=new byte[1024*1024];
+                            int n;while((n=in.read(buf))!=-1)md.update(buf,0,n);
+                        }
+                        if(!hex(md.digest()).equalsIgnoreCase(p.getString("ready_sha","")))
+                            throw new SecurityException("APK integrity failed before installation");
+                        activity.runOnUiThread(()->{
+                            Intent i=new Intent(Intent.ACTION_VIEW);
+                            i.setDataAndType(OfflineApkProvider.uriForUpdate(apk.getName()),
+                                "application/vnd.android.package-archive");
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            try{activity.startActivity(i);}
+                            catch(Exception e){Toast.makeText(activity,e.toString(),Toast.LENGTH_LONG).show();}
+                        });
+                    }catch(Exception e){
+                        activity.runOnUiThread(()->Toast.makeText(activity,
+                            e.getMessage(),Toast.LENGTH_LONG).show());
+                    }
+                },"dedsec-update-install-check").start();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+}
