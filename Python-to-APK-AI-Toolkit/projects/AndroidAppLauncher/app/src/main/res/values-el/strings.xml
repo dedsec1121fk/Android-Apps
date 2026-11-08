@@ -66,4 +66,19 @@
 <string name="apk_integrity_failed">Το checksum του APK δεν συμφωνεί με το αρχείο επαλήθευσης.</string>
 <string name="apk_package_mismatch">Το αναγνωριστικό πακέτου του APK δεν συμφωνεί με τον κατάλογο.</string>
 <string name="tap_to_install">Πάτησε για εγκατάσταση</string>
+<string name="updates_heading">Ενημερώσεις αποθετηρίου</string>
+<string name="updates_auto">Αυτόματος καθημερινός έλεγχος (τοπικά μεσάνυχτα)</string>
+<string name="updates_wifi">Λήψεις μόνο από Wi-Fi</string>
+<string name="updates_wifi_yes">Μόνο Wi-Fi: ΕΝΕΡΓΟ</string>
+<string name="updates_wifi_no">Μόνο Wi-Fi: ΑΝΕΝΕΡΓΟ (επιτρέπονται δεδομένα)</string>
+<string name="updates_check">Έλεγχος αποθετηρίου τώρα</string>
+<string name="updates_install">Εγκατάσταση ληφθείσας ενημέρωσης</string>
+<string name="updates_discard">Διαγραφή ληφθείσας ενημέρωσης</string>
+<string name="updates_note">Ο έλεγχος προγραμματίζεται για τις 00:00 τοπική ώρα. Το Android μπορεί να τον καθυστερήσει λόγω μπαταρίας ή δικτύου· αναπληρώνεται όταν ανοίξει ο launcher. Μόλις δημοσιευτεί νεότερο APK, κατεβαίνει αυτόματα, αλλά η εγκατάσταση απαιτεί ΠΑΝΤΑ την έγκρισή σου.</string>
+<string name="update_missing">Δεν υπάρχει επαληθευμένη ενημέρωση που να ολοκλήρωσε τη λήψη.</string>
+<string name="update_install">Εγκατάσταση ενημέρωσης</string>
+<string name="update_install_title">Εγκατάσταση DedSec Launcher %1$s;</string>
+<string name="update_install_confirm">Εσύ αποφασίζεις αν θα εγκατασταθεί. Το Android ζητά επιβεβαίωση και απορρίπτει διαφορετική υπογραφή. Ο παλιός launcher παραμένει μέχρι να εγκρίνει το Android την ενημέρωση.</string>
+<string name="updates_last">Κατάσταση ενημέρωσης</string>
+<string name="updates_source">Δημόσιο κανάλι εκδόσεων GitHub</string>
 </resources>
