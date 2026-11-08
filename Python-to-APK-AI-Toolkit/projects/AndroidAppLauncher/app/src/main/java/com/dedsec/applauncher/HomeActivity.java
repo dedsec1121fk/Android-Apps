@@ -256,7 +256,7 @@ public final class HomeActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setTextShadowLayer(3f,0,1,0xFF000000);
+        title.setShadowLayer(3f,0,1,0xFF000000);
         tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
         return tile;
     }
