@@ -148,7 +148,7 @@
         "en",
         "el"
       ],
-      "status": "debug_apk_compiled_v2_signed_api36_emulator_launch_passed",
+      "status": "beta_debug_apk_compiled_signed_and_focused_android16_feature_tests_passed",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -157,10 +157,10 @@
       "build_result": "success",
       "apk_signature": "v2_verified",
       "artifact_name": "bilingual-native-android-debug",
-      "build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643",
+      "build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42364137625",
       "physical_device_tested": false,
       "production_signed": false,
-      "artifact_expiry_utc": "2026-11-10T09:24:03Z",
+      "artifact_expiry_utc": "2026-11-10T10:30:41Z",
       "smoke_workflow": ".github/workflows/native-bilingual-device-smoke.yml",
       "native_android_source": true,
       "expanded_features": [
@@ -172,14 +172,21 @@
       "smoke_result": "success",
       "emulator_api_36_launch_tested": true,
       "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676",
-      "full_feature_interaction_tested": false
+      "full_feature_interaction_tested": false,
+      "focused_emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42450840897",
+      "focused_emulator_checks": {
+        "passed": 2,
+        "failed": 0,
+        "unverified": 0,
+        "scope": "launcher export+network RDAP"
+      }
     },
     "DedSecsNetwork": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsNetwork",
       "planned_apk": "APPS/DedSecsNetwork/DedSecsNetwork.apk",
       "build_workflow": ".github/workflows/native-bilingual-android.yml",
       "package": "com.dedsec.network",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "min_sdk": 26,
       "target_sdk": 36,
       "standalone": true,
@@ -188,7 +195,7 @@
         "en",
         "el"
       ],
-      "status": "debug_apk_compiled_v2_signed_api36_emulator_launch_passed",
+      "status": "beta_debug_apk_compiled_signed_and_focused_android16_feature_tests_passed",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -197,10 +204,10 @@
       "build_result": "success",
       "apk_signature": "v2_verified",
       "artifact_name": "bilingual-native-android-debug",
-      "build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359471643",
+      "build_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42364137625",
       "physical_device_tested": false,
       "production_signed": false,
-      "artifact_expiry_utc": "2026-11-10T09:24:03Z",
+      "artifact_expiry_utc": "2026-11-10T10:30:41Z",
       "smoke_workflow": ".github/workflows/native-bilingual-device-smoke.yml",
       "native_android_source": true,
       "expanded_features": [
@@ -213,7 +220,14 @@
       "smoke_result": "success",
       "emulator_api_36_launch_tested": true,
       "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42359885676",
-      "full_feature_interaction_tested": false
+      "full_feature_interaction_tested": false,
+      "focused_emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42450840897",
+      "focused_emulator_checks": {
+        "passed": 2,
+        "failed": 0,
+        "unverified": 0,
+        "scope": "launcher export+network RDAP"
+      }
     }
   },
   "new_project_convention": {
