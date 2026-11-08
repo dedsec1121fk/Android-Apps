@@ -20,6 +20,7 @@ on:
         options:
           - all
           - focused
+          - home
 
 permissions:
   actions: read
