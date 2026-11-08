@@ -42,13 +42,26 @@ def device_snapshot() -> tuple[ET.Element, str]:
     global DUMP_COUNTER
     DUMP_COUNTER += 1
     error = None
-    for _ in range(3):
+    for _ in range(6):
         try:
             adb("shell", "uiautomator", "dump", "/sdcard/window.xml", timeout=32)
             xml = adb("exec-out", "cat", "/sdcard/window.xml", timeout=20)
             root = ET.fromstring(xml)
             if root.tag != "hierarchy":
                 raise ValueError("Unexpected Android UI hierarchy")
+            # Android 16 Google-APIs emulator occasionally shows an ANR from
+            # com.android.systemui immediately after boot. Retry its own UI
+            # instead of treating that unrelated system process as our app.
+            if "System UI isn't responding" in xml or "System UI is not responding" in xml:
+                choices=[n for n in root.iter("node")
+                         if n.attrib.get("text","").casefold().strip()=="wait"]
+                if choices:
+                    where=node_bounds(choices[0])
+                    if where:
+                        adb("shell","input","tap",str(where[0]),str(where[1]))
+                        print("[EMULATOR] Dismissed transient System UI ANR with Wait",flush=True)
+                        time.sleep(3)
+                        continue
             return root, xml
         except (ValueError, ET.ParseError, TestFailure, subprocess.TimeoutExpired) as exc:
             error = exc
@@ -343,9 +356,10 @@ def main():
             assert_visible("Text size")
             assert_visible("Grid columns")
             assert_visible("Grid rows")
-            assert_visible("Set as default launcher")
             assert_visible("Black butterfly wallpaper")
             assert_visible("White butterfly wallpaper")
+            adb("shell","input","swipe","470","1200","470","460","390")
+            assert_visible("Set as default launcher",timeout=25)
             screenshot("home-customization")
         case("HOME: grid, drawer, settings, wallpaper options and default role entry", home_checks)
     elif scope == "focused":
