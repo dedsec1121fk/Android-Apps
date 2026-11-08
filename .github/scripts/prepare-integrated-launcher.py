@@ -139,7 +139,7 @@ def stage_all()->None:
         if name=="ButSystem":
             extra=RES/"values/embedded_butsystem_extra.xml"
             extra.parent.mkdir(parents=True,exist_ok=True)
-            extra.write_text('<?xml version="1.0"?><resources><string name="embedded_butsystem_app_version_display">1.0.0</string><string name="embedded_butsystem_server_channel_name">ButSystem background server</string><string name="embedded_butsystem_server_channel_description">Local connection and server service</string></resources>',encoding="utf-8")
+            extra.write_text('<?xml version="1.0"?><resources><string name="embedded_butsystem_app_version_display">1.0.0</string></resources>',encoding="utf-8")
         for java in (src/"java").rglob("*.java"):
             relative=java.relative_to(src/"java")
             content=java.read_text(encoding="utf-8")
