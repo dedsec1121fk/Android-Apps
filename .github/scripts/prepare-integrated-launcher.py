@@ -207,6 +207,39 @@ def stage_all()->None:
                     print(f"[EMBED] Python constraint conflict {base}: {pip_specs[base]} vs {spec}; using original first",flush=True)
                 pip_specs.setdefault(base,spec)
         print(f"[EMBED] Linked original source: {name} ({package})",flush=True)
+    # ButSystem's original Java ServerService invokes a native cloudflared
+    # executable in nativeLibraryDir. Carry only this verified native code
+    # dependency from the original signed APK, never the APK container.
+    native_apk=REPO/"APPS/ButSystem/ButSystem.apk"
+    if not native_apk.is_file():
+        raise FileNotFoundError("Missing signed ButSystem native binary source")
+    android_home=__import__("os").environ.get("ANDROID_HOME","")
+    signer=Path(android_home)/"build-tools/36.0.0/apksigner"
+    if not signer.is_file():
+        raise FileNotFoundError("Android apksigner required for native binary extraction")
+    subprocess.run([str(signer),"verify",str(native_apk)],check=True,
+        stdout=subprocess.DEVNULL)
+    extracted=0
+    with zipfile.ZipFile(native_apk) as z:
+        files=set(z.namelist())
+        for abi in ("arm64-v8a","x86_64"):
+            entry=f"lib/{abi}/libcloudflared.so"
+            if entry not in files:
+                print(f"[EMBED] Native Cloudflare tunnel unavailable for {abi}",flush=True)
+                continue
+            size=z.getinfo(entry).file_size
+            if size<=0 or size>150_000_000:
+                raise ValueError("Unexpected cloudflared native library size")
+            output=GENERATED/"jniLibs"/abi/"libcloudflared.so"
+            output.parent.mkdir(parents=True,exist_ok=True)
+            with z.open(entry) as fp, output.open("wb") as dest:
+                shutil.copyfileobj(fp,dest,1024*1024)
+            if not output.read_bytes().startswith(b"\\x7fELF"):
+                raise ValueError("Unrecognized native cloudflared binary")
+            extracted+=1
+            print(f"[EMBED] Native ButSystem tunnel code for {abi}: {size} bytes",flush=True)
+    if extracted==0:
+        print("[EMBED] Warning: original signed ButSystem APK contains no native tunnel library",flush=True)
     # Fail before Gradle if resource source sets would define the same ID twice.
     for locale in ("values","values-el"):
         claimed={}
