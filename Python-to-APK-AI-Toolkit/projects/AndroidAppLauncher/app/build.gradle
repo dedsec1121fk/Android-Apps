@@ -23,6 +23,7 @@ android {
             java.srcDirs += ["generated-embedded/java"]
             res.srcDirs += ["generated-embedded/res"]
             assets.srcDirs += ["generated-embedded/assets"]
+            jniLibs.srcDirs += ["generated-embedded/jniLibs"]
         }
     }
 
