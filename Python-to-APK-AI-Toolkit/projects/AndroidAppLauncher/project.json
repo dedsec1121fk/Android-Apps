@@ -57,5 +57,27 @@
       "no fatal Java exception for app on launch"
     ]
   },
-  "feature_interaction_tests": "pending_manual_device_validation"
+  "feature_interaction_tests": "focused_emulator_qa_passed; not exhaustive",
+  "latest_debug_build": {
+    "status": "success",
+    "run": 42364137625,
+    "url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42364137625",
+    "artifact": "bilingual-native-android-debug",
+    "artifact_expires_utc": "2026-11-10T10:30:41Z"
+  },
+  "latest_focused_emulator_feature_qa": {
+    "status": "passed",
+    "api_level": 36,
+    "run": 42450840897,
+    "url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42450840897",
+    "passed": 2,
+    "failed": 0,
+    "unverified": 0,
+    "checks": [
+      "English/Greek toggle",
+      "offline application report and signing fingerprint",
+      "APK document picker",
+      "saved exported APK verified as ZIP/APK (36739 bytes)"
+    ]
+  }
 }
