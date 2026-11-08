@@ -360,33 +360,49 @@ def main():
             print("[INTEGRATION] Standalone packages may also exist, but are not needed",flush=True)
         case("Integrated launcher: original source-module catalog visible",launcher_integrated_catalog)
         modules=[
-            ("DedSec Network","com.dedsec.network.MainActivity"),
-            ("Devices Finder","com.dedsec.devicesfinder.MainActivity"),
-            ("Websites Creator","com.dedsec.webcreator.MainActivity"),
-            ("Connections","com.dedsec.connections.MainActivity"),
-            ("DedSec Server","com.dedsec.server.MainActivity"),
-            ("Digital Footprint","com.dedsec.digitalfootprint.MainActivity"),
-            ("Dead Man's Switch","com.dedsec.deadmansswitch.MainActivity"),
-            ("ButSystem","com.dedsec.butsystem.MainActivity"),
+            ("DedSec Network","DedSec's Network","com.dedsec.network.MainActivity"),
+            ("ButSystem","ButSystem","com.dedsec.butsystem.MainActivity"),
+            ("Connections","Connections","com.dedsec.connections.MainActivity"),
+            ("Dead Man's Switch","Dead Man's Switch","com.dedsec.deadmansswitch.MainActivity"),
+            ("DedSec Server","DedSec's Server","com.dedsec.server.MainActivity"),
+            ("Devices Finder","Devices Finder","com.dedsec.devicesfinder.MainActivity"),
+            ("Digital Footprint","Digital Footprint Finder","com.dedsec.digitalfootprint.MainActivity"),
+            ("Websites Creator","Simple Websites Creator","com.dedsec.webcreator.MainActivity"),
         ]
-        for title,activity in modules:
-            def run_module(comp=activity,key=title):
-                # Deliberately disable standalone Network so it can't satisfy
-                # source integration accidentally. The activity is inside the
-                # launcher package and should launch directly without installs.
-                output=adb("shell","am","start","-W","-n",
-                    APP_LAUNCHER+"/"+comp,timeout=30)
-                if "Status: ok" not in output:
-                    raise TestFailure("Embedded source activity failed: "+output[-400:])
-                time.sleep(4)
+        for title,label,activity in modules:
+            def run_module(comp=activity,key=title,caption=label):
+                # Source activities are intentionally NOT exported. Only their own
+                # launcher process can open them, never the adb shell UID.
+                launch(APP_LAUNCHER)
+                assert_visible("DedSec apps")
+                tap("DedSec apps",exact=True)
+                chosen=None
+                for attempt in range(9):
+                    root,xml=device_snapshot()
+                    chosen=pick(root,caption,classname="android.widget.Button")
+                    if chosen:break
+                    adb("shell","input","swipe","460","1250","460","540","350")
+                    time.sleep(0.3)
+                if chosen is None:
+                    raise TestFailure("No embedded module button visible: "+caption)
+                x,y,_=node_bounds(chosen)
+                adb("shell","input","tap",str(x),str(y))
+                time.sleep(7 if key in ("ButSystem","Dead Man's Switch") else 4)
                 pid=adb("shell","pidof",APP_LAUNCHER,check=False).strip()
                 if not pid:
-                    raise TestFailure("Launcher crashed when starting embedded "+key)
+                    raise TestFailure("Integrated app process terminated opening "+key)
+                activities=adb("shell","dumpsys","activity","activities",timeout=22,check=False)
+                if comp not in activities:
+                    raise TestFailure("Requested source Activity did not open: "+key)
                 root,xml=device_snapshot()
-                if not any(display_text(n).strip() for n in elements(root)):
-                    raise TestFailure("No usable screen hierarchy after opening "+key)
+                texts=[display_text(n).strip() for n in elements(root) if display_text(n).strip()]
+                bad=("Start failed:", "Initialization failed:", "FATAL EXCEPTION")
+                if any(any(marker in value for marker in bad) for value in texts):
+                    raise TestFailure("Embedded module initialization error: "+str(texts[-10:]))
+                if not texts:
+                    raise TestFailure("No usable UI after opening "+key)
                 screenshot("source-module-"+comp.split(".")[-2].lower())
-            case("Source integrated: "+title,run_module)
+            case("Source integrated, opened from launcher UI: "+title,run_module)
     elif scope == "updates":
         def updater_ui():
             launch(APP_LAUNCHER)
