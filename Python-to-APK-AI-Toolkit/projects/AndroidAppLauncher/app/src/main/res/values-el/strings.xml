@@ -31,7 +31,7 @@
 <string name="share_report">Κοινοποίηση αναφοράς</string>
 <string name="report_title">Αναφορά: %1$s</string>
 <string name="catalog">Εφαρμογές DedSec</string>
-<string name="catalog_note">Οι εγκατεστημένες εφαρμογές και ο προαιρετικός offline κατάλογος APK. Κάθε εγκατάσταση απαιτεί επιβεβαίωση Android.</string>
+<string name="catalog_note">Τα προγράμματα DedSec εκτελούνται μέσα στον launcher από ενσωματωμένο πηγαίο κώδικα. Τα αυτόνομα Android APK παραμένουν διαθέσιμα ξεχωριστά.</string>
 <string name="launcher_settings">Προσαρμογή</string>
 <string name="pinned_apps">Αγαπημένα αρχικής</string>
 <string name="all_apps">Εφαρμογές</string>
@@ -50,13 +50,13 @@
 <string name="wallpaper_light">Λευκή ταπετσαρία πεταλούδας</string>
 <string name="set_default_launcher">Ορισμός ως προεπιλεγμένη αρχική</string>
 <string name="open_home_settings">Ρυθμίσεις αρχικής Android</string>
-<string name="privacy_note">Ο launcher λειτουργεί χωρίς Internet. Η προαιρετική πλήρης έκδοση έχει offline εγκαταστάτες· κάθε εγκατάσταση απαιτεί την έγκριση του Android.</string>
+<string name="privacy_note">Οκτώ προγράμματα DedSec εκτελούνται μέσα στον launcher με τα δικαιώματα που απαιτεί κάθε λειτουργία. Δεν χρειάζεται εγκατάσταση επιπλέον APK.</string>
 <string name="wallpaper_applying">Εφαρμογή ταπετσαρίας…</string>
 <string name="wallpaper_saved">Η ταπετσαρία DedSec εφαρμόστηκε στην αρχική.</string>
 <string name="already_default">Το DedSec είναι ήδη ο προεπιλεγμένος launcher.</string>
 <string name="install">Εγκατάσταση</string>
 <string name="open_settings">Άνοιγμα ρυθμίσεων Android</string>
-<string name="offline_bundle_needed">Αυτή είναι η ελαφριά έκδοση. Για offline εγκατάσταση εφαρμογών DedSec, εγκατέστησε το APK Offline Edition. Οι ήδη εγκατεστημένες εφαρμογές εμφανίζονται σε όλες τις εφαρμογές.</string>
+<string name="offline_bundle_needed">Ο launcher περιλαμβάνει πλέον απευθείας τον κώδικα των προγραμμάτων, όχι εγκαταστάτες APK.</string>
 <string name="install_permission_info">Για εγκατάσταση των ενσωματωμένων APK, το Android απαιτεί άδεια εγκατάστασης από αυτήν την εφαρμογή. Μπορείς να την ανακαλέσεις οποτεδήποτε.</string>
 <string name="install_title">Εγκατάσταση %1$s;</string>
 <string name="install_confirmation">Το APK περιλαμβάνεται στην offline έκδοση. Το Android θα το επαληθεύσει και θα ζητήσει επιβεβαίωση. Καμία εφαρμογή δεν εγκαθίσταται αυτόματα.</string>
@@ -65,7 +65,7 @@
 <string name="storage_low">Δεν υπάρχει αρκετός διαθέσιμος χώρος για την προετοιμασία του APK.</string>
 <string name="apk_integrity_failed">Το checksum του APK δεν συμφωνεί με το αρχείο επαλήθευσης.</string>
 <string name="apk_package_mismatch">Το αναγνωριστικό πακέτου του APK δεν συμφωνεί με τον κατάλογο.</string>
-<string name="tap_to_install">Πάτησε για εγκατάσταση</string>
+<string name="tap_to_install">Ενσωματωμένο πρόγραμμα</string>
 <string name="updates_heading">Ενημερώσεις αποθετηρίου</string>
 <string name="updates_auto">Αυτόματος καθημερινός έλεγχος (τοπικά μεσάνυχτα)</string>
 <string name="updates_wifi">Λήψεις μόνο από Wi-Fi</string>
