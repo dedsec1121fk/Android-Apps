@@ -81,4 +81,10 @@
 <string name="update_install_confirm">You choose whether to install. Android will require installation confirmation and will refuse a mismatched signing key. Your current launcher remains installed until Android approves the update.</string>
 <string name="updates_last">Update status</string>
 <string name="updates_source">Public GitHub release channel</string>
+  <string name="layout_backup">Portable launcher layout backup</string>
+  <string name="layout_backup_note">Export only your home layout, favorites, language and wallpaper choice. This file does not include passwords, app data or emergency information. Save it before uninstalling a debug APK, then import it after installing the stable release.</string>
+  <string name="layout_export">Export layout backup (JSON)</string>
+  <string name="layout_import">Import layout backup (JSON)</string>
+  <string name="layout_exported">Launcher layout exported successfully.</string>
+  <string name="layout_imported">Launcher layout restored.</string>
 </resources>
