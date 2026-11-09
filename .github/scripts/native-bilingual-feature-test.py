@@ -540,6 +540,11 @@ def main():
             launch(APP_LAUNCHER)
             assert_visible("DedSec apps")
             tap("Customize", exact=True)
+            for _ in range(25):
+                root,_=device_snapshot()
+                if pick(root,"Repository updates"):break
+                adb("shell","input","swipe","475","1110","475","730","290")
+                time.sleep(0.25)
             assert_visible("Repository updates", timeout=18)
             assert_visible("Automatic daily update checks (local midnight)")
             assert_visible("Wi-Fi only: ON")
@@ -559,7 +564,7 @@ def main():
                 raise TestFailure("No launcher background update job registered")
         case("Updater: auto midnight scheduling, Wi-Fi policy, manual public feed check and settings status",updater_ui)
     elif scope == "layout":
-        def find_setting_and_tap(label, max_swipes=14):
+        def find_setting_and_tap(label, max_swipes=25):
             root,_=device_snapshot()
             for attempt in range(max_swipes):
                 element=pick(root,label,exact=True)
@@ -568,7 +573,7 @@ def main():
                     adb("shell","input","tap",str(x),str(y))
                     time.sleep(0.7)
                     return
-                adb("shell","input","swipe","475","1430","475","460","300")
+                adb("shell","input","swipe","475","1130","475","730","290")
                 time.sleep(0.5)
                 root,_=device_snapshot()
             raise TestFailure("Could not reach launcher setting: "+label)
@@ -577,7 +582,7 @@ def main():
             launch(APP_LAUNCHER)
             assert_visible("DedSec apps",timeout=18)
             tap("Customize",exact=True)
-            assert_visible("Repository updates",timeout=18)
+            assert_visible("Text size",timeout=18)
 
         def layout_roundtrip():
             show_settings()
@@ -663,7 +668,7 @@ def main():
                         adb("shell","input","tap",str(end_x),str(sy))
                         time.sleep(0.8)
                         break
-                adb("shell","input","swipe","475","1460","475","520","320")
+                adb("shell","input","swipe","475","1110","475","730","290")
                 time.sleep(0.4)
             else:
                 raise TestFailure("Text size SeekBar not found")
