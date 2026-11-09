@@ -87,4 +87,5 @@
   <string name="layout_import">Import layout backup (JSON)</string>
   <string name="layout_exported">Launcher layout exported successfully.</string>
   <string name="layout_imported">Launcher layout restored.</string>
+  <string name="built_in_marker">Built in</string>
 </resources>
