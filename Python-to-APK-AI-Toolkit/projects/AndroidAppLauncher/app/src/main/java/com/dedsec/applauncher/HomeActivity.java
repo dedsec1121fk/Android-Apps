@@ -585,6 +585,16 @@ public final class HomeActivity extends Activity {
         Button systemHome=button(getString(R.string.open_home_settings));
         systemHome.setOnClickListener(v->startHomeSettings());
         body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
+        body.addView(text(getString(R.string.layout_backup),18,true));
+        TextView backupNote=text(getString(R.string.layout_backup_note),12,false);
+        backupNote.setTextColor(HINT);
+        body.addView(backupNote);
+        Button exportLayout=button(getString(R.string.layout_export));
+        exportLayout.setOnClickListener(v->LauncherLayoutTransfer.export(this));
+        body.addView(exportLayout,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button importLayout=button(getString(R.string.layout_import));
+        importLayout.setOnClickListener(v->LauncherLayoutTransfer.importBackup(this));
+        body.addView(importLayout,new LinearLayout.LayoutParams(-1,dp(48)));
         body.addView(text(getString(R.string.privacy_note),12,false));
         scroller.addView(body);
         new AlertDialog.Builder(this).setView(scroller)
@@ -720,6 +730,11 @@ public final class HomeActivity extends Activity {
     private void startHomeSettings(){
         try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}
         catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        if(LauncherLayoutTransfer.onResult(this,requestCode,resultCode,data))return;
+        super.onActivityResult(requestCode,resultCode,data);
     }
 
     @Override protected void onResume(){
