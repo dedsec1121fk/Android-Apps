@@ -1,4 +1,10 @@
-# DedSec Launcher v2.2 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.2.1 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.2.1 fixes / Διορθώσεις
+
+**English:** The eight programs still run from original source code inside one launcher APK; no nested APKs. The Python-backed modules now have isolated data roots, and Python runtime startup is synchronized across their services and activities. Dead Man's Switch no longer relies on an animation callback to remove its startup overlay. Home screens visibly identify integrated programs as **Built in** versus independently installed APKs. A new **Export layout backup / Import layout backup** action uses Android's document picker to save/restore only layout, favorites, display language, grid dimensions and selected wallpaper — never app credentials, databases, tokens, emergency contacts or encryption keys. Use this before uninstalling an ephemerally debug-signed build. The new source-integrated APK passed compilation and signature checks; emulator and phone-specific reliability require separate results and checks, documented in [INTEGRATION-QA.md](INTEGRATION-QA.md).
+
+**Ελληνικά:** Τα οκτώ εργαλεία παραμένουν ενσωματωμένα μέσω πηγαίου κώδικα, **χωρίς άλλα APK μέσα στον launcher**. Οι υπηρεσίες Python έχουν πλέον ξεχωριστό χώρο δεδομένων και κοινή, συγχρονισμένη εκκίνηση. Το Dead Man's Switch αφαιρεί άμεσα το σκοτεινό loading overlay. Τα εσωτερικά εργαλεία αναγνωρίζονται με την ένδειξη **«Ενσωματωμένο»**. Οι νέες επιλογές **Εξαγωγή/Εισαγωγή διάταξης (JSON)** αποθηκεύουν μόνο στήλες, σειρές, μέγεθος κειμένου, αγαπημένα, γλώσσα, διάταξη και επιλογή ταπετσαρίας μέσω Android. **Δεν** περιέχουν κωδικούς, βάσεις δεδομένων, στοιχεία ανάγκης ή κλειδιά. Χρησιμοποίησέ τες πριν από την απεγκατάσταση debug έκδοσης. Αναλυτικές δοκιμές: [INTEGRATION-QA.md](INTEGRATION-QA.md).
 
 ## English — Current architecture
 
