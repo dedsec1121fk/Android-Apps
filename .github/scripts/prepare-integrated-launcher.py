@@ -146,7 +146,7 @@ def stage_all()->None:
             # All source modules share one Python interpreter. Its startup is
             # serialized across Activity/Service worker threads.
             content=re.sub(
-                r'Python\\.start\\(new AndroidPlatform\\((this|getApplicationContext\\(\\))\\)\\)',
+                r'Python\.start\(new AndroidPlatform\((this|getApplicationContext\(\))\)\)',
                 lambda m:'com.dedsec.applauncher.EmbeddedPythonRuntime.start('+m.group(1)+')',
                 content)
             if 'Python.start(new AndroidPlatform(' in content:
