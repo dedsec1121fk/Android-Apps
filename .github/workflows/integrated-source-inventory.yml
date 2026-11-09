@@ -44,3 +44,19 @@ jobs:
           done
           echo "=== BUTSYSTEM SOURCE ==="
           find Python-to-APK-AI-Toolkit/projects/ButSystem/app/src/main/python -type f -name '*.py' -printf '%P %s bytes\n' | head -40
+
+      - name: Export source for focused integration audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: dedsec-integrated-source-audit
+          retention-days: 1
+          compression-level: 6
+          path: |
+            Python-to-APK-AI-Toolkit/projects/Connections/app/src/main
+            Python-to-APK-AI-Toolkit/projects/DedSecsServer/app/src/main
+            Python-to-APK-AI-Toolkit/projects/DevicesFinder/app/src/main
+            Python-to-APK-AI-Toolkit/projects/DigitalFootprintFinder/app/src/main
+            Python-to-APK-AI-Toolkit/projects/SimpleWebsitesCreator/app/src/main
+            Python-to-APK-AI-Toolkit/projects/DeadMansSwitch/app/src/main
+            Python-to-APK-AI-Toolkit/projects/ButSystem/app/src/main/java
+            Python-to-APK-AI-Toolkit/projects/ButSystem/app/src/main/python/android_entry.py
