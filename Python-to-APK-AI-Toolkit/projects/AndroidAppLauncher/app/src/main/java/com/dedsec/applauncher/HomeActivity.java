@@ -551,7 +551,8 @@ public final class HomeActivity extends Activity {
         body.setPadding(dp(18),dp(14),dp(18),dp(14));
         body.setBackgroundColor(BG);
         body.addView(text(getString(R.string.launcher_settings),23,true));
-        addUpdateSettings(body);
+        // Common launcher controls belong above the fold; repository-update
+        // diagnostics are further down in this scrollable settings panel.
         slider(body,R.string.text_size,10,20,labelSize,v->{
             labelSize=v;config.edit().putInt("text",v).apply();showHomeApps();
         });
@@ -601,6 +602,7 @@ public final class HomeActivity extends Activity {
         Button importLayout=button(getString(R.string.layout_import));
         importLayout.setOnClickListener(v->LauncherLayoutTransfer.importBackup(this));
         body.addView(importLayout,new LinearLayout.LayoutParams(-1,dp(48)));
+        addUpdateSettings(body);
         body.addView(text(getString(R.string.privacy_note),12,false));
         scroller.addView(body);
         new AlertDialog.Builder(this).setView(scroller)
