@@ -161,6 +161,27 @@ def stage_all()->None:
                 for old in names:
                     content=re.sub(r"(?<![\w.])R\."+field+r"\."+re.escape(old)+r"\b",
                         "R."+field+".embedded_"+prefix+"_"+old,content)
+            if name=="DeadMansSwitch" and java.name=="MainActivity.java":
+                # The original fade-out overlay can linger as a fully opaque
+                # dark surface on Android emulators with animations disabled.
+                # Remove it immediately when the actual HTML page is ready;
+                # don't rely on the animator end callback for safety UI.
+                original='''overlay.animate().alpha(0f).setDuration(260).withEndAction(() -> {
+            overlay.setVisibility(View.GONE);
+            loadingOverlay = null;
+            loadingStatus = null;
+        }).start();'''
+                replacement='''overlay.animate().cancel();
+        overlay.setVisibility(View.GONE);
+        android.view.ViewParent parent = overlay.getParent();
+        if (parent instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) parent).removeView(overlay);
+        }
+        loadingOverlay = null;
+        loadingStatus = null;'''
+                if original not in content:
+                    raise ValueError("Dead Switch loading overlay anchor changed")
+                content=content.replace(original,replacement)
             if name=="DeadMansSwitch":
                 for kind,field in (("layout","widget_dead_switch"),("xml","dead_switch_widget_info"),("id","widget_help"),("id","widget_update")):
                     content=content.replace("R."+kind+"."+field,"R."+kind+".embedded_dead_"+field)
