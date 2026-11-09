@@ -87,4 +87,5 @@
   <string name="layout_import">Εισαγωγή διάταξης (JSON)</string>
   <string name="layout_exported">Η διάταξη του launcher αποθηκεύτηκε.</string>
   <string name="layout_imported">Η διάταξη του launcher επαναφέρθηκε.</string>
+  <string name="built_in_marker">Ενσωματωμένο</string>
 </resources>
