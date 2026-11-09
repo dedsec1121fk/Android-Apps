@@ -549,6 +549,14 @@ def main():
             assert_visible("Grid rows")
             assert_visible("Black butterfly wallpaper")
             assert_visible("White butterfly wallpaper")
+            # The portable layout backup is essential before changing the
+            # launcher from an ephemeral debug signing key to stable signing.
+            for _ in range(5):
+                root,_=device_snapshot()
+                if pick(root,"Export layout backup (JSON)"):break
+                adb("shell","input","swipe","480","1450","480","490","310")
+            assert_visible("Export layout backup (JSON)",timeout=20)
+            assert_visible("Import layout backup (JSON)",timeout=20)
             adb("shell","input","swipe","470","1200","470","460","390")
             assert_visible("Set as default launcher",timeout=25)
             screenshot("home-customization")
