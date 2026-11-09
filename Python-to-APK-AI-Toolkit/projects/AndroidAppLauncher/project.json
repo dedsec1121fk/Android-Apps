@@ -1,11 +1,11 @@
 {
   "name": "DedSec Launcher",
   "package": "com.dedsec.applauncher",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "min_sdk": 26,
   "target_sdk": 36,
   "source_state": "available_on_main",
-  "apk_state": "source_integrated_debug_compiled_v2_signed_no_nested_apks_includes_native_tunnel",
+  "apk_state": "source_integrated_v2.2.1_debug_built_v2_signed_no_nested_apks",
   "language_resources": [
     "values",
     "values-el"
@@ -24,12 +24,12 @@
   "build_artifact_name": "bilingual-native-android-debug",
   "artifact_expires_at_utc": "2026-11-10T09:07:58Z",
   "production_signed_release": false,
-  "physical_device_smoke_test": "not_yet_performed",
-  "build_test_note": "Combined main Launcher 66,814,960 bytes, 8 code modules, one Chaquopy runtime, 2 verified native Cloudflare libraries, no embedded APK; independent Network APK separately built.",
-  "last_verified_build_run": 42500521097,
-  "last_verified_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42500521097",
+  "physical_device_smoke_test": "outstanding; see INTEGRATION-QA.md",
+  "build_test_note": "Final 66,821,252-byte APK; 8 original source programs; 17 Java, 10 Python files; shared Python 3.12; verified native library; zero nested APKs.",
+  "last_verified_build_run": 42568319625,
+  "last_verified_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625",
   "last_verified_artifact": "dedsec-android-main-debug",
-  "last_verified_artifact_expiry_utc": "2026-11-09T16:35:56Z",
+  "last_verified_artifact_expiry_utc": "2026-11-10T05:38:40Z",
   "apksigner_v2_verified": true,
   "compile_verified": true,
   "functionality_changes": [
@@ -137,11 +137,11 @@
       "Default HOME role choice presented but not accepted on user's device"
     ]
   },
-  "version_code": 4,
+  "version_code": 5,
   "primary_distribution": "source_integrated",
   "primary_artifact": "dedsec-android-main-debug",
-  "primary_build_run": 42500521097,
-  "primary_build_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42500521097",
+  "primary_build_run": 42568319625,
+  "primary_build_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625",
   "update_system": {
     "implemented": true,
     "feed": "https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/main/launcher-updates/stable.json",
@@ -196,7 +196,7 @@
     "ButSystem"
   ],
   "integrated_source": {
-    "status": "compiled_verified",
+    "status": "v2.2.1_source_compiled_and_verified",
     "source_projects": 8,
     "java_files": 17,
     "python_files": 10,
@@ -205,7 +205,7 @@
       "arm64-v8a",
       "x86_64"
     ],
-    "signed_debug_apk_bytes": 66814960,
+    "signed_debug_apk_bytes": 66821252,
     "nested_apk_count": 0,
     "source_stager": ".github/scripts/prepare-integrated-launcher.py",
     "verifier": ".github/scripts/verify-launcher-source-bundle.py",
@@ -229,6 +229,48 @@
         "origin": "signature-verified original ButSystem.apk; native binary only"
       }
     ],
-    "native_binary_source_apk_embedded": false
+    "native_binary_source_apk_embedded": false,
+    "python_interpreter_start": "synchronized EmbeddedPythonRuntime across services/Activities",
+    "storage_isolation": {
+      "connections": "embedded_connections",
+      "server": "embedded_server",
+      "footprint": "embedded_footprint",
+      "butsystem": "embedded_butsystem"
+    },
+    "deadmansswitch_overlay_fix": "remove opaque loading overlay synchronously after WebView page ready",
+    "qa_runs": [
+      {
+        "type": "android16_deep",
+        "url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42567245504",
+        "status": "in_progress"
+      },
+      {
+        "type": "android8_home_and_backup",
+        "url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568569923",
+        "status": "queued"
+      }
+    ]
+  },
+  "layout_backup": {
+    "format": "dedsec-launcher-layout JSON schema v1",
+    "method": "Android SAF user-selected document",
+    "includes": [
+      "columns",
+      "rows",
+      "text size",
+      "wallpaper selection",
+      "drawer mode",
+      "favorites",
+      "UI language"
+    ],
+    "excludes": [
+      "authentication",
+      "private program databases",
+      "encryption keys",
+      "emergency contacts"
+    ],
+    "import_export_in_settings": true,
+    "build_compiled": true,
+    "physical_device_tested": false
   }
 }
