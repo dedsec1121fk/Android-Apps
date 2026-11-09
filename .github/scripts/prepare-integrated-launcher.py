@@ -143,6 +143,14 @@ def stage_all()->None:
         for java in (src/"java").rglob("*.java"):
             relative=java.relative_to(src/"java")
             content=java.read_text(encoding="utf-8")
+            # All source modules share one Python interpreter. Its startup is
+            # serialized across Activity/Service worker threads.
+            content=re.sub(
+                r'Python\\.start\\(new AndroidPlatform\\((this|getApplicationContext\\(\\))\\)\\)',
+                lambda m:'com.dedsec.applauncher.EmbeddedPythonRuntime.start('+m.group(1)+')',
+                content)
+            if 'Python.start(new AndroidPlatform(' in content:
+                raise ValueError("Unprotected Python.start in "+str(java))
             # The Android application generates one R class under the launcher namespace.
             if "import com.dedsec.applauncher.R;" not in content:
                 content=re.sub(r"(^package [^;]+;)",r"\1\nimport com.dedsec.applauncher.R;",content,count=1,flags=re.M)
