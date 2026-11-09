@@ -29,7 +29,7 @@ for spec in "AndroidAppLauncher:com.dedsec.applauncher" "DedSecsNetwork:com.deds
     "$aapt" dump badging "$apk" | grep -F "sdkVersion:'26'" >/dev/null
     echo "[SMOKE] Installing $app / $package"
     adb install -r "$apk"
-    adb shell logcat -c
+    adb shell logcat -c >/dev/null 2>&1 || true # API26 emulator may deny clearing log buffer
     adb shell am force-stop "$package" || true
 
     if [[ "$app" == "AndroidAppLauncher" ]]; then
