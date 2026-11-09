@@ -340,13 +340,15 @@ def network_tests():
     case("Network optional download sample (512 KiB)", data_sample, optional=True)
 
 def main():
-    # Verify clean install was done by the preceding smoke script.
+    # Source integration needs only the combined launcher APK; optional
+    # standalone Network tests still require the separate original APK.
+    scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    for package in [APP_LAUNCHER, APP_NETWORK]:
+    required = [APP_LAUNCHER] if scope == "modules" else [APP_LAUNCHER, APP_NETWORK]
+    for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
 
-    scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     if scope == "modules":
         def open_module(label: str) -> None:
             # Launch the exported HOME Activity *without force-stop*: modules'
