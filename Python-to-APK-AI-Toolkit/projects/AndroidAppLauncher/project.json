@@ -5,7 +5,7 @@
   "min_sdk": 26,
   "target_sdk": 36,
   "source_state": "available_on_main",
-  "apk_state": "source_integrated_v2.2.1_debug_built_v2_signed_no_nested_apks",
+  "apk_state": "source_integrated_v2.2.1_debug_built_signed_api36_10_of_10_tests_passed",
   "language_resources": [
     "values",
     "values-el"
@@ -211,8 +211,8 @@
     "verifier": ".github/scripts/verify-launcher-source-bundle.py",
     "independent_standalone_apps_preserved": true,
     "runtime_feature_parity": "not exhaustively verified; hardware and remote services require testing",
-    "emulator_run": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42499568484",
-    "emulator_status": "in_progress",
+    "emulator_run": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569264853",
+    "emulator_status": "pass_10_of_10_android16",
     "native_code": [
       {
         "module": "ButSystem",
@@ -240,16 +240,43 @@
     "deadmansswitch_overlay_fix": "remove opaque loading overlay synchronously after WebView page ready",
     "qa_runs": [
       {
-        "type": "android16_deep",
-        "url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42567245504",
-        "status": "in_progress"
+        "type": "android16_integrated_sources_and_local_servers",
+        "url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569264853",
+        "status": "PASS",
+        "tests_passed": 10,
+        "tests_failed": 0
       },
       {
-        "type": "android8_home_and_backup",
-        "url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568569923",
-        "status": "queued"
+        "type": "android8_startup",
+        "url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569355643",
+        "status": "pending"
       }
-    ]
+    ],
+    "verified_services": [
+      {
+        "app": "ButSystem",
+        "protocol": "HTTP loopback",
+        "port": 6970,
+        "response": 200
+      },
+      {
+        "app": "Connections",
+        "protocol": "HTTP loopback",
+        "port": 5000,
+        "response": 200
+      },
+      {
+        "app": "DedSecsServer",
+        "protocol": "HTTP loopback",
+        "port": 8080,
+        "response": 200,
+        "route": "/access"
+      }
+    ],
+    "background_coexistence": "three_loopback_servers_remained_up_in_shared_process",
+    "verified_ui_modules": 8,
+    "hardware_emergency_verification": "unverified",
+    "external_remote_links_verification": "unverified"
   },
   "layout_backup": {
     "format": "dedsec-launcher-layout JSON schema v1",
