@@ -11,6 +11,12 @@
 
 > **Για να μεταβείτε στην πλήρη Ελληνική έκδοση, συνεχίστε [Πατώντας Εδώ](#greek-readme).**
 
+## Current release candidate: DedSec Launcher v2.2.1
+
+**One source-integrated APK, with all eight DedSec program modules; zero nested APK installers.** The verified [v2.2.1 manual build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625) produced a 66.8 MB debug-signed launcher, featuring the repaired shared Python runtime, separate per-module storage, Dead Man's Switch loading overlay fix, and newly added safe layout JSON export/import. Standalone original APKs remain available separately in `APPS/`.
+
+[Detailed integration and real-device acceptance checks](Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/INTEGRATION-QA.md). The latest Android 16 deep QA, Android 8 startup verification, physical-device emergency features and production signing are **distinct verification gates**; a successful build is not a claim that every module or safety function passed. Historical Lite/Offline-APK-bundle sections below describe older designs, **not the current build**.
+
 This repository is the working repository used to help **AI systems maintain, convert, build, sign, validate, and publish Android APKs** for compatible DedSec Project tools and standalone apps.
 
 The repository is intentionally organized so an AI maintainer can understand both the finished APK outputs and the build source used to reproduce them.
@@ -177,6 +183,14 @@ The current compatibility baseline used by the Android projects in this reposito
 <a id="greek-readme"></a>
 
 # Ελληνικά
+
+## Τρέχουσα δοκιμαστική έκδοση: DedSec Launcher v2.2.1
+
+**Ένα ενιαίο APK με ενσωματωμένο πηγαίο κώδικα από οκτώ προγράμματα, χωρίς άλλους εγκαταστάτες APK.** Το [επιτυχές build v2.2.1](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625) δημιούργησε δοκιμαστικό debug APK 66,8 MB. Περιλαμβάνει βελτιώσεις στον κοινό Python runtime, ξεχωριστούς χώρους αποθήκευσης, διόρθωση του loading του Dead Man's Switch και δυνατότητα **Εξαγωγής/Εισαγωγής διάταξης JSON**. Τα αυτόνομα APK παραμένουν στο `APPS/`.
+
+[Αναλυτικοί έλεγχοι και δοκιμές φυσικής συσκευής](Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/INTEGRATION-QA.md). Η επιτυχημένη μεταγλώττιση **δεν πιστοποιεί** πλήρη λειτουργία, ειδοποιήσεις έκτακτης ανάγκης ή μόνιμη υπογραφή παραγωγής. Οι παλιές ενότητες Lite/Offline-APK που ακολουθούν αναφέρονται σε προηγούμενες εκδόσεις, όχι στο τρέχον build.
+
+
 
 > **Για επιστροφή στην πλήρη Αγγλική έκδοση, πατήστε [Εδώ](#english-readme).**
 
