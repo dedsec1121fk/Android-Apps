@@ -544,21 +544,20 @@ def main():
             assert_visible("All apps")
             screenshot("home-launcher")
             tap("Customize", exact=True)
-            assert_visible("Text size")
-            assert_visible("Grid columns")
-            assert_visible("Grid rows")
-            assert_visible("Black butterfly wallpaper")
-            assert_visible("White butterfly wallpaper")
-            # The portable layout backup is essential before changing the
-            # launcher from an ephemeral debug signing key to stable signing.
-            for _ in range(5):
-                root,_=device_snapshot()
-                if pick(root,"Export layout backup (JSON)"):break
-                adb("shell","input","swipe","480","1450","480","490","310")
-            assert_visible("Export layout backup (JSON)",timeout=20)
-            assert_visible("Import layout backup (JSON)",timeout=20)
-            adb("shell","input","swipe","470","1200","470","460","390")
-            assert_visible("Set as default launcher",timeout=25)
+            # Settings are inside a long ScrollView: navigate each section
+            # instead of assuming Android exposes off-screen text to uiautomator.
+            def find_setting(label):
+                for i in range(12):
+                    root,_=device_snapshot()
+                    if pick(root,label):return
+                    adb("shell","input","swipe","470","1480","470","510","320")
+                    time.sleep(0.4)
+                raise TestFailure("HOME setting missing after scrolling: "+label)
+            for label in ("Text size","Grid columns","Grid rows",
+                          "Black butterfly wallpaper","White butterfly wallpaper",
+                          "Set as default launcher",
+                          "Export layout backup (JSON)","Import layout backup (JSON)"):
+                find_setting(label)
             screenshot("home-customization")
         case("HOME: grid, drawer, settings, wallpaper options and default role entry", home_checks)
     elif scope == "focused":
