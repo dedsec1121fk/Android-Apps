@@ -730,12 +730,19 @@ def main():
             # Settings are inside a long ScrollView: navigate each section
             # instead of assuming Android exposes off-screen text to uiautomator.
             def find_setting(label):
-                for i in range(12):
-                    root,_=device_snapshot()
-                    if pick(root,label):return
-                    adb("shell","input","swipe","470","1480","470","510","320")
-                    time.sleep(0.4)
-                raise TestFailure("HOME setting missing after scrolling: "+label)
+                # One full-screen swipe skips intermediate sliders. Scan
+                # slowly; if not found, reverse direction and include the
+                # top of the settings dialog.
+                for direction in ("down","up"):
+                    for i in range(25):
+                        root,_=device_snapshot()
+                        if pick(root,label):return
+                        if direction=="down":
+                            adb("shell","input","swipe","470","1170","470","790","320")
+                        else:
+                            adb("shell","input","swipe","470","790","470","1170","320")
+                        time.sleep(0.28)
+                raise TestFailure("HOME setting not exposed by accessibility tree: "+label)
             for label in ("Text size","Grid columns","Grid rows",
                           "Black butterfly wallpaper","White butterfly wallpaper",
                           "Set as default launcher",
