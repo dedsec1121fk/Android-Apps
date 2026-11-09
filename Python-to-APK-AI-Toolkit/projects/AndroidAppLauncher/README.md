@@ -1,4 +1,10 @@
-# DedSec Launcher v2.2.1 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.2.2 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.2.2 UX and verification / Χρηστικότητα και επαληθεύσεις
+
+**English:** Everyday Customize controls (text size, rows, columns, drawer mode, wallpapers) now appear **before** repository update diagnostics to avoid needless scrolling. Portable JSON backup and restore follow the display options; update checks are lower in the same dialog. The new default-HOME check confirms that Android 16 accepts this package as HOME and the Home key opens it. Android 8/API 26 installs, starts, and retains HOME/DEFAULT intent filters. All eight integrated tools and the three concurrent local servers passed the Android 16 10/10 suite. A real Android SAF layout JSON export has been validated; full import/restore is a separate acceptance test, not assumed completed. Signing remains debug/beta. The source integration remains one APK with zero nested APK installers.
+
+**Ελληνικά:** Οι καθημερινές ρυθμίσεις (μέγεθος κειμένου, στήλες, σειρές, συρτάρι, ταπετσαρίες) εμφανίζονται **πριν** από τα διαγνωστικά ενημερώσεων. Η Εξαγωγή/Εισαγωγή διάταξης JSON βρίσκεται μετά τις ρυθμίσεις εμφάνισης. Στο Android 16 επαληθεύτηκε η ανάθεση του HOME ρόλου και ότι το πλήκτρο Home ανοίγει τον DedSec Launcher· στο Android 8/API 26 επαληθεύτηκε η εγκατάσταση και εκκίνηση. Τα οκτώ ενσωματωμένα εργαλεία και οι τρεις ταυτόχρονες τοπικές υπηρεσίες πέρασαν 10/10 ελέγχους Android 16. Επαληθεύτηκε η εξαγωγή πραγματικού JSON χωρίς μυστικά δεδομένα· η πλήρης επαναφορά μέσω εισαγωγής αποτελεί ξεχωριστή δοκιμή. Η εφαρμογή παραμένει debug beta, με **μηδέν εμφωλευμένα APK**.
 
 ## v2.2.1 fixes / Διορθώσεις
 
