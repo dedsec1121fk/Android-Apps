@@ -490,7 +490,14 @@ def main():
                     # Verify the built-in editor is actually interactive, not an
                     # empty WebView, and has the native Save/Load functions.
                     assert_visible("My Website",timeout=18)
-                    assert_visible("Save",timeout=18)
+                    button=None
+                    for _ in range(6):
+                        root,_=device_snapshot()
+                        button=pick(root,"Save project",exact=True)
+                        if button:break
+                        adb("shell","input","swipe","530","1440","530","480","350")
+                    if button is None:
+                        raise TestFailure("Website editor has no visible Save project action")
                 elif t=="DedSec Network":
                     assert_visible("Local network interfaces",timeout=18)
                     tap("Run check",exact=True)
