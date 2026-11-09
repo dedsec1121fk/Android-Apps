@@ -148,7 +148,7 @@
         "en",
         "el"
       ],
-      "status": "source_integrated_v2.2.1_verified_debug_APK_deep_emulator_testing",
+      "status": "source_integrated_v2.2.1_verified_apk_android16_10_10_pass",
       "feature_parity": "partial",
       "icon_palette": [
         "#000000",
@@ -171,7 +171,7 @@
       ],
       "smoke_result": "success",
       "emulator_api_36_launch_tested": true,
-      "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42500140253",
+      "emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569264853",
       "full_feature_interaction_tested": false,
       "focused_emulator_run_url": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42450840897",
       "focused_emulator_checks": {
@@ -259,7 +259,19 @@
       "installer_modules_removed": true,
       "independent_apks_preserved": true,
       "main_launcher_apk_bytes": 66821252,
-      "integrated_emulator_qa": "in_progress",
+      "integrated_emulator_qa": {
+        "run": 42569264853,
+        "status": "PASS",
+        "passed": 10,
+        "failed": 0,
+        "integrated_source_apps": 8,
+        "local_services": [
+          6970,
+          5000,
+          8080
+        ],
+        "local_responses": "HTTP 200"
+      },
       "source_native_libraries": [
         "original ButSystem libcloudflared.so arm64-v8a",
         "original ButSystem libcloudflared.so x86_64"
@@ -269,8 +281,8 @@
       "integrated_storage_isolated": true,
       "interpreter_startup_synchronized": true,
       "deadman_webview_overlay_fixed": true,
-      "android16_integrated_qa_run": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42567245504",
-      "android8_home_qa_run": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568569923"
+      "android16_integrated_qa_run": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569264853",
+      "android8_home_qa_run": "https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569355643"
     },
     "DedSecsNetwork": {
       "source": "Python-to-APK-AI-Toolkit/projects/DedSecsNetwork",
