@@ -344,7 +344,7 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope == "modules" else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","layout","home","updates") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
