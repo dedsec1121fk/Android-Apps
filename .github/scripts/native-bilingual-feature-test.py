@@ -13,6 +13,8 @@ import re
 import subprocess
 import sys
 import time
+import urllib.request
+import urllib.error
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -346,63 +348,162 @@ def main():
 
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     if scope == "modules":
-        def launcher_integrated_catalog():
-            launch(APP_LAUNCHER)
-            assert_visible("DedSec apps")
-            tap("DedSec apps", exact=True)
-            assert_visible("DedSec's Network")
-            assert_visible("Devices Finder")
-            assert_visible("Simple Websites Creator")
-            screenshot("integrated-module-catalog")
-            # A combined launcher must NOT require or trigger an APK installer.
-            # Android package activities are compiled directly into this APK.
-            packages=adb("shell","pm","list","packages")
-            print("[INTEGRATION] Standalone packages may also exist, but are not needed",flush=True)
-        case("Integrated launcher: original source-module catalog visible",launcher_integrated_catalog)
-        modules=[
-            ("DedSec Network","DedSec's Network","com.dedsec.network.MainActivity"),
-            ("ButSystem","ButSystem","com.dedsec.butsystem.MainActivity"),
-            ("Connections","Connections","com.dedsec.connections.MainActivity"),
-            ("Dead Man's Switch","Dead Man's Switch","com.dedsec.deadmansswitch.MainActivity"),
-            ("DedSec Server","DedSec's Server","com.dedsec.server.MainActivity"),
-            ("Devices Finder","Devices Finder","com.dedsec.devicesfinder.MainActivity"),
-            ("Digital Footprint","Digital Footprint Finder","com.dedsec.digitalfootprint.MainActivity"),
-            ("Websites Creator","Simple Websites Creator","com.dedsec.webcreator.MainActivity"),
-        ]
-        for title,label,activity in modules:
-            def run_module(comp=activity,key=title,caption=label):
-                # Source activities are intentionally NOT exported. Only their own
-                # launcher process can open them, never the adb shell UID.
-                launch(APP_LAUNCHER)
-                assert_visible("DedSec apps")
-                tap("DedSec apps",exact=True)
-                chosen=None
-                for attempt in range(9):
-                    root,xml=device_snapshot()
-                    chosen=pick(root,caption,classname="android.widget.Button")
-                    if chosen:break
-                    adb("shell","input","swipe","460","1250","460","540","350")
-                    time.sleep(0.3)
-                if chosen is None:
-                    raise TestFailure("No embedded module button visible: "+caption)
-                x,y,_=node_bounds(chosen)
-                adb("shell","input","tap",str(x),str(y))
-                time.sleep(7 if key in ("ButSystem","Dead Man's Switch") else 4)
-                pid=adb("shell","pidof",APP_LAUNCHER,check=False).strip()
-                if not pid:
-                    raise TestFailure("Integrated app process terminated opening "+key)
-                activities=adb("shell","dumpsys","activity","activities",timeout=22,check=False)
-                if comp not in activities:
-                    raise TestFailure("Requested source Activity did not open: "+key)
+        def open_module(label: str) -> None:
+            # Launch the exported HOME Activity *without force-stop*: modules'
+            # background servers must coexist within one Linux/Python process.
+            out=adb("shell","am","start","-W","-n",APP_LAUNCHER+"/.HomeActivity")
+            if "Status: ok" not in out:
+                raise TestFailure("Could not return to built-in Home: "+out[-300:])
+            assert_visible("DedSec apps",timeout=18)
+            tap("DedSec apps",exact=True)
+            target=None
+            for attempt in range(9):
+                root,_=device_snapshot()
+                target=pick(root,label,classname="android.widget.Button")
+                if target:break
+                adb("shell","input","swipe","470","1250","470","535","290")
+                time.sleep(0.3)
+            if target is None:raise TestFailure("Missing integrated module: "+label)
+            x,y,_=node_bounds(target)
+            adb("shell","input","tap",str(x),str(y))
+
+        def settle_module(title: str,comp: str,markers:list[str],timeout=40) -> str:
+            deadline=time.monotonic()+timeout
+            seen=[]
+            while time.monotonic()<deadline:
                 root,xml=device_snapshot()
-                texts=[display_text(n).strip() for n in elements(root) if display_text(n).strip()]
-                bad=("Start failed:", "Initialization failed:", "FATAL EXCEPTION")
-                if any(any(marker in value for marker in bad) for value in texts):
-                    raise TestFailure("Embedded module initialization error: "+str(texts[-10:]))
-                if not texts:
-                    raise TestFailure("No usable UI after opening "+key)
-                screenshot("source-module-"+comp.split(".")[-2].lower())
-            case("Source integrated, opened from launcher UI: "+title,run_module)
+                text_list=[display_text(n).strip() for n in elements(root)
+                           if display_text(n).strip()]
+                combined=" | ".join(text_list)
+                seen=text_list
+                # Test-device only. This does not alter permission policy for real users.
+                if ("Allow DedSec Launcher" in combined
+                    or "Allow only while using the app" in combined):
+                    for choice in ("While using the app","Allow only while using the app",
+                                   "Allow", "Only this time"):
+                        candidate=pick(root,choice,exact=True,classname="android.widget.Button")
+                        if candidate:
+                            x,y,_=node_bounds(candidate)
+                            adb("shell","input","tap",str(x),str(y))
+                            time.sleep(1)
+                            break
+                    else:
+                        time.sleep(0.6)
+                    continue
+                if any("Startup failed" in x or "Start failed:" in x or
+                       "Initialization failed:" in x or "ButSystem failed to start" in x
+                       for x in text_list):
+                    raise TestFailure(title+" reported startup failure: "+combined[-500:])
+                if all(any(word.casefold() in x.casefold() for x in text_list)
+                       for word in markers):
+                    activities=adb("shell","dumpsys","activity","activities",timeout=22,check=False)
+                    if comp not in activities:
+                        raise TestFailure(title+" UI was shown but native Activity is not active")
+                    return xml
+                time.sleep(0.7)
+            raise TestFailure(title+" did not display expected module content: "+
+                              repr(seen[-18:]))
+
+        def local_server(ports:list[int],route="/",timeout=30) -> tuple[int,int]:
+            deadline=time.monotonic()+timeout
+            last=""
+            while time.monotonic()<deadline:
+                for port in ports:
+                    try:
+                        adb("forward",f"tcp:{port}",f"tcp:{port}",timeout=8)
+                        request=urllib.request.Request(f"http://127.0.0.1:{port}{route}",
+                                                        headers={"User-Agent":"DedSec-QA-local-only"})
+                        try:
+                            with urllib.request.urlopen(request,timeout=3) as resp:
+                                code=resp.status
+                                body=resp.read(8192)
+                        except urllib.error.HTTPError as e:
+                            code=e.code
+                            body=e.read(8192)
+                        if code<500 and body:
+                            print(f"[EVIDENCE] Android loopback http://127.0.0.1:{port}{route} "+
+                                  f"HTTP {code} with {len(body)} response bytes",flush=True)
+                            return port,code
+                        last=f"HTTP {code}, {len(body)} bytes on {port}"
+                    except Exception as exc:
+                        last=str(exc)[:120]
+                    finally:
+                        adb("forward","--remove",f"tcp:{port}",check=False,timeout=8)
+                time.sleep(0.7)
+            raise TestFailure("Embedded module local HTTP service not ready: "+last)
+
+        def catalog():
+            open_module("DedSec's Network")
+            root,xml=device_snapshot()
+            if "com.dedsec.network" not in xml:
+                # Some WebViews only expose the visible text and accessibility tree.
+                assert_visible("Network diagnostics",timeout=22)
+            # Independently installed Network must not be required to launch this one.
+            installed=adb("shell","pm","list","packages")
+            if "package:com.dedsec.network" in installed:
+                raise TestFailure("Standalone Network still installed during isolated test")
+        # Remove only the disposable emulator's standalone Network. The app
+        # source is now compiled into com.dedsec.applauncher.
+        adb("shell","pm","uninstall",APP_NETWORK,timeout=24,check=False)
+        case("Eight source modules do not require a separate Network APK",catalog)
+
+        modules=[
+            ("DedSec Network","DedSec's Network","com.dedsec.network.MainActivity",
+             ["Network diagnostics","Run check"]),
+            ("ButSystem","ButSystem","com.dedsec.butsystem.MainActivity",
+             ["ButSystem"]),
+            ("Connections","Connections","com.dedsec.connections.MainActivity",
+             ["Connections"]),
+            ("Dead Man's Switch","Dead Man's Switch","com.dedsec.deadmansswitch.MainActivity",
+             ["Dead Man's Switch","Open menu"]),
+            ("DedSec Server","DedSec's Server","com.dedsec.server.MainActivity",
+             ["DedSec"]),
+            ("Devices Finder","Devices Finder","com.dedsec.devicesfinder.MainActivity",
+             ["Devices Finder","Scan network"]),
+            ("Digital Footprint","Digital Footprint Finder","com.dedsec.digitalfootprint.MainActivity",
+             ["Digital Footprint Finder","Investigate"]),
+            ("Websites Creator","Simple Websites Creator","com.dedsec.webcreator.MainActivity",
+             ["Simple Websites Creator","Website title","Saved projects"])
+        ]
+        for title,label,comp,markers in modules:
+            def run_one(t=title,c=comp,caption=label,expect=markers):
+                open_module(caption)
+                settle_module(t,c,expect,timeout=60 if t in ("ButSystem","Connections","DedSec Server") else 30)
+                if t=="ButSystem":
+                    local_server([6970,6971,6972,6973,6974],timeout=32)
+                elif t=="Connections":
+                    local_server([5000],timeout=26)
+                elif t=="DedSec Server":
+                    local_server([8080],route="/access",timeout=26)
+                elif t=="Dead Man's Switch":
+                    # Only verify local UI and Python initialization; never
+                    # activate emergency mode, GPS, video, SMS or publish data.
+                    logs=adb("logcat","-d","-s","DMSStartup:I","*:S",timeout=15,check=False)
+                    if "MAIN_WEBVIEW_READY" not in logs:
+                        raise TestFailure("Dead Man's Switch WebView readiness missing")
+                    # Its original fade overlay caused an opaque dark screenshot
+                    # in the Android 16 emulator despite a live accessibility UI.
+                    snap=subprocess.run(["adb","exec-out","screencap","-p"],capture_output=True,timeout=20)
+                    if len(snap.stdout)<24000:
+                        raise TestFailure("Dead Man's Switch still renders a nearly blank screen")
+                elif t=="Websites Creator":
+                    # Verify the built-in editor is actually interactive, not an
+                    # empty WebView, and has the native Save/Load functions.
+                    assert_visible("My Website",timeout=18)
+                    assert_visible("Save",timeout=18)
+                elif t=="DedSec Network":
+                    assert_visible("Local network interfaces",timeout=18)
+                    tap("Run check",exact=True)
+                    assert_visible("Local interfaces",timeout=22)
+                screenshot("source-module-"+c.split(".")[-2].lower())
+            case("Integrated source functionality: "+title,run_one)
+        # Confirm background services can coexist in the one process after
+        # visiting all modules and changing Python HOME contexts.
+        def shared_runtime():
+            local_server([6970,6971,6972,6973,6974],timeout=12)
+            local_server([5000],timeout=12)
+            local_server([8080],route="/access",timeout=12)
+        case("One shared Python runtime: all three local services remain available",shared_runtime)
     elif scope == "updates":
         def updater_ui():
             launch(APP_LAUNCHER)
