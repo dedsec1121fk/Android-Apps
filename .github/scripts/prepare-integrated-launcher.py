@@ -163,6 +163,10 @@ def stage_all()->None:
                 content=content.replace("R.string.app_version_display","R.string.embedded_butsystem_app_version_display")
                 content=content.replace("R.string.server_channel_name","R.string.embedded_butsystem_server_channel_name")
                 content=content.replace("R.string.server_channel_description","R.string.embedded_butsystem_server_channel_description")
+            if name=="ButSystem":
+                # Its background service is independent of the other modules;
+                # never let its HOME/SQLite/secret files share the launcher root.
+                content=content.replace("getFilesDir()", 'getDir("embedded_butsystem",0)')
             if name in ("Connections","DedSecsServer","DigitalFootprintFinder","ButSystem"):
                 entry="embedded_"+prefix+"_android_entry"
                 content=content.replace('getModule("android_entry")','getModule("'+entry+'")')
@@ -186,8 +190,40 @@ def stage_all()->None:
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 if dest.exists() and dest.read_bytes()!=py.read_bytes():
                     raise ValueError("Different Python modules collide: "+str(relative))
-                shutil.copyfile(py,dest)
-                if relative.suffix==".py":source_python+=1
+                if relative.suffix==".py":
+                    content=py.read_text(encoding="utf-8")
+                    # One Chaquopy interpreter means os.environ['HOME'] is
+                    # PROCESS-wide. Eliminate cross-app HOME mutation in the
+                    # independently running Connections, Server and Footprint.
+                    # Each core always resolves its private, fixed home path.
+                    if name in ("Connections","DedSecsServer","DigitalFootprintFinder"):
+                        root_key="DEDSEC_"+prefix.upper()+"_HOME"
+                        if py.name=="android_entry.py":
+                            rewritten=re.sub(
+                                r'os\\.environ\\[[\\'"]HOME[\\'"]\\]\\s*=\\s*home',
+                                f'os.environ["{root_key}"]=home',content)
+                            if rewritten==content:
+                                raise ValueError("No HOME initialization found for "+name)
+                            content=rewritten
+                        elif name=="Connections" and py.name=="connections_core.py":
+                            if "pathlib.Path.home()" not in content:
+                                raise ValueError("Connections home anchor missing")
+                            content=content.replace("pathlib.Path.home()",
+                                f'pathlib.Path(os.environ["{root_key}"])')
+                        elif name=="DedSecsServer" and py.name=="dedsec_server_core.py":
+                            if "Path.home()" not in content:
+                                raise ValueError("Server home anchor missing")
+                            content=content.replace("Path.home()",
+                                f'Path(os.environ["{root_key}"])')
+                        elif name=="DigitalFootprintFinder" and py.name=="digital_footprint_core.py":
+                            if "Path.home()" not in content:
+                                raise ValueError("Footprint home anchor missing")
+                            content=content.replace("Path.home()",
+                                f'Path(os.environ["{root_key}"])')
+                    dest.write_text(content,encoding="utf-8")
+                    source_python+=1
+                else:
+                    shutil.copyfile(py,dest)
         # No APKs are ever included. Only source UI assets are copied.
         assets=src/"assets"
         if assets.is_dir():
