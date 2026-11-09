@@ -21,6 +21,7 @@ on:
           - all
           - focused
           - home
+          - layout
           - updates
           - modules
       android_api:
