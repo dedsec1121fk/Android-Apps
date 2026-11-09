@@ -1,0 +1,59 @@
+# DedSec Launcher — Source Integration Acceptance Tests / Έλεγχοι αποδοχής
+
+**Release candidate:** 2.2.1 (source integrated). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
+
+## Android emulator checks (automated)
+
+Manual workflow: `.github/workflows/native-bilingual-device-smoke.yml`, `feature_scope=modules`, pointing to the exact build run ID.
+
+The test should check *real* integrated activities launched through the HOME UI, without installing separate companion APKs. It must explicitly dismiss runtime permission dialogs before deciding whether an app works.
+
+| Module | Safe automated assertion |
+|---|---|
+| DedSec's Network | Embedded Activity opens, local interface diagnostic yields real output |
+| ButSystem | Embedded WebView displays content and local HTTP backend responds on a loopback port (normally 6970); no external link is required to pass |
+| Connections | Embedded app UI and socket/HTTP backend on loopback 5000 respond; test does not contact real users |
+| Dead Man's Switch | WebView content and native Python ready logs appear; loading overlay is removed; screenshot is not an opaque blank screen; **do not trigger emergency actions or send SMS** |
+| DedSec's Server | Embedded UI and HTTP backend on loopback 8080 respond |
+| Devices Finder | Native controls appear; no scan of a non-owned external network |
+| Digital Footprint Finder | Native input and investigate controls load; avoid active testing against third-party personal targets |
+| Simple Websites Creator | Native/WebView editor displays title, text fields and save action; no separate APK needed |
+
+**Shared interpreter test:** Start the server modules in one launcher process without force-stopping the application; ensure their separate backends are still available after switching to another module. Data roots must remain separate: `embedded_connections`, `embedded_server`, `embedded_footprint`, and `embedded_butsystem`. All modules share **one serialized Chaquopy startup** and must not rewrite process-global `HOME` for their private files.
+
+**Source integrity test:** `.github/scripts/verify-launcher-source-bundle.py` checks eight source programs, Python runtime, WebView assets, and **zero nested `.apk` files**. Build artifacts are debug signed and expire after a day to limit Actions storage.
+
+## On-device acceptance checklist (physical phone required)
+
+- [ ] Set DedSec as default HOME app and successfully return to your previous launcher in Android Default Apps settings.
+- [ ] Test EN/GR language switching, 3–7 columns, 3–8 rows, text size, favorites and drawer/single-screen modes; close and reopen to check persistence.
+- [ ] Export a **layout-only** JSON backup to a user-chosen document folder, change a setting, import it and verify restoration.
+- [ ] Check both original black/white DedSec wallpapers and the ability to restore a different Android wallpaper.
+- [ ] Open all eight integrated modules without installing any separate companion APK.
+- [ ] For ButSystem, confirm the real server UI, login, local LAN HTTPS, and database persistence across a reboot. Test Cloudflare/Tor modes *only with informed user control* on a non-production instance; confirm remote links stop when the server is stopped.
+- [ ] For Connections and DedSec's Server, verify access restrictions, authentication, local file transfer and report/export with test accounts on a network you control.
+- [ ] For Devices Finder, scan only an owned test LAN, validate IP/hostname results, stop/cancel, and export a CSV.
+- [ ] For Digital Footprint Finder, use test domains/accounts you own, review passive-source disclaimers and verify export.
+- [ ] For Simple Websites Creator, create a page, save it, reopen it, preview, export HTML, and check the HTML file in an independent browser.
+- [ ] For Dead Man's Switch, check setup, GitHub authorization, safe local backup, notification handling and battery optimization instructions. **Never assume emergency monitoring or alerts are dependable without successful end-to-end testing with a consenting test contact.** Separately test camera, microphone, location and SMS on a real handset, without triggering a real emergency.
+- [ ] Verify normal Android permissions are only requested when needed. Revoke a permission, reopen its feature and confirm a helpful failure path instead of a crash.
+- [ ] Restart the phone and check launcher availability, server state transitions and battery behavior.
+- [ ] Before installing a differently signed stable release, export launcher-layout JSON. Android cannot replace an existing app signed by another certificate; uninstalling a debug build deletes that package's private data. **Do not expect unrelated standalone-app private data or encrypted keys to migrate automatically.**
+- [ ] Once an actual permanently signed public GitHub Release exists, validate that update checks/downloads work on local-midnight scheduling (best effort), display localized release notes, verify the download and **ask before opening the Android package installer**. Confirm settings survive upgrades with the same signing identity.
+
+## Ελληνικά — απαραίτητοι έλεγχοι σε πραγματική συσκευή
+
+Η επιτυχής μεταγλώττιση και ένα emulator **δεν αρκούν** για αξιόπιστες υπηρεσίες έκτακτης ανάγκης. Για να θεωρηθεί έτοιμος ο launcher απαιτείται δοκιμή σε πραγματικό κινητό.
+
+- [ ] Δοκίμασε τον DedSec ως προεπιλεγμένη αρχική οθόνη και τη δυνατότητα επαναφοράς του προηγούμενου launcher.
+- [ ] Έλεγξε ελληνικά/αγγλικά, στήλες, σειρές, μέγεθος γραμμάτων, αγαπημένα, συρτάρι και τις δύο αυθεντικές ταπετσαρίες.
+- [ ] Κάνε **Εξαγωγή διάταξης JSON**, άλλαξε ρύθμιση, ξανακάνε **Εισαγωγή** και επαλήθευσε ότι αποκαταστάθηκε.
+- [ ] Άνοιξε και τα οκτώ εργαλεία χωρίς επιπλέον εγκαταστάσεις APK.
+- [ ] Έλεγξε τις υπηρεσίες ButSystem, Connections και DedSec's Server σε δικό σου LAN, με δοκιμαστικούς λογαριασμούς και έλεγχο πρόσβασης. Cloudflare/Tor μόνο σε μη παραγωγικό περιβάλλον και με ρητή πρόθεση.
+- [ ] Έλεγξε Devices Finder μόνο στο δικό σου δίκτυο, Digital Footprint Finder μόνο με δοκιμαστικά δεδομένα που επιτρέπεται να ελέγξεις και Simple Websites Creator με πραγματική αποθήκευση, άνοιγμα και εξαγωγή HTML.
+- [ ] Για Dead Man's Switch έλεγξε ιδιωτικά την αρχικοποίηση, άδειες, GitHub, φωτογραφία, μικρόφωνο, GPS και SMS με **άτομο που συμφωνεί**· μην βασιστείς σε ειδοποιήσεις ανάγκης χωρίς πλήρη δοκιμή και επιβεβαιωμένη παραλαβή.
+- [ ] Έλεγξε μετά από επανεκκίνηση, με αργό/χωρίς δίκτυο και με αρνήσεις αδειών.
+- [ ] Η αλλαγή από προσωρινά debug σε μόνιμη stable υπογραφή απαιτεί απεγκατάσταση της προηγούμενης έκδοσης. **Αποθήκευσε πρώτα τη διάταξη**. Η εξαγωγή διάταξης δεν περιέχει κλειδιά, κωδικούς, βάσεις ή στοιχεία άλλων εφαρμογών.
+- [ ] Οι σταθερές αυτόματες ενημερώσεις λειτουργούν μόνο όταν υπάρχει δημόσια έκδοση GitHub με μόνιμη υπογραφή και έγκυρο JSON ενημέρωσης. Το Android μπορεί να καθυστερήσει τον έλεγχο των 00:00.
+
+**Owner's acceptance gate:** Production status should remain **beta** unless the physical-device checklist, stable signing, and at least one real upgrade are verified and evidence is saved.
