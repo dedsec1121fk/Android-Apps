@@ -199,9 +199,11 @@ def stage_all()->None:
                     if name in ("Connections","DedSecsServer","DigitalFootprintFinder"):
                         root_key="DEDSEC_"+prefix.upper()+"_HOME"
                         if py.name=="android_entry.py":
-                            rewritten=re.sub(
-                                r'os\\.environ\\[[\\'"]HOME[\\'"]\\]\\s*=\\s*home',
-                                f'os.environ["{root_key}"]=home',content)
+                            rewritten=content.replace(
+                                "os.environ['HOME']=home",
+                                f'os.environ["{root_key}"]=home').replace(
+                                'os.environ["HOME"]=home',
+                                f'os.environ["{root_key}"]=home')
                             if rewritten==content:
                                 raise ValueError("No HOME initialization found for "+name)
                             content=rewritten
