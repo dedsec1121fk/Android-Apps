@@ -2,6 +2,13 @@
 
 **Release candidate:** 2.2.1 (source integrated). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
 
+## Verified evidence as of 9 November 2026
+
+- **Build 42568319625:** v2.2.1 launcher source compiled and signed; APK size 66,821,252 bytes; 8 source modules, 17 Java, 10 Python files, native ButSystem cloudflared code, and no nested APK binaries. [Build evidence](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625).
+- **Android 16 deeper functional test 42567245504:** 6 passed / 4 failed before QA improvements. Real ButSystem HTTP backend replied **200**, Dead Man's Switch reported WebView ready with rendered content, Network local interfaces worked, and native Devices Finder and Digital Footprint loaded. Connections and Server were blocked by a **Nearby devices permission dialog** in the test; Websites Creator visibly rendered but Android accessibility XML omitted WebView child nodes; final cross-server check could not pass while those two services were unstarted. This is **not evidence that all eight services are reliable**. [Test evidence](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42567245504).
+- **Follow-up emulator tests:** [Android 16 with explicitly permitted sandbox LAN access](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569264853) and [Android 8/API 26 startup](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569355643). Do not mark these passing unless the corresponding run has actually completed successfully.
+- **Production:** stable signing and physical device tests are outstanding. Never represent this beta as a certified emergency alert application.
+
 ## Android emulator checks (automated)
 
 Manual workflow: `.github/workflows/native-bilingual-device-smoke.yml`, `feature_scope=modules`, pointing to the exact build run ID.
