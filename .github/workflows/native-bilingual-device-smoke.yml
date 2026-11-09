@@ -23,6 +23,14 @@ on:
           - home
           - updates
           - modules
+      android_api:
+        description: Android version for manual compatibility test
+        required: true
+        default: '36'
+        type: choice
+        options:
+          - '36'
+          - '26'
       launcher_edition:
         description: Legacy compatibility selection (launcher now always includes source modules)
         required: true
@@ -90,7 +98,7 @@ jobs:
       - name: Android 16 emulator — verify install, UI launch and crash absence
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: ${{ inputs.android_api }}
           arch: x86_64
           target: google_apis
           profile: pixel_2
