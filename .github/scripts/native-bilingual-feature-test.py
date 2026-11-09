@@ -680,6 +680,23 @@ def main():
         def home_checks():
             launch(APP_LAUNCHER)
             assert_visible("DedSec apps")
+            # Validate real default-HOME behavior on disposable Android 16
+            # emulator using Android's system role manager; no third-party
+            # launcher settings are changed on an actual user device.
+            sdk=int(adb("shell","getprop","ro.build.version.sdk").strip())
+            if sdk>=29:
+                out=adb("shell","cmd","role","add-role-holder",
+                        "android.app.role.HOME",APP_LAUNCHER,
+                        timeout=15,check=False)
+                holders=adb("shell","cmd","role","get-role-holders",
+                            "android.app.role.HOME",timeout=15,check=False)
+                if APP_LAUNCHER not in holders:
+                    raise TestFailure("Android rejected launcher as default HOME role: "+out+" / "+holders)
+                adb("shell","input","keyevent","KEYCODE_HOME")
+                time.sleep(1.1)
+                assert_visible("DedSec apps",timeout=15)
+                print("[EVIDENCE] Android system HOME role assigned; Home key opens DedSec Launcher",
+                      flush=True)
             assert_visible("Customize")
             assert_visible("All apps")
             screenshot("home-launcher")
