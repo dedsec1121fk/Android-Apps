@@ -281,6 +281,12 @@ public final class HomeActivity extends Activity {
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setShadowLayer(3f,0,1,0xFF000000);
         tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        if(entry.pkg.startsWith("embedded:")){
+            TextView marker=text(getString(R.string.built_in_marker),10,false);
+            marker.setTextColor(0xFFD9BBFF);
+            marker.setGravity(Gravity.CENTER);
+            tile.addView(marker,new LinearLayout.LayoutParams(-1,-2));
+        }
         return tile;
     }
 
