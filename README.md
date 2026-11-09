@@ -15,7 +15,7 @@
 
 **One source-integrated APK, with all eight DedSec program modules; zero nested APK installers.** The verified [v2.2.1 manual build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625) produced a 66.8 MB debug-signed launcher, featuring the repaired shared Python runtime, separate per-module storage, Dead Man's Switch loading overlay fix, and newly added safe layout JSON export/import. Standalone original APKs remain available separately in `APPS/`.
 
-[Detailed integration and real-device acceptance checks](Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/INTEGRATION-QA.md). The latest Android 16 deep QA, Android 8 startup verification, physical-device emergency features and production signing are **distinct verification gates**; a successful build is not a claim that every module or safety function passed. Historical Lite/Offline-APK-bundle sections below describe older designs, **not the current build**.
+[Detailed integration and real-device acceptance checks](Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/INTEGRATION-QA.md). The [Android 16 deep QA](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569264853) **passed 10/10**: eight integrated source screens and three concurrently working local backends (HTTP 200 on 6970, 5000, and 8080). Android 8 startup, physical-device emergency features, remote services, full feature parity, and production signing are **separate verification gates**. Historical Lite/Offline-APK-bundle sections below describe older designs, **not the current build**.
 
 This repository is the working repository used to help **AI systems maintain, convert, build, sign, validate, and publish Android APKs** for compatible DedSec Project tools and standalone apps.
 
@@ -188,7 +188,7 @@ The current compatibility baseline used by the Android projects in this reposito
 
 **Ένα ενιαίο APK με ενσωματωμένο πηγαίο κώδικα από οκτώ προγράμματα, χωρίς άλλους εγκαταστάτες APK.** Το [επιτυχές build v2.2.1](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625) δημιούργησε δοκιμαστικό debug APK 66,8 MB. Περιλαμβάνει βελτιώσεις στον κοινό Python runtime, ξεχωριστούς χώρους αποθήκευσης, διόρθωση του loading του Dead Man's Switch και δυνατότητα **Εξαγωγής/Εισαγωγής διάταξης JSON**. Τα αυτόνομα APK παραμένουν στο `APPS/`.
 
-[Αναλυτικοί έλεγχοι και δοκιμές φυσικής συσκευής](Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/INTEGRATION-QA.md). Η επιτυχημένη μεταγλώττιση **δεν πιστοποιεί** πλήρη λειτουργία, ειδοποιήσεις έκτακτης ανάγκης ή μόνιμη υπογραφή παραγωγής. Οι παλιές ενότητες Lite/Offline-APK που ακολουθούν αναφέρονται σε προηγούμενες εκδόσεις, όχι στο τρέχον build.
+[Αναλυτικοί έλεγχοι και δοκιμές φυσικής συσκευής](Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/INTEGRATION-QA.md). Η επιτυχημένη μεταγλώττιση **δεν πιστοποιεί** πλήρη λειτουργία, ειδοποιήσεις έκτακτης ανάγκης ή μόνιμη υπογραφή παραγωγής. Το [τεστ Android 16](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569264853) **πέρασε 10/10 ελέγχους** για τις οκτώ ενσωματωμένες οθόνες και τους τρεις ταυτόχρονους τοπικούς servers (HTTP 200 στις θύρες 6970, 5000, 8080). Η πλήρης λειτουργία σε πραγματικό κινητό, οι ειδοποιήσεις ανάγκης και η μόνιμη υπογραφή παραγωγής απαιτούν ξεχωριστή επαλήθευση. Οι παλιές ενότητες Lite/Offline-APK που ακολουθούν αναφέρονται σε προηγούμενες εκδόσεις, όχι στο τρέχον build.
 
 
 
