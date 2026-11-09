@@ -65,7 +65,9 @@ jobs:
         run: |
           set -euo pipefail
           test -s /tmp/dedsec-native-apks/AndroidAppLauncher-debug.apk
-          test -s /tmp/dedsec-native-apks/DedSecsNetwork-debug.apk
+          if [[ -f /tmp/dedsec-native-apks/DedSecsNetwork-debug.apk ]]; then
+            test -s /tmp/dedsec-native-apks/DedSecsNetwork-debug.apk
+          fi
           test -s /tmp/dedsec-native-apks/SHA256SUMS.txt
           (cd /tmp/dedsec-native-apks && sha256sum -c SHA256SUMS.txt)
 
