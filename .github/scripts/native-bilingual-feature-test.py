@@ -558,6 +558,124 @@ def main():
             if "com.dedsec.applauncher" not in jobs:
                 raise TestFailure("No launcher background update job registered")
         case("Updater: auto midnight scheduling, Wi-Fi policy, manual public feed check and settings status",updater_ui)
+    elif scope == "layout":
+        def find_setting_and_tap(label, max_swipes=14):
+            root,_=device_snapshot()
+            for attempt in range(max_swipes):
+                element=pick(root,label,exact=True)
+                if element is not None:
+                    x,y,_=node_bounds(element)
+                    adb("shell","input","tap",str(x),str(y))
+                    time.sleep(0.7)
+                    return
+                adb("shell","input","swipe","475","1430","475","460","300")
+                time.sleep(0.5)
+                root,_=device_snapshot()
+            raise TestFailure("Could not reach launcher setting: "+label)
+
+        def show_settings():
+            launch(APP_LAUNCHER)
+            assert_visible("DedSec apps",timeout=18)
+            tap("Customize",exact=True)
+            assert_visible("Repository updates",timeout=18)
+
+        def layout_roundtrip():
+            show_settings()
+            find_setting_and_tap("Export layout backup (JSON)")
+            # Android's Storage Access Framework UI, no direct file-write
+            # capability or storage permission is granted to the launcher.
+            root,xml=device_snapshot()
+            if "Save" not in xml and "SAVE" not in xml:
+                raise TestFailure("Android SAF create-document UI did not open")
+            if pick(root,"Downloads"):
+                tap("Downloads")
+            tap("Save")
+            time.sleep(2.1)
+            files=adb("shell","find","/sdcard/Download","/sdcard/Documents",
+                      "-maxdepth","1","-name","DedSecLauncher-Layout*.json",
+                      timeout=20,check=False)
+            paths=[p.strip() for p in files.splitlines() if p.strip().endswith(".json")]
+            if not paths:
+                # Android DocumentsUI may start at the Documents root; prefer
+                # a real on-device path rather than simulating import in code.
+                files=adb("shell","find","/sdcard","-maxdepth","4",
+                    "-name","DedSecLauncher-Layout*.json",timeout=22,check=False)
+                paths=[p.strip() for p in files.splitlines() if p.strip().endswith(".json")]
+            if not paths:
+                raise TestFailure("SAF export did not produce a JSON document in user storage")
+            exported=adb("exec-out","cat",paths[-1],timeout=20)
+            backup=json.loads(exported)
+            if backup.get("format")!="dedsec-launcher-layout" or backup.get("schema")!=1:
+                raise TestFailure("Exported JSON schema/identifier incorrect")
+            expected_keys={"format","schema","columns","rows","text","wallpaper",
+                           "drawer","pinned","language"}
+            if set(backup)!=expected_keys:
+                raise TestFailure("Unexpected backup fields: "+repr(set(backup)^expected_keys))
+            if any(any(term in k for term in ("password","secret","token","contact","key"))
+                   for k in backup):
+                raise TestFailure("Backup exposed sensitive fields")
+            print("[EVIDENCE] SAF exported validated privacy-only JSON: "+str(backup),
+                  flush=True)
+            screenshot("launcher-layout-exported")
+
+            show_settings()
+            # Modify the text-size slider through the normal settings UI,
+            # then recover the exact original value via the JSON backup.
+            for attempt in range(14):
+                root,_=device_snapshot()
+                heading=pick(root,"Text size")
+                if heading and node_bounds(heading):
+                    y=node_bounds(heading)[1]
+                    choices=[n for n in elements(root)
+                             if n.attrib.get("class")=="android.widget.SeekBar"
+                             and node_bounds(n)]
+                    if choices:
+                        nearest=min(choices,key=lambda n:abs(node_bounds(n)[1]-y))
+                        x,sy,bounds=node_bounds(nearest)
+                        # Slider end minus a small inset to stay inside bounds
+                        end_x=bounds[2]-20
+                        adb("shell","input","tap",str(end_x),str(sy))
+                        time.sleep(0.8)
+                        break
+                adb("shell","input","swipe","475","1460","475","520","320")
+                time.sleep(0.4)
+            else:
+                raise TestFailure("Text size SeekBar not found")
+            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
+                      "shared_prefs/launcher.xml",timeout=18)
+            target=re.search(r'<int name="text" value="(\d+)"',prefs)
+            if not target or int(target.group(1))==backup["text"]:
+                raise TestFailure("Text size did not change via real UI; prefs="+prefs[-600:])
+            print("[EVIDENCE] Text size changed: "+
+                  str(backup["text"])+" -> "+target.group(1),flush=True)
+
+            show_settings()
+            find_setting_and_tap("Import layout backup (JSON)")
+            # Open actual user-created document from Android DocumentsUI.
+            if pick(device_snapshot()[0],"Downloads"):
+                tap("Downloads")
+            chosen=None
+            for attempt in range(9):
+                root,_=device_snapshot()
+                chosen=pick(root,"DedSecLauncher-Layout")
+                if chosen:break
+                adb("shell","input","swipe","480","1360","480","480","330")
+            if not chosen:
+                raise TestFailure("Android open-document picker does not list exported layout")
+            x,y,_=node_bounds(chosen)
+            adb("shell","input","tap",str(x),str(y))
+            time.sleep(2.5)
+            assert_visible("DedSec apps",timeout=18)
+            restored=adb("shell","run-as",APP_LAUNCHER,"cat",
+                         "shared_prefs/launcher.xml",timeout=18)
+            actual=re.search(r'<int name="text" value="(\d+)"',restored)
+            if not actual or int(actual.group(1))!=backup["text"]:
+                raise TestFailure("Imported JSON did not restore original text size")
+            print("[EVIDENCE] SAF round-trip successfully restored text size "+
+                  str(backup["text"]),flush=True)
+            screenshot("launcher-layout-imported")
+        case("Launcher: actual Android SAF backup/export, change UI settings, import restores",
+             layout_roundtrip)
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
@@ -599,7 +717,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home', 'updates', 'modules' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'layout', 'updates', 'modules' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
