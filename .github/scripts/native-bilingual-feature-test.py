@@ -590,20 +590,46 @@ def main():
             if pick(root,"Downloads"):
                 tap("Downloads")
             tap("Save")
-            time.sleep(2.1)
-            files=adb("shell","find","/sdcard/Download","/sdcard/Documents",
-                      "-maxdepth","1","-name","DedSecLauncher-Layout*.json",
-                      timeout=20,check=False)
-            paths=[p.strip() for p in files.splitlines() if p.strip().endswith(".json")]
-            if not paths:
-                # Android DocumentsUI may start at the Documents root; prefer
-                # a real on-device path rather than simulating import in code.
-                files=adb("shell","find","/sdcard","-maxdepth","4",
-                    "-name","DedSecLauncher-Layout*.json",timeout=22,check=False)
+            # DocumentsUI on slower emulators may create an empty placeholder
+            # before delivering onActivityResult back to the Activity. Never
+            # parse that placeholder as a failed backup; observe completion.
+            deadline=time.monotonic()+27
+            exported=""
+            paths=[]
+            retried=False
+            while time.monotonic()<deadline:
+                files=adb("shell","find","/sdcard/Download","/sdcard/Documents",
+                    "-maxdepth","1","-name","DedSecLauncher-Layout*.json",
+                    timeout=20,check=False)
                 paths=[p.strip() for p in files.splitlines() if p.strip().endswith(".json")]
-            if not paths:
-                raise TestFailure("SAF export did not produce a JSON document in user storage")
-            exported=adb("exec-out","cat",paths[-1],timeout=20)
+                if not paths:
+                    files=adb("shell","find","/sdcard","-maxdepth","4",
+                        "-name","DedSecLauncher-Layout*.json",timeout=22,check=False)
+                    paths=[p.strip() for p in files.splitlines() if p.strip().endswith(".json")]
+                if paths:
+                    exported=adb("exec-out","cat",paths[-1],timeout=16,check=False)
+                    if exported.lstrip().startswith("{"):
+                        break
+                # Once the document picker has committed, our app will
+                # receive a content URI and fill the newly-created file.
+                if not retried and time.monotonic()>deadline-19:
+                    foreground=adb("shell","dumpsys","activity","activities",
+                                   timeout=15,check=False)
+                    if "DocumentsUI" in foreground:
+                        root,_=device_snapshot()
+                        candidate=pick(root,"Save",exact=True)
+                        if candidate:
+                            x,y,_=node_bounds(candidate)
+                            adb("shell","input","tap",str(x),str(y))
+                            print("[SAF] Retapped save after pending document-picker screen",
+                                  flush=True)
+                            retried=True
+                time.sleep(0.9)
+            if not exported.lstrip().startswith("{"):
+                focus=adb("shell","dumpsys","window","windows",timeout=18,check=False)
+                raise TestFailure("SAF did not finish writing JSON; bytes="+
+                                  str(len(exported))+" files="+repr(paths)+
+                                  " pickerFocus="+focus[-450:])
             backup=json.loads(exported)
             if backup.get("format")!="dedsec-launcher-layout" or backup.get("schema")!=1:
                 raise TestFailure("Exported JSON schema/identifier incorrect")
