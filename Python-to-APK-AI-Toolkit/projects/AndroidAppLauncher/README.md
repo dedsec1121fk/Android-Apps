@@ -1,4 +1,12 @@
-# DedSec Launcher v2.4.2 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.5.0 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.5.0 — Home presentation and app-drawer categories
+
+**English:** The built-in app drawer has explicit **All apps**, **Favorites**, and **DedSec tools** category tabs. Tabs combine with text search, hidden-app rules, and user-selected drawer sorting. The launcher has an optional **Compact home controls** setting that removes the large on-screen editing buttons, reduces clock space and hides the favorites heading while keeping the Settings gear. Favorites, widgets and folders remain accessible inside Settings, and the drawer remains centered. Compact layout is included in JSON backup and restore.
+
+**Ελληνικά:** Το συρτάρι εφαρμογών διαθέτει καρτέλες **Όλες**, **Αγαπημένα**, και **Εργαλεία DedSec** που λειτουργούν μαζί με την αναζήτηση, την απόκρυψη και την ταξινόμηση. Η νέα επιλογή **Συμπαγής αρχική οθόνη** κρύβει τα μεγάλα κουμπιά επεξεργασίας, μειώνει το ρολόι και αποκρύπτει την επικεφαλίδα αγαπημένων, αφήνοντας προσβάσιμο το γρανάζι Ρυθμίσεων. Τα αγαπημένα, widgets και φάκελοι παραμένουν στις Ρυθμίσεις και το κεντραρισμένο app drawer διατηρείται. Οι νέες επιλογές περιλαμβάνονται σε backup JSON.
+
+
 
 ## v2.4.2 — Website lifecycle and offline routing safety
 
