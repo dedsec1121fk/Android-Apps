@@ -104,6 +104,7 @@ public final class HomeActivity extends Activity {
     private View clockView, dateView;
     private TextView defaultHomeStatus;
     private int refreshGeneration=0;
+    private LauncherIconPacks iconPackManager;
 
     static final class LaunchEntry {
         final String label, pkg;
@@ -146,6 +147,7 @@ public final class HomeActivity extends Activity {
         swipeDownAction=clamp(config.getInt("swipe_down_action",0),0,2);
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
         widgetManager=AppWidgetManager.getInstance(this);
+        iconPackManager=new LauncherIconPacks(this,config.getString("icon_pack",""));
         labelsVisible=config.getBoolean("show_labels",true);
         markersVisible=config.getBoolean("show_markers",true);
         clockVisible=config.getBoolean("show_clock",true);
@@ -396,7 +398,8 @@ public final class HomeActivity extends Activity {
         }else{
             // Installed applications retain the actual icon provided by Android.
             ImageView icon=new ImageView(this);
-            icon.setImageDrawable(entry.icon!=null?entry.icon:
+            Drawable themed=iconPackManager==null?null:iconPackManager.get(this,entry.pkg);
+            icon.setImageDrawable(themed!=null?themed:entry.icon!=null?entry.icon:
                 getDrawable(android.R.drawable.sym_def_app_icon));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             tile.addView(icon,new LinearLayout.LayoutParams(iconDp,iconDp));
@@ -948,6 +951,21 @@ public final class HomeActivity extends Activity {
             .setNegativeButton(android.R.string.cancel,null).show();
     }
 
+    private void selectIconPack(){
+        List<LauncherIconPacks.Pack> packs=LauncherIconPacks.installed(this);
+        String[] choices=new String[packs.size()+1];
+        choices[0]=getString(R.string.default_icons);
+        for(int i=0;i<packs.size();i++)choices[i+1]=packs.get(i).label;
+        new AlertDialog.Builder(this).setTitle(R.string.choose_icon_pack)
+            .setItems(choices,(dialog,index)->{
+                String pkg=index==0?"":packs.get(index-1).pkg;
+                config.edit().putString("icon_pack",pkg).apply();
+                iconPackManager=new LauncherIconPacks(this,pkg);
+                showHomeApps();
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
     private void showSettings(){
         ScrollView scroller=new ScrollView(this);
         LinearLayout body=new LinearLayout(this);
@@ -967,6 +985,9 @@ public final class HomeActivity extends Activity {
         systemHome.setOnClickListener(v->startHomeSettings());
         body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
         body.addView(text(getString(R.string.appearance_section),18,true));
+        Button iconPacks=button(getString(R.string.choose_icon_pack));
+        iconPacks.setOnClickListener(v->selectIconPack());
+        body.addView(iconPacks,new LinearLayout.LayoutParams(-1,dp(48)));
         // Display controls are first; update diagnostics appear at the bottom.
         slider(body,R.string.icon_size,32,76,iconSize,v->{
             iconSize=v;config.edit().putInt("icon_size",v).apply();showHomeApps();
