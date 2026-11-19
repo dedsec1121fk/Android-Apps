@@ -11,7 +11,7 @@ import tempfile
 import urllib.request
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/assets"
 MAX_ARCHIVE = 240 * 1024 * 1024
 REPOSITORIES = {
