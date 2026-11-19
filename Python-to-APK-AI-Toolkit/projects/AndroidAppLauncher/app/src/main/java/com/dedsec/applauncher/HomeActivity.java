@@ -72,6 +72,9 @@ public final class HomeActivity extends Activity {
     private static final int HINT=0xFFDDD3EF;
     private final ArrayList<LaunchEntry> installed=new ArrayList<>();
     private final ArrayList<LaunchEntry> visible=new ArrayList<>();
+    private final ArrayList<LaunchEntry> allHome=new ArrayList<>();
+    private int homePage=0,homePageCount=1;
+    private TextView pageStatus;
     private final LinkedHashSet<String> pinned=new LinkedHashSet<>();
     private SharedPreferences config;
     private GridView homeGrid;
@@ -327,6 +330,10 @@ public final class HomeActivity extends Activity {
             contextMenu(visible.get(index));return true;
         });
         root.addView(homeGrid,new LinearLayout.LayoutParams(-1,0,1));
+        pageStatus=text("",12,false);
+        pageStatus.setTextColor(HINT);
+        pageStatus.setGravity(Gravity.CENTER);
+        root.addView(pageStatus,new LinearLayout.LayoutParams(-1,dp(24)));
 
         LinearLayout dock=new LinearLayout(this);
         dock.setGravity(Gravity.CENTER);
@@ -441,11 +448,13 @@ public final class HomeActivity extends Activity {
                     if(generation!=refreshGeneration || isDestroyed())return;
                     installed.clear(); installed.addAll(found);
                     if(firstLoad && pinned.isEmpty()) {
-                        // First launch is usable even when no bundled DedSec apps are installed yet.
-                        for(DedSecCatalog.Item item:DedSecCatalog.APPS)
-                            pinned.add("embedded:"+item.packageName);
-                        for(LaunchEntry item:installed)
-                            if(pinned.size()<8)pinned.add(item.pkg);
+                        // Keep the first home clean; all built-in apps remain in
+                        // the drawer even when not on the favorites workspace.
+                        for(String pkg:new String[]{
+                            "com.dedsec.projectwebsite","com.dedsec.offlinesurvival",
+                            "com.dedsec.butsystem","com.dedsec.network",
+                            "com.dedsec.ghostmode","com.dedsec.webcreator"
+                        })pinned.add("embedded:"+pkg);
                         savePins();
                     }
                     firstLoad=false;
@@ -465,23 +474,43 @@ public final class HomeActivity extends Activity {
         String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
         boolean searching=!needle.isEmpty();
         visible.clear();
-        for(LaunchEntry e:installed){
-            if(hidden.contains(e.pkg))continue;
-            if(searching){
-                if(e.label.toLowerCase(Locale.ROOT).contains(needle) ||
-                   e.pkg.toLowerCase(Locale.ROOT).contains(needle))visible.add(e);
-            } else if(!drawerMode || pinned.contains(e.pkg))visible.add(e);
+        allHome.clear();
+        if(searching || !drawerMode){
+            for(LaunchEntry e:installed){
+                if(hidden.contains(e.pkg))continue;
+                if(!searching || e.label.toLowerCase(Locale.ROOT).contains(needle)
+                    || e.pkg.toLowerCase(Locale.ROOT).contains(needle))allHome.add(e);
+            }
+        }else{
+            // Favorites retain the exact order selected by the user.
+            for(String key:pinned)for(LaunchEntry e:installed)
+                if(key.equals(e.pkg) && !hidden.contains(key)){allHome.add(e);break;}
         }
         for(String name:LauncherFolders.read(this).keySet()){
             if(!searching || name.toLowerCase(Locale.ROOT).contains(needle))
-                visible.add(new LaunchEntry(name,"folder:"+name,
+                allHome.add(new LaunchEntry(name,"folder:"+name,
                     getDrawable(android.R.drawable.ic_menu_agenda)));
+        }
+        if(searching){
+            visible.addAll(allHome);
+            if(pageStatus!=null)pageStatus.setVisibility(View.GONE);
+        }else{
+            int perPage=Math.max(1,columns*rows);
+            homePageCount=Math.max(1,(allHome.size()+perPage-1)/perPage);
+            homePage=clamp(homePage,0,homePageCount-1);
+            int start=homePage*perPage;
+            int end=Math.min(allHome.size(),start+perPage);
+            visible.addAll(allHome.subList(start,end));
+            if(pageStatus!=null){
+                pageStatus.setVisibility(homePageCount>1?View.VISIBLE:View.GONE);
+                pageStatus.setText((homePage+1)+" / "+homePageCount);
+            }
         }
         homeGrid.setNumColumns(columns);
         homeGrid.setHorizontalSpacing(dp(gridGap));
         homeGrid.setVerticalSpacing(dp(gridGap));
         gridAdapter.notifyDataSetChanged();
-        count.setText(String.valueOf(visible.size()));
+        count.setText(String.valueOf(allHome.size()));
         modeText.setText(getString(searching||!drawerMode?R.string.all_apps:R.string.pinned_apps));
     }
 
@@ -536,6 +565,34 @@ public final class HomeActivity extends Activity {
         config.edit().putString("pinned",TextUtils.join("|",pinned)).apply();
     }
 
+    private void showFavoritesOrder(){
+        ArrayList<String> selected=new ArrayList<>(pinned);
+        ArrayList<String> captions=new ArrayList<>();
+        for(String pkg:selected){
+            String label=pkg;
+            for(LaunchEntry app:installed)
+                if(app.pkg.equals(pkg)){label=app.label;break;}
+            captions.add(label);
+        }
+        if(captions.isEmpty()){
+            Toast.makeText(this,R.string.no_favorites,Toast.LENGTH_SHORT).show();return;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.reorder_favorites)
+            .setItems(captions.toArray(new String[0]),(d,index)->{
+                String[] actions={getString(R.string.move_earlier),
+                                  getString(R.string.move_later)};
+                new AlertDialog.Builder(this).setTitle(captions.get(index))
+                    .setItems(actions,(dialog,action)->{
+                        int next=index+(action==0?-1:1);
+                        if(next<0 || next>=selected.size())return;
+                        Collections.swap(selected,index,next);
+                        pinned.clear();pinned.addAll(selected);
+                        savePins();homePage=0;showHomeApps();
+                        showFavoritesOrder();
+                    }).show();
+            }).setNegativeButton(R.string.close,null).show();
+    }
+
     private void showFavoritePicker(){
         if(installed.isEmpty()){
             Toast.makeText(this,R.string.not_found,Toast.LENGTH_SHORT).show();
@@ -557,7 +614,7 @@ public final class HomeActivity extends Activity {
             })
             .setPositiveButton(R.string.continue_action,(dialog,which)->{
                 pinned.clear();pinned.addAll(selection);
-                savePins();showHomeApps();
+                savePins();homePage=0;showHomeApps();
             })
             .setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -974,6 +1031,9 @@ public final class HomeActivity extends Activity {
         Button chooseFavorites=button(getString(R.string.manage_favorites));
         chooseFavorites.setOnClickListener(v->showFavoritePicker());
         body.addView(chooseFavorites,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button reorder=button(getString(R.string.reorder_favorites));
+        reorder.setOnClickListener(v->showFavoritesOrder());
+        body.addView(reorder,new LinearLayout.LayoutParams(-1,dp(48)));
         Button folders=button(getString(R.string.home_folders));
         folders.setOnClickListener(v->LauncherFolders.manage(this,installed,this::showHomeApps));
         body.addView(folders,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -1179,6 +1239,15 @@ public final class HomeActivity extends Activity {
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
             gestureStartY=event.getY();gestureStartX=event.getX();
+        }
+        if(event.getActionMasked()==MotionEvent.ACTION_UP
+            && Math.abs(gestureStartX-event.getX())>dp(110)
+            && Math.abs(gestureStartY-event.getY())<dp(85)
+            && homePageCount>1
+            && gestureStartY>getResources().getDisplayMetrics().heightPixels*0.28f){
+            int next=homePage+(gestureStartX>event.getX()?1:-1);
+            next=clamp(next,0,homePageCount-1);
+            if(next!=homePage){homePage=next;showHomeApps();return true;}
         }
         if(event.getActionMasked()==MotionEvent.ACTION_UP
             && Math.abs(gestureStartX-event.getX())<dp(100)){
