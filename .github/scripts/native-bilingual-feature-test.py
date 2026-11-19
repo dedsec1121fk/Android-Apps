@@ -503,7 +503,31 @@ def main():
                 open_module(caption)
                 settle_module(t,c,expect,timeout=60 if t in ("ButSystem","Connections","DedSec Server") else 30)
                 if t=="ButSystem":
-                    port,_=local_server([6970,6971,6972,6973,6974],timeout=32)
+                    # Android may display POST_NOTIFICATIONS after the splash
+                    # has already matched the ButSystem title. Dismiss it on
+                    # this disposable emulator before testing the actual server.
+                    for _ in range(7):
+                        root,_=device_snapshot()
+                        consent=pick(root,"Allow",exact=True)
+                        prompt=pick(root,"send you notifications")
+                        if consent is not None and prompt is not None:
+                            x,y,_=node_bounds(consent)
+                            adb("shell","input","tap",str(x),str(y))
+                            time.sleep(1)
+                            break
+                        if prompt is None:
+                            break
+                        time.sleep(0.7)
+                    try:
+                        port,_=local_server([6970,6971,6972,6973,6974],timeout=46)
+                    except Exception:
+                        logs=adb("shell","logcat","-d","-t","500",timeout=24,check=False)
+                        relevant=[line for line in logs.splitlines() if
+                                  any(word in line.lower() for word in
+                                  ("butsystem","python","flask","startup failed","traceback","fatal exception"))]
+                        print("[BUTSYSTEM DIAGNOSTICS]\n"+
+                              "\n".join(relevant[-70:])[-11000:],flush=True)
+                        raise
                     adb("forward",f"tcp:{port}",f"tcp:{port}",timeout=8)
                     try:
                         for path,minimum in (
