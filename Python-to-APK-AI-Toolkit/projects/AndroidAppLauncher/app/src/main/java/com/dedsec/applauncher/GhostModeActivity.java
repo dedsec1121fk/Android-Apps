@@ -10,12 +10,15 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /** A transparent privacy-controls guide, not a privileged hardware kill switch. */
 public final class GhostModeActivity extends Activity {
     private static final int BG=0xFF0A0911, PURPLE=0xFF8B5CF6;
     private int phase=0;
     private boolean enabling=true;
+    private boolean waitingForAccessibility=false;
+    private boolean quickSettingsOffered=false;
     private boolean returningFromSettings=false;
     private TextView status;
     private boolean greek(){
@@ -71,9 +74,41 @@ public final class GhostModeActivity extends Activity {
     private void begin(boolean turnOn){
         enabling=turnOn;
         phase=0;
+        quickSettingsOffered=false;
+        if(!GhostAssistService.isConnected()){
+            waitingForAccessibility=true;
+            new AlertDialog.Builder(this)
+                .setTitle(R.string.ghost_accessibility_label)
+                .setMessage(R.string.ghost_assist_request)
+                .setPositiveButton(R.string.ghost_assist_enable,(dialog,which)->{
+                    try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
+                    catch(Exception error){
+                        Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();
+                        waitingForAccessibility=false;
+                        next();
+                    }
+                })
+                .setNegativeButton(t("Continue manually","Χειροκίνητη συνέχεια"),(dialog,which)->{
+                    waitingForAccessibility=false;
+                    next();
+                })
+                .setNeutralButton(android.R.string.cancel,(dialog,which)->waitingForAccessibility=false)
+                .show();
+            return;
+        }
         next();
     }
     private void next(){
+        if(!quickSettingsOffered && GhostAssistService.isConnected()){
+            quickSettingsOffered=true;
+            // Quick Settings is displayed by the explicitly enabled service.
+            // System camera/microphone, airplane and location switches remain
+            // controlled by Android and the user, not by the Accessibility API.
+            if(GhostAssistService.showQuickSettings()){
+                returningFromSettings=true;
+                return;
+            }
+        }
         String[] titles=greek()?
             new String[]{"Λειτουργία πτήσης","Απόρρητο κάμερας και μικροφώνου","Τοποθεσία"}:
             new String[]{"Airplane mode","Camera and microphone privacy","Location"};
@@ -117,7 +152,9 @@ public final class GhostModeActivity extends Activity {
                 manager.isLocationEnabled():
                 Settings.Secure.getInt(getContentResolver(),Settings.Secure.LOCATION_MODE,0)!=0);
         }catch(Exception ignored){}
-        status.setText(t("Verified airplane mode: ","Λειτουργία πτήσης: ")+
+        status.setText(getString(GhostAssistService.isConnected()?
+                R.string.ghost_assist_status_on:R.string.ghost_assist_status_off)
+            +"\n"+t("Verified airplane mode: ","Λειτουργία πτήσης: ")+
             (airplane?t("ON","Ενεργή"):t("OFF","Ανενεργή"))+
             "\n"+t("Verified location: ","Τοποθεσία: ")+
             (location?t("ON","Ενεργή"):t("OFF","Ανενεργή"))+
@@ -128,6 +165,13 @@ public final class GhostModeActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         updateVerifiedState();
+        if(waitingForAccessibility){
+            waitingForAccessibility=false;
+            new AlertDialog.Builder(this)
+                .setMessage(t("Accessibility service status is shown above. Tap ON or OFF to continue.",
+                    "Η κατάσταση προσβασιμότητας εμφανίζεται παραπάνω. Πάτησε ON ή OFF για συνέχεια."))
+                .setPositiveButton(android.R.string.ok,null).show();
+        }
         if(returningFromSettings){
             returningFromSettings=false;
             android.view.View root=findViewById(android.R.id.content);
