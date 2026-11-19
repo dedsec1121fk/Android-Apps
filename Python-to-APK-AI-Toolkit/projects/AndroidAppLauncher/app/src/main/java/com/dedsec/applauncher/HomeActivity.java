@@ -77,8 +77,11 @@ public final class HomeActivity extends Activity {
     private final BroadcastReceiver updateReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){refreshUpdateSettings();}
     };
-    private int columns, rows, labelSize, wallpaper;
-    private boolean drawerMode, firstLoad=true;
+    private int columns, rows, labelSize, wallpaper, iconSize, gridGap;
+    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible;
+    private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
+    private View clockView, dateView;
+    private TextView defaultHomeStatus;
     private int refreshGeneration=0;
 
     static final class LaunchEntry {
@@ -112,6 +115,15 @@ public final class HomeActivity extends Activity {
         labelSize=clamp(config.getInt("text",12),10,20);
         drawerMode=config.getBoolean("drawer",true);
         wallpaper=config.getInt("wallpaper",0);
+        iconSize=clamp(config.getInt("icon_size",54),32,76);
+        gridGap=clamp(config.getInt("grid_gap",5),2,16);
+        labelsVisible=config.getBoolean("show_labels",true);
+        markersVisible=config.getBoolean("show_markers",true);
+        clockVisible=config.getBoolean("show_clock",true);
+        searchVisible=config.getBoolean("show_search",true);
+        String savedHidden=config.getString("hidden","");
+        if(!savedHidden.isEmpty())
+            for(String pkg:savedHidden.split("\\|"))if(!pkg.isEmpty())hidden.add(pkg);
         String savedPins=config.getString("pinned","");
         if(!savedPins.isEmpty()) for(String p:savedPins.split("\\|")) if(!p.isEmpty()) pinned.add(p);
         getWindow().setStatusBarColor(BG);
@@ -174,12 +186,16 @@ public final class HomeActivity extends Activity {
         clock.setTextSize(44);
         clock.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         root.addView(clock,new LinearLayout.LayoutParams(-1,dp(61)));
+        clockView=clock;
+        clockView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
         TextClock date=new TextClock(this);
         date.setFormat24Hour("EEEE, d MMMM");
         date.setFormat12Hour("EEEE, d MMMM");
         date.setTextColor(HINT);
         date.setTextSize(15);
         root.addView(date,new LinearLayout.LayoutParams(-1,dp(31)));
+        dateView=date;
+        dateView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
 
         LinearLayout quick=new LinearLayout(this);
         quick.setGravity(Gravity.CENTER_VERTICAL);
@@ -187,6 +203,8 @@ public final class HomeActivity extends Activity {
         apps.setOnClickListener(v->showCatalog());
         quick.addView(apps,new LinearLayout.LayoutParams(0,dp(48),1));
         Button options=button(getString(R.string.launcher_settings));
+        options.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_manage,0,0,0);
+        options.setCompoundDrawablePadding(dp(4));
         LinearLayout.LayoutParams opt=new LinearLayout.LayoutParams(0,dp(48),1);
         opt.leftMargin=dp(8);
         options.setOnClickListener(v->showSettings());
@@ -202,6 +220,7 @@ public final class HomeActivity extends Activity {
         search.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
         LinearLayout.LayoutParams searchParams=new LinearLayout.LayoutParams(-1,dp(56));
         root.addView(search,searchParams);
+        search.setVisibility(searchVisible?View.VISIBLE:View.GONE);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
             @Override public void onTextChanged(CharSequence s,int st,int before,int count){showHomeApps();}
@@ -219,8 +238,8 @@ public final class HomeActivity extends Activity {
 
         homeGrid=new GridView(this);
         homeGrid.setNumColumns(columns);
-        homeGrid.setHorizontalSpacing(dp(4));
-        homeGrid.setVerticalSpacing(dp(5));
+        homeGrid.setHorizontalSpacing(dp(gridGap));
+        homeGrid.setVerticalSpacing(dp(gridGap));
         homeGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         homeGrid.setSelector(android.R.color.transparent);
         homeGrid.setClipToPadding(false);
@@ -265,23 +284,31 @@ public final class HomeActivity extends Activity {
         // regardless of the icon embedded in older signed APKs.
         DedSecCatalog.Item companion=DedSecCatalog.byPackage(
             entry.pkg.startsWith("embedded:")?entry.pkg.substring(9):entry.pkg);
-        int iconDp=clamp(tileHeight/2,dp(32),dp(58));
-        if(companion!=null){
+        int cellWidth=(getResources().getDisplayMetrics().widthPixels-dp(28)
+            -dp(gridGap)*(columns-1))/columns;
+        int iconDp=clamp(Math.min(dp(iconSize),Math.min(tileHeight-dp(22),
+            cellWidth-dp(6))),dp(20),dp(82));
+        if(entry.pkg.startsWith("embedded:") && companion!=null){
             tile.addView(new DedSecIconView(this,companion.iconId,companion.accent),
                 new LinearLayout.LayoutParams(iconDp,iconDp));
         }else{
+            // Installed applications retain the actual icon provided by Android.
             ImageView icon=new ImageView(this);
-            icon.setImageDrawable(entry.icon);
+            icon.setImageDrawable(entry.icon!=null?entry.icon:
+                getDrawable(android.R.drawable.sym_def_app_icon));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             tile.addView(icon,new LinearLayout.LayoutParams(iconDp,iconDp));
         }
-        TextView title=text(entry.label,labelSize,true);
-        title.setGravity(Gravity.CENTER);
-        title.setMaxLines(2);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setShadowLayer(3f,0,1,0xFF000000);
-        tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        if(entry.pkg.startsWith("embedded:")){
+        tile.setContentDescription(entry.label);
+        if(labelsVisible){
+            TextView title=text(entry.label,labelSize,true);
+            title.setGravity(Gravity.CENTER);
+            title.setMaxLines(2);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setShadowLayer(3f,0,1,0xFF000000);
+            tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        }
+        if(markersVisible && entry.pkg.startsWith("embedded:")){
             TextView marker=text(getString(R.string.built_in_marker),10,false);
             marker.setTextColor(0xFFD9BBFF);
             marker.setGravity(Gravity.CENTER);
@@ -343,12 +370,15 @@ public final class HomeActivity extends Activity {
         boolean searching=!needle.isEmpty();
         visible.clear();
         for(LaunchEntry e:installed){
+            if(hidden.contains(e.pkg))continue;
             if(searching){
                 if(e.label.toLowerCase(Locale.ROOT).contains(needle) ||
                    e.pkg.toLowerCase(Locale.ROOT).contains(needle))visible.add(e);
             } else if(!drawerMode || pinned.contains(e.pkg))visible.add(e);
         }
         homeGrid.setNumColumns(columns);
+        homeGrid.setHorizontalSpacing(dp(gridGap));
+        homeGrid.setVerticalSpacing(dp(gridGap));
         gridAdapter.notifyDataSetChanged();
         count.setText(String.valueOf(visible.size()));
         modeText.setText(getString(searching||!drawerMode?R.string.all_apps:R.string.pinned_apps));
@@ -386,13 +416,47 @@ public final class HomeActivity extends Activity {
         config.edit().putString("pinned",TextUtils.join("|",pinned)).apply();
     }
 
+    private void saveHidden(){
+        config.edit().putString("hidden",TextUtils.join("|",hidden)).apply();
+    }
+
+    private void hideApp(LaunchEntry e){
+        hidden.add(e.pkg);
+        saveHidden();
+        showHomeApps();
+    }
+
+    private void manageHiddenApps(){
+        ArrayList<LaunchEntry> hiddenEntries=new ArrayList<>();
+        for(LaunchEntry entry:installed)
+            if(hidden.contains(entry.pkg))hiddenEntries.add(entry);
+        if(hiddenEntries.isEmpty()){
+            Toast.makeText(this,R.string.no_hidden_apps,Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] titles=new String[hiddenEntries.size()];
+        for(int i=0;i<titles.length;i++)titles[i]=hiddenEntries.get(i).label;
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.manage_hidden_apps)
+            .setMessage(R.string.tap_to_restore)
+            .setItems(titles,(dialog,index)->{
+                hidden.remove(hiddenEntries.get(index).pkg);
+                saveHidden();
+                showHomeApps();
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            })
+            .setNegativeButton(R.string.close,null).show();
+    }
+
     private void contextMenu(LaunchEntry e){
         boolean isPinned=pinned.contains(e.pkg);
         if(e.pkg.startsWith("embedded:")){
             String[] actions={getString(R.string.open),
-                getString(isPinned?R.string.unpin:R.string.pin)};
+                getString(isPinned?R.string.unpin:R.string.pin),
+                getString(R.string.hide_app)};
             new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
                 if(n==0)open(e);
+                else if(n==2)hideApp(e);
                 else{
                     if(isPinned)pinned.remove(e.pkg);else pinned.add(e.pkg);
                     savePins();showHomeApps();
@@ -402,6 +466,7 @@ public final class HomeActivity extends Activity {
         }
         String[] options={getString(R.string.open),
             getString(isPinned?R.string.unpin:R.string.pin),
+            getString(R.string.hide_app),
             getString(R.string.settings),getString(R.string.permissions)};
         new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
             switch(index){
@@ -410,10 +475,11 @@ public final class HomeActivity extends Activity {
                     if(isPinned)pinned.remove(e.pkg);
                     else pinned.add(e.pkg);
                     savePins();showHomeApps();break;
-                case 2:
+                case 2:hideApp(e);break;
+                case 3:
                     startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:"+e.pkg)));break;
-                case 3:
+                case 4:
                     Intent details=new Intent(this,MainActivity.class);
                     details.putExtra("searchPackage",e.pkg);
                     startActivity(details);
@@ -431,6 +497,9 @@ public final class HomeActivity extends Activity {
         root.setBackgroundColor(BG);
         TextView title=text(getString(R.string.apps_drawer),24,true);
         root.addView(title,new LinearLayout.LayoutParams(-1,dp(52)));
+        Button drawerSettings=button(getString(R.string.launcher_settings));
+        drawerSettings.setOnClickListener(v->{dialog.dismiss();showSettings();});
+        root.addView(drawerSettings,new LinearLayout.LayoutParams(-1,dp(45)));
         EditText find=new EditText(this);
         find.setHint(R.string.search);
         find.setTextColor(INK);
@@ -439,8 +508,10 @@ public final class HomeActivity extends Activity {
         root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
         GridView grid=new GridView(this);
         grid.setNumColumns(columns);
-        grid.setVerticalSpacing(dp(8));
-        final ArrayList<LaunchEntry> matches=new ArrayList<>(installed);
+        grid.setHorizontalSpacing(dp(gridGap));
+        grid.setVerticalSpacing(dp(gridGap));
+        final ArrayList<LaunchEntry> matches=new ArrayList<>();
+        for(LaunchEntry entry:installed)if(!hidden.contains(entry.pkg))matches.add(entry);
         BaseAdapter adapter=new BaseAdapter(){
             @Override public int getCount(){return matches.size();}
             @Override public Object getItem(int p){return matches.get(p);}
@@ -464,8 +535,9 @@ public final class HomeActivity extends Activity {
                 matches.clear();
                 String query=s.toString().toLowerCase(Locale.ROOT);
                 for(LaunchEntry e:installed)
-                    if(e.label.toLowerCase(Locale.ROOT).contains(query)
-                        ||e.pkg.toLowerCase(Locale.ROOT).contains(query))matches.add(e);
+                    if(!hidden.contains(e.pkg) &&
+                        (e.label.toLowerCase(Locale.ROOT).contains(query)
+                        ||e.pkg.toLowerCase(Locale.ROOT).contains(query)))matches.add(e);
                 adapter.notifyDataSetChanged();
             }
             @Override public void afterTextChanged(Editable s){}
@@ -544,6 +616,45 @@ public final class HomeActivity extends Activity {
         content.addView(bar);
     }
 
+    private void toggle(LinearLayout content,int title,boolean initial,
+                        java.util.function.Consumer<Boolean> apply){
+        CheckBox box=new CheckBox(this);
+        box.setText(title);
+        box.setTextColor(INK);
+        box.setTextSize(14);
+        box.setChecked(initial);
+        box.setOnCheckedChangeListener((v,value)->apply.accept(value));
+        content.addView(box,new LinearLayout.LayoutParams(-1,-2));
+    }
+
+    private boolean defaultHomeActive(){
+        if(Build.VERSION.SDK_INT>=29){
+            RoleManager rm=(RoleManager)getSystemService(Context.ROLE_SERVICE);
+            if(rm!=null && rm.isRoleAvailable(RoleManager.ROLE_HOME))
+                return rm.isRoleHeld(RoleManager.ROLE_HOME);
+        }
+        Intent home=new Intent(Intent.ACTION_MAIN);
+        home.addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo selected=getPackageManager().resolveActivity(home,PackageManager.MATCH_DEFAULT_ONLY);
+        return selected!=null && selected.activityInfo!=null
+            && getPackageName().equals(selected.activityInfo.packageName);
+    }
+
+    private void showDefaultHomeGuide(){
+        if(defaultHomeActive()){
+            new AlertDialog.Builder(this).setTitle(R.string.set_default_launcher)
+                .setMessage(R.string.already_default)
+                .setPositiveButton(R.string.open_home_settings,(d,w)->startHomeSettings())
+                .setNegativeButton(R.string.close,null).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.set_default_launcher)
+            .setMessage(R.string.default_home_guide)
+            .setPositiveButton(R.string.continue_action,(d,w)->requestDefaultHome())
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+
     private void showSettings(){
         ScrollView scroller=new ScrollView(this);
         LinearLayout body=new LinearLayout(this);
@@ -551,8 +662,25 @@ public final class HomeActivity extends Activity {
         body.setPadding(dp(18),dp(14),dp(18),dp(14));
         body.setBackgroundColor(BG);
         body.addView(text(getString(R.string.launcher_settings),23,true));
-        // Common launcher controls belong above the fold; repository-update
-        // diagnostics are further down in this scrollable settings panel.
+        body.addView(text(getString(R.string.default_home_section),18,true));
+        defaultHomeStatus=text(getString(defaultHomeActive()?
+            R.string.default_status_on:R.string.default_status_off),14,false);
+        defaultHomeStatus.setTextColor(HINT);
+        body.addView(defaultHomeStatus);
+        Button guide=button(getString(R.string.set_default_launcher));
+        guide.setOnClickListener(v->showDefaultHomeGuide());
+        body.addView(guide,new LinearLayout.LayoutParams(-1,dp(51)));
+        Button systemHome=button(getString(R.string.open_home_settings));
+        systemHome.setOnClickListener(v->startHomeSettings());
+        body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
+        body.addView(text(getString(R.string.appearance_section),18,true));
+        // Display controls are first; update diagnostics appear at the bottom.
+        slider(body,R.string.icon_size,32,76,iconSize,v->{
+            iconSize=v;config.edit().putInt("icon_size",v).apply();showHomeApps();
+        });
+        slider(body,R.string.grid_gap,2,16,gridGap,v->{
+            gridGap=v;config.edit().putInt("grid_gap",v).apply();showHomeApps();
+        });
         slider(body,R.string.text_size,10,20,labelSize,v->{
             labelSize=v;config.edit().putInt("text",v).apply();showHomeApps();
         });
@@ -562,14 +690,37 @@ public final class HomeActivity extends Activity {
         slider(body,R.string.rows,3,8,rows,v->{
             rows=v;config.edit().putInt("rows",v).apply();showHomeApps();
         });
+        toggle(body,R.string.show_labels,labelsVisible,on->{
+            labelsVisible=on;config.edit().putBoolean("show_labels",on).apply();
+            showHomeApps();
+        });
+        toggle(body,R.string.show_markers,markersVisible,on->{
+            markersVisible=on;config.edit().putBoolean("show_markers",on).apply();
+            showHomeApps();
+        });
+        toggle(body,R.string.show_clock,clockVisible,on->{
+            clockVisible=on;config.edit().putBoolean("show_clock",on).apply();
+            if(clockView!=null)clockView.setVisibility(on?View.VISIBLE:View.GONE);
+            if(dateView!=null)dateView.setVisibility(on?View.VISIBLE:View.GONE);
+        });
+        toggle(body,R.string.show_search,searchVisible,on->{
+            searchVisible=on;config.edit().putBoolean("show_search",on).apply();
+            if(search!=null){
+                if(!on)search.setText("");
+                search.setVisibility(on?View.VISIBLE:View.GONE);
+            }
+        });
+        body.addView(text(getString(R.string.layout_mode),18,true));
         Button mode=button(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
         mode.setOnClickListener(v->{
             drawerMode=!drawerMode;config.edit().putBoolean("drawer",drawerMode).apply();
             mode.setText(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
             showHomeApps();
         });
-        body.addView(text(getString(R.string.layout_mode),15,true));
         body.addView(mode,new LinearLayout.LayoutParams(-1,dp(51)));
+        Button hiddenApps=button(getString(R.string.manage_hidden_apps));
+        hiddenApps.setOnClickListener(v->manageHiddenApps());
+        body.addView(hiddenApps,new LinearLayout.LayoutParams(-1,dp(49)));
 
         body.addView(text(getString(R.string.wallpapers),18,true));
         Button dark=button(getString(R.string.wallpaper_dark));
@@ -586,12 +737,6 @@ public final class HomeActivity extends Activity {
             recreate();
         });
         body.addView(language,new LinearLayout.LayoutParams(-1,dp(48)));
-        Button defaultHome=button(getString(R.string.set_default_launcher));
-        defaultHome.setOnClickListener(v->requestDefaultHome());
-        body.addView(defaultHome,new LinearLayout.LayoutParams(-1,dp(48)));
-        Button systemHome=button(getString(R.string.open_home_settings));
-        systemHome.setOnClickListener(v->startHomeSettings());
-        body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
         body.addView(text(getString(R.string.layout_backup),18,true));
         TextView backupNote=text(getString(R.string.layout_backup_note),12,false);
         backupNote.setTextColor(HINT);
@@ -756,6 +901,8 @@ public final class HomeActivity extends Activity {
             updateReceiverRegistered=true;
         }
         refreshUpdateSettings();
+        if(defaultHomeStatus!=null)defaultHomeStatus.setText(getString(
+            defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
         if(config!=null && !firstLoad)refreshApps();
     }
     @Override protected void onPause(){

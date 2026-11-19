@@ -1,4 +1,11 @@
-# DedSec Launcher v2.2.2 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.2.3 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.2.3 Home settings and icons / Ρυθμίσεις αρχικής και εικονίδια
+
+**English:** Launcher settings can now be opened from the home screen and the app drawer. There is a guided system prompt for selecting DedSec as the default HOME app, with status and a way back to Android Home settings. New saved preferences include icon size, icon spacing, application labels, Built in markers, clock/date, search field, and hiding/restoring applications. Original Android icons are preserved for independently installed apps; purpose-drawn DedSec icons are used only for its eight built-in source modules. JSON layout backups include the new preferences while accepting older backups. Android always requires user approval when switching the default launcher.
+
+**Ελληνικά:** Οι ρυθμίσεις ανοίγουν από την αρχική οθόνη και το συρτάρι εφαρμογών. Υπάρχει οδηγός ορισμού προεπιλεγμένου launcher με αίτημα προς το Android, ένδειξη κατάστασης και επιστροφή στις ρυθμίσεις αρχικής του συστήματος. Προστέθηκαν μέγεθος/απόσταση εικονιδίων, ονόματα, ενδείξεις ενσωματωμένων εφαρμογών, ρολόι, αναζήτηση και απόκρυψη/επαναφορά εφαρμογών. Οι εγκατεστημένες εφαρμογές κρατούν τα αυθεντικά εικονίδιά τους, ενώ τα οκτώ ενσωματωμένα εργαλεία έχουν ξεχωριστά σχεδιασμένα εικονίδια. Οι νέες επιλογές περιλαμβάνονται στο αντίγραφο JSON και τα παλιά αντίγραφα παραμένουν συμβατά. Η αλλαγή προεπιλεγμένης αρχικής απαιτεί πάντα επιβεβαίωση χρήστη.
+
 
 ## v2.2.2 UX and verification / Χρηστικότητα και επαληθεύσεις
 

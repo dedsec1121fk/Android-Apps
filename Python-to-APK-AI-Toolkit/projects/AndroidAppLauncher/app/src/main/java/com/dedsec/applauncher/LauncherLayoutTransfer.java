@@ -51,6 +51,13 @@ final class LauncherLayoutTransfer {
                 j.put("wallpaper",bounded(p.getInt("wallpaper",0),0,1,"wallpaper"));
                 j.put("drawer",p.getBoolean("drawer",true));
                 j.put("pinned",safePinned(p.getString("pinned","")));
+                j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
+                j.put("grid_gap",bounded(p.getInt("grid_gap",5),2,16,"grid gap"));
+                j.put("show_labels",p.getBoolean("show_labels",true));
+                j.put("show_markers",p.getBoolean("show_markers",true));
+                j.put("show_clock",p.getBoolean("show_clock",true));
+                j.put("show_search",p.getBoolean("show_search",true));
+                j.put("hidden",safePinned(p.getString("hidden","")));
                 String locale=a.getSharedPreferences("ui",Activity.MODE_PRIVATE)
                     .getString("language","");
                 j.put("language",language(locale));
@@ -84,12 +91,22 @@ final class LauncherLayoutTransfer {
                 int wall=bounded(j.getInt("wallpaper"),0,1,"wallpaper");
                 boolean drawer=j.getBoolean("drawer");
                 String pinned=safePinned(j.getString("pinned"));
+                int iconSize=bounded(j.optInt("icon_size",54),32,76,"icon size");
+                int gridGap=bounded(j.optInt("grid_gap",5),2,16,"grid gap");
+                boolean labels=j.optBoolean("show_labels",true);
+                boolean markers=j.optBoolean("show_markers",true);
+                boolean clock=j.optBoolean("show_clock",true);
+                boolean search=j.optBoolean("show_search",true);
+                String hidden=safePinned(j.optString("hidden",""));
                 String locale=language(j.getString("language"));
                 a.getSharedPreferences("launcher",Activity.MODE_PRIVATE).edit()
                     .putInt("columns",columns).putInt("rows",rows)
                     .putInt("text",size).putInt("wallpaper",wall)
                     .putBoolean("drawer",drawer).putString("pinned",pinned)
-                    .apply();
+                    .putInt("icon_size",iconSize).putInt("grid_gap",gridGap)
+                    .putBoolean("show_labels",labels).putBoolean("show_markers",markers)
+                    .putBoolean("show_clock",clock).putBoolean("show_search",search)
+                    .putString("hidden",hidden).apply();
                 a.getSharedPreferences("ui",Activity.MODE_PRIVATE)
                     .edit().putString("language",locale).apply();
                 Toast.makeText(a,R.string.layout_imported,Toast.LENGTH_LONG).show();

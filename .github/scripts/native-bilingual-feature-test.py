@@ -539,7 +539,7 @@ def main():
         def updater_ui():
             launch(APP_LAUNCHER)
             assert_visible("DedSec apps")
-            tap("Customize", exact=True)
+            tap("Launcher settings", exact=True)
             for _ in range(25):
                 root,_=device_snapshot()
                 if pick(root,"Repository updates"):break
@@ -581,7 +581,7 @@ def main():
         def show_settings():
             launch(APP_LAUNCHER)
             assert_visible("DedSec apps",timeout=18)
-            tap("Customize",exact=True)
+            tap("Launcher settings",exact=True)
             assert_visible("Text size",timeout=18)
 
         def layout_roundtrip():
@@ -728,10 +728,10 @@ def main():
                 assert_visible("DedSec apps",timeout=15)
                 print("[EVIDENCE] Android system HOME role assigned; Home key opens DedSec Launcher",
                       flush=True)
-            assert_visible("Customize")
+            assert_visible("Launcher settings")
             assert_visible("All apps")
             screenshot("home-launcher")
-            tap("Customize", exact=True)
+            tap("Launcher settings", exact=True)
             # Settings are inside a long ScrollView: navigate each section
             # instead of assuming Android exposes off-screen text to uiautomator.
             def find_setting(label):

@@ -32,7 +32,7 @@
 <string name="report_title">Αναφορά: %1$s</string>
 <string name="catalog">Εφαρμογές DedSec</string>
 <string name="catalog_note">Τα προγράμματα DedSec εκτελούνται μέσα στον launcher από ενσωματωμένο πηγαίο κώδικα. Τα αυτόνομα Android APK παραμένουν διαθέσιμα ξεχωριστά.</string>
-<string name="launcher_settings">Προσαρμογή</string>
+<string name="launcher_settings">Ρυθμίσεις launcher</string>
 <string name="pinned_apps">Αγαπημένα αρχικής</string>
 <string name="all_apps">Εφαρμογές</string>
 <string name="apps_drawer">Όλες οι εφαρμογές</string>
@@ -88,4 +88,19 @@
   <string name="layout_exported">Η διάταξη του launcher αποθηκεύτηκε.</string>
   <string name="layout_imported">Η διάταξη του launcher επαναφέρθηκε.</string>
   <string name="built_in_marker">Ενσωματωμένο</string>
+<string name="icon_size">Μέγεθος εικονιδίων</string>
+<string name="grid_gap">Απόσταση εικονιδίων</string>
+<string name="show_labels">Εμφάνιση ονομάτων εφαρμογών</string>
+<string name="show_markers">Εμφάνιση ένδειξης Ενσωματωμένο</string>
+<string name="show_clock">Εμφάνιση ρολογιού και ημερομηνίας</string>
+<string name="show_search">Εμφάνιση αναζήτησης αρχικής</string>
+<string name="manage_hidden_apps">Διαχείριση κρυφών εφαρμογών</string>
+<string name="hide_app">Απόκρυψη από launcher</string>
+<string name="no_hidden_apps">Δεν υπάρχουν κρυφές εφαρμογές.</string>
+<string name="tap_to_restore">Πάτησε μια εφαρμογή για να εμφανίζεται ξανά στον launcher.</string>
+<string name="default_home_section">Προεπιλεγμένη αρχική οθόνη</string>
+<string name="default_status_on">Ο DedSec είναι ο προεπιλεγμένος launcher.</string>
+<string name="default_status_off">Ο DedSec δεν είναι ο προεπιλεγμένος launcher.</string>
+<string name="default_home_guide">Για να αντικαταστήσεις την αρχική οθόνη του κινητού, πάτησε Συνέχεια. Το Android θα εμφανίσει επιλογή εφαρμογής αρχικής. Διάλεξε DedSec Launcher και επιβεβαίωσε. Μπορείς να επιστρέψεις στον Samsung One UI Home από Ρυθμίσεις → Εφαρμογές → Προεπιλεγμένες εφαρμογές → Αρχική οθόνη.</string>
+<string name="appearance_section">Εμφάνιση και πλέγμα</string>
 </resources>

@@ -17,7 +17,10 @@ final class DedSecIconView extends View {
     DedSecIconView(Context context, int id, int color) {
         super(context);
         iconId=id; accent=color;
-        setContentDescription("DedSec app icon");
+        String[] names={"DedSec's Network","ButSystem","Connections",
+            "Dead Man's Switch","DedSec's Server","Devices Finder",
+            "Digital Footprint Finder","Simple Websites Creator"};
+        setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -44,12 +47,15 @@ final class DedSecIconView extends View {
                 canvas.drawLine(30,33,70,33,p);
                 canvas.drawLine(30,67,70,67,p);
                 break;
-            case 1: // ButSystem: shield and check
-                Path shield=new Path();
-                shield.moveTo(50,16); shield.lineTo(79,28); shield.lineTo(75,62);
-                shield.quadTo(65,79,50,85);shield.quadTo(35,79,25,62);
-                shield.lineTo(21,28);shield.close();canvas.drawPath(shield,p);
-                canvas.drawLine(37,51,46,62,p);canvas.drawLine(46,62,66,39,p);
+            case 1: // ButSystem: hosted phone and messaging services
+                canvas.drawRoundRect(new RectF(23,15,69,84),8,8,p);
+                canvas.drawLine(40,75,52,75,p);
+                canvas.drawRoundRect(new RectF(36,29,83,58),8,8,p);
+                canvas.drawLine(44,39,74,39,p);
+                canvas.drawLine(44,48,64,48,p);
+                Path message=new Path();
+                message.moveTo(46,58);message.lineTo(46,67);
+                message.lineTo(56,58);canvas.drawPath(message,p);
                 break;
             case 2: // Connections: topology graph
                 canvas.drawLine(30,34,71,30,p);
@@ -59,10 +65,15 @@ final class DedSecIconView extends View {
                 for(float[] xy:new float[][]{{30,34},{71,30},{42,73},{75,70}}){
                     p.setStyle(Paint.Style.FILL);canvas.drawCircle(xy[0],xy[1],7,p);
                 }break;
-            case 3: // Dead Man's Switch: timer
-                canvas.drawCircle(50,53,28,p);canvas.drawLine(50,53,50,33,p);
-                canvas.drawLine(50,53,65,61,p);canvas.drawLine(41,15,60,15,p);
-                canvas.drawLine(50,17,50,25,p);break;
+            case 3: // Dead Man's Switch: emergency check-in timer
+                canvas.drawCircle(50,52,28,p);
+                canvas.drawLine(50,52,50,33,p);
+                canvas.drawLine(50,52,63,61,p);
+                canvas.drawLine(41,15,59,15,p);
+                canvas.drawLine(50,17,50,24,p);
+                p.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(50,52,3,p);
+                break;
             case 4: // Server racks
                 canvas.drawRoundRect(new RectF(23,19,77,81),7,7,p);
                 canvas.drawLine(23,41,77,41,p);canvas.drawLine(23,61,77,61,p);

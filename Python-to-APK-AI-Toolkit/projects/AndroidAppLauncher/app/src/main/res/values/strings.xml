@@ -32,7 +32,7 @@
 <string name="report_title">Report: %1$s</string>
 <string name="catalog">DedSec apps</string>
 <string name="catalog_note">These DedSec programs run directly inside the launcher from compiled source code. Their standalone Android APKs remain available separately.</string>
-<string name="launcher_settings">Customize</string>
+<string name="launcher_settings">Launcher settings</string>
 <string name="pinned_apps">Home favorites</string>
 <string name="all_apps">Applications</string>
 <string name="apps_drawer">All apps</string>
@@ -88,4 +88,19 @@
   <string name="layout_exported">Launcher layout exported successfully.</string>
   <string name="layout_imported">Launcher layout restored.</string>
   <string name="built_in_marker">Built in</string>
+<string name="icon_size">Icon size</string>
+<string name="grid_gap">Icon spacing</string>
+<string name="show_labels">Show application names</string>
+<string name="show_markers">Show Built in badges</string>
+<string name="show_clock">Show clock and date</string>
+<string name="show_search">Show home search field</string>
+<string name="manage_hidden_apps">Manage hidden applications</string>
+<string name="hide_app">Hide from launcher</string>
+<string name="no_hidden_apps">There are no hidden apps.</string>
+<string name="tap_to_restore">Tap an app to show it in the launcher again.</string>
+<string name="default_home_section">Default home app</string>
+<string name="default_status_on">DedSec is your current default Home app.</string>
+<string name="default_status_off">DedSec is not your default Home app.</string>
+<string name="default_home_guide">To replace your phone\'s Home screen, tap Continue. Android will show its Home app selection. Choose DedSec Launcher and confirm. You can switch back to Samsung One UI Home anytime in Settings → Apps → Default apps → Home app.</string>
+<string name="appearance_section">Appearance and grid</string>
 </resources>
