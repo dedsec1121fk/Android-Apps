@@ -792,7 +792,7 @@ def main():
                     raise TestFailure("Android rejected launcher as default HOME role: "+out+" / "+holders)
                 adb("shell","input","keyevent","KEYCODE_HOME")
                 time.sleep(1.1)
-                assert_visible("DedSec apps",timeout=15)
+                assert_visible("Choose favorites",timeout=15)
                 print("[EVIDENCE] Android system HOME role assigned; Home key opens DedSec Launcher",
                       flush=True)
             assert_visible("Launcher settings")
