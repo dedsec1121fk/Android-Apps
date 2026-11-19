@@ -350,7 +350,7 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","layout","home","updates") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","layout","home","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
@@ -712,6 +712,68 @@ def main():
             screenshot("launcher-layout-imported")
         case("Launcher: actual Android SAF backup/export, change UI settings, import restores",
              layout_roundtrip)
+    elif scope == "offline":
+        def launch_builtin(label):
+            output=adb("shell","am","start","-W","-n",APP_LAUNCHER+"/.HomeActivity")
+            if "Status: ok" not in output:
+                raise TestFailure("Could not display launcher home")
+            assert_visible("Choose favorites",timeout=18)
+            target=None
+            for _ in range(12):
+                root,_=device_snapshot()
+                target=pick(root,label)
+                if target:break
+                adb("shell","input","swipe","470","1200","470","625","280")
+                time.sleep(0.3)
+            if not target:
+                raise TestFailure("Missing built-in tile: "+label)
+            x,y,_=node_bounds(target)
+            adb("shell","input","tap",str(x),str(y))
+            time.sleep(1)
+
+        def offline_site():
+            launch_builtin("DedSec Project Website")
+            deadline=time.monotonic()+42
+            visible=False
+            while time.monotonic()<deadline:
+                root,xml=device_snapshot()
+                if any("DedSec Project" in display_text(n) for n in elements(root)):
+                    visible=True
+                    break
+                time.sleep(1)
+            if not visible:
+                raise TestFailure("Website title was not rendered in WebView")
+            screenshot("offline-dedsec-website")
+        case("Built-in public DedSec website opens with packaged offline content",offline_site)
+
+        def offline_survival():
+            launch_builtin("Offline Survival Project")
+            deadline=time.monotonic()+42
+            ready=False
+            while time.monotonic()<deadline:
+                try:
+                    adb("forward","tcp:18811","tcp:18811",timeout=8)
+                    with urllib.request.urlopen("http://127.0.0.1:18811/",timeout=4) as response:
+                        body=response.read(50000)
+                        if response.status==200 and b"html" in body[:2000].lower():
+                            ready=True;break
+                except Exception:
+                    time.sleep(1)
+                finally:
+                    adb("forward","--remove","tcp:18811",timeout=8,check=False)
+            if not ready:
+                raise TestFailure("Original Survival Command Center did not serve offline HTML")
+            print("[EVIDENCE] Offline Survival local Command Center HTTP 200",flush=True)
+            screenshot("offline-survival-command-center")
+        case("Built-in Offline Survival original Command Center starts offline",offline_survival)
+
+        def ghost_controls():
+            launch_builtin("Ghost-Mode")
+            assert_visible("GHOST-MODE")
+            assert_visible("ON",exact=True)
+            assert_visible("OFF",exact=True)
+            screenshot("ghost-mode-controls")
+        case("Ghost-Mode exposes only guided ON and OFF controls",ghost_controls)
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
@@ -783,7 +845,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home', 'layout', 'updates', 'modules' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'layout', 'updates', 'modules', 'offline' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
