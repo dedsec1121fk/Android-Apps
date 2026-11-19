@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.util.Log;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -35,9 +36,13 @@ public final class OfflineContentActivity extends Activity {
     private WebView browser;
     private TextView loading;
     private boolean survival;
-    private ZipFile snapshot;
+    private volatile ZipFile snapshot;
+    private volatile boolean closing=false;
+    private volatile boolean websiteLoaded=false;
+    private static final String LOG="DedSecOffline";
     private static final int PORT=18811;
     private static final String HOST="dedsec.offline";
+    private static final String PUBLIC_SITE="ded-sec.space";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -64,7 +69,9 @@ public final class OfflineContentActivity extends Activity {
         browser.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request) {
                 Uri uri=request.getUrl();
-                if(HOST.equals(uri.getHost()))return localAsset(uri.getPath());
+                if(!survival &&
+                    (HOST.equals(uri.getHost()) || PUBLIC_SITE.equalsIgnoreCase(uri.getHost())))
+                    return localAsset(uri.getPath());
                 // Do not fetch online accounts, APIs or analytics from the offline copy.
                 if(!survival && !"127.0.0.1".equals(uri.getHost()))
                     return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
@@ -74,6 +81,12 @@ public final class OfflineContentActivity extends Activity {
                 Uri uri=request.getUrl();
                 String host=uri.getHost();
                 if(HOST.equals(host) || (survival && "127.0.0.1".equals(host)))return false;
+                if(!survival && PUBLIC_SITE.equalsIgnoreCase(host)
+                    && hasPackagedPath(uri.getPath())) {
+                    Uri local=uri.buildUpon().scheme("https").authority(HOST).build();
+                    view.loadUrl(local.toString());
+                    return true;
+                }
                 if(!request.isForMainFrame())return true;
                 new AlertDialog.Builder(OfflineContentActivity.this)
                     .setTitle("Online link")
@@ -85,10 +98,31 @@ public final class OfflineContentActivity extends Activity {
                     .setNegativeButton(android.R.string.cancel,null).show();
                 return true;
             }
+            @Override public void onPageFinished(WebView view,String url) {
+                if(closing)return;
+                if(!survival && url!=null && url.startsWith("https://"+HOST+"/")){
+                    websiteLoaded=true;
+                    Log.i(LOG,"WEBSITE_PAGE_READY "+url);
+                    loading.setVisibility(View.GONE);
+                }else if(survival && url!=null && url.startsWith("http://127.0.0.1:")){
+                    Log.i(LOG,"SURVIVAL_PAGE_READY "+url);
+                    loading.setVisibility(View.GONE);
+                }
+            }
         });
         root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
         new Thread(this::prepare,"dedsec-offline-content").start();
+    }
+
+    private boolean hasPackagedPath(String requestPath){
+        ZipFile archive=snapshot;
+        if(archive==null || requestPath==null || requestPath.contains("..")
+            || requestPath.contains("\\"))return false;
+        String path=requestPath.replaceFirst("^/+","");
+        if(path.isEmpty())path="index.html";
+        return archive.getEntry(path)!=null
+            || (path.endsWith("/") && archive.getEntry(path+"index.html")!=null);
     }
 
     private File copyArchive(String name)throws Exception {
@@ -138,10 +172,16 @@ public final class OfflineContentActivity extends Activity {
         try {
             File archive=copyArchive(survival?"dedsec_survival_snapshot.zip":"dedsec_website_snapshot.zip");
             if(!survival) {
-                snapshot=new ZipFile(archive);
-                if(snapshot.getEntry("index.html")==null)throw new IllegalStateException("Website homepage missing");
+                ZipFile opened=new ZipFile(archive);
+                if(opened.getEntry("index.html")==null){
+                    opened.close();
+                    throw new IllegalStateException("Website homepage missing");
+                }
+                if(closing){opened.close();return;}
+                snapshot=opened;
                 runOnUiThread(()->{
-                    loading.setVisibility(View.GONE);
+                    if(closing || browser==null)return;
+                    loading.setText("Loading the offline DedSec Project website…");
                     browser.loadUrl("https://"+HOST+"/index.html");
                 });
                 return;
@@ -166,15 +206,19 @@ public final class OfflineContentActivity extends Activity {
             }
             if(!ready)throw new IllegalStateException("Local Survival Command Center did not start");
             runOnUiThread(()->{
-                loading.setVisibility(View.GONE);
+                if(closing || browser==null)return;
+                loading.setText("Loading Offline Survival Command Center…");
                 browser.loadUrl("http://127.0.0.1:"+PORT+"/");
             });
-        }catch(Exception error){runOnUiThread(()->showError(error));}
+        }catch(Exception error){
+            Log.e(LOG,"OFFLINE_PREPARATION_FAILED",error);
+            runOnUiThread(()->{if(!closing)showError(error);});
+        }
     }
 
     private WebResourceResponse localAsset(String requestPath) {
         try{
-            if(snapshot==null)return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
+            if(closing || snapshot==null)return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
             String path=requestPath==null?"":requestPath.replaceFirst("^/+", "");
             if(path.isEmpty())path="index.html";
             if(path.contains("..") || path.contains("\\") || path.indexOf('\0')>=0)
@@ -207,8 +251,15 @@ public final class OfflineContentActivity extends Activity {
         else super.onBackPressed();
     }
     @Override protected void onDestroy(){
-        if(browser!=null){browser.stopLoading();browser.destroy();}
-        if(snapshot!=null)try{snapshot.close();}catch(Exception ignored){}
+        closing=true;
+        if(browser!=null){
+            browser.stopLoading();
+            browser.destroy();
+            browser=null;
+        }
+        ZipFile used=snapshot;
+        snapshot=null;
+        if(used!=null)try{used.close();}catch(Exception ignored){}
         super.onDestroy();
     }
 }
