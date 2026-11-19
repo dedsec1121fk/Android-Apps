@@ -24,6 +24,7 @@ on:
           - layout
           - updates
           - modules
+          - butsystem
           - offline
       android_api:
         description: Android version for manual compatibility test
