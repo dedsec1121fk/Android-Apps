@@ -10,7 +10,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.view.View;
 
-/** Eight individually drawn, original, scalable icons; independent of APK installation. */
+/** Distinct original scalable icons for every source-integrated module. */
 final class DedSecIconView extends View {
     private final int iconId, accent;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -19,7 +19,8 @@ final class DedSecIconView extends View {
         iconId=id; accent=color;
         String[] names={"DedSec's Network","ButSystem","Connections",
             "Dead Man's Switch","DedSec's Server","Devices Finder",
-            "Digital Footprint Finder","Simple Websites Creator"};
+            "Digital Footprint Finder","Simple Websites Creator",
+            "DedSec Project Website","Offline Survival Project","Ghost-Mode"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
@@ -95,6 +96,34 @@ final class DedSecIconView extends View {
                 canvas.drawLine(40,47,31,56,p);canvas.drawLine(31,56,40,65,p);
                 canvas.drawLine(60,47,69,56,p);canvas.drawLine(69,56,60,65,p);
                 canvas.drawLine(55,44,46,68,p);
+                break;
+            case 8: // Offline DedSec website: browser with butterfly-inspired center
+                canvas.drawRoundRect(new RectF(15,22,85,77),7,7,p);
+                canvas.drawLine(15,35,85,35,p);
+                canvas.drawArc(new RectF(31,42,53,62),210,290,false,p);
+                canvas.drawArc(new RectF(47,42,69,62),40,290,false,p);
+                canvas.drawLine(50,48,50,73,p);
+                break;
+            case 9: // Survival knowledge: open reference book and plus symbol
+                Path book=new Path();
+                book.moveTo(50,30);book.quadTo(36,21,18,27);
+                book.lineTo(18,74);book.quadTo(35,66,50,79);
+                book.quadTo(65,66,82,74);book.lineTo(82,27);
+                book.quadTo(65,21,50,30);canvas.drawPath(book,p);
+                canvas.drawLine(50,30,50,79,p);
+                canvas.drawLine(33,45,33,61,p);
+                canvas.drawLine(25,53,41,53,p);
+                break;
+            case 10: // Ghost-Mode: ghost silhouette and privacy eyes
+                Path ghost=new Path();
+                ghost.moveTo(24,76);ghost.lineTo(24,45);
+                ghost.cubicTo(24,6,76,6,76,45);
+                ghost.lineTo(76,76);ghost.lineTo(64,68);
+                ghost.lineTo(50,77);ghost.lineTo(37,68);ghost.close();
+                canvas.drawPath(ghost,p);
+                p.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(41,47,5,p);
+                canvas.drawCircle(60,47,5,p);
                 break;
             default: canvas.drawCircle(50,50,25,p);
         }
