@@ -133,7 +133,7 @@ final class LauncherFolders {
     }
     static void addToFolder(Activity a,String pkg,Runnable refresh){
         LinkedHashMap<String,LinkedHashSet<String>> folders=read(a);
-        if(folders.isEmpty()){create(a,new ArrayList<>(),refresh);return;}
+        if(folders.isEmpty()){Toast.makeText(a,"Create a home folder first.",Toast.LENGTH_LONG).show();return;}
         String[] names=folders.keySet().toArray(new String[0]);
         new AlertDialog.Builder(a).setTitle("Add app to folder")
             .setItems(names,(d,index)->{
@@ -152,7 +152,8 @@ final class LauncherFolders {
         new AlertDialog.Builder(a).setTitle("Home folders")
             .setItems(names.toArray(new String[0]),(d,index)->{
                 if(index==names.size()-1)create(a,apps,refresh);
-                else show(a,names.get(index),apps,entry->{},refresh);
+                else selectMembers(a,apps,names.get(index),
+                    folders.get(names.get(index)),refresh);
             })
             .setNegativeButton(android.R.string.cancel,null).show();
     }
