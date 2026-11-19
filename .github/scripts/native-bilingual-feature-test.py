@@ -748,9 +748,12 @@ def main():
                             adb("shell","input","swipe","470","790","470","1170","320")
                         time.sleep(0.28)
                 raise TestFailure("HOME setting not exposed by accessibility tree: "+label)
-            for label in ("Text size","Grid columns","Grid rows",
+            for label in ("Default home app","Set as default launcher",
+                          "Icon size","Icon spacing","Show application names",
+                          "Show Built in badges","Show clock and date",
+                          "Show home search field","Text size",
+                          "Grid columns","Grid rows","Manage hidden applications",
                           "Black butterfly wallpaper","White butterfly wallpaper",
-                          "Set as default launcher",
                           "Export layout backup (JSON)","Import layout backup (JSON)"):
                 find_setting(label)
             screenshot("home-customization")
