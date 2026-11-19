@@ -1273,7 +1273,7 @@ public final class HomeActivity extends Activity {
         if(event.getActionMasked()==MotionEvent.ACTION_UP
             && Math.abs(gestureStartX-event.getX())<dp(100)){
             float travel=gestureStartY-event.getY();
-            if(dockVisible && gestureStartY>
+            if(gestureStartY>
                 getResources().getDisplayMetrics().heightPixels*0.75f
                 && travel>dp(105)){
                 showDrawer();return true;
