@@ -139,11 +139,13 @@ def restore_butsystem_offline_assets(apk:Path)->None:
     with zipfile.ZipFile(apk) as outer:
         names=outer.namelist()
         # Chaquopy places packaged app Python modules in app.zip.
-        nested=[n for n in names if n.endswith("chaquopy/app.zip")]
+        # Chaquopy uses app.imy (ZIP-compatible) for compiled code and
+        # app data, not app.zip on current Android releases.
+        nested=[n for n in names if n.endswith(("chaquopy/app.imy","chaquopy/app.zip"))]
         if not nested:
-            nested=[n for n in names if n.endswith("/app.zip") and "chaquopy" in n]
+            nested=[n for n in names if "chaquopy" in n and n.endswith(("/app.imy","/app.zip"))]
         if not nested:
-            raise ValueError("Original signed ButSystem APK has no Chaquopy app.zip")
+            raise ValueError("Original signed ButSystem APK has no Chaquopy app.imy; found "+repr([n for n in names if "chaquopy" in n][:25]))
         with zipfile.ZipFile(io.BytesIO(outer.read(nested[0]))) as app:
             for member in app.infolist():
                 if member.is_dir():continue
