@@ -16,6 +16,14 @@ public final class GhostModeActivity extends Activity {
     private static final int BG=0xFF0A0911, PURPLE=0xFF8B5CF6;
     private int phase=0;
     private boolean enabling=true;
+    private boolean returningFromSettings=false;
+    private boolean greek(){
+        String chosen=getSharedPreferences("ui",MODE_PRIVATE).getString("language","");
+        if("el".equals(chosen))return true;
+        if("en".equals(chosen))return false;
+        return java.util.Locale.getDefault().getLanguage().equals("el");
+    }
+    private String t(String en,String el){return greek()?el:en;}
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -31,7 +39,9 @@ public final class GhostModeActivity extends Activity {
         name.setTextColor(Color.WHITE);
         layout.addView(name,new LinearLayout.LayoutParams(-1,70));
         TextView info=new TextView(this);
-        info.setText("Android requires your confirmation for airplane mode, camera, microphone and location. This app does not secretly change system settings.");
+        info.setText(t(
+            "Android requires your confirmation for airplane mode, camera, microphone and location. This app does not secretly change system settings.",
+            "Το Android απαιτεί δική σου επιβεβαίωση για λειτουργία πτήσης, κάμερα, μικρόφωνο και τοποθεσία. Η εφαρμογή δεν αλλάζει κρυφά τις ρυθμίσεις."));
         info.setTextSize(15);
         info.setTextColor(0xFFDDCCEE);
         info.setGravity(Gravity.CENTER);
@@ -56,26 +66,43 @@ public final class GhostModeActivity extends Activity {
         next();
     }
     private void next(){
-        String[] titles={"Airplane mode","Camera and microphone privacy","Location"};
+        String[] titles=greek()?
+            new String[]{"Λειτουργία πτήσης","Απόρρητο κάμερας και μικροφώνου","Τοποθεσία"}:
+            new String[]{"Airplane mode","Camera and microphone privacy","Location"};
         if(phase>=titles.length){
             new AlertDialog.Builder(this).setTitle("Ghost-Mode")
-                .setMessage("Review the system switches yourself. Ghost-Mode cannot verify or force all device-wide states. No privacy mode has been silently enabled.")
+                .setMessage(t(
+                    "Review the system switches yourself. Ghost-Mode cannot verify or force all device-wide states. No privacy mode has been silently enabled.",
+                    "Έλεγξε εσύ τους διακόπτες του Android. Το Ghost-Mode δεν μπορεί να επαληθεύσει ή να επιβάλει όλες τις ρυθμίσεις της συσκευής. Καμία αλλαγή δεν έγινε σιωπηλά."))
                 .setPositiveButton(android.R.string.ok,null).show();
             return;
         }
         final int step=phase++;
         String[] action= enabling?
-            new String[]{"Enable airplane mode","Block camera and microphone access","Turn off location access"}:
-            new String[]{"Restore airplane mode to your preference","Restore camera and microphone access","Restore location access"};
+            (greek()?
+                new String[]{"Ενεργοποίησε τη λειτουργία πτήσης","Απενεργοποίησε την πρόσβαση κάμερας και μικροφώνου","Απενεργοποίησε την τοποθεσία"}:
+                new String[]{"Enable airplane mode","Block camera and microphone access","Turn off location access"}):
+            (greek()?
+                new String[]{"Επαναρύθμισε τη λειτουργία πτήσης","Επανέφερε την πρόσβαση κάμερας και μικροφώνου","Επανέφερε την πρόσβαση τοποθεσίας"}:
+                new String[]{"Restore airplane mode to your preference","Restore camera and microphone access","Restore location access"});
         new AlertDialog.Builder(this).setTitle(titles[step])
-            .setMessage(action[step]+" in Android Settings, then return here to continue.")
-            .setPositiveButton("Open settings",(d,w)->{
+            .setMessage(action[step]+t(" in Android Settings, then return here to continue."," στις ρυθμίσεις Android και επέστρεψε εδώ για συνέχεια."))
+            .setPositiveButton(t("Open settings","Άνοιγμα ρυθμίσεων"),(d,w)->{
                 String intent=step==0?Settings.ACTION_AIRPLANE_MODE_SETTINGS:
                     step==1?"android.settings.PRIVACY_SETTINGS":Settings.ACTION_LOCATION_SOURCE_SETTINGS;
+                returningFromSettings=true;
                 try{startActivity(new Intent(intent));}
                 catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}
             })
-            .setNeutralButton("Next",(d,w)->next())
+            .setNeutralButton(t("Next","Επόμενο"),(d,w)->next())
             .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(returningFromSettings){
+            returningFromSettings=false;
+            android.view.View root=findViewById(android.R.id.content);
+            if(root!=null)root.postDelayed(this::next,300);
+        }
     }
 }
