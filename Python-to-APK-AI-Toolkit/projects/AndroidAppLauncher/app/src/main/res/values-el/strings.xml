@@ -132,4 +132,8 @@
 <string name="ghost_assist_enable">Ενεργοποίηση προσβασιμότητας</string>
 <string name="ghost_assist_status_on">Προσβασιμότητα Ghost-Mode: ενεργή</string>
 <string name="ghost_assist_status_off">Προσβασιμότητα Ghost-Mode: ανενεργή</string>
+<string name="drawer_tab_all">Όλες</string>
+<string name="drawer_tab_favorites">Αγαπημένα</string>
+<string name="drawer_tab_dedsec">Εργαλεία DedSec</string>
+<string name="compact_home">Συμπαγής αρχική οθόνη</string>
 </resources>
