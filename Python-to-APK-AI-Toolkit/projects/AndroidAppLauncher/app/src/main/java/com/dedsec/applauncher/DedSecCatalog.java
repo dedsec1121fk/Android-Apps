@@ -47,7 +47,19 @@ final class DedSecCatalog {
             "FOOT", 0xFFA78BFA, 6),
         new Item("Simple Websites Creator", "com.dedsec.webcreator",
             "Simple website creation", "Δημιουργία απλών ιστοσελίδων",
-            "WEB", 0xFF22D3EE, 7)
+            "WEB", 0xFF22D3EE, 7),
+        new Item("DedSec Project Website", "com.dedsec.projectwebsite",
+            "Full bilingual offline public website and knowledge archive",
+            "Ολόκληρη η δημόσια ιστοσελίδα και βιβλιοθήκη γνώσεων εκτός σύνδεσης",
+            "SITE", 0xFFBDA5F9, 8),
+        new Item("Offline Survival Project", "com.dedsec.offlinesurvival",
+            "Original bilingual offline survival library and Command Center",
+            "Πλήρης δίγλωσση βιβλιοθήκη επιβίωσης και τοπικό κέντρο εργαλείων",
+            "SAFE", 0xFF5DD6A4, 9),
+        new Item("Ghost-Mode", "com.dedsec.ghostmode",
+            "Guided Android privacy controls (system confirmation required)",
+            "Οδηγός ελέγχων απορρήτου Android (απαιτείται επιβεβαίωση)",
+            "GHOST", 0xFFD9C3FF, 10)
     ));
 
     static Item byPackage(String packageName) {
