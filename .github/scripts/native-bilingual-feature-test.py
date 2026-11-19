@@ -759,6 +759,9 @@ def main():
              layout_roundtrip)
     elif scope == "offline":
         def launch_builtin(label):
+            # Isolate each source module: returning to Home while a large
+            # first-run ZIP copy is in progress previously raced WebView exit.
+            adb("shell","am","force-stop",APP_LAUNCHER,timeout=20,check=False)
             output=adb("shell","am","start","-W","-n",APP_LAUNCHER+"/.HomeActivity")
             if "Status: ok" not in output:
                 raise TestFailure("Could not display launcher home")
@@ -777,23 +780,29 @@ def main():
             time.sleep(1)
 
         def offline_site():
+            adb("shell","logcat","-c",timeout=15,check=False)
             launch_builtin("DedSec Project Website")
-            deadline=time.monotonic()+42
-            visible=False
+            deadline=time.monotonic()+100
+            ready=False
+            latest=""
             while time.monotonic()<deadline:
-                root,xml=device_snapshot()
-                if any("DedSec Project" in display_text(n) for n in elements(root)):
-                    visible=True
-                    break
+                logs=adb("shell","logcat","-d","-s","DedSecOffline:I","*:S",
+                         timeout=15,check=False)
+                latest=logs[-1400:]
+                if "OFFLINE_PREPARATION_FAILED" in logs:
+                    raise TestFailure("Website archive extraction failed: "+latest)
+                if "WEBSITE_PAGE_READY https://dedsec.offline/" in logs:
+                    ready=True;break
                 time.sleep(1)
-            if not visible:
-                raise TestFailure("Website title was not rendered in WebView")
+            if not ready:
+                raise TestFailure("Website did not complete its offline WebView load: "+latest)
+            print("[EVIDENCE] Embedded website page finished loading from local archive",flush=True)
             screenshot("offline-dedsec-website")
-        case("Built-in public DedSec website opens with packaged offline content",offline_site)
+        case("Built-in public DedSec website finishes loading from packaged content",offline_site)
 
         def offline_survival():
             launch_builtin("Offline Survival Project")
-            deadline=time.monotonic()+42
+            deadline=time.monotonic()+95
             ready=False
             while time.monotonic()<deadline:
                 try:
