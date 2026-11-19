@@ -24,6 +24,7 @@ on:
           - layout
           - updates
           - modules
+          - offline
       android_api:
         description: Android version for manual compatibility test
         required: true
