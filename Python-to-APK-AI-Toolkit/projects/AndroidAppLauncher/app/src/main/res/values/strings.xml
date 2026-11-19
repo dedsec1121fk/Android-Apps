@@ -126,4 +126,10 @@
 <string name="choose_icon_pack">Choose installed icon pack</string>
 <string name="default_icons">Original application icons</string>
 <string name="no_icon_packs">No compatible icon packs detected</string>
+<string name="ghost_accessibility_label">Ghost-Mode: Privacy Assistance</string>
+<string name="ghost_accessibility_description">Optional assistance to open Android Quick Settings only after a user requests it in Ghost-Mode. This service does not inspect screens, collect typed text, or automatically toggle system privacy controls.</string>
+<string name="ghost_assist_request">Ghost-Mode can optionally open Android Quick Settings using an Accessibility service. You must enable this service yourself in Android Settings. It cannot automatically change all restricted system controls.</string>
+<string name="ghost_assist_enable">Enable accessibility assistance</string>
+<string name="ghost_assist_status_on">Ghost-Mode Accessibility: enabled</string>
+<string name="ghost_assist_status_off">Ghost-Mode Accessibility: disabled</string>
 </resources>
