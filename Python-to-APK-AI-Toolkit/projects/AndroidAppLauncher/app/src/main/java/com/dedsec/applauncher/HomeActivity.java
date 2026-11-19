@@ -358,7 +358,7 @@ public final class HomeActivity extends Activity {
     private View builtInIcon(DedSecCatalog.Item item,int iconSizeDp){
         // Render the exact original first-party application's icon when the
         // standalone project's authored icon resource was bundled by CI.
-        String[] originals={"net","butsystem","connections","butsystem",
+        String[] originals={"net","butsystem","connections","dead",
             "server","devices","footprint","webcreator"};
         if(item.iconId>=0 && item.iconId<originals.length){
             int id=getResources().getIdentifier(
