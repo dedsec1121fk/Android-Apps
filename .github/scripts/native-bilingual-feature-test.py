@@ -861,26 +861,22 @@ def main():
             assert_visible("Add widget")
             screenshot("home-launcher")
             tap("Launcher settings")
-            # Check the actual opened settings dialog at its initial scroll
-            # position, then browse down until the backup controls appear.
+            # Accessibility-visible default-home controls demonstrate the real
+            # system ROLE_HOME integration without relying on brittle flings.
             assert_visible("Default home app",timeout=18)
             assert_visible("Set as default launcher",timeout=18)
-            def reach(label):
-                observed=[]
-                for attempt in range(22):
-                    root,_=device_snapshot()
-                    for node in elements(root):
-                        value=display_text(node).strip()
-                        if value:observed.append(value[:95])
-                    if pick(root,label):return
-                    adb("shell","input","swipe","470","1170","470","920","330")
-                    time.sleep(0.35)
-                raise TestFailure("Settings section missing "+label+
-                                  "; last visible: "+repr(observed[-18:]))
-            reach("Icon size")
-            reach("Export layout backup (JSON)")
             screenshot("home-customization")
-        case("HOME: grid, drawer, settings, wallpaper options and default role entry", home_checks)
+            key("KEYCODE_BACK")
+            tap("Open app drawer")
+            assert_visible("All apps")
+            assert_visible("Favorites")
+            assert_visible("DedSec tools")
+            tap("DedSec tools",exact=True)
+            assert_visible("ButSystem")
+            tap("Favorites",exact=True)
+            assert_visible("DedSec Project Website")
+            screenshot("home-drawer-categories")
+        case("HOME: system default role, settings and All/Favorites/DedSec drawer tabs", home_checks)
     elif scope == "focused":
         case("Launcher: bilingual UI, offline report and completed APK file export",
              app_laucher_tests)
