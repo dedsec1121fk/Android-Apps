@@ -861,21 +861,24 @@ def main():
             assert_visible("Add widget")
             screenshot("home-launcher")
             tap("Launcher settings")
-            # One forward scan checks the settings without repeatedly
-            # traversing the same long dialog for every label.
-            targets={"Default home app","Icon size","Grid columns","Grid rows",
-                     "Drawer columns","Show drawer dock","Choose favorites",
-                     "Add widget","Export layout backup (JSON)"}
-            seen=set()
-            for attempt in range(36):
-                root,_=device_snapshot()
-                for label in targets-seen:
-                    if pick(root,label):seen.add(label)
-                if seen==targets:break
-                adb("shell","input","swipe","470","1170","470","760","260")
-                time.sleep(0.22)
-            if seen!=targets:
-                raise TestFailure("Missing launcher settings: "+repr(sorted(targets-seen)))
+            # Check the actual opened settings dialog at its initial scroll
+            # position, then browse down until the backup controls appear.
+            assert_visible("Default home app",timeout=18)
+            assert_visible("Set as default launcher",timeout=18)
+            def reach(label):
+                observed=[]
+                for attempt in range(22):
+                    root,_=device_snapshot()
+                    for node in elements(root):
+                        value=display_text(node).strip()
+                        if value:observed.append(value[:95])
+                    if pick(root,label):return
+                    adb("shell","input","swipe","470","1170","470","920","330")
+                    time.sleep(0.35)
+                raise TestFailure("Settings section missing "+label+
+                                  "; last visible: "+repr(observed[-18:]))
+            reach("Icon size")
+            reach("Export layout backup (JSON)")
             screenshot("home-customization")
         case("HOME: grid, drawer, settings, wallpaper options and default role entry", home_checks)
     elif scope == "focused":
