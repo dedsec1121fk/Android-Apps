@@ -350,12 +350,12 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","layout","home","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
 
-    if scope == "modules":
+    if scope in ("modules","butsystem"):
         def open_module(label: str) -> None:
             # Launch the exported HOME Activity *without force-stop*: modules'
             # background servers must coexist within one Linux/Python process.
@@ -496,6 +496,8 @@ def main():
             ("Websites Creator","Simple Websites Creator","com.dedsec.webcreator.MainActivity",
              ["Simple Websites Creator","Website title","Saved projects"])
         ]
+        if scope=="butsystem":
+            modules=[entry for entry in modules if entry[0]=="ButSystem"]
         for title,label,comp,markers in modules:
             def run_one(t=title,c=comp,caption=label,expect=markers):
                 open_module(caption)
@@ -557,7 +559,8 @@ def main():
             local_server([6970,6971,6972,6973,6974],timeout=12)
             local_server([5000],timeout=12)
             local_server([8080],route="/access",timeout=12)
-        case("One shared Python runtime: all three local services remain available",shared_runtime)
+        if scope=="modules":
+            case("One shared Python runtime: all three local services remain available",shared_runtime)
     elif scope == "updates":
         def updater_ui():
             launch(APP_LAUNCHER)
@@ -852,7 +855,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home', 'layout', 'updates', 'modules', 'offline' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'layout', 'updates', 'modules', 'butsystem', 'offline' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
