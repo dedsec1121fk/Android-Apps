@@ -112,4 +112,18 @@
 <string name="show_dock">Show drawer dock</string>
 <string name="offline_warning">The public website works offline. Accounts, forum, referrals and online services require a network connection.</string>
 <string name="ghost_privacy">Ghost-Mode opens Android privacy controls. It cannot silently disable airplane, camera, microphone or location at system level.</string>
+<string name="home_folders">Home folders</string>
+<string name="add_to_folder">Add to folder</string>
+<string name="no_favorites">No favorites selected</string>
+<string name="reorder_favorites">Reorder favorites</string>
+<string name="move_earlier">Move earlier</string>
+<string name="move_later">Move later</string>
+<string name="wallpaper_dimming">Wallpaper dimming (%)</string>
+<string name="label_color">Label color (0 white, 1 purple, 2 gold, 3 black)</string>
+<string name="drawer_sort">Drawer order (0 A–Z, 1 Z–A, 2 favorites, 3 frequent)</string>
+<string name="swipe_down_action">Swipe down (0 off, 1 search, 2 settings)</string>
+<string name="icon_pack">Icon pack</string>
+<string name="choose_icon_pack">Choose installed icon pack</string>
+<string name="default_icons">Original application icons</string>
+<string name="no_icon_packs">No compatible icon packs detected</string>
 </resources>
