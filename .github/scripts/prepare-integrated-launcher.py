@@ -96,6 +96,89 @@ def stage_resource_values(src:Path,prefix:str)->dict[str,set[str]]:
             tree.write(out,encoding="unicode",xml_declaration=True)
     return mapping
 
+def stage_original_icon(src:Path,prefix:str)->bool:
+    """Preserve the standalone application's authored launcher icon when present."""
+    for folder in ("drawable","mipmap-anydpi-v26","mipmap-xxxhdpi","mipmap-xxhdpi",
+                   "mipmap-xhdpi","mipmap-hdpi","mipmap-mdpi"):
+        base=src/folder
+        if not base.is_dir():continue
+        for basename in ("butterfly_logo","ic_launcher","dead_switch_logo","app_icon"):
+            for extension in (".png",".webp",".jpg",".jpeg",".xml"):
+                original=base/(basename+extension)
+                if not original.is_file():continue
+                # Adaptive icon XMLs refer to other drawables; only standalone
+                # vectors or complete raster files are safe to copy directly.
+                if extension==".xml":
+                    content=original.read_text(encoding="utf-8")
+                    if "<vector" not in content or "@drawable/" in content or "@mipmap/" in content:
+                        continue
+                target=RES/"drawable"/("original_"+prefix+"_icon"+extension)
+                target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(original,target)
+                print("[ICON] Reused original source icon:",original,flush=True)
+                return True
+    return False
+
+def restore_butsystem_offline_assets(apk:Path)->None:
+    """Copy the signed standalone app's complete self-contained static bundle.
+
+    The ButSystem release build fetches Bootstrap, MediaPipe and butterfly logos
+    before packaging. Those generated assets are not present in source control.
+    Copy them from the signed first-party APK, never a downloaded third-party zip.
+    """
+    import io
+    required={
+        "bootstrap.min.css","bootstrap.bundle.min.js",
+        "butterfly_logo.jpg","butterfly_logo_light.jpg",
+        "mediapipe/face_mesh/face_mesh.js",
+        "mediapipe/face_mesh/face_mesh_solution_simd_wasm_bin.wasm",
+    }
+    root=PYTHON/"android_static"
+    root.mkdir(parents=True,exist_ok=True)
+    copied=set()
+    with zipfile.ZipFile(apk) as outer:
+        names=outer.namelist()
+        # Chaquopy places packaged app Python modules in app.zip.
+        nested=[n for n in names if n.endswith("chaquopy/app.zip")]
+        if not nested:
+            nested=[n for n in names if n.endswith("/app.zip") and "chaquopy" in n]
+        if not nested:
+            raise ValueError("Original signed ButSystem APK has no Chaquopy app.zip")
+        with zipfile.ZipFile(io.BytesIO(outer.read(nested[0]))) as app:
+            for member in app.infolist():
+                if member.is_dir():continue
+                name=member.filename.replace("\\","/")
+                marker="android_static/"
+                start=name.find(marker)
+                if start<0:continue
+                relative=name[start+len(marker):]
+                if not relative or relative.startswith("/") or ".." in Path(relative).parts:
+                    continue
+                destination=root/relative
+                destination.parent.mkdir(parents=True,exist_ok=True)
+                with app.open(member) as inp, destination.open("wb") as out:
+                    shutil.copyfileobj(inp,out)
+                copied.add(relative)
+        # AAPT packages the original bitmap icon as a normal Android resource.
+        icon_candidates=[n for n in names if n.endswith("/butterfly_logo.jpg")
+                         and n.startswith("res/")]
+        if not icon_candidates and (root/"butterfly_logo.jpg").is_file():
+            original=root/"butterfly_logo.jpg"
+            icon_bytes=original.read_bytes()
+        elif icon_candidates:
+            icon_bytes=outer.read(icon_candidates[0])
+        else:
+            raise ValueError("Original ButSystem butterfly icon absent")
+        target=RES/"drawable/original_butsystem_icon.jpg"
+        target.parent.mkdir(parents=True,exist_ok=True)
+        target.write_bytes(icon_bytes)
+    missing=required-copied
+    if missing:
+        raise ValueError("Signed original ButSystem is missing offline resources: "+
+                         ", ".join(sorted(missing)))
+    print(f"[Butsystem parity] {len(copied)} offline first-party assets restored; "+
+          f"original butterfly icon {target.stat().st_size} bytes",flush=True)
+
 def stage_dead_layout(src:Path,prefix:str)->None:
     for typ,filename in [("layout","widget_dead_switch.xml"),("xml","dead_switch_widget_info.xml")]:
         inp=src/typ/filename
@@ -131,6 +214,7 @@ def stage_all()->None:
         if not (src/"java").is_dir():
             raise FileNotFoundError("No real Java source for "+name)
         mapping=stage_resource_values(src/"res",prefix)
+        if name!="ButSystem":stage_original_icon(src/"res",prefix)
         if name=="DeadMansSwitch":
             stage_dead_layout(src/"res",prefix)
             extra=RES/"values/embedded_dead_extra.xml"
@@ -308,6 +392,7 @@ def stage_all()->None:
             print(f"[EMBED] Native ButSystem tunnel code for {abi}: {size} bytes",flush=True)
     if extracted==0:
         print("[EMBED] Warning: original signed ButSystem APK contains no native tunnel library",flush=True)
+    restore_butsystem_offline_assets(native_apk)
     # Fail before Gradle if resource source sets would define the same ID twice.
     for locale in ("values","values-el"):
         claimed={}
