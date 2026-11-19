@@ -6,6 +6,13 @@ import android.content.IntentFilter;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.WallpaperManager;
+import android.appwidget.AppWidgetHost;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.HorizontalScrollView;
+import android.view.MotionEvent;
 import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
@@ -77,8 +84,16 @@ public final class HomeActivity extends Activity {
     private final BroadcastReceiver updateReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){refreshUpdateSettings();}
     };
-    private int columns, rows, labelSize, wallpaper, iconSize, gridGap;
-    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible;
+    private int columns, rows, labelSize, wallpaper, iconSize, gridGap, drawerColumns;
+    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible;
+    private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282;
+    private AppWidgetHost widgetHost;
+    private AppWidgetManager widgetManager;
+    private HorizontalScrollView widgetStrip;
+    private LinearLayout widgetList;
+    private View dockView;
+    private int pendingWidget=-1;
+    private float gestureStartY,gestureStartX;
     private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
     private View clockView, dateView;
     private TextView defaultHomeStatus;
@@ -117,6 +132,10 @@ public final class HomeActivity extends Activity {
         wallpaper=config.getInt("wallpaper",0);
         iconSize=clamp(config.getInt("icon_size",54),32,76);
         gridGap=clamp(config.getInt("grid_gap",5),2,16);
+        drawerColumns=clamp(config.getInt("drawer_columns",columns),3,7);
+        dockVisible=config.getBoolean("show_dock",true);
+        widgetHost=new AppWidgetHost(this,WIDGET_HOST);
+        widgetManager=AppWidgetManager.getInstance(this);
         labelsVisible=config.getBoolean("show_labels",true);
         markersVisible=config.getBoolean("show_markers",true);
         clockVisible=config.getBoolean("show_clock",true);
@@ -199,17 +218,31 @@ public final class HomeActivity extends Activity {
 
         LinearLayout quick=new LinearLayout(this);
         quick.setGravity(Gravity.CENTER_VERTICAL);
-        Button apps=button(getString(R.string.catalog));
-        apps.setOnClickListener(v->showCatalog());
-        quick.addView(apps,new LinearLayout.LayoutParams(0,dp(48),1));
-        Button options=button(getString(R.string.launcher_settings));
-        options.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_manage,0,0,0);
-        options.setCompoundDrawablePadding(dp(4));
-        LinearLayout.LayoutParams opt=new LinearLayout.LayoutParams(0,dp(48),1);
-        opt.leftMargin=dp(8);
+        Button favorites=button(getString(R.string.manage_favorites));
+        favorites.setOnClickListener(v->showFavoritePicker());
+        quick.addView(favorites,new LinearLayout.LayoutParams(0,dp(48),1));
+        Button widgets=button(getString(R.string.add_widget));
+        widgets.setOnClickListener(v->addWidget());
+        LinearLayout.LayoutParams widgetButtonParams=new LinearLayout.LayoutParams(0,dp(48),1);
+        widgetButtonParams.leftMargin=dp(5);
+        quick.addView(widgets,widgetButtonParams);
+        Button options=button("⚙");
+        options.setContentDescription(getString(R.string.launcher_settings));
+        options.setTextSize(24);
         options.setOnClickListener(v->showSettings());
+        LinearLayout.LayoutParams opt=new LinearLayout.LayoutParams(dp(54),dp(48));
+        opt.leftMargin=dp(5);
         quick.addView(options,opt);
         root.addView(quick);
+
+        widgetStrip=new HorizontalScrollView(this);
+        widgetStrip.setHorizontalScrollBarEnabled(false);
+        widgetList=new LinearLayout(this);
+        widgetList.setOrientation(LinearLayout.HORIZONTAL);
+        widgetList.setGravity(Gravity.CENTER_VERTICAL);
+        widgetStrip.addView(widgetList);
+        root.addView(widgetStrip,new LinearLayout.LayoutParams(-1,dp(172)));
+        populateWidgets();
 
         search=new EditText(this);
         search.setSingleLine(true);
@@ -260,14 +293,18 @@ public final class HomeActivity extends Activity {
 
         LinearLayout dock=new LinearLayout(this);
         dock.setGravity(Gravity.CENTER);
-        Button drawerButton=button(getString(R.string.apps_drawer));
+        Button drawerButton=button("☷");
+        drawerButton.setTextSize(29);
+        drawerButton.setContentDescription(getString(R.string.open_drawer));
         drawerButton.setOnClickListener(v->showDrawer());
-        dock.addView(drawerButton,new LinearLayout.LayoutParams(0,dp(50),1));
-        Button inspector=button(getString(R.string.inspector));
-        inspector.setOnClickListener(v->startActivity(new Intent(this,MainActivity.class)));
-        LinearLayout.LayoutParams dockIns=new LinearLayout.LayoutParams(0,dp(50),1);
-        dockIns.leftMargin=dp(8);
-        dock.addView(inspector,dockIns);
+        GradientDrawable dockIcon=new GradientDrawable();
+        dockIcon.setColor(ACCENT);
+        dockIcon.setCornerRadius(dp(26));
+        dockIcon.setStroke(dp(2),0xFFCDA5FF);
+        drawerButton.setBackground(dockIcon);
+        dock.addView(drawerButton,new LinearLayout.LayoutParams(dp(74),dp(54)));
+        dockView=dock;
+        dock.setVisibility(dockVisible?View.VISIBLE:View.GONE);
         root.addView(dock);
         setContentView(background);
     }
@@ -401,6 +438,18 @@ public final class HomeActivity extends Activity {
         try {
             if(DedSecCatalog.byPackage(packageName)==null)
                 throw new SecurityException("Unknown embedded module");
+            if("com.dedsec.projectwebsite".equals(packageName) ||
+                "com.dedsec.offlinesurvival".equals(packageName)){
+                Intent content=new Intent(this,OfflineContentActivity.class);
+                content.putExtra("mode","com.dedsec.offlinesurvival".equals(packageName)?
+                    "survival":"website");
+                startActivity(content);
+                return;
+            }
+            if("com.dedsec.ghostmode".equals(packageName)){
+                startActivity(new Intent(this,GhostModeActivity.class));
+                return;
+            }
             Class<?> main=Class.forName(packageName+".MainActivity");
             startActivity(new Intent(this,main));
         }catch(Exception error){
@@ -414,6 +463,113 @@ public final class HomeActivity extends Activity {
 
     private void savePins() {
         config.edit().putString("pinned",TextUtils.join("|",pinned)).apply();
+    }
+
+    private void showFavoritePicker(){
+        if(installed.isEmpty()){
+            Toast.makeText(this,R.string.not_found,Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] labels=new String[installed.size()];
+        boolean[] checked=new boolean[installed.size()];
+        final LinkedHashSet<String> selection=new LinkedHashSet<>(pinned);
+        for(int i=0;i<installed.size();i++){
+            labels[i]=installed.get(i).label;
+            checked[i]=selection.contains(installed.get(i).pkg);
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.manage_favorites)
+            .setMultiChoiceItems(labels,checked,(dialog,which,isChecked)->{
+                String key=installed.get(which).pkg;
+                if(isChecked)selection.add(key);
+                else selection.remove(key);
+            })
+            .setPositiveButton(R.string.continue_action,(dialog,which)->{
+                pinned.clear();pinned.addAll(selection);
+                savePins();showHomeApps();
+            })
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private ArrayList<Integer> widgetIds(){
+        ArrayList<Integer> ids=new ArrayList<>();
+        for(String token:config.getString("widget_ids","").split(",")){
+            if(token.isEmpty())continue;
+            try{int id=Integer.parseInt(token);if(id>0 && !ids.contains(id))ids.add(id);}
+            catch(NumberFormatException ignored){}
+        }
+        return ids;
+    }
+    private void saveWidgets(ArrayList<Integer> ids){
+        config.edit().putString("widget_ids",TextUtils.join(",",ids)).apply();
+    }
+    private void addWidget(){
+        if(widgetIds().size()>=6){
+            Toast.makeText(this,R.string.widget_limit,Toast.LENGTH_LONG).show();
+            return;
+        }
+        try{
+            pendingWidget=widgetHost.allocateAppWidgetId();
+            Intent pick=new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
+            pick.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidget);
+            startActivityForResult(pick,PICK_WIDGET);
+        }catch(Exception error){
+            discardPendingWidget();
+            Toast.makeText(this,getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();
+        }
+    }
+    private void discardPendingWidget(){
+        if(pendingWidget!=-1){
+            try{widgetHost.deleteAppWidgetId(pendingWidget);}catch(Exception ignored){}
+            pendingWidget=-1;
+        }
+    }
+    private void acceptWidget(int id){
+        if(id<0)return;
+        ArrayList<Integer> ids=widgetIds();
+        if(!ids.contains(id))ids.add(id);
+        saveWidgets(ids);
+        pendingWidget=-1;
+        populateWidgets();
+    }
+    private void configureWidget(int id){
+        AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(id);
+        if(info==null){discardPendingWidget();return;}
+        if(info.configure==null){acceptWidget(id);return;}
+        Intent configure=new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+        configure.setComponent(info.configure);
+        configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);
+        try{startActivityForResult(configure,CONFIG_WIDGET);}
+        catch(Exception error){discardPendingWidget();}
+    }
+    private void populateWidgets(){
+        if(widgetList==null)return;
+        widgetList.removeAllViews();
+        ArrayList<Integer> valid=new ArrayList<>();
+        for(int id:widgetIds()){
+            AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(id);
+            if(info==null)continue;
+            try{
+                AppWidgetHostView widget=widgetHost.createView(this,id,info);
+                LinearLayout column=new LinearLayout(this);
+                column.setOrientation(LinearLayout.VERTICAL);
+                column.setPadding(dp(3),dp(4),dp(6),dp(4));
+                column.addView(widget,new LinearLayout.LayoutParams(dp(250),dp(135)));
+                Button remove=button(getString(R.string.remove_widget));
+                remove.setTextSize(11);
+                remove.setOnClickListener(v->{
+                    ArrayList<Integer> ids=widgetIds();ids.remove(Integer.valueOf(id));
+                    saveWidgets(ids);
+                    widgetHost.deleteAppWidgetId(id);
+                    populateWidgets();
+                });
+                column.addView(remove,new LinearLayout.LayoutParams(dp(120),dp(27)));
+                widgetList.addView(column);
+                valid.add(id);
+            }catch(Exception ignored){}
+        }
+        if(valid.size()!=widgetIds().size())saveWidgets(valid);
+        widgetStrip.setVisibility(valid.isEmpty()?View.GONE:View.VISIBLE);
     }
 
     private void saveHidden(){
@@ -507,7 +663,7 @@ public final class HomeActivity extends Activity {
         find.setSingleLine(true);
         root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
         GridView grid=new GridView(this);
-        grid.setNumColumns(columns);
+        grid.setNumColumns(drawerColumns);
         grid.setHorizontalSpacing(dp(gridGap));
         grid.setVerticalSpacing(dp(gridGap));
         final ArrayList<LaunchEntry> matches=new ArrayList<>();
@@ -711,6 +867,22 @@ public final class HomeActivity extends Activity {
             }
         });
         body.addView(text(getString(R.string.layout_mode),18,true));
+        slider(body,R.string.drawer_columns,3,7,drawerColumns,v->{
+            drawerColumns=v;config.edit().putInt("drawer_columns",v).apply();
+        });
+        toggle(body,R.string.show_dock,dockVisible,on->{
+            dockVisible=on;config.edit().putBoolean("show_dock",on).apply();
+            if(dockView!=null)dockView.setVisibility(on?View.VISIBLE:View.GONE);
+        });
+        Button addWidgets=button(getString(R.string.add_widget));
+        addWidgets.setOnClickListener(v->addWidget());
+        body.addView(addWidgets,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button chooseFavorites=button(getString(R.string.manage_favorites));
+        chooseFavorites.setOnClickListener(v->showFavoritePicker());
+        body.addView(chooseFavorites,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button builtIn=button(getString(R.string.catalog));
+        builtIn.setOnClickListener(v->showCatalog());
+        body.addView(builtIn,new LinearLayout.LayoutParams(-1,dp(48)));
         Button mode=button(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
         mode.setOnClickListener(v->{
             drawerMode=!drawerMode;config.edit().putBoolean("drawer",drawerMode).apply();
@@ -886,8 +1058,35 @@ public final class HomeActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        if(requestCode==PICK_WIDGET || requestCode==CONFIG_WIDGET){
+            if(resultCode!=RESULT_OK){discardPendingWidget();return;}
+            int id=data!=null?data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidget):pendingWidget;
+            if(requestCode==PICK_WIDGET)configureWidget(id);
+            else acceptWidget(id);
+            return;
+        }
         if(LauncherLayoutTransfer.onResult(this,requestCode,resultCode,data))return;
         super.onActivityResult(requestCode,resultCode,data);
+    }
+    @Override protected void onStart(){
+        super.onStart();
+        if(widgetHost!=null)try{widgetHost.startListening();}catch(Exception ignored){}
+    }
+    @Override protected void onStop(){
+        if(widgetHost!=null)widgetHost.stopListening();
+        super.onStop();
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
+            gestureStartY=event.getY();gestureStartX=event.getX();
+        }
+        if(event.getActionMasked()==MotionEvent.ACTION_UP && dockVisible
+            && gestureStartY>getResources().getDisplayMetrics().heightPixels*0.75f
+            && gestureStartY-event.getY()>dp(105)
+            && Math.abs(gestureStartX-event.getX())<dp(100)){
+            showDrawer();return true;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     @Override protected void onResume(){
