@@ -17,6 +17,7 @@ public final class GhostModeActivity extends Activity {
     private int phase=0;
     private boolean enabling=true;
     private boolean returningFromSettings=false;
+    private TextView status;
     private boolean greek(){
         String chosen=getSharedPreferences("ui",MODE_PRIVATE).getString("language","");
         if("el".equals(chosen))return true;
@@ -46,6 +47,13 @@ public final class GhostModeActivity extends Activity {
         info.setTextColor(0xFFDDCCEE);
         info.setGravity(Gravity.CENTER);
         layout.addView(info,new LinearLayout.LayoutParams(-1,110));
+        status=new TextView(this);
+        status.setTextColor(0xFFDCCBFF);
+        status.setTextSize(14);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(8,12,8,12);
+        layout.addView(status,new LinearLayout.LayoutParams(-1,100));
+        updateVerifiedState();
         Button on=new Button(this);
         on.setText("ON");
         on.setTextColor(Color.WHITE);
@@ -97,8 +105,29 @@ public final class GhostModeActivity extends Activity {
             .setNeutralButton(t("Next","Επόμενο"),(d,w)->next())
             .setNegativeButton(android.R.string.cancel,null).show();
     }
+    private void updateVerifiedState(){
+        if(status==null)return;
+        boolean airplane=false,location=false;
+        try{airplane=Settings.Global.getInt(getContentResolver(),
+            Settings.Global.AIRPLANE_MODE_ON,0)!=0;}catch(Exception ignored){}
+        try{
+            android.location.LocationManager manager=
+                (android.location.LocationManager)getSystemService(LOCATION_SERVICE);
+            location=manager!=null && (android.os.Build.VERSION.SDK_INT>=28?
+                manager.isLocationEnabled():
+                Settings.Secure.getInt(getContentResolver(),Settings.Secure.LOCATION_MODE,0)!=0);
+        }catch(Exception ignored){}
+        status.setText(t("Verified airplane mode: ","Λειτουργία πτήσης: ")+
+            (airplane?t("ON","Ενεργή"):t("OFF","Ανενεργή"))+
+            "\n"+t("Verified location: ","Τοποθεσία: ")+
+            (location?t("ON","Ενεργή"):t("OFF","Ανενεργή"))+
+            "\n"+t("Camera / microphone: check Android privacy controls",
+                      "Κάμερα / μικρόφωνο: έλεγξε τους διακόπτες απορρήτου Android"));
+    }
+
     @Override protected void onResume(){
         super.onResume();
+        updateVerifiedState();
         if(returningFromSettings){
             returningFromSettings=false;
             android.view.View root=findViewById(android.R.id.content);
