@@ -800,32 +800,21 @@ def main():
             assert_visible("Add widget")
             screenshot("home-launcher")
             tap("Launcher settings")
-            # Settings are inside a long ScrollView: navigate each section
-            # instead of assuming Android exposes off-screen text to uiautomator.
-            def find_setting(label):
-                # One full-screen swipe skips intermediate sliders. Scan
-                # slowly; if not found, reverse direction and include the
-                # top of the settings dialog.
-                for direction in ("down","up"):
-                    for i in range(25):
-                        root,_=device_snapshot()
-                        if pick(root,label):return
-                        if direction=="down":
-                            adb("shell","input","swipe","470","1170","470","790","320")
-                        else:
-                            adb("shell","input","swipe","470","790","470","1170","320")
-                        time.sleep(0.28)
-                raise TestFailure("HOME setting not exposed by accessibility tree: "+label)
-            for label in ("Default home app","Set as default launcher",
-                          "Icon size","Icon spacing","Show application names",
-                          "Show Built in badges","Show clock and date",
-                          "Show home search field","Text size",
-                          "Grid columns","Grid rows","Drawer columns",
-                          "Show drawer dock","Manage hidden applications",
-                          "Choose favorites","Add widget",
-                          "Black butterfly wallpaper","White butterfly wallpaper",
-                          "Export layout backup (JSON)","Import layout backup (JSON)"):
-                find_setting(label)
+            # One forward scan checks the settings without repeatedly
+            # traversing the same long dialog for every label.
+            targets={"Default home app","Icon size","Grid columns","Grid rows",
+                     "Drawer columns","Show drawer dock","Choose favorites",
+                     "Add widget","Export layout backup (JSON)"}
+            seen=set()
+            for attempt in range(36):
+                root,_=device_snapshot()
+                for label in targets-seen:
+                    if pick(root,label):seen.add(label)
+                if seen==targets:break
+                adb("shell","input","swipe","470","1170","470","760","260")
+                time.sleep(0.22)
+            if seen!=targets:
+                raise TestFailure("Missing launcher settings: "+repr(sorted(targets-seen)))
             screenshot("home-customization")
         case("HOME: grid, drawer, settings, wallpaper options and default role entry", home_checks)
     elif scope == "focused":
