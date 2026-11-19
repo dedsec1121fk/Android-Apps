@@ -883,6 +883,9 @@ public final class HomeActivity extends Activity {
         Button builtIn=button(getString(R.string.catalog));
         builtIn.setOnClickListener(v->showCatalog());
         body.addView(builtIn,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button inspector=button(getString(R.string.inspector));
+        inspector.setOnClickListener(v->startActivity(new Intent(this,MainActivity.class)));
+        body.addView(inspector,new LinearLayout.LayoutParams(-1,dp(48)));
         Button mode=button(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
         mode.setOnClickListener(v->{
             drawerMode=!drawerMode;config.edit().putBoolean("drawer",drawerMode).apply();
