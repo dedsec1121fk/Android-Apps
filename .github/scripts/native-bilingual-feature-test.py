@@ -180,7 +180,7 @@ def edit_text(new_text: str, position=0):
 def app_laucher_tests():
     launch(APP_LAUNCHER)
     assert_visible("Choose favorites")
-    tap("Launcher settings", exact=True)
+    tap("Launcher settings")
     for _ in range(25):
         root,_=device_snapshot()
         if pick(root,"App inspector"):break
@@ -544,7 +544,7 @@ def main():
         def updater_ui():
             launch(APP_LAUNCHER)
             assert_visible("Choose favorites")
-            tap("Launcher settings", exact=True)
+            tap("Launcher settings")
             for _ in range(25):
                 root,_=device_snapshot()
                 if pick(root,"Repository updates"):break
@@ -586,7 +586,7 @@ def main():
         def show_settings():
             launch(APP_LAUNCHER)
             assert_visible("Choose favorites",timeout=18)
-            tap("Launcher settings",exact=True)
+            tap("Launcher settings")
             assert_visible("Text size",timeout=18)
 
         def layout_roundtrip():
@@ -737,7 +737,7 @@ def main():
             assert_visible("Open app drawer")
             assert_visible("Add widget")
             screenshot("home-launcher")
-            tap("Launcher settings", exact=True)
+            tap("Launcher settings")
             # Settings are inside a long ScrollView: navigate each section
             # instead of assuming Android exposes off-screen text to uiautomator.
             def find_setting(label):
