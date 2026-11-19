@@ -61,6 +61,8 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Set;
 
 /** A real Android HOME launcher. Does not need root, accessibility or background services. */
@@ -85,13 +87,14 @@ public final class HomeActivity extends Activity {
         @Override public void onReceive(Context c,Intent i){refreshUpdateSettings();}
     };
     private int columns, rows, labelSize, wallpaper, iconSize, gridGap, drawerColumns;
+    private int drawerSort, labelTint, wallpaperDim, swipeDownAction;
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282;
     private AppWidgetHost widgetHost;
     private AppWidgetManager widgetManager;
     private HorizontalScrollView widgetStrip;
     private LinearLayout widgetList;
-    private View dockView;
+    private View dockView, wallpaperScrim;
     private int pendingWidget=-1;
     private float gestureStartY,gestureStartX;
     private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
@@ -134,6 +137,10 @@ public final class HomeActivity extends Activity {
         gridGap=clamp(config.getInt("grid_gap",5),2,16);
         drawerColumns=clamp(config.getInt("drawer_columns",columns),3,7);
         dockVisible=config.getBoolean("show_dock",true);
+        drawerSort=clamp(config.getInt("drawer_sort",0),0,3);
+        labelTint=clamp(config.getInt("label_tint",0),0,3);
+        wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
+        swipeDownAction=clamp(config.getInt("swipe_down_action",0),0,2);
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
         widgetManager=AppWidgetManager.getInstance(this);
         labelsVisible=config.getBoolean("show_labels",true);
@@ -154,6 +161,35 @@ public final class HomeActivity extends Activity {
 
     private int dp(int n) {
         return Math.round(n * getResources().getDisplayMetrics().density);
+    }
+    private void updateWallpaperDim(){
+        if(wallpaperScrim!=null)
+            wallpaperScrim.setBackgroundColor(Color.argb(
+                (255*wallpaperDim)/100,0,0,12));
+    }
+    private int labelColor(){
+        switch(labelTint){
+            case 1:return 0xFFCAAAFF;
+            case 2:return 0xFFFFD88A;
+            case 3:return 0xFF121015;
+            default:return 0xFFFFFFFF;
+        }
+    }
+    private void sortDrawer(ArrayList<LaunchEntry> entries){
+        Collator collator=Collator.getInstance();
+        Collections.sort(entries,(a,b)->{
+            if(drawerSort==2){
+                boolean x=pinned.contains(a.pkg),y=pinned.contains(b.pkg);
+                if(x!=y)return x?-1:1;
+            }
+            if(drawerSort==3){
+                int x=config.getInt("opened_"+a.pkg,0);
+                int y=config.getInt("opened_"+b.pkg,0);
+                if(x!=y)return Integer.compare(y,x);
+            }
+            int names=collator.compare(a.label,b.label);
+            return drawerSort==1?-names:names;
+        });
     }
     private int clamp(int n,int low,int high){return Math.max(low,Math.min(high,n));}
     private boolean greek(){return getResources().getConfiguration().getLocales().get(0).getLanguage().equals("el");}
@@ -185,7 +221,8 @@ public final class HomeActivity extends Activity {
         wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
         View scrim=new View(this);
-        scrim.setBackgroundColor(wallpaper==1?0xB8000010:0x85000008);
+        wallpaperScrim=scrim;
+        updateWallpaperDim();
         background.addView(scrim,new FrameLayout.LayoutParams(-1,-1));
 
         LinearLayout root=new LinearLayout(this);
@@ -361,6 +398,7 @@ public final class HomeActivity extends Activity {
         if(labelsVisible){
             TextView title=text(entry.label,labelSize,true);
             title.setGravity(Gravity.CENTER);
+            title.setTextColor(labelColor());
             title.setMaxLines(2);
             title.setEllipsize(TextUtils.TruncateAt.END);
             title.setShadowLayer(3f,0,1,0xFF000000);
@@ -434,6 +472,11 @@ public final class HomeActivity extends Activity {
                    e.pkg.toLowerCase(Locale.ROOT).contains(needle))visible.add(e);
             } else if(!drawerMode || pinned.contains(e.pkg))visible.add(e);
         }
+        for(String name:LauncherFolders.read(this).keySet()){
+            if(!searching || name.toLowerCase(Locale.ROOT).contains(needle))
+                visible.add(new LaunchEntry(name,"folder:"+name,
+                    getDrawable(android.R.drawable.ic_menu_agenda)));
+        }
         homeGrid.setNumColumns(columns);
         homeGrid.setHorizontalSpacing(dp(gridGap));
         homeGrid.setVerticalSpacing(dp(gridGap));
@@ -443,6 +486,13 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(LaunchEntry e){
+        if(e.pkg.startsWith("folder:")){
+            LauncherFolders.show(this,e.pkg.substring(7),installed,this::open,
+                this::showHomeApps);
+            return;
+        }
+        config.edit().putInt("opened_"+e.pkg,
+            Math.min(2000000000,config.getInt("opened_"+e.pkg,0)+1)).apply();
         if(e.pkg.startsWith("embedded:")){
             openEmbedded(e.pkg.substring("embedded:".length()));
             return;
@@ -626,14 +676,20 @@ public final class HomeActivity extends Activity {
     }
 
     private void contextMenu(LaunchEntry e){
+        if(e.pkg.startsWith("folder:")){
+            LauncherFolders.show(this,e.pkg.substring(7),installed,this::open,
+                this::showHomeApps);
+            return;
+        }
         boolean isPinned=pinned.contains(e.pkg);
         if(e.pkg.startsWith("embedded:")){
             String[] actions={getString(R.string.open),
                 getString(isPinned?R.string.unpin:R.string.pin),
-                getString(R.string.hide_app)};
+                getString(R.string.hide_app),getString(R.string.add_to_folder)};
             new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
                 if(n==0)open(e);
                 else if(n==2)hideApp(e);
+                else if(n==3)LauncherFolders.addToFolder(this,e.pkg,this::showHomeApps);
                 else{
                     if(isPinned)pinned.remove(e.pkg);else pinned.add(e.pkg);
                     savePins();showHomeApps();
@@ -643,7 +699,7 @@ public final class HomeActivity extends Activity {
         }
         String[] options={getString(R.string.open),
             getString(isPinned?R.string.unpin:R.string.pin),
-            getString(R.string.hide_app),
+            getString(R.string.hide_app),getString(R.string.add_to_folder),
             getString(R.string.settings),getString(R.string.permissions)};
         new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
             switch(index){
@@ -653,10 +709,11 @@ public final class HomeActivity extends Activity {
                     else pinned.add(e.pkg);
                     savePins();showHomeApps();break;
                 case 2:hideApp(e);break;
-                case 3:
+                case 3:LauncherFolders.addToFolder(this,e.pkg,this::showHomeApps);break;
+                case 4:
                     startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:"+e.pkg)));break;
-                case 4:
+                case 5:
                     Intent details=new Intent(this,MainActivity.class);
                     details.putExtra("searchPackage",e.pkg);
                     startActivity(details);
@@ -689,6 +746,7 @@ public final class HomeActivity extends Activity {
         grid.setVerticalSpacing(dp(gridGap));
         final ArrayList<LaunchEntry> matches=new ArrayList<>();
         for(LaunchEntry entry:installed)if(!hidden.contains(entry.pkg))matches.add(entry);
+        sortDrawer(matches);
         BaseAdapter adapter=new BaseAdapter(){
             @Override public int getCount(){return matches.size();}
             @Override public Object getItem(int p){return matches.get(p);}
@@ -715,6 +773,7 @@ public final class HomeActivity extends Activity {
                     if(!hidden.contains(e.pkg) &&
                         (e.label.toLowerCase(Locale.ROOT).contains(query)
                         ||e.pkg.toLowerCase(Locale.ROOT).contains(query)))matches.add(e);
+                sortDrawer(matches);
                 adapter.notifyDataSetChanged();
             }
             @Override public void afterTextChanged(Editable s){}
@@ -858,6 +917,14 @@ public final class HomeActivity extends Activity {
         slider(body,R.string.grid_gap,2,16,gridGap,v->{
             gridGap=v;config.edit().putInt("grid_gap",v).apply();showHomeApps();
         });
+        slider(body,R.string.wallpaper_dimming,0,85,wallpaperDim,v->{
+            wallpaperDim=v;config.edit().putInt("wallpaper_dim",v).apply();
+            updateWallpaperDim();
+        });
+        slider(body,R.string.label_color,0,3,labelTint,v->{
+            labelTint=v;config.edit().putInt("label_tint",v).apply();
+            showHomeApps();
+        });
         slider(body,R.string.text_size,10,20,labelSize,v->{
             labelSize=v;config.edit().putInt("text",v).apply();showHomeApps();
         });
@@ -891,6 +958,12 @@ public final class HomeActivity extends Activity {
         slider(body,R.string.drawer_columns,3,7,drawerColumns,v->{
             drawerColumns=v;config.edit().putInt("drawer_columns",v).apply();
         });
+        slider(body,R.string.drawer_sort,0,3,drawerSort,v->{
+            drawerSort=v;config.edit().putInt("drawer_sort",v).apply();
+        });
+        slider(body,R.string.swipe_down_action,0,2,swipeDownAction,v->{
+            swipeDownAction=v;config.edit().putInt("swipe_down_action",v).apply();
+        });
         toggle(body,R.string.show_dock,dockVisible,on->{
             dockVisible=on;config.edit().putBoolean("show_dock",on).apply();
             if(dockView!=null)dockView.setVisibility(on?View.VISIBLE:View.GONE);
@@ -901,6 +974,9 @@ public final class HomeActivity extends Activity {
         Button chooseFavorites=button(getString(R.string.manage_favorites));
         chooseFavorites.setOnClickListener(v->showFavoritePicker());
         body.addView(chooseFavorites,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button folders=button(getString(R.string.home_folders));
+        folders.setOnClickListener(v->LauncherFolders.manage(this,installed,this::showHomeApps));
+        body.addView(folders,new LinearLayout.LayoutParams(-1,dp(48)));
         Button builtIn=button(getString(R.string.catalog));
         builtIn.setOnClickListener(v->showCatalog());
         body.addView(builtIn,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -1104,11 +1180,26 @@ public final class HomeActivity extends Activity {
         if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
             gestureStartY=event.getY();gestureStartX=event.getX();
         }
-        if(event.getActionMasked()==MotionEvent.ACTION_UP && dockVisible
-            && gestureStartY>getResources().getDisplayMetrics().heightPixels*0.75f
-            && gestureStartY-event.getY()>dp(105)
+        if(event.getActionMasked()==MotionEvent.ACTION_UP
             && Math.abs(gestureStartX-event.getX())<dp(100)){
-            showDrawer();return true;
+            float travel=gestureStartY-event.getY();
+            if(dockVisible && gestureStartY>
+                getResources().getDisplayMetrics().heightPixels*0.75f
+                && travel>dp(105)){
+                showDrawer();return true;
+            }
+            if(travel<-dp(115) && gestureStartY>
+                getResources().getDisplayMetrics().heightPixels*0.22f){
+                if(swipeDownAction==1){
+                    if(search!=null && searchVisible)search.requestFocus();
+                    if(search!=null && searchVisible)
+                        ((android.view.inputmethod.InputMethodManager)getSystemService(
+                            Context.INPUT_METHOD_SERVICE)).showSoftInput(search,0);
+                    return true;
+                }else if(swipeDownAction==2){
+                    showSettings();return true;
+                }
+            }
         }
         return super.dispatchTouchEvent(event);
     }
