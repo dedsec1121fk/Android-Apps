@@ -1,4 +1,12 @@
-# DedSec Launcher v2.4.1 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.4.2 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.4.2 — Website lifecycle and offline routing safety
+
+**English:** Prevent the offline website's asynchronous archive preparation from loading into a destroyed WebView after the user returns Home. Redirect supported public ded-sec.space pages to packaged offline content. Wait for real WebView page readiness rather than the launch splash in emulator QA; test offline modules in separate process sessions to prevent cascading failures. Device-side testing still determines whether the archive, local Python Command Center and Ghost-Mode permission prompt work reliably.
+
+**Ελληνικά:** Αποτρέπεται η καθυστερημένη φόρτωση της offline ιστοσελίδας σε WebView που έχει κλείσει. Οι δημόσιες διευθύνσεις του ded-sec.space οδηγούν στο αντίστοιχο πακεταρισμένο offline αρχείο όταν υπάρχει. Ο αυτοματοποιημένος έλεγχος περιμένει την πραγματική φόρτωση αντί για το μήνυμα προετοιμασίας, ενώ οι ενσωματωμένες εφαρμογές δοκιμάζονται χωριστά.
+
+
 
 ## v2.4.1 — opt-in Ghost Accessibility / Εθελοντική προσβασιμότητα Ghost
 
