@@ -91,7 +91,7 @@ public final class HomeActivity extends Activity {
     };
     private int columns, rows, labelSize, wallpaper, iconSize, gridGap, drawerColumns;
     private int drawerSort, labelTint, wallpaperDim, swipeDownAction;
-    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible;
+    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, compactHome;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282;
     private AppWidgetHost widgetHost;
     private AppWidgetManager widgetManager;
@@ -141,6 +141,7 @@ public final class HomeActivity extends Activity {
         gridGap=clamp(config.getInt("grid_gap",5),2,16);
         drawerColumns=clamp(config.getInt("drawer_columns",columns),3,7);
         dockVisible=config.getBoolean("show_dock",true);
+        compactHome=config.getBoolean("compact_home",false);
         drawerSort=clamp(config.getInt("drawer_sort",0),0,3);
         labelTint=clamp(config.getInt("label_tint",0),0,3);
         wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
@@ -244,9 +245,9 @@ public final class HomeActivity extends Activity {
         clock.setFormat24Hour("HH:mm");
         clock.setFormat12Hour("h:mm");
         clock.setTextColor(INK);
-        clock.setTextSize(44);
+        clock.setTextSize(compactHome?34:44);
         clock.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        root.addView(clock,new LinearLayout.LayoutParams(-1,dp(61)));
+        root.addView(clock,new LinearLayout.LayoutParams(-1,dp(compactHome?49:61)));
         clockView=clock;
         clockView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
         TextClock date=new TextClock(this);
@@ -254,7 +255,7 @@ public final class HomeActivity extends Activity {
         date.setFormat12Hour("EEEE, d MMMM");
         date.setTextColor(HINT);
         date.setTextSize(15);
-        root.addView(date,new LinearLayout.LayoutParams(-1,dp(31)));
+        root.addView(date,new LinearLayout.LayoutParams(-1,dp(compactHome?26:31)));
         dateView=date;
         dateView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
 
@@ -268,6 +269,11 @@ public final class HomeActivity extends Activity {
         LinearLayout.LayoutParams widgetButtonParams=new LinearLayout.LayoutParams(0,dp(48),1);
         widgetButtonParams.leftMargin=dp(5);
         quick.addView(widgets,widgetButtonParams);
+        if(compactHome){
+            favorites.setVisibility(View.GONE);
+            widgets.setVisibility(View.GONE);
+            quick.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        }
         Button options=button("⚙");
         options.setContentDescription(getString(R.string.launcher_settings));
         options.setTextSize(24);
@@ -309,6 +315,7 @@ public final class HomeActivity extends Activity {
         count=text("",12,false);
         count.setTextColor(HINT);
         head.addView(count);
+        head.setVisibility(compactHome?View.GONE:View.VISIBLE);
         root.addView(head);
 
         homeGrid=new GridView(this);
@@ -800,6 +807,7 @@ public final class HomeActivity extends Activity {
         find.setHintTextColor(HINT);
         find.setSingleLine(true);
         root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
+        final int[] drawerTab={0};
         GridView grid=new GridView(this);
         grid.setNumColumns(drawerColumns);
         grid.setHorizontalSpacing(dp(gridGap));
@@ -820,6 +828,43 @@ public final class HomeActivity extends Activity {
         grid.setOnItemLongClickListener((p,v,i,id)->{
             LaunchEntry e=matches.get(i);dialog.dismiss();contextMenu(e);return true;
         });
+        final Runnable refreshFiltered=()->{
+            matches.clear();
+            String query=find.getText().toString().toLowerCase(Locale.ROOT).trim();
+            for(LaunchEntry entry:installed){
+                if(hidden.contains(entry.pkg))continue;
+                if(drawerTab[0]==1 && !pinned.contains(entry.pkg))continue;
+                if(drawerTab[0]==2 && !entry.pkg.startsWith("embedded:"))continue;
+                if(!query.isEmpty() && !entry.label.toLowerCase(Locale.ROOT).contains(query)
+                    && !entry.pkg.toLowerCase(Locale.ROOT).contains(query))continue;
+                matches.add(entry);
+            }
+            sortDrawer(matches);
+            adapter.notifyDataSetChanged();
+            grid.setSelection(0);
+        };
+        LinearLayout categories=new LinearLayout(this);
+        categories.setGravity(Gravity.CENTER);
+        int[] categoryLabels={R.string.drawer_tab_all,R.string.drawer_tab_favorites,
+            R.string.drawer_tab_dedsec};
+        Button[] categoryButtons=new Button[categoryLabels.length];
+        for(int index=0;index<categoryLabels.length;index++){
+            final int target=index;
+            Button choice=button(getString(categoryLabels[index]));
+            choice.setTextSize(13);
+            categoryButtons[index]=choice;
+            LinearLayout.LayoutParams item=new LinearLayout.LayoutParams(0,dp(46),1);
+            if(index>0)item.leftMargin=dp(5);
+            categories.addView(choice,item);
+            choice.setOnClickListener(v->{
+                drawerTab[0]=target;
+                for(int n=0;n<categoryButtons.length;n++)
+                    categoryButtons[n].setAlpha(n==target?1f:0.55f);
+                refreshFiltered.run();
+            });
+            choice.setAlpha(index==0?1f:0.55f);
+        }
+        root.addView(categories,new LinearLayout.LayoutParams(-1,dp(49)));
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         Button close=button(getString(R.string.close));
         close.setOnClickListener(v->dialog.dismiss());
@@ -827,14 +872,7 @@ public final class HomeActivity extends Activity {
         find.addTextChangedListener(new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
             @Override public void onTextChanged(CharSequence s,int st,int before,int c){
-                matches.clear();
-                String query=s.toString().toLowerCase(Locale.ROOT);
-                for(LaunchEntry e:installed)
-                    if(!hidden.contains(e.pkg) &&
-                        (e.label.toLowerCase(Locale.ROOT).contains(query)
-                        ||e.pkg.toLowerCase(Locale.ROOT).contains(query)))matches.add(e);
-                sortDrawer(matches);
-                adapter.notifyDataSetChanged();
+                refreshFiltered.run();
             }
             @Override public void afterTextChanged(Editable s){}
         });
@@ -1045,6 +1083,12 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.show_dock,dockVisible,on->{
             dockVisible=on;config.edit().putBoolean("show_dock",on).apply();
             if(dockView!=null)dockView.setVisibility(on?View.VISIBLE:View.GONE);
+        });
+        toggle(body,R.string.compact_home,compactHome,on->{
+            compactHome=on;
+            config.edit().putBoolean("compact_home",on).apply();
+            buildHome();
+            showHomeApps();
         });
         Button addWidgets=button(getString(R.string.add_widget));
         addWidgets.setOnClickListener(v->addWidget());
