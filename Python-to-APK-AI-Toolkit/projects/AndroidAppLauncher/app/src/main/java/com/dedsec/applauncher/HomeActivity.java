@@ -424,6 +424,7 @@ public final class HomeActivity extends Activity {
         hidden.add(e.pkg);
         saveHidden();
         showHomeApps();
+        if(drawer!=null && drawer.isShowing())drawer.dismiss();
     }
 
     private void manageHiddenApps(){
@@ -438,7 +439,6 @@ public final class HomeActivity extends Activity {
         for(int i=0;i<titles.length;i++)titles[i]=hiddenEntries.get(i).label;
         new AlertDialog.Builder(this)
             .setTitle(R.string.manage_hidden_apps)
-            .setMessage(R.string.tap_to_restore)
             .setItems(titles,(dialog,index)->{
                 hidden.remove(hiddenEntries.get(index).pkg);
                 saveHidden();
