@@ -79,7 +79,13 @@ jobs:
           if [[ "$SELECTED" == "both" || "$SELECTED" == "AndroidAppLauncher" ]]; then
             python3 -m py_compile .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/prepare-integrated-launcher.py
+            python3 -m pip install --disable-pip-version-check mistune==3.2.0
+            python3 -m py_compile .github/scripts/prepare-offline-firstparty.py
+            python3 .github/scripts/prepare-offline-firstparty.py
+            test -s "$launcher/app/src/main/assets/dedsec_website_snapshot.zip"
+            test -s "$launcher/app/src/main/assets/dedsec_survival_snapshot.zip"
             python3 -m compileall -q "$launcher/app/generated-embedded/python"
+            python3 -m py_compile "$launcher/app/src/main/python/offline_survival_android.py"
             gradle -p "$launcher" --no-daemon --max-workers=2 :app:assembleDebug
             app_apk="$launcher/app/build/outputs/apk/debug/app-debug.apk"
             test -s "$app_apk"
