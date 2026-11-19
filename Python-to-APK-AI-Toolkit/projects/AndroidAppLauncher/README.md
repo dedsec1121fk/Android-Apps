@@ -1,4 +1,16 @@
-# DedSec Launcher v2.2.3 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.3.0 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.3.0 — Home, widgets, and offline first-party modules
+
+- Home dock now has one **centered Open drawer** action instead of a labeled All apps button and App inspector shortcut.
+- Home includes a user-editable favorites chooser and an Android AppWidgetHost picker supporting up to six independently removable system widgets. Android may require approval and may not expose all OEM widgets.
+- Added separate drawer-column count, dock visibility, and swipe-up-from-bottom gesture in addition to the existing layout preferences.
+- New self-contained built-in apps: DedSec Project Website (compiled public static publication), Offline Survival Project (original Python source, database, entire library, standalone reader and local Command Center) and Ghost-Mode (a guided system privacy settings tool). The original eight source-integrated apps are preserved. No installable APKs are nested in the launcher.
+- The Website snapshot deliberately excludes Cloudflare account/online services and blocks live subresources: those cannot work offline. Offline Survival uses a localhost web service with Android's shared Python runtime.
+- Ghost-Mode requires a user to change system settings. Ordinary Android launchers cannot silently set airplane mode or globally disable camera, microphone or location.
+- Original public repositories are downloaded during the build; builds fail if the offline bundles cannot be created and verified. Save data for original modules remain in the launcher application sandbox.
+
+
 
 ## v2.2.3 Home settings and icons / Ρυθμίσεις αρχικής και εικονίδια
 
