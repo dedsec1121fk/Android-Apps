@@ -50,6 +50,8 @@ final class LauncherLayoutTransfer {
                 j.put("text",bounded(p.getInt("text",12),10,20,"text"));
                 j.put("wallpaper",bounded(p.getInt("wallpaper",0),0,1,"wallpaper"));
                 j.put("drawer",p.getBoolean("drawer",true));
+                j.put("drawer_columns",bounded(p.getInt("drawer_columns",4),3,7,"drawer columns"));
+                j.put("show_dock",p.getBoolean("show_dock",true));
                 j.put("pinned",safePinned(p.getString("pinned","")));
                 j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
                 j.put("grid_gap",bounded(p.getInt("grid_gap",5),2,16,"grid gap"));
@@ -90,6 +92,8 @@ final class LauncherLayoutTransfer {
                 int size=bounded(j.getInt("text"),10,20,"text");
                 int wall=bounded(j.getInt("wallpaper"),0,1,"wallpaper");
                 boolean drawer=j.getBoolean("drawer");
+                int drawerColumns=bounded(j.optInt("drawer_columns",columns),3,7,"drawer columns");
+                boolean showDock=j.optBoolean("show_dock",true);
                 String pinned=safePinned(j.getString("pinned"));
                 int iconSize=bounded(j.optInt("icon_size",54),32,76,"icon size");
                 int gridGap=bounded(j.optInt("grid_gap",5),2,16,"grid gap");
@@ -103,6 +107,7 @@ final class LauncherLayoutTransfer {
                     .putInt("columns",columns).putInt("rows",rows)
                     .putInt("text",size).putInt("wallpaper",wall)
                     .putBoolean("drawer",drawer).putString("pinned",pinned)
+                    .putInt("drawer_columns",drawerColumns).putBoolean("show_dock",showDock)
                     .putInt("icon_size",iconSize).putInt("grid_gap",gridGap)
                     .putBoolean("show_labels",labels).putBoolean("show_markers",markers)
                     .putBoolean("show_clock",clock).putBoolean("show_search",search)
