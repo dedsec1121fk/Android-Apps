@@ -132,4 +132,8 @@
 <string name="ghost_assist_enable">Enable accessibility assistance</string>
 <string name="ghost_assist_status_on">Ghost-Mode Accessibility: enabled</string>
 <string name="ghost_assist_status_off">Ghost-Mode Accessibility: disabled</string>
+<string name="drawer_tab_all">All apps</string>
+<string name="drawer_tab_favorites">Favorites</string>
+<string name="drawer_tab_dedsec">DedSec tools</string>
+<string name="compact_home">Compact home controls</string>
 </resources>
