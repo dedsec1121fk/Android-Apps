@@ -179,8 +179,14 @@ def edit_text(new_text: str, position=0):
 
 def app_laucher_tests():
     launch(APP_LAUNCHER)
-    assert_visible("DedSec apps")
-    tap("App inspector", exact=True)
+    assert_visible("Choose favorites")
+    tap("Launcher settings", exact=True)
+    for _ in range(25):
+        root,_=device_snapshot()
+        if pick(root,"App inspector"):break
+        adb("shell","input","swipe","470","1110","470","730","290")
+        time.sleep(0.3)
+    tap("App inspector",exact=True)
     assert_visible("Launch, inspect and manage your apps")
     assert_visible("Ελληνικά")
     screenshot("launcher-english")
@@ -356,14 +362,13 @@ def main():
             out=adb("shell","am","start","-W","-n",APP_LAUNCHER+"/.HomeActivity")
             if "Status: ok" not in out:
                 raise TestFailure("Could not return to built-in Home: "+out[-300:])
-            assert_visible("DedSec apps",timeout=18)
-            tap("DedSec apps",exact=True)
+            assert_visible("Choose favorites",timeout=18)
             target=None
-            for attempt in range(9):
+            for attempt in range(12):
                 root,_=device_snapshot()
-                target=pick(root,label,classname="android.widget.Button")
+                target=pick(root,label)
                 if target:break
-                adb("shell","input","swipe","470","1250","470","535","290")
+                adb("shell","input","swipe","470","1200","470","625","250")
                 time.sleep(0.3)
             if target is None:raise TestFailure("Missing integrated module: "+label)
             x,y,_=node_bounds(target)
@@ -538,7 +543,7 @@ def main():
     elif scope == "updates":
         def updater_ui():
             launch(APP_LAUNCHER)
-            assert_visible("DedSec apps")
+            assert_visible("Choose favorites")
             tap("Launcher settings", exact=True)
             for _ in range(25):
                 root,_=device_snapshot()
@@ -580,7 +585,7 @@ def main():
 
         def show_settings():
             launch(APP_LAUNCHER)
-            assert_visible("DedSec apps",timeout=18)
+            assert_visible("Choose favorites",timeout=18)
             tap("Launcher settings",exact=True)
             assert_visible("Text size",timeout=18)
 
@@ -696,7 +701,7 @@ def main():
             x,y,_=node_bounds(chosen)
             adb("shell","input","tap",str(x),str(y))
             time.sleep(2.5)
-            assert_visible("DedSec apps",timeout=18)
+            assert_visible("Choose favorites",timeout=18)
             restored=adb("shell","run-as",APP_LAUNCHER,"cat",
                          "shared_prefs/launcher.xml",timeout=18)
             actual=re.search(r'<int name="text" value="(\d+)"',restored)
@@ -710,7 +715,7 @@ def main():
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
-            assert_visible("DedSec apps")
+            assert_visible("Choose favorites")
             # Validate real default-HOME behavior on disposable Android 16
             # emulator using Android's system role manager; no third-party
             # launcher settings are changed on an actual user device.
@@ -729,7 +734,8 @@ def main():
                 print("[EVIDENCE] Android system HOME role assigned; Home key opens DedSec Launcher",
                       flush=True)
             assert_visible("Launcher settings")
-            assert_visible("All apps")
+            assert_visible("Open app drawer")
+            assert_visible("Add widget")
             screenshot("home-launcher")
             tap("Launcher settings", exact=True)
             # Settings are inside a long ScrollView: navigate each section
@@ -752,7 +758,9 @@ def main():
                           "Icon size","Icon spacing","Show application names",
                           "Show Built in badges","Show clock and date",
                           "Show home search field","Text size",
-                          "Grid columns","Grid rows","Manage hidden applications",
+                          "Grid columns","Grid rows","Drawer columns",
+                          "Show drawer dock","Manage hidden applications",
+                          "Choose favorites","Add widget",
                           "Black butterfly wallpaper","White butterfly wallpaper",
                           "Export layout backup (JSON)","Import layout backup (JSON)"):
                 find_setting(label)
