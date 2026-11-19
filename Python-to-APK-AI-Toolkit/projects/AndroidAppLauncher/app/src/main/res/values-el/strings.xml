@@ -112,4 +112,18 @@
 <string name="show_dock">Εμφάνιση dock</string>
 <string name="offline_warning">Η δημόσια ιστοσελίδα είναι διαθέσιμη χωρίς Internet. Λογαριασμοί, φόρουμ, referral και online υπηρεσίες απαιτούν σύνδεση.</string>
 <string name="ghost_privacy">Το Ghost-Mode χρησιμοποιεί τις ρυθμίσεις απορρήτου του Android. Δεν μπορεί να αλλάξει σιωπηλά λειτουργία πτήσης, κάμερα, μικρόφωνο ή τοποθεσία.</string>
+<string name="home_folders">Φάκελοι αρχικής</string>
+<string name="add_to_folder">Προσθήκη σε φάκελο</string>
+<string name="no_favorites">Δεν υπάρχουν αγαπημένα</string>
+<string name="reorder_favorites">Σειρά αγαπημένων</string>
+<string name="move_earlier">Μετακίνηση νωρίτερα</string>
+<string name="move_later">Μετακίνηση αργότερα</string>
+<string name="wallpaper_dimming">Σκοτείνιασμα ταπετσαρίας (%)</string>
+<string name="label_color">Χρώμα κειμένου (0 λευκό, 1 μωβ, 2 χρυσό, 3 μαύρο)</string>
+<string name="drawer_sort">Σειρά συρταριού (0 Α–Ω, 1 Ω–Α, 2 αγαπημένα, 3 συχνά)</string>
+<string name="swipe_down_action">Σύρσιμο κάτω (0 τίποτα, 1 αναζήτηση, 2 ρυθμίσεις)</string>
+<string name="icon_pack">Πακέτο εικονιδίων</string>
+<string name="choose_icon_pack">Επιλογή εγκατεστημένου πακέτου</string>
+<string name="default_icons">Αυθεντικά εικονίδια εφαρμογών</string>
+<string name="no_icon_packs">Δεν βρέθηκαν συμβατά πακέτα εικονιδίων</string>
 </resources>
