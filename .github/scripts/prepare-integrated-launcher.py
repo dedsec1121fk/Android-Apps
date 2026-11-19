@@ -190,7 +190,7 @@ def stage_dead_layout(src:Path,prefix:str)->None:
             content=content.replace("@+id/"+field,"@+id/embedded_dead_"+field)
             content=content.replace("@id/"+field,"@id/embedded_dead_"+field)
         content=content.replace("@layout/widget_dead_switch","@layout/embedded_dead_widget_dead_switch")
-        content=content.replace("@drawable/dead_switch_logo","@drawable/original_dead_icon")
+        content=content.replace("@drawable/dead_switch_logo","@drawable/dedsec_dead_icon")
         content=content.replace("@string/","@string/embedded_dead_")
         dest=RES/typ/("embedded_dead_"+filename)
         dest.parent.mkdir(parents=True,exist_ok=True)
@@ -271,7 +271,7 @@ def stage_all()->None:
             if name=="DeadMansSwitch":
                 for kind,field in (("layout","widget_dead_switch"),("xml","dead_switch_widget_info"),("id","widget_help"),("id","widget_update")):
                     content=content.replace("R."+kind+"."+field,"R."+kind+".embedded_dead_"+field)
-                content=content.replace("R.drawable.dead_switch_logo","R.drawable.original_dead_icon")
+                content=content.replace("R.drawable.dead_switch_logo","R.drawable.dedsec_dead_icon")
                 content=content.replace("R.string.app_author","R.string.embedded_dead_app_author")
                 content=content.replace("R.string.app_version_display","R.string.embedded_dead_app_version_display")
             if name=="ButSystem":
