@@ -817,8 +817,15 @@ def main():
             assert_visible("GHOST-MODE")
             assert_visible("ON",exact=True)
             assert_visible("OFF",exact=True)
+            packages=adb("shell","dumpsys","package",APP_LAUNCHER,timeout=22,check=False)
+            if "GhostAssistService" not in packages:
+                raise TestFailure("Ghost Accessibility service absent from installed manifest")
             screenshot("ghost-mode-controls")
-        case("Ghost-Mode exposes only guided ON and OFF controls",ghost_controls)
+            tap("ON",exact=True)
+            assert_visible("Enable accessibility assistance",timeout=18)
+            assert_visible("Continue manually",timeout=12)
+            screenshot("ghost-accessibility-consent")
+        case("Ghost-Mode exposes user-controlled ON/OFF and opt-in Accessibility",ghost_controls)
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
