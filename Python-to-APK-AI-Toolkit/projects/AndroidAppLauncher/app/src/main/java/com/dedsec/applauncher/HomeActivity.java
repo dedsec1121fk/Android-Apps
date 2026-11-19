@@ -309,6 +309,27 @@ public final class HomeActivity extends Activity {
         setContentView(background);
     }
 
+    private View builtInIcon(DedSecCatalog.Item item,int iconSizeDp){
+        // Render the exact original first-party application's icon when the
+        // standalone project's authored icon resource was bundled by CI.
+        String[] originals={"net","butsystem","connections","dead",
+            "server","devices","footprint","webcreator"};
+        if(item.iconId>=0 && item.iconId<originals.length){
+            int id=getResources().getIdentifier(
+                "original_"+originals[item.iconId]+"_icon","drawable",getPackageName());
+            if(id!=0){
+                try{
+                    ImageView icon=new ImageView(this);
+                    icon.setImageResource(id);
+                    icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    icon.setContentDescription(item.name);
+                    return icon;
+                }catch(Exception ignored){}
+            }
+        }
+        return new DedSecIconView(this,item.iconId,item.accent);
+    }
+
     private View tile(LaunchEntry entry,boolean isDrawer){
         LinearLayout tile=new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
@@ -326,7 +347,7 @@ public final class HomeActivity extends Activity {
         int iconDp=clamp(Math.min(dp(iconSize),Math.min(tileHeight-dp(22),
             cellWidth-dp(6))),dp(20),dp(82));
         if(entry.pkg.startsWith("embedded:") && companion!=null){
-            tile.addView(new DedSecIconView(this,companion.iconId,companion.accent),
+            tile.addView(builtInIcon(companion,iconDp),
                 new LinearLayout.LayoutParams(iconDp,iconDp));
         }else{
             // Installed applications retain the actual icon provided by Android.
@@ -720,7 +741,7 @@ public final class HomeActivity extends Activity {
             LinearLayout row=new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(2),dp(8),dp(2),dp(8));
-            DedSecIconView icon=new DedSecIconView(this,item.iconId,item.accent);
+            View icon=builtInIcon(item,dp(60));
             row.addView(icon,new LinearLayout.LayoutParams(dp(60),dp(60)));
             LinearLayout info=new LinearLayout(this);
             info.setOrientation(LinearLayout.VERTICAL);
