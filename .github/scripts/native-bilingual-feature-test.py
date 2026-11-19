@@ -501,7 +501,25 @@ def main():
                 open_module(caption)
                 settle_module(t,c,expect,timeout=60 if t in ("ButSystem","Connections","DedSec Server") else 30)
                 if t=="ButSystem":
-                    local_server([6970,6971,6972,6973,6974],timeout=32)
+                    port,_=local_server([6970,6971,6972,6973,6974],timeout=32)
+                    adb("forward",f"tcp:{port}",f"tcp:{port}",timeout=8)
+                    try:
+                        for path,minimum in (
+                            ("/android-static/bootstrap.min.css",10000),
+                            ("/android-static/bootstrap.bundle.min.js",10000),
+                            ("/android-static/butterfly_logo.jpg",1000),
+                            ("/android-static/butterfly_logo_light.jpg",1000),
+                            ("/android-static/mediapipe/face_mesh/face_mesh.js",10000),
+                            ("/android-static/mediapipe/face_mesh/face_mesh_solution_simd_wasm_bin.wasm",10000),
+                            ("/android/links",500)):
+                            with urllib.request.urlopen("http://127.0.0.1:"+str(port)+path,
+                                                        timeout=8) as response:
+                                body=response.read(minimum+5000)
+                                if response.status!=200 or len(body)<minimum:
+                                    raise TestFailure("ButSystem incomplete built-in feature "+path)
+                                print("[PARITY] ButSystem "+path+" bytes="+str(len(body)),flush=True)
+                    finally:
+                        adb("forward","--remove",f"tcp:{port}",timeout=8,check=False)
                 elif t=="Connections":
                     local_server([5000],timeout=26)
                 elif t=="DedSec Server":
