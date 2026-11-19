@@ -64,6 +64,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".MainActivity" android:exported="false" />
+        <activity android:name=".OfflineContentActivity" android:exported="false" />
+        <activity android:name=".GhostModeActivity" android:exported="false" />
         <!-- Each launch target is original Android Activity source, compiled into
              com.dedsec.applauncher; no nested APK installers or external packages. -->
         <activity android:name="com.dedsec.network.MainActivity" android:exported="false" />
