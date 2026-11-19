@@ -39,6 +39,12 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent><action android:name="android.intent.action.MAIN" />
+            <category android:name="com.novalauncher.THEME" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" />
+            <category android:name="com.anddoes.launcher.THEME" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" />
+            <category android:name="com.gau.go.launcherex.theme" /></intent>
         <package android:name="com.dedsec.network" />
         <package android:name="com.dedsec.butsystem" />
         <package android:name="com.dedsec.connections" />
