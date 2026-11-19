@@ -52,6 +52,7 @@ final class LauncherLayoutTransfer {
                 j.put("drawer",p.getBoolean("drawer",true));
                 j.put("drawer_columns",bounded(p.getInt("drawer_columns",4),3,7,"drawer columns"));
                 j.put("show_dock",p.getBoolean("show_dock",true));
+                j.put("compact_home",p.getBoolean("compact_home",false));
                 j.put("drawer_sort",bounded(p.getInt("drawer_sort",0),0,3,"drawer sort"));
                 j.put("label_tint",bounded(p.getInt("label_tint",0),0,3,"label color"));
                 j.put("wallpaper_dim",bounded(p.getInt("wallpaper_dim",52),0,85,"wallpaper dim"));
@@ -100,6 +101,7 @@ final class LauncherLayoutTransfer {
                 boolean drawer=j.getBoolean("drawer");
                 int drawerColumns=bounded(j.optInt("drawer_columns",columns),3,7,"drawer columns");
                 boolean showDock=j.optBoolean("show_dock",true);
+                boolean compactHome=j.optBoolean("compact_home",false);
                 int drawerSort=bounded(j.optInt("drawer_sort",0),0,3,"drawer sort");
                 int tint=bounded(j.optInt("label_tint",0),0,3,"label color");
                 int dim=bounded(j.optInt("wallpaper_dim",52),0,85,"wallpaper dim");
@@ -120,6 +122,7 @@ final class LauncherLayoutTransfer {
                     .putInt("text",size).putInt("wallpaper",wall)
                     .putBoolean("drawer",drawer).putString("pinned",pinned)
                     .putInt("drawer_columns",drawerColumns).putBoolean("show_dock",showDock)
+                    .putBoolean("compact_home",compactHome)
                     .putInt("drawer_sort",drawerSort).putInt("label_tint",tint)
                     .putInt("wallpaper_dim",dim).putInt("swipe_down_action",swipe)
                     .putString("icon_pack",iconPack).putString("folders",folders)
