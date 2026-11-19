@@ -72,6 +72,15 @@
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".OfflineContentActivity" android:exported="false" />
         <activity android:name=".GhostModeActivity" android:exported="false" />
+        <service android:name=".GhostAssistService" android:exported="true"
+            android:label="@string/ghost_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice"
+                android:resource="@xml/ghost_accessibility_service" />
+        </service>
         <!-- Each launch target is original Android Activity source, compiled into
              com.dedsec.applauncher; no nested APK installers or external packages. -->
         <activity android:name="com.dedsec.network.MainActivity" android:exported="false" />
