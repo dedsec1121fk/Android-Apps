@@ -1,4 +1,12 @@
-# DedSec Launcher v2.4.0 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.4.1 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.4.1 — opt-in Ghost Accessibility / Εθελοντική προσβασιμότητα Ghost
+
+**English:** Ghost-Mode now requests *optional* user-enabled Android Accessibility assistance when ON/OFF is selected. The service is explicitly declared to the OS, cannot retrieve windows or text, never observes or stores user events, and is used only to open the Quick Settings panel on direct request. Airplane, camera, mic, and location controls still require normal Android system approval; a launcher cannot automatically enforce these toggles by claiming Accessibility or ordinary Device Admin permission. Users can disable the service at any time in Android Accessibility settings. Dead Man's Switch uses a separate clock-style fallback icon when its original drawable is absent in archived source, and the original built-in icon mapping no longer references ButSystem's butterfly.
+
+**Ελληνικά:** Το Ghost-Mode ζητά προαιρετικά άδεια Προσβασιμότητας Android όταν ο χρήστης επιλέξει ON/OFF. Η υπηρεσία δεν διαβάζει παράθυρα ή κείμενο, δεν παρακολουθεί ούτε αποθηκεύει συμβάντα χρήστη, και ανοίγει τις Γρήγορες ρυθμίσεις μόνο κατόπιν ρητού αιτήματος. Η λειτουργία πτήσης, η κάμερα, το μικρόφωνο και η τοποθεσία παραμένουν υπό τον έλεγχο του Android· η απλή Προσβασιμότητα ή Διαχείριση συσκευής δεν δίνει απεριόριστο δικαίωμα αλλαγής. Η υπηρεσία απενεργοποιείται ανά πάσα στιγμή από τις ρυθμίσεις Android. Το Dead Man's Switch διαθέτει ξεχωριστό εικονίδιο ρολογιού όταν δεν υπάρχει αρχικό drawable στη συσκευασία πηγαίου κώδικα.
+
+
 
 ## v2.4.0 — Original icons, ButSystem parity resources and power-user customization
 
