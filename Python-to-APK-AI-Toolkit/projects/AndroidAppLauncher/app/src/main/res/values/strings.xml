@@ -103,4 +103,13 @@
 <string name="default_status_off">DedSec is not your default Home app.</string>
 <string name="default_home_guide">To replace your phone\'s Home screen, tap Continue. Android will show its Home app selection. Choose DedSec Launcher and confirm. You can switch back to Samsung One UI Home anytime in Settings → Apps → Default apps → Home app.</string>
 <string name="appearance_section">Appearance and grid</string>
+<string name="manage_favorites">Choose favorites</string>
+<string name="add_widget">Add widget</string>
+<string name="remove_widget">Remove widget</string>
+<string name="widget_limit">You can add up to 6 widgets.</string>
+<string name="open_drawer">Open app drawer</string>
+<string name="drawer_columns">Drawer columns</string>
+<string name="show_dock">Show drawer dock</string>
+<string name="offline_warning">The public website works offline. Accounts, forum, referrals and online services require a network connection.</string>
+<string name="ghost_privacy">Ghost-Mode opens Android privacy controls. It cannot silently disable airplane, camera, microphone or location at system level.</string>
 </resources>
