@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
  */
 final class LauncherLayoutTransfer {
     static final int EXPORT=6018, IMPORT=6019;
-    private static final int MAX_BACKUP=16384;
+    private static final int MAX_BACKUP=64000;
     private LauncherLayoutTransfer(){}
 
     static void export(Activity a){
@@ -52,6 +52,12 @@ final class LauncherLayoutTransfer {
                 j.put("drawer",p.getBoolean("drawer",true));
                 j.put("drawer_columns",bounded(p.getInt("drawer_columns",4),3,7,"drawer columns"));
                 j.put("show_dock",p.getBoolean("show_dock",true));
+                j.put("drawer_sort",bounded(p.getInt("drawer_sort",0),0,3,"drawer sort"));
+                j.put("label_tint",bounded(p.getInt("label_tint",0),0,3,"label color"));
+                j.put("wallpaper_dim",bounded(p.getInt("wallpaper_dim",52),0,85,"wallpaper dim"));
+                j.put("swipe_down_action",bounded(p.getInt("swipe_down_action",0),0,2,"swipe action"));
+                j.put("icon_pack",safeIconPack(p.getString("icon_pack","")));
+                j.put("folders",safeFolders(p.getString("folders","{}")));
                 j.put("pinned",safePinned(p.getString("pinned","")));
                 j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
                 j.put("grid_gap",bounded(p.getInt("grid_gap",5),2,16,"grid gap"));
@@ -94,6 +100,12 @@ final class LauncherLayoutTransfer {
                 boolean drawer=j.getBoolean("drawer");
                 int drawerColumns=bounded(j.optInt("drawer_columns",columns),3,7,"drawer columns");
                 boolean showDock=j.optBoolean("show_dock",true);
+                int drawerSort=bounded(j.optInt("drawer_sort",0),0,3,"drawer sort");
+                int tint=bounded(j.optInt("label_tint",0),0,3,"label color");
+                int dim=bounded(j.optInt("wallpaper_dim",52),0,85,"wallpaper dim");
+                int swipe=bounded(j.optInt("swipe_down_action",0),0,2,"swipe action");
+                String iconPack=safeIconPack(j.optString("icon_pack",""));
+                String folders=safeFolders(j.optString("folders","{}"));
                 String pinned=safePinned(j.getString("pinned"));
                 int iconSize=bounded(j.optInt("icon_size",54),32,76,"icon size");
                 int gridGap=bounded(j.optInt("grid_gap",5),2,16,"grid gap");
@@ -108,6 +120,9 @@ final class LauncherLayoutTransfer {
                     .putInt("text",size).putInt("wallpaper",wall)
                     .putBoolean("drawer",drawer).putString("pinned",pinned)
                     .putInt("drawer_columns",drawerColumns).putBoolean("show_dock",showDock)
+                    .putInt("drawer_sort",drawerSort).putInt("label_tint",tint)
+                    .putInt("wallpaper_dim",dim).putInt("swipe_down_action",swipe)
+                    .putString("icon_pack",iconPack).putString("folders",folders)
                     .putInt("icon_size",iconSize).putInt("grid_gap",gridGap)
                     .putBoolean("show_labels",labels).putBoolean("show_markers",markers)
                     .putBoolean("show_clock",clock).putBoolean("show_search",search)
@@ -132,6 +147,37 @@ final class LauncherLayoutTransfer {
             return locale;
         throw new IllegalArgumentException("Invalid language");
     }
+    private static String safeIconPack(String pkg){
+        if(pkg==null || pkg.length()>160 ||
+            (!pkg.isEmpty() && !pkg.matches("[a-zA-Z0-9._]{1,160}")))
+            throw new IllegalArgumentException("Invalid icon-pack package");
+        return pkg;
+    }
+    private static String safeFolders(String text){
+        if(text==null || text.length()>24000)
+            throw new IllegalArgumentException("Invalid folder backup");
+        try{
+            org.json.JSONObject obj=new org.json.JSONObject(text);
+            if(obj.length()>20)throw new IllegalArgumentException("Too many folders");
+            java.util.Iterator<String> names=obj.keys();
+            while(names.hasNext()){
+                String name=names.next();
+                if(name.isEmpty() || name.length()>32 || name.contains("|"))
+                    throw new IllegalArgumentException("Invalid folder name");
+                org.json.JSONArray list=obj.getJSONArray(name);
+                if(list.length()>100)throw new IllegalArgumentException("Too many folder members");
+                for(int n=0;n<list.length();n++){
+                    String pkg=list.getString(n);
+                    if(!pkg.matches("[a-zA-Z0-9._:-]{1,160}"))
+                        throw new IllegalArgumentException("Invalid folder member");
+                }
+            }
+        }catch(org.json.JSONException e){
+            throw new IllegalArgumentException("Invalid folder JSON",e);
+        }
+        return text;
+    }
+
     private static String safePinned(String items){
         if(items==null || items.length()>4096)
             throw new IllegalArgumentException("Invalid favorites");
