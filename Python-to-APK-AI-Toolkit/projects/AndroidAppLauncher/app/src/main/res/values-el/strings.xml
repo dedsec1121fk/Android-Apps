@@ -103,4 +103,13 @@
 <string name="default_status_off">Ο DedSec δεν είναι ο προεπιλεγμένος launcher.</string>
 <string name="default_home_guide">Για να αντικαταστήσεις την αρχική οθόνη του κινητού, πάτησε Συνέχεια. Το Android θα εμφανίσει επιλογή εφαρμογής αρχικής. Διάλεξε DedSec Launcher και επιβεβαίωσε. Μπορείς να επιστρέψεις στον Samsung One UI Home από Ρυθμίσεις → Εφαρμογές → Προεπιλεγμένες εφαρμογές → Αρχική οθόνη.</string>
 <string name="appearance_section">Εμφάνιση και πλέγμα</string>
+<string name="manage_favorites">Επιλογή αγαπημένων</string>
+<string name="add_widget">Προσθήκη widget</string>
+<string name="remove_widget">Αφαίρεση widget</string>
+<string name="widget_limit">Μπορείς να προσθέσεις έως 6 widgets.</string>
+<string name="open_drawer">Άνοιγμα συρταριού εφαρμογών</string>
+<string name="drawer_columns">Στήλες συρταριού</string>
+<string name="show_dock">Εμφάνιση dock</string>
+<string name="offline_warning">Η δημόσια ιστοσελίδα είναι διαθέσιμη χωρίς Internet. Λογαριασμοί, φόρουμ, referral και online υπηρεσίες απαιτούν σύνδεση.</string>
+<string name="ghost_privacy">Το Ghost-Mode χρησιμοποιεί τις ρυθμίσεις απορρήτου του Android. Δεν μπορεί να αλλάξει σιωπηλά λειτουργία πτήσης, κάμερα, μικρόφωνο ή τοποθεσία.</string>
 </resources>
