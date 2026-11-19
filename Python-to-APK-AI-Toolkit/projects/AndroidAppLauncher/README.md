@@ -1,4 +1,15 @@
-# DedSec Launcher v2.3.0 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.4.0 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.4.0 — Original icons, ButSystem parity resources and power-user customization
+
+- Preserve standalone app icon assets when available instead of substituting custom geometry. Integrated ButSystem uses the butterfly bitmap from its verified first-party signed APK.
+- Restore offline Bootstrap, butterfly artwork and MediaPipe Face Mesh assets from the original signed ButSystem distribution, which the source-only integration previously omitted.
+- Home folders with editable app membership and deletion, pinned-app ordering, paged home workspace with horizontal swipe, configurable icon pack support for installed third-party icon packs, drawer sorting A–Z/Z–A/favorites/frequency, wallpaper dimming, text color and swipe-down actions.
+- Extend layout JSON backup to cover these new preferences and folder structure; retain compatibility with earlier backups.
+- Original app functionality and data are not automatically transferable between separate package/signing identities. ButSystem's standalone data stays private and requires user-authorized export/import for migration.
+- Device Admin or Accessibility permission is not a silent privacy master switch on modern Android. Ghost-Mode opens the relevant OS privacy settings with user confirmation rather than falsely claiming privileged control.
+
+
 
 ## v2.3.0 — Home, widgets, and offline first-party modules
 
