@@ -109,7 +109,7 @@ final class LauncherLayoutTransfer {
                 String dockApps=safeDock(j.optString("dock_apps",""));
                 int dockIcons=bounded(j.optInt("dock_icon_size",42),28,56,"dock icon size");
                 String drawerGroups=safeGroups(j.optString("drawer_groups","{}"));
-                JSONObject labels=safeMappings(j.optJSONObject("custom_labels"),false);
+                JSONObject customLabels=safeMappings(j.optJSONObject("custom_labels"),false);
                 JSONObject swipes=safeMappings(j.optJSONObject("icon_swipes"),true);
                 boolean compactHome=j.optBoolean("compact_home",false);
                 int drawerSort=bounded(j.optInt("drawer_sort",0),0,3,"drawer sort");
@@ -148,9 +148,9 @@ final class LauncherLayoutTransfer {
                     if(key.startsWith("label_")||key.startsWith("swipe_"))
                         extra.remove(key);
                 }
-                for(java.util.Iterator<String> keys=labels.keys();keys.hasNext();){
+                for(java.util.Iterator<String> keys=customLabels.keys();keys.hasNext();){
                     String key=keys.next();
-                    extra.putString("label_"+key,labels.optString(key,""));
+                    extra.putString("label_"+key,customLabels.optString(key,""));
                 }
                 for(java.util.Iterator<String> keys=swipes.keys();keys.hasNext();){
                     String key=keys.next();
