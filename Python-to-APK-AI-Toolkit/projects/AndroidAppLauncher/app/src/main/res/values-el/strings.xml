@@ -162,4 +162,10 @@
 <string name="icon_swipe_launch">Εκκίνηση</string>
 <string name="save">Αποθήκευση</string>
 <string name="reset">Επαναφορά</string>
+<string name="show_notification_dots">Εμφάνιση κουκκίδων ειδοποιήσεων</string>
+<string name="open_notification_access">Άδεια πρόσβασης ειδοποιήσεων από το Android</string>
+<string name="notification_service_label">Ενδείξεις ειδοποιήσεων DedSec Launcher</string>
+<string name="notification_privacy_note">Προαιρετικό: η πρόσβαση στις ειδοποιήσεις απαιτείται για να μετριούνται. Χρησιμοποιούνται μόνο πλήθη ανά εφαρμογή στη μνήμη, χωρίς ανάγνωση ή αποθήκευση περιεχομένου.</string>
+<string name="choose_app_icon">Επιλογή προσαρμοσμένου εικονιδίου</string>
+<string name="reset_app_icon">Επαναφορά αρχικού εικονιδίου</string>
 </resources>
