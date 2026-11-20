@@ -162,4 +162,10 @@
 <string name="icon_swipe_launch">Launch</string>
 <string name="save">Save</string>
 <string name="reset">Reset</string>
+<string name="show_notification_dots">Show notification dots</string>
+<string name="open_notification_access">Grant notification access in Android Settings</string>
+<string name="notification_service_label">DedSec Launcher notification dots</string>
+<string name="notification_privacy_note">Optional: Android notification access is required to count notifications. Only per-app counts are used in memory; messages and content are not read or stored.</string>
+<string name="choose_app_icon">Choose custom app icon</string>
+<string name="reset_app_icon">Restore original icon</string>
 </resources>
