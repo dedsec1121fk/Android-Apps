@@ -176,4 +176,15 @@
 <string name="app_shortcuts">Συντομεύσεις εφαρμογής</string>
 <string name="no_app_shortcuts">Δεν υπάρχουν διαθέσιμες συντομεύσεις εφαρμογής.</string>
 <string name="shortcuts_need_home">Όρισε τον DedSec ως προεπιλεγμένο launcher για τις συντομεύσεις εφαρμογών.</string>
+<string name="free_workspace">Ελεύθερη τοποθέτηση εικονιδίων στην αρχική</string>
+<string name="free_workspace_note">Προαιρετική ελεύθερη διάταξη: κράτησε πατημένο ένα εικονίδιο στην αρχική και σύρε το σε άλλο κελί. Για αλλαγή σελίδας, πάτησε παρατεταμένα στο συρτάρι και επίλεξε Τοποθέτηση στην αρχική.</string>
+<string name="add_workspace_page">Προσθήκη κενής σελίδας αρχικής</string>
+<string name="workspace_page_limit">Έως 8 σελίδες προστίθενται χειροκίνητα.</string>
+<string name="reset_workspace">Επαναφορά θέσεων εικονιδίων</string>
+<string name="reset_workspace_confirm">Επαναφορά θέσεων και αφαίρεση πρόσθετων κενών σελίδων; Τα αγαπημένα και οι φάκελοι παραμένουν αποθηκευμένα.</string>
+<string name="place_on_home">Τοποθέτηση στην αρχική οθόνη</string>
+<string name="workspace_page">Σελίδα αρχικής</string>
+<string name="workspace_row">Γραμμή</string>
+<string name="workspace_column">Στήλη</string>
+<string name="empty_workspace_slot">Κενό κελί αρχικής οθόνης</string>
 </resources>
