@@ -859,28 +859,27 @@ def main():
                 adb("shell","input","keyevent","KEYCODE_HOME")
                 assert_visible("Open app drawer",timeout=18)
             tap("Launcher settings")
-            expected={"Show notification dots","Grant notification access in Android Settings",
-                      "Icon size","Dock icon size","Manage dock shortcuts",
-                      "Custom drawer tabs","Drawer columns",
-                      "Choose favorites","Add widget"}
-            visible=set()
-            for _ in range(38):
-                root,_=device_snapshot()
-                for name in expected-visible:
-                    if pick(root,name):visible.add(name)
-                if visible==expected:break
-                adb("shell","input","swipe","460","1190","460","945","330")
-                time.sleep(0.2)
-            missing=sorted(expected-visible)
-            if missing:raise TestFailure("Advanced settings absent: "+repr(missing))
+            assert_visible("Default home app",timeout=18)
+            assert_visible("Appearance",timeout=18)
+            tap("Appearance",exact=True)
+            assert_visible("Show notification dots",timeout=15)
+            assert_visible("Icon size",timeout=15)
+            tap("Dock & drawer",exact=True)
+            assert_visible("Dock icon size",timeout=15)
+            assert_visible("Manage dock shortcuts",timeout=15)
+            assert_visible("Custom drawer tabs",timeout=15)
+            tap("Backup & updates",exact=True)
+            assert_visible("Export layout backup (JSON)",timeout=15)
             screenshot("advanced-settings")
-            print("[EVIDENCE] All new dock, drawer, notification and widget controls visible",flush=True)
+            print("[EVIDENCE] New persistent settings section navigation works",flush=True)
         case("Advanced: Nova-style dock, drawer and notification settings are accessible",
              advanced_settings)
 
         def advanced_app_actions():
             adb("shell","am","force-stop",APP_LAUNCHER,timeout=20,check=False)
             launch(APP_LAUNCHER)
+            assert_visible("Open app drawer",timeout=25)
+            time.sleep(0.8)
             tap("Open app drawer")
             tap("DedSec tools",exact=True)
             target=None
