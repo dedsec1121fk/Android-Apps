@@ -20,6 +20,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.LauncherApps;
+import android.content.pm.ShortcutInfo;
 import android.content.res.Configuration;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -944,6 +946,55 @@ public final class HomeActivity extends Activity {
             .setNegativeButton(R.string.close,null).show();
     }
 
+    private void showAppShortcuts(LaunchEntry entry){
+        if(entry.pkg.startsWith("embedded:") || entry.pkg.startsWith("folder:"))return;
+        try{
+            LauncherApps launcherApps=(LauncherApps)getSystemService(Context.LAUNCHER_APPS_SERVICE);
+            if(launcherApps==null || !launcherApps.hasShortcutHostPermission()){
+                Toast.makeText(this,R.string.shortcuts_need_home,Toast.LENGTH_LONG).show();
+                return;
+            }
+            LauncherApps.ShortcutQuery query=new LauncherApps.ShortcutQuery();
+            query.setPackage(entry.pkg);
+            query.setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+                |LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
+                |LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
+            List<ShortcutInfo> shortcuts=launcherApps.getShortcuts(query,
+                android.os.Process.myUserHandle());
+            if(shortcuts==null || shortcuts.isEmpty()){
+                Toast.makeText(this,R.string.no_app_shortcuts,Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ArrayList<ShortcutInfo> entries=new ArrayList<>();
+            ArrayList<String> labels=new ArrayList<>();
+            for(ShortcutInfo shortcut:shortcuts){
+                if(shortcut==null || !shortcut.isEnabled())continue;
+                CharSequence caption=shortcut.getShortLabel();
+                labels.add(caption==null?shortcut.getId():caption.toString());
+                entries.add(shortcut);
+                if(entries.size()>=20)break;
+            }
+            if(entries.isEmpty()){
+                Toast.makeText(this,R.string.no_app_shortcuts,Toast.LENGTH_SHORT).show();
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle(R.string.app_shortcuts)
+                .setItems(labels.toArray(new String[0]),(dialog,index)->{
+                    ShortcutInfo shortcut=entries.get(index);
+                    try{
+                        launcherApps.startShortcut(shortcut.getPackage(),shortcut.getId(),
+                            null,null,shortcut.getUserHandle());
+                    }catch(Exception e){
+                        Toast.makeText(this,getString(R.string.error,e.getMessage()),
+                            Toast.LENGTH_LONG).show();
+                    }
+                }).setNegativeButton(R.string.close,null).show();
+        }catch(Exception error){
+            Toast.makeText(this,getString(R.string.error,error.getMessage()),
+                Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void contextMenu(LaunchEntry e){
         if(e.pkg.startsWith("folder:")){
             String[] folderActions={getString(R.string.open),
@@ -992,7 +1043,8 @@ public final class HomeActivity extends Activity {
                 R.string.remove_from_dock:R.string.add_to_dock),
             getString(R.string.icon_swipe_action),
             getString(R.string.settings),getString(R.string.permissions),
-            getString(R.string.choose_app_icon),getString(R.string.reset_app_icon)};
+            getString(R.string.choose_app_icon),getString(R.string.reset_app_icon),
+            getString(R.string.app_shortcuts)};
         new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
             switch(index){
                 case 0:open(e);break;
@@ -1014,6 +1066,7 @@ public final class HomeActivity extends Activity {
                     startActivity(details);break;
                 case 9:chooseCustomIcon(e);break;
                 case 10:resetCustomIcon(e);break;
+                case 11:showAppShortcuts(e);break;
             }
         }).show();
     }
