@@ -52,6 +52,11 @@ final class LauncherLayoutTransfer {
                 j.put("drawer",p.getBoolean("drawer",true));
                 j.put("drawer_columns",bounded(p.getInt("drawer_columns",4),3,7,"drawer columns"));
                 j.put("show_dock",p.getBoolean("show_dock",true));
+                j.put("dock_apps",safeDock(p.getString("dock_apps","")));
+                j.put("dock_icon_size",bounded(p.getInt("dock_icon_size",42),28,56,"dock icons"));
+                j.put("drawer_groups",safeGroups(p.getString("drawer_groups","{}")));
+                j.put("custom_labels",safeMappings(exportMappings(p,"label_"),false));
+                j.put("icon_swipes",safeMappings(exportMappings(p,"swipe_"),true));
                 j.put("compact_home",p.getBoolean("compact_home",false));
                 j.put("drawer_sort",bounded(p.getInt("drawer_sort",0),0,3,"drawer sort"));
                 j.put("label_tint",bounded(p.getInt("label_tint",0),0,3,"label color"));
@@ -101,6 +106,11 @@ final class LauncherLayoutTransfer {
                 boolean drawer=j.getBoolean("drawer");
                 int drawerColumns=bounded(j.optInt("drawer_columns",columns),3,7,"drawer columns");
                 boolean showDock=j.optBoolean("show_dock",true);
+                String dockApps=safeDock(j.optString("dock_apps",""));
+                int dockIcons=bounded(j.optInt("dock_icon_size",42),28,56,"dock icon size");
+                String drawerGroups=safeGroups(j.optString("drawer_groups","{}"));
+                JSONObject labels=safeMappings(j.optJSONObject("custom_labels"),false);
+                JSONObject swipes=safeMappings(j.optJSONObject("icon_swipes"),true);
                 boolean compactHome=j.optBoolean("compact_home",false);
                 int drawerSort=bounded(j.optInt("drawer_sort",0),0,3,"drawer sort");
                 int tint=bounded(j.optInt("label_tint",0),0,3,"label color");
@@ -121,6 +131,8 @@ final class LauncherLayoutTransfer {
                     .putInt("columns",columns).putInt("rows",rows)
                     .putInt("text",size).putInt("wallpaper",wall)
                     .putBoolean("drawer",drawer).putString("pinned",pinned)
+                    .putString("dock_apps",dockApps).putInt("dock_icon_size",dockIcons)
+                    .putString("drawer_groups",drawerGroups)
                     .putInt("drawer_columns",drawerColumns).putBoolean("show_dock",showDock)
                     .putBoolean("compact_home",compactHome)
                     .putInt("drawer_sort",drawerSort).putInt("label_tint",tint)
@@ -130,6 +142,21 @@ final class LauncherLayoutTransfer {
                     .putBoolean("show_labels",labels).putBoolean("show_markers",markers)
                     .putBoolean("show_clock",clock).putBoolean("show_search",search)
                     .putString("hidden",hidden).apply();
+                SharedPreferences settings=a.getSharedPreferences("launcher",Activity.MODE_PRIVATE);
+                SharedPreferences.Editor extra=settings.edit();
+                for(String key:settings.getAll().keySet()){
+                    if(key.startsWith("label_")||key.startsWith("swipe_"))
+                        extra.remove(key);
+                }
+                for(java.util.Iterator<String> keys=labels.keys();keys.hasNext();){
+                    String key=keys.next();
+                    extra.putString("label_"+key,labels.optString(key,""));
+                }
+                for(java.util.Iterator<String> keys=swipes.keys();keys.hasNext();){
+                    String key=keys.next();
+                    extra.putString("swipe_"+key,swipes.optString(key,""));
+                }
+                extra.apply();
                 a.getSharedPreferences("ui",Activity.MODE_PRIVATE)
                     .edit().putString("language",locale).apply();
                 Toast.makeText(a,R.string.layout_imported,Toast.LENGTH_LONG).show();
@@ -177,6 +204,73 @@ final class LauncherLayoutTransfer {
             }
         }catch(org.json.JSONException e){
             throw new IllegalArgumentException("Invalid folder JSON",e);
+        }
+        return text;
+    }
+
+    private static JSONObject exportMappings(SharedPreferences p,String prefix)throws Exception{
+        JSONObject result=new JSONObject();
+        for(java.util.Map.Entry<String,?> item:p.getAll().entrySet()){
+            String key=item.getKey();
+            if(!key.startsWith(prefix)||!(item.getValue() instanceof String))continue;
+            result.put(key.substring(prefix.length()),(String)item.getValue());
+        }
+        return result;
+    }
+    private static JSONObject safeMappings(JSONObject object,boolean swipe){
+        JSONObject clean=object==null?new JSONObject():object;
+        if(clean.length()>400)throw new IllegalArgumentException("Too many app actions");
+        java.util.Iterator<String> keys=clean.keys();
+        while(keys.hasNext()){
+            String key=keys.next();
+            if(!key.matches("[a-zA-Z0-9._:-]{1,160}"))
+                throw new IllegalArgumentException("Invalid app ID");
+            String value=clean.optString(key,"");
+            if(swipe){
+                if(!value.isEmpty() && !"@info".equals(value) && !"@drawer".equals(value)
+                    && !value.matches("[a-zA-Z0-9._:-]{1,160}"))
+                    throw new IllegalArgumentException("Invalid icon swipe");
+            }else if(value.length()>44)
+                throw new IllegalArgumentException("Invalid custom label");
+        }
+        return clean;
+    }
+    private static String safeDock(String text){
+        if(text==null||text.length()>6500)return "";
+        StringBuilder out=new StringBuilder();
+        java.util.LinkedHashSet<String> seen=new java.util.LinkedHashSet<>();
+        for(String token:text.split("\\|")){
+            if(token.isEmpty())continue;
+            if(!token.matches("[a-zA-Z0-9._:-]{1,160}")||seen.size()>=32)
+                throw new IllegalArgumentException("Invalid dock layout");
+            seen.add(token);
+        }
+        for(String key:seen){
+            if(out.length()>0)out.append("|");
+            out.append(key);
+        }
+        return out.toString();
+    }
+    private static String safeGroups(String text){
+        if(text==null||text.length()>36000)
+            throw new IllegalArgumentException("Invalid drawer groups");
+        try{
+            JSONObject groups=new JSONObject(text);
+            if(groups.length()>12)throw new IllegalArgumentException("Too many drawer tabs");
+            java.util.Iterator<String> keys=groups.keys();
+            while(keys.hasNext()){
+                String key=keys.next();
+                if(key.isBlank()||key.length()>32||key.contains("|"))
+                    throw new IllegalArgumentException("Invalid drawer tab");
+                org.json.JSONArray members=groups.getJSONArray(key);
+                if(members.length()>180)throw new IllegalArgumentException("Drawer tab too large");
+                for(int i=0;i<members.length();i++){
+                    if(!members.getString(i).matches("[a-zA-Z0-9._:-]{1,160}"))
+                        throw new IllegalArgumentException("Invalid drawer member");
+                }
+            }
+        }catch(org.json.JSONException error){
+            throw new IllegalArgumentException("Invalid drawer group JSON",error);
         }
         return text;
     }
