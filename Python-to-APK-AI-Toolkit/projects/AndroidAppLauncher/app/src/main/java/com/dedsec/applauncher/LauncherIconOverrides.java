@@ -10,12 +10,17 @@ import java.io.InputStream;
 
 /** User-picked on-device icons from an Android SAF document. No network or uploads. */
 final class LauncherIconOverrides {
+    private static final android.util.LruCache<String,Bitmap> icons=new android.util.LruCache<>(24);
     private LauncherIconOverrides(){}
+    static void clearCache(){icons.evictAll();}
 
     static Drawable load(Context context,String pkg) {
         String uri=LauncherAdvanced.customIcon(context,pkg);
         if(uri==null||uri.isEmpty() || !uri.startsWith("content://"))return null;
         try{
+            Bitmap cached=icons.get(uri);
+            if(cached!=null && !cached.isRecycled())
+                return new BitmapDrawable(context.getResources(),cached);
             Uri resource=Uri.parse(uri);
             BitmapFactory.Options bounds=new BitmapFactory.Options();
             bounds.inJustDecodeBounds=true;
@@ -35,7 +40,9 @@ final class LauncherIconOverrides {
             try(InputStream stream=context.getContentResolver().openInputStream(resource)){
                 if(stream==null)return null;
                 Bitmap bitmap=BitmapFactory.decodeStream(stream,null,options);
-                return bitmap==null?null:new BitmapDrawable(context.getResources(),bitmap);
+                if(bitmap==null)return null;
+                icons.put(uri,bitmap);
+                return new BitmapDrawable(context.getResources(),bitmap);
             }
         }catch(Exception ignored){return null;}
     }
