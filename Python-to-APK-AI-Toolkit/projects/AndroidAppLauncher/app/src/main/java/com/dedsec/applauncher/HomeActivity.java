@@ -540,10 +540,18 @@ public final class HomeActivity extends Activity {
         if(dockContent==null || config==null)return;
         dockContent.removeAllViews();
         ArrayList<LaunchEntry> items=new ArrayList<>();
-        for(String pkg:LauncherAdvanced.dock(this))
+        for(String pkg:LauncherAdvanced.dock(this)){
+            if(pkg.startsWith("folder:")){
+                String name=pkg.substring(7);
+                if(LauncherFolders.read(this).containsKey(name))
+                    items.add(new LaunchEntry(name,pkg,
+                        getDrawable(android.R.drawable.ic_menu_agenda)));
+                continue;
+            }
             for(LaunchEntry entry:installed)if(entry.pkg.equals(pkg) && !hidden.contains(pkg)){
                 items.add(entry);break;
             }
+        }
         int pages=Math.max(1,(items.size()+3)/4);
         dockPage=clamp(dockPage,0,pages-1);
         Button left=button("‹");
@@ -938,8 +946,16 @@ public final class HomeActivity extends Activity {
 
     private void contextMenu(LaunchEntry e){
         if(e.pkg.startsWith("folder:")){
-            LauncherFolders.show(this,e.pkg.substring(7),installed,this::open,
-                this::showHomeApps);
+            String[] folderActions={getString(R.string.open),
+                getString(LauncherAdvanced.dock(this).contains(e.pkg)?
+                    R.string.remove_from_dock:R.string.add_to_dock),
+                getString(R.string.edit_group_members)};
+            new AlertDialog.Builder(this).setTitle(e.label).setItems(folderActions,(d,index)->{
+                if(index==0||index==2)
+                    LauncherFolders.show(this,e.pkg.substring(7),installed,this::open,
+                        this::showHomeApps);
+                else LauncherAdvanced.toggleDock(this,e,this::renderDock);
+            }).show();
             return;
         }
         boolean isPinned=pinned.contains(e.pkg);
@@ -1052,13 +1068,22 @@ public final class HomeActivity extends Activity {
                 if(hidden.contains(entry.pkg))continue;
                 if(drawerTab[0]==1 && !pinned.contains(entry.pkg))continue;
                 if(drawerTab[0]==2 && !entry.pkg.startsWith("embedded:"))continue;
-                if(drawerTab[0]>=3 && (drawerTab[0]-3>=groupNames.size() ||
-                    !userGroups.get(groupNames.get(drawerTab[0]-3)).contains(entry.pkg)))continue;
+                if(drawerTab[0]==3)continue;
+                if(drawerTab[0]>=4 && (drawerTab[0]-4>=groupNames.size() ||
+                    !userGroups.get(groupNames.get(drawerTab[0]-4)).contains(entry.pkg)))continue;
                 if(!query.isEmpty() && !entry.label.toLowerCase(Locale.ROOT).contains(query)
                     && !LauncherAdvanced.customLabel(this,entry.pkg,entry.label)
                         .toLowerCase(Locale.ROOT).contains(query)
                     && !entry.pkg.toLowerCase(Locale.ROOT).contains(query))continue;
                 matches.add(entry);
+            }
+            if(drawerTab[0]==0 || drawerTab[0]==3){
+                for(String name:LauncherFolders.read(this).keySet()){
+                    if(!query.isEmpty()&&!name.toLowerCase(Locale.ROOT).contains(query))
+                        continue;
+                    matches.add(new LaunchEntry(name,"folder:"+name,
+                        getDrawable(android.R.drawable.ic_menu_agenda)));
+                }
             }
             sortDrawer(matches);
             adapter.notifyDataSetChanged();
@@ -1072,6 +1097,7 @@ public final class HomeActivity extends Activity {
         labels.add(getString(R.string.drawer_tab_all));
         labels.add(getString(R.string.drawer_tab_favorites));
         labels.add(getString(R.string.drawer_tab_dedsec));
+        labels.add(getString(R.string.drawer_tab_folders));
         labels.addAll(groupNames);
         final Button[] categoryButtons=new Button[labels.size()];
         for(int index=0;index<labels.size();index++){
@@ -1103,6 +1129,7 @@ public final class HomeActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable s){}
         });
+        refreshFiltered.run();
         dialog.setContentView(root);
         dialog.getWindow().setLayout(-1,-1);
         dialog.show();
