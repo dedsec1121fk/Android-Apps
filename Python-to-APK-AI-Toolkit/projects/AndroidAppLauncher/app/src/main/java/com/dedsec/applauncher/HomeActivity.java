@@ -14,6 +14,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.widget.HorizontalScrollView;
 import android.view.MotionEvent;
 import android.view.GestureDetector;
+import android.content.ClipData;
+import android.view.DragEvent;
 import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
@@ -94,7 +96,7 @@ public final class HomeActivity extends Activity {
     };
     private int columns, rows, labelSize, wallpaper, iconSize, gridGap, drawerColumns;
     private int drawerSort, labelTint, wallpaperDim, swipeDownAction;
-    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, compactHome;
+    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, compactHome, freeLayout;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283;
     private String pendingIconPkg;
     private boolean notificationDots, dotReceiverRegistered=false;
@@ -157,6 +159,7 @@ public final class HomeActivity extends Activity {
         dockIconSize=clamp(config.getInt("dock_icon_size",42),28,56);
         dockVisible=config.getBoolean("show_dock",true);
         compactHome=config.getBoolean("compact_home",false);
+        freeLayout=config.getBoolean("free_layout",false);
         drawerSort=clamp(config.getInt("drawer_sort",0),0,3);
         labelTint=clamp(config.getInt("label_tint",0),0,3);
         wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
@@ -348,13 +351,16 @@ public final class HomeActivity extends Activity {
             @Override public Object getItem(int position){return visible.get(position);}
             @Override public long getItemId(int position){return position;}
             @Override public View getView(int position,View old,ViewGroup parent){
-                return tile(visible.get(position), false);
+                return tile(visible.get(position), false,position);
             }
         };
         homeGrid.setAdapter(gridAdapter);
-        homeGrid.setOnItemClickListener((p,v,index,id)->open(visible.get(index)));
+        homeGrid.setOnItemClickListener((p,v,index,id)->{
+            if(!visible.get(index).placeholder)open(visible.get(index));
+        });
         homeGrid.setOnItemLongClickListener((p,v,index,id)->{
-            contextMenu(visible.get(index));return true;
+            if(!visible.get(index).placeholder)contextMenu(visible.get(index));
+            return true;
         });
         root.addView(homeGrid,new LinearLayout.LayoutParams(-1,0,1));
         pageStatus=text("",12,false);
@@ -394,6 +400,38 @@ public final class HomeActivity extends Activity {
     }
 
     private View tile(LaunchEntry entry,boolean isDrawer){
+        return tile(entry,isDrawer,-1);
+    }
+
+    private void acceptHomeDrop(View target,int localSlot){
+        if(localSlot<0 || !freeLayout)return;
+        target.setOnDragListener((view,drag)->{
+            switch(drag.getAction()){
+                case DragEvent.ACTION_DRAG_STARTED:
+                    return drag.getLocalState() instanceof String;
+                case DragEvent.ACTION_DRAG_ENTERED:
+                    view.setAlpha(0.62f);return true;
+                case DragEvent.ACTION_DRAG_EXITED:
+                case DragEvent.ACTION_DRAG_ENDED:
+                    view.setAlpha(1f);return true;
+                case DragEvent.ACTION_DROP:
+                    Object source=drag.getLocalState();
+                    if(!(source instanceof String))return false;
+                    boolean present=false;
+                    for(LaunchEntry item:allHome)
+                        if(item.pkg.equals(source)){present=true;break;}
+                    if(!present)return false;
+                    LauncherWorkspace.move(config,allHome,(String)source,
+                        homePage*Math.max(1,columns*rows)+localSlot);
+                    view.setAlpha(1f);
+                    showHomeApps();
+                    return true;
+                default:return true;
+            }
+        });
+    }
+
+    private View tile(LaunchEntry entry,boolean isDrawer,int localSlot){
         LinearLayout tile=new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
@@ -401,6 +439,15 @@ public final class HomeActivity extends Activity {
         int tileHeight=clamp(available/rows,dp(65),dp(136));
         tile.setMinimumHeight(tileHeight);
         tile.setPadding(dp(3),dp(3),dp(3),dp(6));
+        if(entry.placeholder){
+            TextView empty=text("＋",22,false);
+            empty.setTextColor(0x446C5988);
+            empty.setGravity(Gravity.CENTER);
+            tile.addView(empty,new LinearLayout.LayoutParams(-1,-1));
+            tile.setContentDescription(getString(R.string.empty_workspace_slot));
+            acceptHomeDrop(tile,localSlot);
+            return tile;
+        }
         // DedSec companions always keep their own clearly distinct launcher icon,
         // regardless of the icon embedded in older signed APKs.
         DedSecCatalog.Item companion=DedSecCatalog.byPackage(
@@ -444,7 +491,14 @@ public final class HomeActivity extends Activity {
                 new GestureDetector.SimpleOnGestureListener(){
                     @Override public boolean onDown(MotionEvent e){return true;}
                     @Override public boolean onSingleTapConfirmed(MotionEvent e){open(entry);return true;}
-                    @Override public void onLongPress(MotionEvent e){contextMenu(entry);}
+                    @Override public void onLongPress(MotionEvent e){
+                        if(freeLayout && drawerMode && search!=null
+                            && search.length()==0){
+                            tile.startDragAndDrop(
+                                ClipData.newPlainText("dedsec-home",entry.pkg),
+                                new View.DragShadowBuilder(tile),entry.pkg,0);
+                        }else contextMenu(entry);
+                    }
                     @Override public boolean onFling(MotionEvent first,MotionEvent last,
                                                      float velocityX,float velocityY){
                         if(first==null || last==null)return false;
@@ -458,6 +512,10 @@ public final class HomeActivity extends Activity {
                 });
             tile.setClickable(true);
             tile.setOnTouchListener((v,event)->detector.onTouchEvent(event));
+        }
+        if(!isDrawer && freeLayout && drawerMode
+            && search!=null && search.length()==0){
+            acceptHomeDrop(tile,localSlot);
         }
         return tile;
     }
@@ -673,11 +731,18 @@ public final class HomeActivity extends Activity {
             if(pageStatus!=null)pageStatus.setVisibility(View.GONE);
         }else{
             int perPage=Math.max(1,columns*rows);
-            homePageCount=Math.max(1,(allHome.size()+perPage-1)/perPage);
-            homePage=clamp(homePage,0,homePageCount-1);
-            int start=homePage*perPage;
-            int end=Math.min(allHome.size(),start+perPage);
-            visible.addAll(allHome.subList(start,end));
+            if(freeLayout && drawerMode){
+                LinkedHashMap<String,Integer> places=LauncherWorkspace.read(config,allHome);
+                homePageCount=LauncherWorkspace.pageCount(config,places,perPage);
+                homePage=clamp(homePage,0,homePageCount-1);
+                visible.addAll(LauncherWorkspace.page(places,allHome,homePage,perPage));
+            }else{
+                homePageCount=Math.max(1,(allHome.size()+perPage-1)/perPage);
+                homePage=clamp(homePage,0,homePageCount-1);
+                int start=homePage*perPage;
+                int end=Math.min(allHome.size(),start+perPage);
+                visible.addAll(allHome.subList(start,end));
+            }
             if(pageStatus!=null){
                 pageStatus.setVisibility(homePageCount>1?View.VISIBLE:View.GONE);
                 pageStatus.setText((homePage+1)+" / "+homePageCount);
@@ -946,6 +1011,43 @@ public final class HomeActivity extends Activity {
             .setNegativeButton(R.string.close,null).show();
     }
 
+    private void placeOnWorkspace(LaunchEntry app){
+        if(!app.pkg.startsWith("folder:") && !pinned.contains(app.pkg)){
+            pinned.add(app.pkg);
+            savePins();
+        }
+        LinkedHashSet<String> current=new LinkedHashSet<>();
+        for(String pkg:pinned)current.add(pkg);
+        if(!freeLayout){
+            freeLayout=true;
+            config.edit().putBoolean("free_layout",true).apply();
+        }
+        int count=Math.max(1,Math.min(LauncherWorkspace.MAX_PAGES,
+            Math.max(config.getInt("workspace_pages",1),homePageCount+1)));
+        String[] pages=new String[count];
+        for(int i=0;i<count;i++)pages[i]=getString(R.string.workspace_page)+" "+(i+1);
+        new AlertDialog.Builder(this).setTitle(R.string.place_on_home)
+            .setItems(pages,(dialog,page)->{
+                int perPage=Math.max(1,columns*rows);
+                String[] cells=new String[perPage];
+                for(int i=0;i<perPage;i++){
+                    cells[i]=getString(R.string.workspace_row)+" "+(i/columns+1)
+                        +" • "+getString(R.string.workspace_column)+" "+(i%columns+1);
+                }
+                new AlertDialog.Builder(this).setTitle(pages[page])
+                    .setItems(cells,(d,index)->{
+                        homePage=page;
+                        config.edit().putInt("workspace_pages",Math.max(page+1,
+                            config.getInt("workspace_pages",1))).apply();
+                        // Refresh favorites before changing the selected slot.
+                        showHomeApps();
+                        LauncherWorkspace.move(config,allHome,app.pkg,
+                            page*perPage+index);
+                        showHomeApps();
+                    }).setNegativeButton(R.string.close,null).show();
+            }).setNegativeButton(R.string.close,null).show();
+    }
+
     private void showAppShortcuts(LaunchEntry entry){
         if(entry.pkg.startsWith("embedded:") || entry.pkg.startsWith("folder:"))return;
         try{
@@ -1018,7 +1120,8 @@ public final class HomeActivity extends Activity {
                 getString(LauncherAdvanced.dock(this).contains(e.pkg)?
                     R.string.remove_from_dock:R.string.add_to_dock),
                 getString(R.string.icon_swipe_action),
-                getString(R.string.choose_app_icon),getString(R.string.reset_app_icon)};
+                getString(R.string.choose_app_icon),getString(R.string.reset_app_icon),
+                getString(R.string.place_on_home)};
             new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
                 if(n==0)open(e);
                 else if(n==2)hideApp(e);
@@ -1028,6 +1131,7 @@ public final class HomeActivity extends Activity {
                 else if(n==6)LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);
                 else if(n==7)chooseCustomIcon(e);
                 else if(n==8)resetCustomIcon(e);
+                else if(n==9)placeOnWorkspace(e);
                 else{
                     if(isPinned)pinned.remove(e.pkg);else pinned.add(e.pkg);
                     savePins();showHomeApps();
@@ -1044,7 +1148,7 @@ public final class HomeActivity extends Activity {
             getString(R.string.icon_swipe_action),
             getString(R.string.settings),getString(R.string.permissions),
             getString(R.string.choose_app_icon),getString(R.string.reset_app_icon),
-            getString(R.string.app_shortcuts)};
+            getString(R.string.app_shortcuts),getString(R.string.place_on_home)};
         new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
             switch(index){
                 case 0:open(e);break;
@@ -1067,6 +1171,7 @@ public final class HomeActivity extends Activity {
                 case 9:chooseCustomIcon(e);break;
                 case 10:resetCustomIcon(e);break;
                 case 11:showAppShortcuts(e);break;
+                case 12:placeOnWorkspace(e);break;
             }
         }).show();
     }
@@ -1419,6 +1524,35 @@ public final class HomeActivity extends Activity {
             dockVisible=on;config.edit().putBoolean("show_dock",on).apply();
             if(dockView!=null)dockView.setVisibility(on?View.VISIBLE:View.GONE);
         });
+        toggle(body,R.string.free_workspace,freeLayout,on->{
+            freeLayout=on;
+            config.edit().putBoolean("free_layout",on).apply();
+            homePage=0;showHomeApps();
+        });
+        Button newPage=button(getString(R.string.add_workspace_page));
+        newPage.setOnClickListener(v->{
+            int current=Math.max(1,config.getInt("workspace_pages",1));
+            if(current>=LauncherWorkspace.MAX_PAGES){
+                Toast.makeText(this,R.string.workspace_page_limit,Toast.LENGTH_LONG).show();
+                return;
+            }
+            freeLayout=true;
+            config.edit().putBoolean("free_layout",true)
+                .putInt("workspace_pages",current+1).apply();
+            homePage=current;
+            showHomeApps();
+        });
+        body.addView(newPage,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button resetLayout=button(getString(R.string.reset_workspace));
+        resetLayout.setOnClickListener(v->new AlertDialog.Builder(this)
+            .setTitle(R.string.reset_workspace)
+            .setMessage(R.string.reset_workspace_confirm)
+            .setPositiveButton(R.string.reset,(dialog,n)->{
+                config.edit().remove("workspace_slots")
+                    .putInt("workspace_pages",1).apply();
+                homePage=0;showHomeApps();
+            }).setNegativeButton(android.R.string.cancel,null).show());
+        body.addView(resetLayout,new LinearLayout.LayoutParams(-1,dp(48)));
         toggle(body,R.string.compact_home,compactHome,on->{
             compactHome=on;
             config.edit().putBoolean("compact_home",on).apply();
