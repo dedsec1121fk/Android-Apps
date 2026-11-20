@@ -21,6 +21,7 @@ on:
           - all
           - focused
           - home
+          - advanced
           - layout
           - updates
           - modules
