@@ -900,6 +900,35 @@ def main():
         case("Advanced: original DedSec app has rename, swipe, custom icon and dock actions",
              advanced_app_actions)
 
+        def free_workspace_mode():
+            adb("shell","am","force-stop",APP_LAUNCHER,timeout=20,check=False)
+            launch(APP_LAUNCHER)
+            assert_visible("Launcher settings",timeout=25)
+            tap("Launcher settings")
+            assert_visible("Dock & drawer",timeout=15)
+            tap("Dock & drawer",exact=True)
+            target=None
+            for _ in range(25):
+                root,_=device_snapshot()
+                target=pick(root,"Free home icon positioning")
+                if target:break
+                adb("shell","input","swipe","460","1120","460","925","290")
+                time.sleep(0.24)
+            if target is None:
+                raise TestFailure("Free home grid toggle missing in Settings")
+            x,y,_=node_bounds(target)
+            adb("shell","input","tap",str(x),str(y))
+            time.sleep(1)
+            local=adb("shell","run-as",APP_LAUNCHER,"cat",
+                      "shared_prefs/launcher.xml",timeout=18,check=False)
+            if 'name="free_layout" value="true"' not in local:
+                raise TestFailure("Free layout switch failed to persist")
+            key("KEYCODE_BACK")
+            assert_visible("Empty home grid slot",timeout=20)
+            screenshot("advanced-free-workspace")
+        case("Advanced: optional free-position home grid saves and renders empty slots",
+             free_workspace_mode)
+
         def notification_service():
             manifests=adb("shell","dumpsys","package",APP_LAUNCHER,timeout=30,check=False)
             if "LauncherNotificationDots" not in manifests:
