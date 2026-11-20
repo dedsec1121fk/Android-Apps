@@ -93,7 +93,15 @@ public final class HomeActivity extends Activity {
     private int columns, rows, labelSize, wallpaper, iconSize, gridGap, drawerColumns;
     private int drawerSort, labelTint, wallpaperDim, swipeDownAction;
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, compactHome;
-    private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282;
+    private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283;
+    private String pendingIconPkg;
+    private boolean notificationDots, dotReceiverRegistered=false;
+    private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            if(gridAdapter!=null)gridAdapter.notifyDataSetChanged();
+            renderDock();
+        }
+    };
     private AppWidgetHost widgetHost;
     private AppWidgetManager widgetManager;
     private HorizontalScrollView widgetStrip;
@@ -151,6 +159,8 @@ public final class HomeActivity extends Activity {
         labelTint=clamp(config.getInt("label_tint",0),0,3);
         wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
         swipeDownAction=clamp(config.getInt("swipe_down_action",0),0,2);
+        notificationDots=config.getBoolean("show_notification_dots",false);
+        if(saved!=null)pendingIconPkg=saved.getString("pending_icon_pkg");
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
         widgetManager=AppWidgetManager.getInstance(this);
         iconPackManager=new LauncherIconPacks(this,config.getString("icon_pack",""));
@@ -397,18 +407,20 @@ public final class HomeActivity extends Activity {
             -dp(gridGap)*(columns-1))/columns;
         int iconDp=clamp(Math.min(dp(iconSize),Math.min(tileHeight-dp(22),
             cellWidth-dp(6))),dp(20),dp(82));
-        if(entry.pkg.startsWith("embedded:") && companion!=null){
-            tile.addView(builtInIcon(companion,iconDp),
-                new LinearLayout.LayoutParams(iconDp,iconDp));
+        Drawable chosen=LauncherIconOverrides.load(this,entry.pkg);
+        View artwork;
+        if(chosen==null && entry.pkg.startsWith("embedded:") && companion!=null){
+            artwork=builtInIcon(companion,iconDp);
         }else{
-            // Installed applications retain the actual icon provided by Android.
             ImageView icon=new ImageView(this);
             Drawable themed=iconPackManager==null?null:iconPackManager.get(this,entry.pkg);
-            icon.setImageDrawable(themed!=null?themed:entry.icon!=null?entry.icon:
+            icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:entry.icon!=null?entry.icon:
                 getDrawable(android.R.drawable.sym_def_app_icon));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            tile.addView(icon,new LinearLayout.LayoutParams(iconDp,iconDp));
+            artwork=icon;
         }
+        tile.addView(iconWithBadge(artwork,entry.pkg,iconDp),
+            new LinearLayout.LayoutParams(iconDp,iconDp));
         tile.setContentDescription(entry.label);
         if(labelsVisible){
             TextView title=text(LauncherAdvanced.customLabel(this,entry.pkg,entry.label),labelSize,true);
@@ -448,6 +460,42 @@ public final class HomeActivity extends Activity {
         return tile;
     }
 
+    private View iconWithBadge(View icon,String packageName,int size){
+        FrameLayout frame=new FrameLayout(this);
+        frame.addView(icon,new FrameLayout.LayoutParams(size,size));
+        if(notificationDots && !packageName.startsWith("embedded:")
+            && LauncherNotificationDots.count(packageName)>0){
+            View dot=new View(this);
+            GradientDrawable background=new GradientDrawable();
+            background.setShape(GradientDrawable.OVAL);
+            background.setColor(0xFFFF647C);
+            background.setStroke(dp(1),0xFF161020);
+            dot.setBackground(background);
+            FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(dp(12),dp(12),
+                Gravity.TOP|Gravity.RIGHT);
+            frame.addView(dot,pos);
+        }
+        return frame;
+    }
+    private void chooseCustomIcon(LaunchEntry entry){
+        pendingIconPkg=entry.pkg;
+        Intent choose=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        choose.setType("image/*");
+        choose.addCategory(Intent.CATEGORY_OPENABLE);
+        choose.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+            |Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try{startActivityForResult(choose,PICK_ICON);}
+        catch(Exception error){
+            pendingIconPkg=null;
+            Toast.makeText(this,getString(R.string.error,error.getMessage()),
+                Toast.LENGTH_LONG).show();
+        }
+    }
+    private void resetCustomIcon(LaunchEntry entry){
+        config.edit().remove("custom_icon_"+entry.pkg).apply();
+        showHomeApps();
+    }
+
     private void launchIconSwipe(LaunchEntry original){
         String target=LauncherAdvanced.swipe(this,original.pkg);
         if(target==null||target.isEmpty()){open(original);return;}
@@ -469,16 +517,18 @@ public final class HomeActivity extends Activity {
         DedSecCatalog.Item item=DedSecCatalog.byPackage(
             app.pkg.startsWith("embedded:")?app.pkg.substring(9):app.pkg);
         View content;
-        if(item!=null && app.pkg.startsWith("embedded:")){
+        Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
+        if(chosen==null && item!=null && app.pkg.startsWith("embedded:")){
             content=builtInIcon(item,size);
         }else{
             ImageView icon=new ImageView(this);
             Drawable themed=iconPackManager==null?null:iconPackManager.get(this,app.pkg);
-            icon.setImageDrawable(themed!=null?themed:app.icon);
+            icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:app.icon);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             content=icon;
         }
-        area.addView(content,new LinearLayout.LayoutParams(size,size));
+        area.addView(iconWithBadge(content,app.pkg,size),
+            new LinearLayout.LayoutParams(size,size));
         area.setContentDescription(LauncherAdvanced.customLabel(this,app.pkg,app.label));
         area.setOnClickListener(v->open(app));
         area.setOnLongClickListener(v->{contextMenu(app);return true;});
@@ -863,7 +913,8 @@ public final class HomeActivity extends Activity {
                 getString(R.string.rename_app),
                 getString(LauncherAdvanced.dock(this).contains(e.pkg)?
                     R.string.remove_from_dock:R.string.add_to_dock),
-                getString(R.string.icon_swipe_action)};
+                getString(R.string.icon_swipe_action),
+                getString(R.string.choose_app_icon),getString(R.string.reset_app_icon)};
             new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
                 if(n==0)open(e);
                 else if(n==2)hideApp(e);
@@ -871,6 +922,8 @@ public final class HomeActivity extends Activity {
                 else if(n==4)LauncherAdvanced.rename(this,e.pkg,e.label,this::showHomeApps);
                 else if(n==5)LauncherAdvanced.toggleDock(this,e,this::renderDock);
                 else if(n==6)LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);
+                else if(n==7)chooseCustomIcon(e);
+                else if(n==8)resetCustomIcon(e);
                 else{
                     if(isPinned)pinned.remove(e.pkg);else pinned.add(e.pkg);
                     savePins();showHomeApps();
@@ -885,7 +938,8 @@ public final class HomeActivity extends Activity {
             getString(LauncherAdvanced.dock(this).contains(e.pkg)?
                 R.string.remove_from_dock:R.string.add_to_dock),
             getString(R.string.icon_swipe_action),
-            getString(R.string.settings),getString(R.string.permissions)};
+            getString(R.string.settings),getString(R.string.permissions),
+            getString(R.string.choose_app_icon),getString(R.string.reset_app_icon)};
         new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
             switch(index){
                 case 0:open(e);break;
@@ -904,7 +958,9 @@ public final class HomeActivity extends Activity {
                 case 8:
                     Intent details=new Intent(this,MainActivity.class);
                     details.putExtra("searchPackage",e.pkg);
-                    startActivity(details);
+                    startActivity(details);break;
+                case 9:chooseCustomIcon(e);break;
+                case 10:resetCustomIcon(e);break;
             }
         }).show();
     }
@@ -1157,6 +1213,18 @@ public final class HomeActivity extends Activity {
         systemHome.setOnClickListener(v->startHomeSettings());
         body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
         body.addView(text(getString(R.string.appearance_section),18,true));
+        toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
+            notificationDots=enabled;
+            config.edit().putBoolean("show_notification_dots",enabled).apply();
+            showHomeApps();
+        });
+        Button notificationAccess=button(getString(R.string.open_notification_access));
+        notificationAccess.setOnClickListener(v->{
+            try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
+            catch(Exception error){startActivity(new Intent(Settings.ACTION_SETTINGS));}
+        });
+        body.addView(notificationAccess,new LinearLayout.LayoutParams(-1,dp(48)));
+        body.addView(text(getString(R.string.notification_privacy_note),12,false));
         Button iconPacks=button(getString(R.string.choose_icon_pack));
         iconPacks.setOnClickListener(v->selectIconPack());
         body.addView(iconPacks,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -1433,6 +1501,22 @@ public final class HomeActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        if(requestCode==PICK_ICON){
+            if(resultCode==RESULT_OK && data!=null && data.getData()!=null
+                && pendingIconPkg!=null){
+                Uri uri=data.getData();
+                try{
+                    getContentResolver().takePersistableUriPermission(uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    config.edit().putString("custom_icon_"+pendingIconPkg,uri.toString()).apply();
+                    showHomeApps();
+                }catch(Exception error){
+                    Toast.makeText(this,getString(R.string.error,error.getMessage()),
+                        Toast.LENGTH_LONG).show();
+                }
+            }
+            pendingIconPkg=null;return;
+        }
         if(requestCode==PICK_WIDGET || requestCode==CONFIG_WIDGET){
             if(resultCode!=RESULT_OK){discardPendingWidget();return;}
             int id=data!=null?data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidget):pendingWidget;
@@ -1442,6 +1526,10 @@ public final class HomeActivity extends Activity {
         }
         if(LauncherLayoutTransfer.onResult(this,requestCode,resultCode,data))return;
         super.onActivityResult(requestCode,resultCode,data);
+    }
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        state.putString("pending_icon_pkg",pendingIconPkg);
     }
     @Override protected void onStart(){
         super.onStart();
@@ -1498,12 +1586,23 @@ public final class HomeActivity extends Activity {
             else registerReceiver(updateReceiver,filter);
             updateReceiverRegistered=true;
         }
+        if(!dotReceiverRegistered){
+            IntentFilter dotFilter=new IntentFilter(LauncherNotificationDots.ACTION);
+            if(Build.VERSION.SDK_INT>=33)
+                registerReceiver(dotReceiver,dotFilter,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(dotReceiver,dotFilter);
+            dotReceiverRegistered=true;
+        }
         refreshUpdateSettings();
         if(defaultHomeStatus!=null)defaultHomeStatus.setText(getString(
             defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
         if(config!=null && !firstLoad)refreshApps();
     }
     @Override protected void onPause(){
+        if(dotReceiverRegistered){
+            unregisterReceiver(dotReceiver);
+            dotReceiverRegistered=false;
+        }
         if(updateReceiverRegistered){
             unregisterReceiver(updateReceiver);
             updateReceiverRegistered=false;
