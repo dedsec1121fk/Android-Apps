@@ -13,6 +13,7 @@ import android.appwidget.AppWidgetProviderInfo;
 import android.graphics.drawable.GradientDrawable;
 import android.widget.HorizontalScrollView;
 import android.view.MotionEvent;
+import android.view.GestureDetector;
 import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
@@ -98,6 +99,8 @@ public final class HomeActivity extends Activity {
     private HorizontalScrollView widgetStrip;
     private LinearLayout widgetList;
     private View dockView, wallpaperScrim;
+    private LinearLayout dockContent;
+    private int dockPage, dockIconSize;
     private int pendingWidget=-1;
     private float gestureStartY,gestureStartX;
     private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
@@ -140,6 +143,8 @@ public final class HomeActivity extends Activity {
         iconSize=clamp(config.getInt("icon_size",54),32,76);
         gridGap=clamp(config.getInt("grid_gap",5),2,16);
         drawerColumns=clamp(config.getInt("drawer_columns",columns),3,7);
+        dockPage=Math.max(0,config.getInt("dock_page",0));
+        dockIconSize=clamp(config.getInt("dock_icon_size",42),28,56);
         dockVisible=config.getBoolean("show_dock",true);
         compactHome=config.getBoolean("compact_home",false);
         drawerSort=clamp(config.getInt("drawer_sort",0),0,3);
@@ -193,7 +198,8 @@ public final class HomeActivity extends Activity {
                 int y=config.getInt("opened_"+b.pkg,0);
                 if(x!=y)return Integer.compare(y,x);
             }
-            int names=collator.compare(a.label,b.label);
+            int names=collator.compare(LauncherAdvanced.customLabel(this,a.pkg,a.label),
+                LauncherAdvanced.customLabel(this,b.pkg,b.label));
             return drawerSort==1?-names:names;
         });
     }
@@ -346,19 +352,11 @@ public final class HomeActivity extends Activity {
 
         LinearLayout dock=new LinearLayout(this);
         dock.setGravity(Gravity.CENTER);
-        Button drawerButton=button("☷");
-        drawerButton.setTextSize(29);
-        drawerButton.setContentDescription(getString(R.string.open_drawer));
-        drawerButton.setOnClickListener(v->showDrawer());
-        GradientDrawable dockIcon=new GradientDrawable();
-        dockIcon.setColor(ACCENT);
-        dockIcon.setCornerRadius(dp(26));
-        dockIcon.setStroke(dp(2),0xFFCDA5FF);
-        drawerButton.setBackground(dockIcon);
-        dock.addView(drawerButton,new LinearLayout.LayoutParams(dp(74),dp(54)));
+        dockContent=dock;
         dockView=dock;
         dock.setVisibility(dockVisible?View.VISIBLE:View.GONE);
-        root.addView(dock);
+        root.addView(dock,new LinearLayout.LayoutParams(-1,dp(58)));
+        renderDock();
         setContentView(background);
     }
 
@@ -413,7 +411,7 @@ public final class HomeActivity extends Activity {
         }
         tile.setContentDescription(entry.label);
         if(labelsVisible){
-            TextView title=text(entry.label,labelSize,true);
+            TextView title=text(LauncherAdvanced.customLabel(this,entry.pkg,entry.label),labelSize,true);
             title.setGravity(Gravity.CENTER);
             title.setTextColor(labelColor());
             title.setMaxLines(2);
@@ -427,7 +425,113 @@ public final class HomeActivity extends Activity {
             marker.setGravity(Gravity.CENTER);
             tile.addView(marker,new LinearLayout.LayoutParams(-1,-2));
         }
+        if(!isDrawer && !entry.pkg.startsWith("folder:")){
+            GestureDetector detector=new GestureDetector(this,
+                new GestureDetector.SimpleOnGestureListener(){
+                    @Override public boolean onDown(MotionEvent e){return true;}
+                    @Override public boolean onSingleTapConfirmed(MotionEvent e){open(entry);return true;}
+                    @Override public void onLongPress(MotionEvent e){contextMenu(entry);}
+                    @Override public boolean onFling(MotionEvent first,MotionEvent last,
+                                                     float velocityX,float velocityY){
+                        if(first==null || last==null)return false;
+                        if(first.getY()-last.getY()>dp(52)
+                            && Math.abs(first.getX()-last.getX())<dp(80)){
+                            launchIconSwipe(entry);
+                            return true;
+                        }
+                        return false;
+                    }
+                });
+            tile.setClickable(true);
+            tile.setOnTouchListener((v,event)->detector.onTouchEvent(event));
+        }
         return tile;
+    }
+
+    private void launchIconSwipe(LaunchEntry original){
+        String target=LauncherAdvanced.swipe(this,original.pkg);
+        if(target==null||target.isEmpty()){open(original);return;}
+        if("@drawer".equals(target)){showDrawer();return;}
+        if("@info".equals(target)){
+            if(original.pkg.startsWith("embedded:"))contextMenu(original);
+            else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:"+original.pkg)));
+            return;
+        }
+        for(LaunchEntry app:installed)if(app.pkg.equals(target)){open(app);return;}
+        Toast.makeText(this,R.string.not_found,Toast.LENGTH_SHORT).show();
+    }
+
+    private View dockIconTile(LaunchEntry app){
+        LinearLayout area=new LinearLayout(this);
+        area.setGravity(Gravity.CENTER);
+        int size=dp(dockIconSize);
+        DedSecCatalog.Item item=DedSecCatalog.byPackage(
+            app.pkg.startsWith("embedded:")?app.pkg.substring(9):app.pkg);
+        View content;
+        if(item!=null && app.pkg.startsWith("embedded:")){
+            content=builtInIcon(item,size);
+        }else{
+            ImageView icon=new ImageView(this);
+            Drawable themed=iconPackManager==null?null:iconPackManager.get(this,app.pkg);
+            icon.setImageDrawable(themed!=null?themed:app.icon);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            content=icon;
+        }
+        area.addView(content,new LinearLayout.LayoutParams(size,size));
+        area.setContentDescription(LauncherAdvanced.customLabel(this,app.pkg,app.label));
+        area.setOnClickListener(v->open(app));
+        area.setOnLongClickListener(v->{contextMenu(app);return true;});
+        return area;
+    }
+
+    private void renderDock(){
+        if(dockContent==null || config==null)return;
+        dockContent.removeAllViews();
+        ArrayList<LaunchEntry> items=new ArrayList<>();
+        for(String pkg:LauncherAdvanced.dock(this))
+            for(LaunchEntry entry:installed)if(entry.pkg.equals(pkg) && !hidden.contains(pkg)){
+                items.add(entry);break;
+            }
+        int pages=Math.max(1,(items.size()+3)/4);
+        dockPage=clamp(dockPage,0,pages-1);
+        Button left=button("‹");
+        left.setContentDescription(getString(R.string.previous_dock_page));
+        left.setTextSize(20);
+        left.setEnabled(dockPage>0);
+        left.setAlpha(dockPage>0?1f:0.20f);
+        left.setOnClickListener(v->{dockPage--;config.edit().putInt("dock_page",dockPage).apply();renderDock();});
+        dockContent.addView(left,new LinearLayout.LayoutParams(dp(25),dp(50)));
+        for(int side=0;side<2;side++){
+            LinearLayout panel=new LinearLayout(this);panel.setGravity(Gravity.CENTER);
+            for(int n=0;n<2;n++){
+                int index=dockPage*4+side*2+n;
+                if(index<items.size())panel.addView(dockIconTile(items.get(index)),
+                    new LinearLayout.LayoutParams(0,dp(54),1));
+                else panel.addView(new View(this),new LinearLayout.LayoutParams(0,dp(54),1));
+            }
+            dockContent.addView(panel,new LinearLayout.LayoutParams(0,dp(56),1));
+            if(side==0){
+                Button drawerButton=button("☷");
+                drawerButton.setTextSize(27);
+                drawerButton.setContentDescription(getString(R.string.open_drawer));
+                drawerButton.setOnClickListener(v->showDrawer());
+                drawerButton.setOnLongClickListener(v->{
+                    LauncherAdvanced.manageDock(this,installed,this::renderDock);return true;});
+                GradientDrawable icon=new GradientDrawable();
+                icon.setColor(ACCENT);icon.setCornerRadius(dp(26));
+                icon.setStroke(dp(2),0xFFCDA5FF);
+                drawerButton.setBackground(icon);
+                dockContent.addView(drawerButton,new LinearLayout.LayoutParams(dp(60),dp(54)));
+            }
+        }
+        Button right=button("›");
+        right.setContentDescription(getString(R.string.next_dock_page));
+        right.setTextSize(20);
+        right.setEnabled(dockPage+1<pages);
+        right.setAlpha(dockPage+1<pages?1f:0.20f);
+        right.setOnClickListener(v->{dockPage++;config.edit().putInt("dock_page",dockPage).apply();renderDock();});
+        dockContent.addView(right,new LinearLayout.LayoutParams(dp(25),dp(50)));
     }
 
     private void refreshApps(){
@@ -489,6 +593,8 @@ public final class HomeActivity extends Activity {
             for(LaunchEntry e:installed){
                 if(hidden.contains(e.pkg))continue;
                 if(!searching || e.label.toLowerCase(Locale.ROOT).contains(needle)
+                    || LauncherAdvanced.customLabel(this,e.pkg,e.label)
+                        .toLowerCase(Locale.ROOT).contains(needle)
                     || e.pkg.toLowerCase(Locale.ROOT).contains(needle))allHome.add(e);
             }
         }else{
@@ -520,6 +626,7 @@ public final class HomeActivity extends Activity {
         homeGrid.setHorizontalSpacing(dp(gridGap));
         homeGrid.setVerticalSpacing(dp(gridGap));
         gridAdapter.notifyDataSetChanged();
+        renderDock();
         count.setText(String.valueOf(allHome.size()));
         modeText.setText(getString(searching||!drawerMode?R.string.all_apps:R.string.pinned_apps));
     }
@@ -752,11 +859,18 @@ public final class HomeActivity extends Activity {
         if(e.pkg.startsWith("embedded:")){
             String[] actions={getString(R.string.open),
                 getString(isPinned?R.string.unpin:R.string.pin),
-                getString(R.string.hide_app),getString(R.string.add_to_folder)};
+                getString(R.string.hide_app),getString(R.string.add_to_folder),
+                getString(R.string.rename_app),
+                getString(LauncherAdvanced.dock(this).contains(e.pkg)?
+                    R.string.remove_from_dock:R.string.add_to_dock),
+                getString(R.string.icon_swipe_action)};
             new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
                 if(n==0)open(e);
                 else if(n==2)hideApp(e);
                 else if(n==3)LauncherFolders.addToFolder(this,e.pkg,this::showHomeApps);
+                else if(n==4)LauncherAdvanced.rename(this,e.pkg,e.label,this::showHomeApps);
+                else if(n==5)LauncherAdvanced.toggleDock(this,e,this::renderDock);
+                else if(n==6)LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);
                 else{
                     if(isPinned)pinned.remove(e.pkg);else pinned.add(e.pkg);
                     savePins();showHomeApps();
@@ -767,6 +881,10 @@ public final class HomeActivity extends Activity {
         String[] options={getString(R.string.open),
             getString(isPinned?R.string.unpin:R.string.pin),
             getString(R.string.hide_app),getString(R.string.add_to_folder),
+            getString(R.string.rename_app),
+            getString(LauncherAdvanced.dock(this).contains(e.pkg)?
+                R.string.remove_from_dock:R.string.add_to_dock),
+            getString(R.string.icon_swipe_action),
             getString(R.string.settings),getString(R.string.permissions)};
         new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
             switch(index){
@@ -777,10 +895,13 @@ public final class HomeActivity extends Activity {
                     savePins();showHomeApps();break;
                 case 2:hideApp(e);break;
                 case 3:LauncherFolders.addToFolder(this,e.pkg,this::showHomeApps);break;
-                case 4:
+                case 4:LauncherAdvanced.rename(this,e.pkg,e.label,this::showHomeApps);break;
+                case 5:LauncherAdvanced.toggleDock(this,e,this::renderDock);break;
+                case 6:LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);break;
+                case 7:
                     startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:"+e.pkg)));break;
-                case 5:
+                case 8:
                     Intent details=new Intent(this,MainActivity.class);
                     details.putExtra("searchPackage",e.pkg);
                     startActivity(details);
@@ -808,6 +929,9 @@ public final class HomeActivity extends Activity {
         find.setSingleLine(true);
         root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
         final int[] drawerTab={0};
+        LinkedHashMap<String,LinkedHashSet<String>> userGroups=
+            LauncherAdvanced.drawerGroups(this);
+        final ArrayList<String> groupNames=new ArrayList<>(userGroups.keySet());
         GridView grid=new GridView(this);
         grid.setNumColumns(drawerColumns);
         grid.setHorizontalSpacing(dp(gridGap));
@@ -835,7 +959,11 @@ public final class HomeActivity extends Activity {
                 if(hidden.contains(entry.pkg))continue;
                 if(drawerTab[0]==1 && !pinned.contains(entry.pkg))continue;
                 if(drawerTab[0]==2 && !entry.pkg.startsWith("embedded:"))continue;
+                if(drawerTab[0]>=3 && (drawerTab[0]-3>=groupNames.size() ||
+                    !userGroups.get(groupNames.get(drawerTab[0]-3)).contains(entry.pkg)))continue;
                 if(!query.isEmpty() && !entry.label.toLowerCase(Locale.ROOT).contains(query)
+                    && !LauncherAdvanced.customLabel(this,entry.pkg,entry.label)
+                        .toLowerCase(Locale.ROOT).contains(query)
                     && !entry.pkg.toLowerCase(Locale.ROOT).contains(query))continue;
                 matches.add(entry);
             }
@@ -843,17 +971,22 @@ public final class HomeActivity extends Activity {
             adapter.notifyDataSetChanged();
             grid.setSelection(0);
         };
+        HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
+        categoryScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout categories=new LinearLayout(this);
-        categories.setGravity(Gravity.CENTER);
-        int[] categoryLabels={R.string.drawer_tab_all,R.string.drawer_tab_favorites,
-            R.string.drawer_tab_dedsec};
-        Button[] categoryButtons=new Button[categoryLabels.length];
-        for(int index=0;index<categoryLabels.length;index++){
+        categories.setGravity(Gravity.CENTER_VERTICAL);
+        ArrayList<String> labels=new ArrayList<>();
+        labels.add(getString(R.string.drawer_tab_all));
+        labels.add(getString(R.string.drawer_tab_favorites));
+        labels.add(getString(R.string.drawer_tab_dedsec));
+        labels.addAll(groupNames);
+        final Button[] categoryButtons=new Button[labels.size()];
+        for(int index=0;index<labels.size();index++){
             final int target=index;
-            Button choice=button(getString(categoryLabels[index]));
-            choice.setTextSize(13);
+            Button choice=button(labels.get(index));
+            choice.setTextSize(12);
             categoryButtons[index]=choice;
-            LinearLayout.LayoutParams item=new LinearLayout.LayoutParams(0,dp(46),1);
+            LinearLayout.LayoutParams item=new LinearLayout.LayoutParams(dp(108),dp(46));
             if(index>0)item.leftMargin=dp(5);
             categories.addView(choice,item);
             choice.setOnClickListener(v->{
@@ -864,7 +997,8 @@ public final class HomeActivity extends Activity {
             });
             choice.setAlpha(index==0?1f:0.55f);
         }
-        root.addView(categories,new LinearLayout.LayoutParams(-1,dp(49)));
+        categoryScroll.addView(categories);
+        root.addView(categoryScroll,new LinearLayout.LayoutParams(-1,dp(50)));
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         Button close=button(getString(R.string.close));
         close.setOnClickListener(v->dialog.dismiss());
@@ -1071,6 +1205,22 @@ public final class HomeActivity extends Activity {
             }
         });
         body.addView(text(getString(R.string.layout_mode),18,true));
+        slider(body,R.string.dock_icon_size,28,56,dockIconSize,v->{
+            dockIconSize=v;
+            config.edit().putInt("dock_icon_size",v).apply();
+            renderDock();
+        });
+        Button dockApps=button(getString(R.string.manage_dock));
+        dockApps.setOnClickListener(v->LauncherAdvanced.manageDock(this,installed,this::renderDock));
+        body.addView(dockApps,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button orderDock=button(getString(R.string.reorder_dock));
+        orderDock.setOnClickListener(v->LauncherAdvanced.reorderDock(this,this::renderDock));
+        body.addView(orderDock,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button drawerGroups=button(getString(R.string.manage_drawer_groups));
+        drawerGroups.setOnClickListener(v->LauncherAdvanced.manageGroups(this,installed,()->{
+            if(drawer!=null && drawer.isShowing())drawer.dismiss();
+        }));
+        body.addView(drawerGroups,new LinearLayout.LayoutParams(-1,dp(48)));
         slider(body,R.string.drawer_columns,3,7,drawerColumns,v->{
             drawerColumns=v;config.edit().putInt("drawer_columns",v).apply();
         });
