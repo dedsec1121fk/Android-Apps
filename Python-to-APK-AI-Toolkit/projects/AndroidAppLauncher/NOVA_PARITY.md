@@ -18,9 +18,9 @@ Sources:
 | Per-icon swipe-up action | Launch chosen application / show drawer / application info | Implemented in v2.6; additional gesture types remain |
 | App drawer search, filter, sort, hidden apps | All, Favorites, DedSec and custom user tabs; 4 sorts | Implemented |
 | Custom drawer groups | User-named tabs with app membership | Implemented in v2.6; test pending |
-| Custom drawer folders | Tabs substitute for some use cases; folders inside drawer absent | Missing |
+| Custom drawer folders | Dedicated Folders tab reuses home folder membership | Implemented in v2.8 (shared folder model) |
 | User-selectable multi-page dock | Four shortcuts per page, up to 32, central drawer button | Implemented in v2.6; test pending |
-| Dock folder support | Folders exist on Home but not in dock | Missing |
+| Dock folder support | Add home folders as dock shortcuts and open their contents | Implemented in v2.8 |
 | Drag to arrange workspace icons | Reordering via dialogs, no free coordinate drag-and-drop | Missing |
 | Home widget hosting | OS widget picker, display and removal | Implemented |
 | Widget resizing | Three sizes in a horizontal widget strip | Partial; no arbitrary 2D placement |
@@ -28,7 +28,7 @@ Sources:
 | Global gestures | Swipe-up drawer, swipe-down configurable, page swipes | Partial; pinch/double-tap and custom mappings absent |
 | Folder appearance customization | Built-in folder editor; limited presentation | Partial |
 | Drawer/desktop transition effects | Stock Android layout/dialog animations | Missing advanced effects |
-| App shortcuts / Android Shortcuts API | Starts activities; deep app shortcuts not yet surfaced | Missing |
+| App shortcuts / Android Shortcuts API | Displays dynamic and manifest shortcuts when the default HOME app has host permission | Implemented in v2.8; installed-app support |
 | Dark/light theme scheduling | DedSec wallpaper/color settings; no full scheduled theme | Missing |
 | Layout backup/restore | JSON exported/imported via SAF for layout and settings | Implemented; widget IDs and local icon URI grants are not portable |
 | Google Discover/companion integrations | Android OEM and third-party companion restrictions | Not guaranteed or universally available |
