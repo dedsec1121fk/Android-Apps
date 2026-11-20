@@ -1,0 +1,115 @@
+package com.dedsec.applauncher;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Optional movable home grid with stable, sparse slot positions. */
+final class LauncherWorkspace {
+    private static final String KEY="workspace_slots";
+    static final int MAX_SLOTS=700,MAX_PAGES=8;
+    private LauncherWorkspace(){}
+
+    static LinkedHashMap<String,Integer> read(
+        SharedPreferences preferences,List<HomeActivity.LaunchEntry> favorites){
+        LinkedHashMap<String,Integer> result=new LinkedHashMap<>();
+        HashSet<Integer> occupied=new HashSet<>();
+        String raw=preferences.getString(KEY,"{}");
+        JSONObject record=null;
+        try{if(raw!=null && raw.length()<20000)record=new JSONObject(raw);}
+        catch(Exception ignored){}
+        for(HomeActivity.LaunchEntry item:favorites){
+            String pkg=item.pkg;
+            int slot=record==null?-1:record.optInt(pkg,-1);
+            if(slot>=0 && slot<MAX_SLOTS && occupied.add(slot)){
+                result.put(pkg,slot);
+            }
+        }
+        int next=0;
+        for(HomeActivity.LaunchEntry item:favorites){
+            if(result.containsKey(item.pkg))continue;
+            while(occupied.contains(next) && next<MAX_SLOTS-1)next++;
+            if(next>=MAX_SLOTS)break;
+            result.put(item.pkg,next);
+            occupied.add(next);
+            next++;
+        }
+        return result;
+    }
+    static void save(SharedPreferences preferences,Map<String,Integer> positions){
+        try{
+            JSONObject state=new JSONObject();
+            for(Map.Entry<String,Integer> row:positions.entrySet()){
+                String name=row.getKey();int slot=row.getValue();
+                if(name.matches("[a-zA-Z0-9._:-]{1,160}") &&
+                    slot>=0 && slot<MAX_SLOTS)state.put(name,slot);
+            }
+            preferences.edit().putString(KEY,state.toString()).apply();
+        }catch(Exception ignored){}
+    }
+    static int pageCount(SharedPreferences preferences,Map<String,Integer> positions,int perPage){
+        int max=0;
+        for(int index:positions.values())max=Math.max(index+1,max);
+        int needed=Math.max(1,(max+perPage-1)/perPage);
+        return Math.max(needed,Math.max(1,Math.min(MAX_PAGES,
+            preferences.getInt("workspace_pages",1))));
+    }
+    static ArrayList<HomeActivity.LaunchEntry> page(
+            Map<String,Integer> positions,List<HomeActivity.LaunchEntry> favorites,
+            int page,int perPage){
+        ArrayList<HomeActivity.LaunchEntry> result=new ArrayList<>();
+        LinkedHashMap<Integer,HomeActivity.LaunchEntry> at=new LinkedHashMap<>();
+        for(HomeActivity.LaunchEntry app:favorites){
+            Integer slot=positions.get(app.pkg);
+            if(slot!=null)at.put(slot,app);
+        }
+        int start=page*perPage;
+        for(int i=0;i<perPage;i++){
+            HomeActivity.LaunchEntry app=at.get(start+i);
+            result.add(app!=null?app:new HomeActivity.LaunchEntry(
+                "", "slot:"+(start+i),null,true));
+        }
+        return result;
+    }
+    static void move(SharedPreferences p,List<HomeActivity.LaunchEntry> favorites,
+                      String pkg,int absolute){
+        if(absolute<0 || absolute>=MAX_SLOTS)return;
+        LinkedHashMap<String,Integer> positions=read(p,favorites);
+        Integer from=positions.get(pkg);
+        if(from==null)return;
+        String displaced=null;
+        for(Map.Entry<String,Integer> entry:positions.entrySet()){
+            if(!entry.getKey().equals(pkg) && entry.getValue()==absolute){
+                displaced=entry.getKey();
+                break;
+            }
+        }
+        if(displaced!=null)positions.put(displaced,from);
+        positions.put(pkg,absolute);
+        save(p,positions);
+    }
+    static String safeBackup(String raw){
+        if(raw==null || raw.length()>20000)
+            throw new IllegalArgumentException("Invalid workspace data");
+        try{
+            JSONObject record=new JSONObject(raw);
+            if(record.length()>110)throw new IllegalArgumentException("Too many positions");
+            java.util.Iterator<String> names=record.keys();
+            HashSet<Integer> slots=new HashSet<>();
+            while(names.hasNext()){
+                String name=names.next();int slot=record.getInt(name);
+                if(!name.matches("[a-zA-Z0-9._:-]{1,160}") ||
+                    slot<0 || slot>=MAX_SLOTS || !slots.add(slot))
+                    throw new IllegalArgumentException("Invalid workspace position");
+            }
+        }catch(org.json.JSONException error){
+            throw new IllegalArgumentException("Invalid workspace JSON",error);
+        }
+        return raw;
+    }
+}
