@@ -366,6 +366,8 @@ def main():
             assert_visible("Open app drawer",timeout=18)
             tap("Open app drawer")
             assert_visible("DedSec tools",timeout=18)
+            tap("Folders",exact=True)
+            assert_visible("All apps",timeout=12)
             tap("DedSec tools",exact=True)
             target=None
             for attempt in range(12):
@@ -846,6 +848,16 @@ def main():
         def advanced_settings():
             launch(APP_LAUNCHER)
             assert_visible("Open app drawer")
+            sdk=int(adb("shell","getprop","ro.build.version.sdk").strip())
+            if sdk>=29:
+                adb("shell","cmd","role","add-role-holder","android.app.role.HOME",
+                    APP_LAUNCHER,timeout=15,check=False)
+                holders=adb("shell","cmd","role","get-role-holders",
+                    "android.app.role.HOME",timeout=15,check=False)
+                if APP_LAUNCHER not in holders:
+                    raise TestFailure("DedSec rejected as default Home: "+holders)
+                adb("shell","input","keyevent","KEYCODE_HOME")
+                assert_visible("Open app drawer",timeout=18)
             tap("Launcher settings")
             expected={"Show notification dots","Grant notification access in Android Settings",
                       "Icon size","Dock icon size","Manage dock shortcuts",
