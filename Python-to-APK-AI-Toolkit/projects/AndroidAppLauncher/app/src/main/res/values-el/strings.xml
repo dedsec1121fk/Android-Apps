@@ -168,4 +168,8 @@
 <string name="notification_privacy_note">Προαιρετικό: η πρόσβαση στις ειδοποιήσεις απαιτείται για να μετριούνται. Χρησιμοποιούνται μόνο πλήθη ανά εφαρμογή στη μνήμη, χωρίς ανάγνωση ή αποθήκευση περιεχομένου.</string>
 <string name="choose_app_icon">Επιλογή προσαρμοσμένου εικονιδίου</string>
 <string name="reset_app_icon">Επαναφορά αρχικού εικονιδίου</string>
+<string name="resize_widget">Αλλαγή μεγέθους widget</string>
+<string name="widget_size_small">Μικρό — 180 × 110</string>
+<string name="widget_size_medium">Μεσαίο — 250 × 135</string>
+<string name="widget_size_large">Μεγάλο — 320 × 220</string>
 </resources>
