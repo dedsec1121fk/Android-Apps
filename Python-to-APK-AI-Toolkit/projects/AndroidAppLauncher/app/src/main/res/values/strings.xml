@@ -172,4 +172,5 @@
 <string name="widget_size_small">Small — 180 × 110</string>
 <string name="widget_size_medium">Medium — 250 × 135</string>
 <string name="widget_size_large">Large — 320 × 220</string>
+<string name="drawer_tab_folders">Folders</string>
 </resources>
