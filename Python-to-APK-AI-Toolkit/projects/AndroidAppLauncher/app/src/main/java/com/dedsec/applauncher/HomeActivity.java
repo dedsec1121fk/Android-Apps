@@ -493,6 +493,7 @@ public final class HomeActivity extends Activity {
     }
     private void resetCustomIcon(LaunchEntry entry){
         config.edit().remove("custom_icon_"+entry.pkg).apply();
+        LauncherIconOverrides.clearCache();
         showHomeApps();
     }
 
@@ -1545,6 +1546,7 @@ public final class HomeActivity extends Activity {
                     getContentResolver().takePersistableUriPermission(uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     config.edit().putString("custom_icon_"+pendingIconPkg,uri.toString()).apply();
+                    LauncherIconOverrides.clearCache();
                     showHomeApps();
                 }catch(Exception error){
                     Toast.makeText(this,getString(R.string.error,error.getMessage()),
