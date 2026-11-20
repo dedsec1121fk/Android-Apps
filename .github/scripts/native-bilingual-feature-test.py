@@ -350,7 +350,7 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
@@ -842,6 +842,59 @@ def main():
             assert_visible("Continue manually",timeout=12)
             screenshot("ghost-accessibility-consent")
         case("Ghost-Mode exposes user-controlled ON/OFF and opt-in Accessibility",ghost_controls)
+    elif scope == "advanced":
+        def advanced_settings():
+            launch(APP_LAUNCHER)
+            assert_visible("Open app drawer")
+            tap("Launcher settings")
+            expected={"Show notification dots","Grant notification access in Android Settings",
+                      "Icon size","Dock icon size","Manage dock shortcuts",
+                      "Custom drawer tabs","Drawer columns",
+                      "Choose favorites","Add widget"}
+            visible=set()
+            for _ in range(38):
+                root,_=device_snapshot()
+                for name in expected-visible:
+                    if pick(root,name):visible.add(name)
+                if visible==expected:break
+                adb("shell","input","swipe","460","1190","460","945","330")
+                time.sleep(0.2)
+            missing=sorted(expected-visible)
+            if missing:raise TestFailure("Advanced settings absent: "+repr(missing))
+            screenshot("advanced-settings")
+            print("[EVIDENCE] All new dock, drawer, notification and widget controls visible",flush=True)
+        case("Advanced: Nova-style dock, drawer and notification settings are accessible",
+             advanced_settings)
+
+        def advanced_app_actions():
+            adb("shell","am","force-stop",APP_LAUNCHER,timeout=20,check=False)
+            launch(APP_LAUNCHER)
+            tap("Open app drawer")
+            tap("DedSec tools",exact=True)
+            target=None
+            for attempt in range(10):
+                root,_=device_snapshot()
+                target=pick(root,"ButSystem",exact=True)
+                if target:break
+                adb("shell","input","swipe","470","1180","470","610","300")
+                time.sleep(0.3)
+            if target is None:raise TestFailure("DedSec drawer missing ButSystem icon")
+            x,y,_=node_bounds(target)
+            adb("shell","input","swipe",str(x),str(y),str(x),str(y),"1050")
+            assert_visible("Rename app",timeout=15)
+            assert_visible("Icon swipe-up action",timeout=15)
+            assert_visible("Add to dock",timeout=15)
+            assert_visible("Choose custom app icon",timeout=15)
+            screenshot("advanced-icon-actions")
+        case("Advanced: original DedSec app has rename, swipe, custom icon and dock actions",
+             advanced_app_actions)
+
+        def notification_service():
+            manifests=adb("shell","dumpsys","package",APP_LAUNCHER,timeout=30,check=False)
+            if "LauncherNotificationDots" not in manifests:
+                raise TestFailure("Notification listener not declared in installed app")
+            print("[EVIDENCE] Optional notification listener declared in installed APK",flush=True)
+        case("Advanced: optional notification-dot listener is registered",notification_service)
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
@@ -901,7 +954,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home', 'layout', 'updates', 'modules', 'butsystem', 'offline' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'advanced', 'layout', 'updates', 'modules', 'butsystem', 'offline' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
