@@ -28,11 +28,10 @@ final class LauncherIconOverrides {
             BitmapFactory.Options options=new BitmapFactory.Options();
             options.inPreferredConfig=Bitmap.Config.ARGB_8888;
             int larger=Math.max(bounds.outWidth,bounds.outHeight);
+            options.inSampleSize=1;
             while(larger/options.inSampleSize>256 && options.inSampleSize<128){
-                if(options.inSampleSize==0)options.inSampleSize=1;
                 options.inSampleSize*=2;
             }
-            if(options.inSampleSize<=0)options.inSampleSize=1;
             try(InputStream stream=context.getContentResolver().openInputStream(resource)){
                 if(stream==null)return null;
                 Bitmap bitmap=BitmapFactory.decodeStream(stream,null,options);
