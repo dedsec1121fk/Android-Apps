@@ -173,4 +173,7 @@
 <string name="widget_size_medium">Medium — 250 × 135</string>
 <string name="widget_size_large">Large — 320 × 220</string>
 <string name="drawer_tab_folders">Folders</string>
+<string name="app_shortcuts">App shortcuts</string>
+<string name="no_app_shortcuts">No app shortcuts are available.</string>
+<string name="shortcuts_need_home">Set DedSec as the default Home app to access app shortcuts.</string>
 </resources>
