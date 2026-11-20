@@ -1,4 +1,14 @@
-# DedSec Launcher v2.6.0 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.7.0 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.7.0 — Further Nova-style customizable launcher features
+
+**English:** Adds optional Android notification dots (per-package counts only; opt-in notification listener permission), independently selectable image icons through Android's document picker, and three sizes for each hosted widget. Custom icon images are cached and stay local; SAF permission is required and is not portable in layout backup. Original built-in app sources and the offline website and Survival snapshots remain bundled. v2.6 features include multi-page dock, user-made drawer tabs, app rename and custom swipe actions. Does not use Nova Launcher source code, its assets, or proprietary branding.
+
+**Ελληνικά:** Προστέθηκαν προαιρετικές κουκκίδες ειδοποιήσεων (μόνο πλήθος ανά εφαρμογή και με ρητή άδεια Android), επιλογή εικόνας ως ξεχωριστού εικονιδίου εφαρμογής και τρία μεγέθη ανά widget. Οι εικόνες παραμένουν τοπικές, χωρίς αποστολή δεδομένων, και δεν μεταφέρονται αυτομάτως σε άλλη συσκευή μέσω αντιγράφου διάταξης. Παραμένουν όλες οι ενσωματωμένες εφαρμογές και τα offline έργα.
+
+**Important parity status:** Unlike Nova, DedSec does not yet support arbitrary 2D home placements, freely resizable draggable widgets, full Android deep shortcut hosting, or every gesture/transition and OEM integration. Device and Android version can restrict badges and navigation.
+
+
 
 ## v2.6.0 — Advanced home and app-drawer organization
 
