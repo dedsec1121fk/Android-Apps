@@ -84,6 +84,10 @@ final class LauncherAdvanced {
         ArrayList<HomeActivity.LaunchEntry> available=new ArrayList<>();
         for(HomeActivity.LaunchEntry entry:apps)
             if(!entry.pkg.startsWith("folder:"))available.add(entry);
+        for(String name:LauncherFolders.read(a).keySet()){
+            available.add(new HomeActivity.LaunchEntry(name,"folder:"+name,
+                a.getDrawable(android.R.drawable.ic_menu_agenda)));
+        }
         LinkedHashSet<String> previous=dock(a);
         String[] names=new String[available.size()];
         boolean[] checked=new boolean[available.size()];
