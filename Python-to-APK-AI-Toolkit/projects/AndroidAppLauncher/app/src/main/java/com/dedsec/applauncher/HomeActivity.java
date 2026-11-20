@@ -1417,6 +1417,10 @@ public final class HomeActivity extends Activity {
 
     private void showSettings(){
         ScrollView scroller=new ScrollView(this);
+        final TextView appearanceAnchor=text(getString(R.string.appearance_section),18,true);
+        final TextView layoutAnchor=text(getString(R.string.layout_mode),18,true);
+        final TextView wallpaperAnchor=text(getString(R.string.wallpapers),18,true);
+        final TextView backupAnchor=text(getString(R.string.layout_backup),18,true);
         LinearLayout body=new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18),dp(14),dp(18),dp(14));
@@ -1433,7 +1437,7 @@ public final class HomeActivity extends Activity {
         Button systemHome=button(getString(R.string.open_home_settings));
         systemHome.setOnClickListener(v->startHomeSettings());
         body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
-        body.addView(text(getString(R.string.appearance_section),18,true));
+        body.addView(appearanceAnchor);
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
             notificationDots=enabled;
             config.edit().putBoolean("show_notification_dots",enabled).apply();
@@ -1493,7 +1497,7 @@ public final class HomeActivity extends Activity {
                 search.setVisibility(on?View.VISIBLE:View.GONE);
             }
         });
-        body.addView(text(getString(R.string.layout_mode),18,true));
+        body.addView(layoutAnchor);
         slider(body,R.string.dock_icon_size,28,56,dockIconSize,v->{
             dockIconSize=v;
             config.edit().putInt("dock_icon_size",v).apply();
@@ -1588,7 +1592,7 @@ public final class HomeActivity extends Activity {
         hiddenApps.setOnClickListener(v->manageHiddenApps());
         body.addView(hiddenApps,new LinearLayout.LayoutParams(-1,dp(49)));
 
-        body.addView(text(getString(R.string.wallpapers),18,true));
+        body.addView(wallpaperAnchor);
         Button dark=button(getString(R.string.wallpaper_dark));
         dark.setOnClickListener(v->applyWallpaper(0));
         body.addView(dark,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -1603,7 +1607,7 @@ public final class HomeActivity extends Activity {
             recreate();
         });
         body.addView(language,new LinearLayout.LayoutParams(-1,dp(48)));
-        body.addView(text(getString(R.string.layout_backup),18,true));
+        body.addView(backupAnchor);
         TextView backupNote=text(getString(R.string.layout_backup_note),12,false);
         backupNote.setTextColor(HINT);
         body.addView(backupNote);
@@ -1615,9 +1619,38 @@ public final class HomeActivity extends Activity {
         body.addView(importLayout,new LinearLayout.LayoutParams(-1,dp(48)));
         addUpdateSettings(body);
         body.addView(text(getString(R.string.privacy_note),12,false));
+        body.setFocusableInTouchMode(true);
+        body.requestFocus();
         scroller.addView(body);
-        new AlertDialog.Builder(this).setView(scroller)
+        LinearLayout wrapper=new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setBackgroundColor(BG);
+        HorizontalScrollView quickLinks=new HorizontalScrollView(this);
+        quickLinks.setHorizontalScrollBarEnabled(false);
+        LinearLayout links=new LinearLayout(this);
+        links.setGravity(Gravity.CENTER_VERTICAL);
+        int[] names={R.string.settings_jump_home,R.string.settings_jump_appearance,
+            R.string.settings_jump_dock,R.string.settings_jump_wallpaper,
+            R.string.settings_jump_backup};
+        View[] destinations={null,appearanceAnchor,layoutAnchor,wallpaperAnchor,backupAnchor};
+        for(int index=0;index<names.length;index++){
+            final View section=destinations[index];
+            Button shortcut=button(getString(names[index]));
+            shortcut.setTextSize(12);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(126),dp(48));
+            params.leftMargin=dp(4);
+            links.addView(shortcut,params);
+            shortcut.setOnClickListener(v->scroller.post(()->{
+                int top=section==null?0:section.getTop();
+                scroller.smoothScrollTo(0,top);
+            }));
+        }
+        quickLinks.addView(links);
+        wrapper.addView(quickLinks,new LinearLayout.LayoutParams(-1,dp(53)));
+        wrapper.addView(scroller,new LinearLayout.LayoutParams(-1,0,1));
+        new AlertDialog.Builder(this).setView(wrapper)
             .setPositiveButton(R.string.close,null).show();
+        scroller.post(()->scroller.scrollTo(0,0));
     }
 
     private void addUpdateSettings(LinearLayout body){
