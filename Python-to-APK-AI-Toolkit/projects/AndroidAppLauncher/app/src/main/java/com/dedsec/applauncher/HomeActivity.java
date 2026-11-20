@@ -443,7 +443,7 @@ public final class HomeActivity extends Activity {
             TextView empty=text("＋",22,false);
             empty.setTextColor(0x446C5988);
             empty.setGravity(Gravity.CENTER);
-            tile.addView(empty,new LinearLayout.LayoutParams(-1,-1));
+            tile.addView(empty,new LinearLayout.LayoutParams(-1,dp(48)));
             tile.setContentDescription(getString(R.string.empty_workspace_slot));
             acceptHomeDrop(tile,localSlot);
             return tile;
@@ -1016,8 +1016,6 @@ public final class HomeActivity extends Activity {
             pinned.add(app.pkg);
             savePins();
         }
-        LinkedHashSet<String> current=new LinkedHashSet<>();
-        for(String pkg:pinned)current.add(pkg);
         if(!freeLayout){
             freeLayout=true;
             config.edit().putBoolean("free_layout",true).apply();
@@ -1102,9 +1100,10 @@ public final class HomeActivity extends Activity {
             String[] folderActions={getString(R.string.open),
                 getString(LauncherAdvanced.dock(this).contains(e.pkg)?
                     R.string.remove_from_dock:R.string.add_to_dock),
-                getString(R.string.edit_group_members)};
+                getString(R.string.edit_group_members),getString(R.string.place_on_home)};
             new AlertDialog.Builder(this).setTitle(e.label).setItems(folderActions,(d,index)->{
-                if(index==0||index==2)
+                if(index==3)placeOnWorkspace(e);
+                else if(index==0||index==2)
                     LauncherFolders.show(this,e.pkg.substring(7),installed,this::open,
                         this::showHomeApps);
                 else LauncherAdvanced.toggleDock(this,e,this::renderDock);
@@ -1524,6 +1523,7 @@ public final class HomeActivity extends Activity {
             dockVisible=on;config.edit().putBoolean("show_dock",on).apply();
             if(dockView!=null)dockView.setVisibility(on?View.VISIBLE:View.GONE);
         });
+        body.addView(text(getString(R.string.free_workspace_note),12,false));
         toggle(body,R.string.free_workspace,freeLayout,on->{
             freeLayout=on;
             config.edit().putBoolean("free_layout",on).apply();
