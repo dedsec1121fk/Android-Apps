@@ -1,0 +1,266 @@
+package com.dedsec.applauncher;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.text.TextUtils;
+import android.widget.EditText;
+import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+
+/** Portable, local-only launcher layout enhancements. No privileged APIs. */
+final class LauncherAdvanced {
+    static final String PREF="launcher";
+    private static final String GROUPS="drawer_groups", DOCK="dock_apps";
+    private static final int MAX_GROUPS=12, MAX_MEMBERS=180, MAX_DOCK=32;
+    private LauncherAdvanced(){}
+
+    static SharedPreferences prefs(Context c){
+        return c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+    }
+    static String customLabel(Context c,String key,String original){
+        String edited=prefs(c).getString("label_"+key,"");
+        return edited==null||edited.isEmpty()?original:edited;
+    }
+    static String customIcon(Context c,String key){
+        return prefs(c).getString("custom_icon_"+key,"");
+    }
+    static void rename(Activity a,String pkg,String current,Runnable refresh){
+        EditText value=new EditText(a);
+        value.setSingleLine(true);
+        value.setText(customLabel(a,pkg,current));
+        value.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(a).setTitle(R.string.rename_app)
+            .setMessage(R.string.rename_app_note).setView(value)
+            .setPositiveButton(R.string.save,(dialog,button)->{
+                String name=value.getText().toString().trim();
+                if(name.length()>44){
+                    Toast.makeText(a,R.string.invalid_app_name,Toast.LENGTH_LONG).show();
+                    return;
+                }
+                prefs(a).edit().putString("label_"+pkg,name).apply();
+                refresh.run();
+            })
+            .setNeutralButton(R.string.reset,(dialog,button)->{
+                prefs(a).edit().remove("label_"+pkg).apply();
+                refresh.run();
+            })
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    static LinkedHashSet<String> dock(Context c){
+        LinkedHashSet<String> entries=new LinkedHashSet<>();
+        String stored=prefs(c).getString(DOCK,"");
+        if(stored==null||stored.length()>6500)return entries;
+        for(String pkg:stored.split("\\|")){
+            if(entries.size()>=MAX_DOCK)break;
+            if(pkg.matches("[a-zA-Z0-9._:-]{1,160}"))entries.add(pkg);
+        }
+        return entries;
+    }
+    static void saveDock(Context c,LinkedHashSet<String> apps){
+        if(apps.size()>MAX_DOCK)throw new IllegalArgumentException("Too many dock apps");
+        prefs(c).edit().putString(DOCK,TextUtils.join("|",apps)).apply();
+    }
+    static void toggleDock(Activity a,HomeActivity.LaunchEntry entry,Runnable update){
+        LinkedHashSet<String> saved=dock(a);
+        if(!saved.remove(entry.pkg)){
+            if(saved.size()>=MAX_DOCK){
+                Toast.makeText(a,R.string.dock_limit,Toast.LENGTH_LONG).show();return;
+            }
+            saved.add(entry.pkg);
+        }
+        saveDock(a,saved);update.run();
+    }
+    static void manageDock(Activity a,List<HomeActivity.LaunchEntry> apps,Runnable update){
+        ArrayList<HomeActivity.LaunchEntry> available=new ArrayList<>();
+        for(HomeActivity.LaunchEntry entry:apps)
+            if(!entry.pkg.startsWith("folder:"))available.add(entry);
+        LinkedHashSet<String> previous=dock(a);
+        String[] names=new String[available.size()];
+        boolean[] checked=new boolean[available.size()];
+        for(int i=0;i<names.length;i++){
+            names[i]=customLabel(a,available.get(i).pkg,available.get(i).label);
+            checked[i]=previous.contains(available.get(i).pkg);
+        }
+        LinkedHashSet<String> selection=new LinkedHashSet<>(previous);
+        new AlertDialog.Builder(a).setTitle(R.string.manage_dock)
+            .setMultiChoiceItems(names,checked,(dialog,index,on)->{
+                String pkg=available.get(index).pkg;
+                if(on)selection.add(pkg);else selection.remove(pkg);
+            })
+            .setPositiveButton(R.string.save,(dialog,index)->{
+                if(selection.size()>MAX_DOCK){
+                    Toast.makeText(a,R.string.dock_limit,Toast.LENGTH_LONG).show();return;
+                }
+                saveDock(a,selection);update.run();
+            })
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    static void reorderDock(Activity a,Runnable update){
+        ArrayList<String> values=new ArrayList<>(dock(a));
+        if(values.size()<2)return;
+        String[] list=values.toArray(new String[0]);
+        new AlertDialog.Builder(a).setTitle(R.string.reorder_dock)
+            .setItems(list,(dialog,index)->{
+                new AlertDialog.Builder(a).setItems(new String[]{
+                    a.getString(R.string.move_earlier),a.getString(R.string.move_later)
+                },(d,n)->{
+                    int newIndex=index+(n==0?-1:1);
+                    if(newIndex<0 || newIndex>=values.size())return;
+                    Collections.swap(values,index,newIndex);
+                    saveDock(a,new LinkedHashSet<>(values));
+                    update.run();reorderDock(a,update);
+                }).show();
+            }).setNegativeButton(R.string.close,null).show();
+    }
+
+    static LinkedHashMap<String,LinkedHashSet<String>> drawerGroups(Context c){
+        LinkedHashMap<String,LinkedHashSet<String>> result=new LinkedHashMap<>();
+        String raw=prefs(c).getString(GROUPS,"{}");
+        if(raw==null || raw.length()>36000)return result;
+        try{
+            JSONObject all=new JSONObject(raw);
+            java.util.Iterator<String> names=all.keys();
+            while(names.hasNext()&&result.size()<MAX_GROUPS){
+                String name=names.next();
+                if(name.isBlank()||name.length()>32)continue;
+                JSONArray members=all.optJSONArray(name);
+                if(members==null)continue;
+                LinkedHashSet<String> keys=new LinkedHashSet<>();
+                for(int index=0;index<members.length()&&keys.size()<MAX_MEMBERS;index++){
+                    String key=members.optString(index,"");
+                    if(key.matches("[a-zA-Z0-9._:-]{1,160}"))keys.add(key);
+                }
+                result.put(name,keys);
+            }
+        }catch(Exception ignored){}
+        return result;
+    }
+    static void saveGroups(Context c,Map<String,LinkedHashSet<String>> groups){
+        try{
+            JSONObject object=new JSONObject();
+            if(groups.size()>MAX_GROUPS)throw new IllegalArgumentException("Group limit");
+            for(Map.Entry<String,LinkedHashSet<String>> group:groups.entrySet()){
+                String name=group.getKey();
+                if(name.length()>32 || name.isBlank())throw new IllegalArgumentException("Invalid group name");
+                if(group.getValue().size()>MAX_MEMBERS)throw new IllegalArgumentException("Too many apps");
+                JSONArray members=new JSONArray();
+                for(String pkg:group.getValue())members.put(pkg);
+                object.put(name,members);
+            }
+            String result=object.toString();
+            if(result.length()>36000)throw new IllegalArgumentException("Group storage full");
+            prefs(c).edit().putString(GROUPS,result).apply();
+        }catch(Exception error){
+            Toast.makeText(c,error.getMessage(),Toast.LENGTH_LONG).show();
+        }
+    }
+    static void manageGroups(Activity a,List<HomeActivity.LaunchEntry> apps,Runnable updated){
+        LinkedHashMap<String,LinkedHashSet<String>> groups=drawerGroups(a);
+        ArrayList<String> names=new ArrayList<>(groups.keySet());
+        names.add(a.getString(R.string.new_drawer_group));
+        new AlertDialog.Builder(a).setTitle(R.string.manage_drawer_groups)
+            .setItems(names.toArray(new String[0]),(d,index)->{
+                if(index==names.size()-1)createGroup(a,apps,updated);
+                else editGroup(a,names.get(index),apps,updated);
+            }).setNegativeButton(R.string.close,null).show();
+    }
+    private static void createGroup(Activity a,List<HomeActivity.LaunchEntry> apps,Runnable updated){
+        if(drawerGroups(a).size()>=MAX_GROUPS){
+            Toast.makeText(a,R.string.drawer_group_limit,Toast.LENGTH_LONG).show();return;
+        }
+        EditText input=new EditText(a);
+        input.setSingleLine(true);
+        input.setHint(R.string.group_name);
+        new AlertDialog.Builder(a).setTitle(R.string.new_drawer_group)
+            .setView(input).setPositiveButton(R.string.continue_action,(d,which)->{
+                String name=input.getText().toString().trim();
+                if(name.isEmpty() || name.length()>32 || name.contains("|") ||
+                    drawerGroups(a).containsKey(name)){
+                    Toast.makeText(a,R.string.invalid_group_name,Toast.LENGTH_LONG).show();
+                    return;
+                }
+                LinkedHashMap<String,LinkedHashSet<String>> groups=drawerGroups(a);
+                groups.put(name,new LinkedHashSet<>());
+                saveGroups(a,groups);
+                editMembers(a,name,apps,updated);
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private static void editGroup(Activity a,String name,List<HomeActivity.LaunchEntry> apps,Runnable updated){
+        new AlertDialog.Builder(a).setTitle(name)
+            .setItems(new String[]{a.getString(R.string.edit_group_members),
+                    a.getString(R.string.rename_group),a.getString(R.string.delete_group)},(dialog,index)->{
+                if(index==0)editMembers(a,name,apps,updated);
+                else if(index==1){
+                    EditText value=new EditText(a);value.setText(name);
+                    new AlertDialog.Builder(a).setTitle(R.string.rename_group).setView(value)
+                        .setPositiveButton(R.string.save,(d,i)->{
+                            String newName=value.getText().toString().trim();
+                            LinkedHashMap<String,LinkedHashSet<String>> entries=drawerGroups(a);
+                            if(newName.isBlank()||newName.length()>32||entries.containsKey(newName)){
+                                Toast.makeText(a,R.string.invalid_group_name,Toast.LENGTH_LONG).show();return;
+                            }
+                            LinkedHashSet<String> original=entries.remove(name);
+                            if(original!=null)entries.put(newName,original);
+                            saveGroups(a,entries);updated.run();
+                        }).setNegativeButton(android.R.string.cancel,null).show();
+                }else new AlertDialog.Builder(a).setTitle(R.string.delete_group)
+                    .setMessage(name)
+                    .setPositiveButton(R.string.delete_group,(d,i)->{
+                        LinkedHashMap<String,LinkedHashSet<String>> entries=drawerGroups(a);
+                        entries.remove(name);saveGroups(a,entries);updated.run();
+                    }).setNegativeButton(android.R.string.cancel,null).show();
+            }).show();
+    }
+    private static void editMembers(Activity a,String name,List<HomeActivity.LaunchEntry> apps,Runnable updated){
+        LinkedHashSet<String> chosen=new LinkedHashSet<>(drawerGroups(a).getOrDefault(name,new LinkedHashSet<>()));
+        String[] labels=new String[apps.size()];boolean[] marked=new boolean[apps.size()];
+        for(int i=0;i<apps.size();i++){
+            HomeActivity.LaunchEntry entry=apps.get(i);
+            labels[i]=customLabel(a,entry.pkg,entry.label);
+            marked[i]=chosen.contains(entry.pkg);
+        }
+        new AlertDialog.Builder(a).setTitle(name)
+            .setMultiChoiceItems(labels,marked,(d,i,on)->{
+                String id=apps.get(i).pkg;
+                if(on)chosen.add(id);else chosen.remove(id);
+            })
+            .setPositiveButton(R.string.save,(d,i)->{
+                if(chosen.size()>MAX_MEMBERS){
+                    Toast.makeText(a,R.string.drawer_group_limit,Toast.LENGTH_LONG).show();return;
+                }
+                LinkedHashMap<String,LinkedHashSet<String>> all=drawerGroups(a);
+                all.put(name,chosen);
+                saveGroups(a,all);updated.run();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    static void setIconSwipe(Activity a,HomeActivity.LaunchEntry entry,
+                  List<HomeActivity.LaunchEntry> all,Runnable updated){
+        ArrayList<String> titles=new ArrayList<>();
+        ArrayList<String> ids=new ArrayList<>();
+        titles.add(a.getString(R.string.icon_swipe_none));ids.add("");
+        titles.add(a.getString(R.string.icon_swipe_info));ids.add("@info");
+        titles.add(a.getString(R.string.icon_swipe_drawer));ids.add("@drawer");
+        for(HomeActivity.LaunchEntry item:all){
+            if(!item.pkg.equals(entry.pkg)){
+                titles.add(a.getString(R.string.icon_swipe_launch)+" "+customLabel(a,item.pkg,item.label));
+                ids.add(item.pkg);
+            }
+        }
+        new AlertDialog.Builder(a).setTitle(R.string.icon_swipe_action)
+            .setItems(titles.toArray(new String[0]),(d,i)->{
+                prefs(a).edit().putString("swipe_"+entry.pkg,ids.get(i)).apply();
+                updated.run();
+            }).setNegativeButton(R.string.close,null).show();
+    }
+    static String swipe(Context a,String pkg){return prefs(a).getString("swipe_"+pkg,"");}
+}
