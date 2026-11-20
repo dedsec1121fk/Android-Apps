@@ -52,6 +52,7 @@ final class LauncherLayoutTransfer {
                 j.put("drawer",p.getBoolean("drawer",true));
                 j.put("drawer_columns",bounded(p.getInt("drawer_columns",4),3,7,"drawer columns"));
                 j.put("show_dock",p.getBoolean("show_dock",true));
+                j.put("show_notification_dots",p.getBoolean("show_notification_dots",false));
                 j.put("dock_apps",safeDock(p.getString("dock_apps","")));
                 j.put("dock_icon_size",bounded(p.getInt("dock_icon_size",42),28,56,"dock icons"));
                 j.put("drawer_groups",safeGroups(p.getString("drawer_groups","{}")));
@@ -106,6 +107,7 @@ final class LauncherLayoutTransfer {
                 boolean drawer=j.getBoolean("drawer");
                 int drawerColumns=bounded(j.optInt("drawer_columns",columns),3,7,"drawer columns");
                 boolean showDock=j.optBoolean("show_dock",true);
+                boolean notificationDots=j.optBoolean("show_notification_dots",false);
                 String dockApps=safeDock(j.optString("dock_apps",""));
                 int dockIcons=bounded(j.optInt("dock_icon_size",42),28,56,"dock icon size");
                 String drawerGroups=safeGroups(j.optString("drawer_groups","{}"));
@@ -131,6 +133,7 @@ final class LauncherLayoutTransfer {
                     .putInt("columns",columns).putInt("rows",rows)
                     .putInt("text",size).putInt("wallpaper",wall)
                     .putBoolean("drawer",drawer).putString("pinned",pinned)
+                    .putBoolean("show_notification_dots",notificationDots)
                     .putString("dock_apps",dockApps).putInt("dock_icon_size",dockIcons)
                     .putString("drawer_groups",drawerGroups)
                     .putInt("drawer_columns",drawerColumns).putBoolean("show_dock",showDock)
