@@ -1,4 +1,14 @@
-# DedSec Launcher v2.7.0 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.8.0 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.8.0 — Drawer folders, folder shortcuts in dock and Android deep shortcuts
+
+**English:** Home folders now appear in a dedicated Folders drawer tab and can be pinned to the multi-page dock. Third-party installed apps expose Android manifest/dynamic shortcuts through their long-press menu (only after the user sets DedSec as the default Home app and the OS grants shortcut-host access). This update preserves the v2.7 per-app icon overrides, opt-in notification dots and widget-size controls. Folder labels, drawer tab names and actions are bilingual.
+
+**Ελληνικά:** Οι φάκελοι αρχικής οθόνης εμφανίζονται και σε ξεχωριστή καρτέλα «Φάκελοι» του συρταριού και μπορούν να προστεθούν στο πολυσέλιδο dock. Οι εγκατεστημένες εφαρμογές προσφέρουν συντομεύσεις Android από το παρατεταμένο πάτημα, εφόσον ο DedSec είναι ο προεπιλεγμένος launcher και το Android επιτρέπει πρόσβαση στις συντομεύσεις. Διατηρούνται οι εξατομικευμένες εικόνες, οι προαιρετικές ενδείξεις ειδοποιήσεων και το μέγεθος των widgets.
+
+**Parity:** Still not equivalent to every Nova feature, especially freely draggable widgets, arbitrary workspace positioning, all gestures/animations, third-party feeds and OEM integrations.
+
+
 
 ## v2.7.0 — Further Nova-style customizable launcher features
 
