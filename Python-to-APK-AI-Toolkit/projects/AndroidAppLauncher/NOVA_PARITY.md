@@ -21,7 +21,7 @@ Sources:
 | Custom drawer folders | Dedicated Folders tab reuses home folder membership | Implemented in v2.8 (shared folder model) |
 | User-selectable multi-page dock | Four shortcuts per page, up to 32, central drawer button | Implemented in v2.6; test pending |
 | Dock folder support | Add home folders as dock shortcuts and open their contents | Implemented in v2.8 |
-| Drag to arrange workspace icons | Reordering via dialogs, no free coordinate drag-and-drop | Missing |
+| Drag to arrange workspace icons | Optional sparse free grid with drag/drop and page/row/column placement | Implemented in v2.9, device-test pending |
 | Home widget hosting | OS widget picker, display and removal | Implemented |
 | Widget resizing | Three sizes in a horizontal widget strip | Partial; no arbitrary 2D placement |
 | Notification badges/dots | Optional NotificationListenerService; package-level counts only | Implemented in v2.7; Android notification access required |
@@ -38,7 +38,7 @@ Sources:
 ## Acceptance criteria for claiming full parity
 
 - Core interactions must work from real user input, not just saved preferences or buttons in a list.
-- Icon and widget drag-and-drop with collision handling, folder merging, and independent pages.
+- Icon drag/drop and page moves need device QA; complete free-position widget hosting and folder merging remain.
 - Notification access and custom icons must have sensible opt-in and reversible controls.
 - No crashes, ANRs or state loss over repeated HOME/Back and process recreation.
 - Android 8 and 16 emulator smoke and real-device checks on Samsung (particularly One UI navigation).
