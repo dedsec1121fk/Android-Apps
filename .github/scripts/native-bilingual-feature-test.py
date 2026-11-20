@@ -357,22 +357,29 @@ def main():
 
     if scope in ("modules","butsystem"):
         def open_module(label: str) -> None:
-            # Launch the exported HOME Activity *without force-stop*: modules'
-            # background servers must coexist within one Linux/Python process.
+            # v2.5 uses a category-filtered app drawer, not one giant
+            # scrollable Home favorites grid. Keep all background services
+            # in the same process by returning Home without force-stop.
             out=adb("shell","am","start","-W","-n",APP_LAUNCHER+"/.HomeActivity")
             if "Status: ok" not in out:
                 raise TestFailure("Could not return to built-in Home: "+out[-300:])
-            assert_visible("Choose favorites",timeout=18)
+            assert_visible("Open app drawer",timeout=18)
+            tap("Open app drawer")
+            assert_visible("DedSec tools",timeout=18)
+            tap("DedSec tools",exact=True)
             target=None
             for attempt in range(12):
                 root,_=device_snapshot()
-                target=pick(root,label)
+                target=pick(root,label,exact=True)
                 if target:break
-                adb("shell","input","swipe","470","1200","470","625","250")
-                time.sleep(0.3)
-            if target is None:raise TestFailure("Missing integrated module: "+label)
+                adb("shell","input","swipe","470","1120","470","540","260")
+                time.sleep(0.35)
+            if target is None:
+                screenshot("missing-drawer-module-"+re.sub(r"[^a-z0-9]+","-",label.lower()))
+                raise TestFailure("Missing integrated module from DedSec drawer: "+label)
             x,y,_=node_bounds(target)
             adb("shell","input","tap",str(x),str(y))
+            time.sleep(0.5)
 
         def settle_module(title: str,comp: str,markers:list[str],timeout=40) -> str:
             deadline=time.monotonic()+timeout
