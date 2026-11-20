@@ -59,6 +59,10 @@ final class LauncherLayoutTransfer {
                 j.put("custom_labels",safeMappings(exportMappings(p,"label_"),false));
                 j.put("icon_swipes",safeMappings(exportMappings(p,"swipe_"),true));
                 j.put("compact_home",p.getBoolean("compact_home",false));
+                j.put("free_layout",p.getBoolean("free_layout",false));
+                j.put("workspace_pages",bounded(p.getInt("workspace_pages",1),1,8,"workspace pages"));
+                j.put("workspace_slots",LauncherWorkspace.safeBackup(
+                    p.getString("workspace_slots","{}")));
                 j.put("drawer_sort",bounded(p.getInt("drawer_sort",0),0,3,"drawer sort"));
                 j.put("label_tint",bounded(p.getInt("label_tint",0),0,3,"label color"));
                 j.put("wallpaper_dim",bounded(p.getInt("wallpaper_dim",52),0,85,"wallpaper dim"));
@@ -114,6 +118,10 @@ final class LauncherLayoutTransfer {
                 JSONObject customLabels=safeMappings(j.optJSONObject("custom_labels"),false);
                 JSONObject swipes=safeMappings(j.optJSONObject("icon_swipes"),true);
                 boolean compactHome=j.optBoolean("compact_home",false);
+                boolean freeLayout=j.optBoolean("free_layout",false);
+                int workspacePages=bounded(j.optInt("workspace_pages",1),1,8,"workspace pages");
+                String workspaceSlots=LauncherWorkspace.safeBackup(
+                    j.optString("workspace_slots","{}"));
                 int drawerSort=bounded(j.optInt("drawer_sort",0),0,3,"drawer sort");
                 int tint=bounded(j.optInt("label_tint",0),0,3,"label color");
                 int dim=bounded(j.optInt("wallpaper_dim",52),0,85,"wallpaper dim");
@@ -138,6 +146,9 @@ final class LauncherLayoutTransfer {
                     .putString("drawer_groups",drawerGroups)
                     .putInt("drawer_columns",drawerColumns).putBoolean("show_dock",showDock)
                     .putBoolean("compact_home",compactHome)
+                    .putBoolean("free_layout",freeLayout)
+                    .putInt("workspace_pages",workspacePages)
+                    .putString("workspace_slots",workspaceSlots)
                     .putInt("drawer_sort",drawerSort).putInt("label_tint",tint)
                     .putInt("wallpaper_dim",dim).putInt("swipe_down_action",swipe)
                     .putString("icon_pack",iconPack).putString("folders",folders)
