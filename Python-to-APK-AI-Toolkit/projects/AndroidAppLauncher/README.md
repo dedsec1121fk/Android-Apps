@@ -1,4 +1,14 @@
-# DedSec Launcher v2.8.0 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.9.0 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.9.0 — Free-position workspace and persistent Settings navigation
+
+**English:** New optional sparse home grid assigns saved row/column slots to icons and folders. Long-press and drag a home icon to an empty or occupied cell (occupied cells swap); from an app's drawer menu, choose **Place on home grid** to select page, row and column. Additional blank home pages and reset controls are provided. Grid positions and settings are included in validated JSON backup. Original sequential favorites layout remains the default. Persistent Settings navigation buttons jump directly to Default Home, Appearance, Dock & drawer, Wallpaper and Backups; opening Settings resets scroll to the beginning.
+
+**Ελληνικά:** Προστέθηκε προαιρετική ελεύθερη διάταξη αρχικής με αποθηκευμένες θέσεις εικονιδίων και φακέλων ανά σελίδα, γραμμή και στήλη. Με παρατεταμένο πάτημα ένα εικονίδιο μπορεί να μετακινηθεί σε κενό ή κατειλημμένο κελί. Από το συρτάρι παρέχεται η ενέργεια «Τοποθέτηση στην αρχική» για επιλογή ακριβούς θέσης. Υπάρχει προσθήκη κενών σελίδων και επαναφορά διάταξης. Οι νέες θέσεις συμπεριλαμβάνονται στα αντίγραφα JSON. Οι Ρυθμίσεις διαθέτουν μόνιμες συντομεύσεις ενότητας και ανοίγουν στην κορυφή.
+
+**Remaining differences from Nova:** The free grid supports home app icons and folders; unrestricted widget positioning/resizing anywhere on the same 2D canvas, deep gesture profiles and all proprietary animations/integrations still require additional work. Not every Nova feature can be replicated by a third-party launcher on all OEM Android versions.
+
+
 
 ## v2.8.0 — Drawer folders, folder shortcuts in dock and Android deep shortcuts
 
