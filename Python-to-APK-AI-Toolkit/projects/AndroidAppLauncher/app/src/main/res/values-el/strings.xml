@@ -187,4 +187,9 @@
 <string name="workspace_row">Γραμμή</string>
 <string name="workspace_column">Στήλη</string>
 <string name="empty_workspace_slot">Κενό κελί αρχικής οθόνης</string>
+<string name="settings_jump_home">Αρχική</string>
+<string name="settings_jump_appearance">Εμφάνιση</string>
+<string name="settings_jump_dock">Dock και συρτάρι</string>
+<string name="settings_jump_wallpaper">Ταπετσαρίες</string>
+<string name="settings_jump_backup">Αντίγραφα και ενημερώσεις</string>
 </resources>
