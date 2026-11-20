@@ -72,6 +72,14 @@
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".OfflineContentActivity" android:exported="false" />
         <activity android:name=".GhostModeActivity" android:exported="false" />
+        <service android:name=".LauncherNotificationDots"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true"
+            android:label="@string/notification_service_label">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <service android:name=".GhostAssistService" android:exported="true"
             android:label="@string/ghost_accessibility_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
