@@ -1,4 +1,14 @@
-# DedSec Launcher v2.5.0 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v2.6.0 — source-integrated programs / Ενσωματωμένος κώδικας
+
+## v2.6.0 — Advanced home and app-drawer organization
+
+**English:** The dock now supports up to 32 user-selected launch shortcuts, four per page, with previous/next controls and a permanently centered app-drawer button. Dedicated dock-icon sizing, reordering and shortcut selection are available in Settings and app long-press menus. The drawer supports up to twelve custom named tabs with editable membership alongside All, Favorites and DedSec tools. Apps can be renamed locally and assigned independent swipe-up actions to open another app, its details or the app drawer. All changes are included in validated JSON layout export/import without copying app-private data. These are original DedSec features informed by Nova Launcher functionality, not Nova source or artwork.
+
+**Ελληνικά:** Το dock υποστηρίζει έως 32 συντομεύσεις, τέσσερις ανά σελίδα, με κουμπιά προηγούμενης/επόμενης και σταθερά κεντραρισμένο κουμπί συρταριού. Οι χρήστες μπορούν να διαλέγουν εφαρμογές, να αλλάζουν σειρά και μέγεθος εικονιδίων. Το συρτάρι υποστηρίζει έως δώδεκα προσαρμοσμένες καρτέλες με δικά τους ονόματα και εφαρμογές. Επιπλέον, υπάρχουν τοπική μετονομασία και εξατομικευμένη ενέργεια σύρσιμου κάθε εικονιδίου προς τα πάνω. Όλα περιλαμβάνονται σε ελεγχόμενο αντίγραφο διάταξης JSON.
+
+**Parity note:** This release does not claim complete Nova parity; notably free-position drag-and-drop icons, arbitrary resizable widgets and notification badges remain separate milestones.
+
+
 
 ## v2.5.0 — Home presentation and app-drawer categories
 
