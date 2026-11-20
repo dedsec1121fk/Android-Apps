@@ -176,4 +176,15 @@
 <string name="app_shortcuts">App shortcuts</string>
 <string name="no_app_shortcuts">No app shortcuts are available.</string>
 <string name="shortcuts_need_home">Set DedSec as the default Home app to access app shortcuts.</string>
+<string name="free_workspace">Free home icon positioning</string>
+<string name="free_workspace_note">Optional free layout: long-press a home icon to drag it to another grid cell. To place an app on another page, long-press it in the drawer and select Place on home grid.</string>
+<string name="add_workspace_page">Add empty home page</string>
+<string name="workspace_page_limit">Up to 8 manually added pages.</string>
+<string name="reset_workspace">Reset icon positions</string>
+<string name="reset_workspace_confirm">Reset all home icon positions and remove extra empty pages? Your favorite apps and folders remain saved.</string>
+<string name="place_on_home">Place on home grid</string>
+<string name="workspace_page">Home page</string>
+<string name="workspace_row">Row</string>
+<string name="workspace_column">Column</string>
+<string name="empty_workspace_slot">Empty home grid slot</string>
 </resources>
