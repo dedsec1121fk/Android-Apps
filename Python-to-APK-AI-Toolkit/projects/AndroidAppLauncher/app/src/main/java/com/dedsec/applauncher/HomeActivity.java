@@ -837,33 +837,69 @@ public final class HomeActivity extends Activity {
         try{startActivityForResult(configure,CONFIG_WIDGET);}
         catch(Exception error){discardPendingWidget();}
     }
+    private void resizeWidget(int id){
+        String[] sizes={getString(R.string.widget_size_small),
+            getString(R.string.widget_size_medium),getString(R.string.widget_size_large)};
+        new AlertDialog.Builder(this).setTitle(R.string.resize_widget)
+            .setItems(sizes,(dialog,index)->{
+                int[] widths={180,250,320};
+                int[] heights={110,135,220};
+                config.edit().putInt("widget_width_"+id,widths[index])
+                    .putInt("widget_height_"+id,heights[index]).apply();
+                populateWidgets();
+            }).setNegativeButton(R.string.close,null).show();
+    }
     private void populateWidgets(){
         if(widgetList==null)return;
         widgetList.removeAllViews();
         ArrayList<Integer> valid=new ArrayList<>();
+        int maxHeight=110;
         for(int id:widgetIds()){
             AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(id);
             if(info==null)continue;
             try{
+                int width=clamp(config.getInt("widget_width_"+id,250),180,320);
+                int height=clamp(config.getInt("widget_height_"+id,135),110,220);
+                maxHeight=Math.max(maxHeight,height);
                 AppWidgetHostView widget=widgetHost.createView(this,id,info);
+                android.os.Bundle options=new android.os.Bundle();
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,width);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,height);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,width);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,height);
+                widgetManager.updateAppWidgetOptions(id,options);
                 LinearLayout column=new LinearLayout(this);
                 column.setOrientation(LinearLayout.VERTICAL);
                 column.setPadding(dp(3),dp(4),dp(6),dp(4));
-                column.addView(widget,new LinearLayout.LayoutParams(dp(250),dp(135)));
+                column.addView(widget,new LinearLayout.LayoutParams(dp(width),dp(height)));
+                LinearLayout controls=new LinearLayout(this);
+                controls.setGravity(Gravity.CENTER_VERTICAL);
+                Button resize=button(getString(R.string.resize_widget));
+                resize.setTextSize(10);
+                resize.setOnClickListener(v->resizeWidget(id));
+                controls.addView(resize,new LinearLayout.LayoutParams(0,dp(34),1));
                 Button remove=button(getString(R.string.remove_widget));
-                remove.setTextSize(11);
+                remove.setTextSize(10);
                 remove.setOnClickListener(v->{
                     ArrayList<Integer> ids=widgetIds();ids.remove(Integer.valueOf(id));
                     saveWidgets(ids);
+                    config.edit().remove("widget_width_"+id)
+                        .remove("widget_height_"+id).apply();
                     widgetHost.deleteAppWidgetId(id);
                     populateWidgets();
                 });
-                column.addView(remove,new LinearLayout.LayoutParams(dp(120),dp(27)));
+                controls.addView(remove,new LinearLayout.LayoutParams(0,dp(34),1));
+                column.addView(controls,new LinearLayout.LayoutParams(-1,dp(35)));
                 widgetList.addView(column);
                 valid.add(id);
             }catch(Exception ignored){}
         }
         if(valid.size()!=widgetIds().size())saveWidgets(valid);
+        ViewGroup.LayoutParams layout=widgetStrip.getLayoutParams();
+        if(layout!=null){
+            layout.height=dp(maxHeight+48);
+            widgetStrip.setLayoutParams(layout);
+        }
         widgetStrip.setVisibility(valid.isEmpty()?View.GONE:View.VISIBLE);
     }
 
