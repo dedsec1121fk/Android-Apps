@@ -187,4 +187,9 @@
 <string name="workspace_row">Row</string>
 <string name="workspace_column">Column</string>
 <string name="empty_workspace_slot">Empty home grid slot</string>
+<string name="settings_jump_home">Default Home</string>
+<string name="settings_jump_appearance">Appearance</string>
+<string name="settings_jump_dock">Dock &amp; drawer</string>
+<string name="settings_jump_wallpaper">Wallpapers</string>
+<string name="settings_jump_backup">Backup &amp; updates</string>
 </resources>
