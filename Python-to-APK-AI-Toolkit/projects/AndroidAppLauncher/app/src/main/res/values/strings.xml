@@ -168,4 +168,8 @@
 <string name="notification_privacy_note">Optional: Android notification access is required to count notifications. Only per-app counts are used in memory; messages and content are not read or stored.</string>
 <string name="choose_app_icon">Choose custom app icon</string>
 <string name="reset_app_icon">Restore original icon</string>
+<string name="resize_widget">Resize widget</string>
+<string name="widget_size_small">Small — 180 × 110</string>
+<string name="widget_size_medium">Medium — 250 × 135</string>
+<string name="widget_size_large">Large — 320 × 220</string>
 </resources>
