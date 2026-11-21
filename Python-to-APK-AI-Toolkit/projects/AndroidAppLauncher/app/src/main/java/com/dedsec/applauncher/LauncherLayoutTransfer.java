@@ -53,6 +53,17 @@ final class LauncherLayoutTransfer {
                 j.put("drawer_columns",bounded(p.getInt("drawer_columns",4),3,7,"drawer columns"));
                 j.put("show_dock",p.getBoolean("show_dock",true));
                 j.put("show_notification_dots",p.getBoolean("show_notification_dots",false));
+                j.put("theme_mode",bounded(p.getInt("theme_mode",0),0,2,"theme"));
+                j.put("accent_preset",bounded(p.getInt("accent_preset",0),0,6,"accent"));
+                j.put("badge_style",bounded(p.getInt("badge_style",0),0,1,"badge"));
+                j.put("widget_corner_radius",bounded(p.getInt("widget_corner_radius",12),0,28,"widget radius"));
+                j.put("drawer_scroll_mode",bounded(p.getInt("drawer_scroll_mode",0),0,1,"drawer scroll"));
+                for(String gesture:new String[]{"gesture_up","gesture_down","gesture_double_tap",
+                    "gesture_pinch_in","gesture_pinch_out","gesture_two_finger_down"}){
+                    int fallback="gesture_up".equals(gesture)?LauncherPersonalization.DRAWER:0;
+                    j.put(gesture,bounded(p.getInt(gesture,fallback),0,
+                        LauncherPersonalization.COUNT-1,gesture));
+                }
                 j.put("dock_apps",safeDock(p.getString("dock_apps","")));
                 j.put("dock_icon_size",bounded(p.getInt("dock_icon_size",42),28,56,"dock icons"));
                 j.put("drawer_groups",safeGroups(p.getString("drawer_groups","{}")));
@@ -112,6 +123,18 @@ final class LauncherLayoutTransfer {
                 int drawerColumns=bounded(j.optInt("drawer_columns",columns),3,7,"drawer columns");
                 boolean showDock=j.optBoolean("show_dock",true);
                 boolean notificationDots=j.optBoolean("show_notification_dots",false);
+                int themeMode=bounded(j.optInt("theme_mode",0),0,2,"theme");
+                int accentPreset=bounded(j.optInt("accent_preset",0),0,6,"accent");
+                int badgeStyle=bounded(j.optInt("badge_style",0),0,1,"badge");
+                int widgetCornerRadius=bounded(j.optInt("widget_corner_radius",12),0,28,"widget radius");
+                int drawerScrollMode=bounded(j.optInt("drawer_scroll_mode",0),0,1,"drawer scroll");
+                java.util.LinkedHashMap<String,Integer> gestures=new java.util.LinkedHashMap<>();
+                for(String gesture:new String[]{"gesture_up","gesture_down","gesture_double_tap",
+                    "gesture_pinch_in","gesture_pinch_out","gesture_two_finger_down"}){
+                    int fallback="gesture_up".equals(gesture)?LauncherPersonalization.DRAWER:0;
+                    gestures.put(gesture,bounded(j.optInt(gesture,fallback),0,
+                        LauncherPersonalization.COUNT-1,gesture));
+                }
                 String dockApps=safeDock(j.optString("dock_apps",""));
                 int dockIcons=bounded(j.optInt("dock_icon_size",42),28,56,"dock icon size");
                 String drawerGroups=safeGroups(j.optString("drawer_groups","{}"));
@@ -142,6 +165,9 @@ final class LauncherLayoutTransfer {
                     .putInt("text",size).putInt("wallpaper",wall)
                     .putBoolean("drawer",drawer).putString("pinned",pinned)
                     .putBoolean("show_notification_dots",notificationDots)
+                    .putInt("theme_mode",themeMode).putInt("accent_preset",accentPreset)
+                    .putInt("badge_style",badgeStyle).putInt("widget_corner_radius",widgetCornerRadius)
+                    .putInt("drawer_scroll_mode",drawerScrollMode)
                     .putString("dock_apps",dockApps).putInt("dock_icon_size",dockIcons)
                     .putString("drawer_groups",drawerGroups)
                     .putInt("drawer_columns",drawerColumns).putBoolean("show_dock",showDock)
@@ -156,6 +182,11 @@ final class LauncherLayoutTransfer {
                     .putBoolean("show_labels",labels).putBoolean("show_markers",markers)
                     .putBoolean("show_clock",clock).putBoolean("show_search",search)
                     .putString("hidden",hidden).apply();
+                SharedPreferences.Editor gestureEditor=
+                    a.getSharedPreferences("launcher",Activity.MODE_PRIVATE).edit();
+                for(java.util.Map.Entry<String,Integer> gesture:gestures.entrySet())
+                    gestureEditor.putInt(gesture.getKey(),gesture.getValue());
+                gestureEditor.apply();
                 SharedPreferences settings=a.getSharedPreferences("launcher",Activity.MODE_PRIVATE);
                 SharedPreferences.Editor extra=settings.edit();
                 for(String key:settings.getAll().keySet()){
