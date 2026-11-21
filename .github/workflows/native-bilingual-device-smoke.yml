@@ -112,7 +112,7 @@ jobs:
           profile: pixel_2
           disk-size: 6G
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory ${{ inputs.android_api == '26' && '1536' || '3072' }}
           script: bash .github/scripts/native-bilingual-ci-entry.sh /tmp/dedsec-native-apks "${{ inputs.run_feature_tests }}" "${{ inputs.feature_scope }}" "${{ inputs.launcher_edition }}"
 
       - name: Upload emulator feature QA evidence (only when requested)
