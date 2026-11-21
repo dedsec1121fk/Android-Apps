@@ -61,6 +61,7 @@ jobs:
             --add-data "Desktop/.generated${separator}.generated" \
             --collect-all flask --collect-all flask_socketio \
             --collect-all werkzeug --collect-all socketio \
+            --collect-submodules wsgiref \
             --collect-all engineio --collect-all cryptography \
             --collect-all qrcode --collect-all requests \
             --hidden-import sqlite3 --hidden-import csv \
