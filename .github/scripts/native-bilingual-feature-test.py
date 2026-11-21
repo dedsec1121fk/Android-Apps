@@ -593,7 +593,10 @@ def main():
              ["Simple Websites Creator","Website title","Saved projects"])
         ]
         if scope=="butsystem":
-            modules=[entry for entry in modules if entry[0]=="ButSystem"]
+            # Fast first-party service regression: all 3 servers must start
+            # and coexist. The other 5 source modules run in full QA scope.
+            modules=[entry for entry in modules if entry[0] in
+                     ("ButSystem","Connections","DedSec Server")]
         for title,label,comp,markers in modules:
             def run_one(t=title,c=comp,caption=label,expect=markers):
                 open_module(caption)
@@ -684,7 +687,7 @@ def main():
             local_server([6970,6971,6972,6973,6974],timeout=12)
             local_server([5000],timeout=12)
             local_server([8080],route="/access",timeout=12)
-        if scope=="modules":
+        if scope in ("modules","butsystem"):
             case("One shared Python runtime: all three local services remain available",shared_runtime)
     elif scope == "updates":
         def updater_ui():
