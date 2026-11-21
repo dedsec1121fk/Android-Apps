@@ -908,22 +908,24 @@ def main():
         case("Phone Specs: independent small APK installs and runs",standalone_phone_specs)
     elif scope == "offline":
         def launch_builtin(label):
-            # Isolate each source module: returning to Home while a large
-            # first-run ZIP copy is in progress previously raced WebView exit.
-            adb("shell","am","force-stop",APP_LAUNCHER,timeout=20,check=False)
-            output=adb("shell","am","start","-W","-n",APP_LAUNCHER+"/.HomeActivity")
-            if "Status: ok" not in output:
-                raise TestFailure("Could not display launcher home")
-            assert_visible("Choose favorites",timeout=18)
-            target=None
-            for _ in range(12):
-                root,_=device_snapshot()
-                target=pick(root,label)
-                if target:break
-                adb("shell","input","swipe","470","1200","470","625","280")
-                time.sleep(0.3)
-            if not target:
-                raise TestFailure("Missing built-in tile: "+label)
+            # Isolate large first-run archives; the Android 8 HOME page may
+            # have more apps than visible cells. Always use drawer search.
+            adb("shell","am","force-stop",APP_LAUNCHER,timeout=22,check=False)
+            adb("shell","am","start","-n",APP_LAUNCHER+"/.HomeActivity",
+                timeout=30,check=False)
+            assert_visible("Open app drawer",timeout=30)
+            tap("Open app drawer")
+            tap("DedSec tools",exact=True)
+            terms={
+                "DedSec Project Website":"projectwebsite",
+                "Offline Survival Project":"offlinesurvival",
+                "Ghost-Mode":"ghostmode",
+            }
+            query=terms.get(label,label.lower().replace(" ",""))
+            tap("",classname="android.widget.EditText")
+            adb("shell","input","text",query,timeout=14)
+            key("KEYCODE_BACK")
+            target=assert_visible(label,timeout=25,exact=True)
             x,y,_=node_bounds(target)
             adb("shell","input","tap",str(x),str(y))
             time.sleep(1)
@@ -1003,6 +1005,9 @@ def main():
                     else:
                         adb("shell","input","swipe","460","845","460","1100","340")
                     time.sleep(0.35)
+                    root,_=device_snapshot()
+                    found=pick(root,"Place widgets on home workspace")
+                    if found:break
                 if found:break
             if found is None:
                 raise TestFailure("Cannot locate widget canvas setting")
