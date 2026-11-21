@@ -17,14 +17,14 @@ LAUNCHER=ROOT/"AndroidAppLauncher/app"
 GENERATED=LAUNCHER/"generated-embedded"
 ANDROID="{http://schemas.android.com/apk/res/android}name"
 MODULES=[
-    ("DedSecsNetwork","net"),
-    ("DevicesFinder","devices"),
-    ("SimpleWebsitesCreator","webcreator"),
-    ("Connections","connections"),
-    ("DedSecsServer","server"),
-    ("DigitalFootprintFinder","footprint"),
-    ("DeadMansSwitch","dead"),
-    ("ButSystem","butsystem"),
+    ("DedSecsNetwork","net","com.dedsec.network"),
+    ("DevicesFinder","devices","com.dedsec.devicesfinder"),
+    ("SimpleWebsitesCreator","webcreator","com.dedsec.webcreator"),
+    ("Connections","connections","com.dedsec.connections"),
+    ("DedSecsServer","server","com.dedsec.server"),
+    ("DigitalFootprintFinder","footprint","com.dedsec.digitalfootprint"),
+    ("DeadMansSwitch","dead","com.dedsec.deadmansswitch"),
+    ("ButSystem","butsystem","com.dedsec.butsystem"),
 ]
 def main():
     manifest=ET.parse(LAUNCHER/"src/main/AndroidManifest.xml").getroot()
@@ -37,7 +37,7 @@ def main():
             components[typ].add(c.get(ANDROID))
     issues=[]
     report={"modules":[],"android_min_api":26,"source_integrated":True}
-    for name,prefix in MODULES:
+    for name,prefix,module_package in MODULES:
         source=ROOT/name/"app/src/main"
         entry={"module":name,"prefix":prefix,"java":0,"python":0,
                "assets":0,"resources":0,"permissions":0,
@@ -98,13 +98,16 @@ def main():
                 for typ in component_types:
                     for component in original_app.findall(typ):
                         value=component.get(ANDROID)
-                        package=src.get("package","")
+                        package=src.get("package","") or module_package
                         if not value:continue
                         if value.startswith("."):value=package+value
                         elif "." not in value:value=package+"."+value
                         if value not in components[typ]:
                             entry["missing_components"].append(typ+":"+value)
         if entry["java"]==0:issues.append(name+": no original Java staged")
+        if entry["missing_components"]:
+            issues.append(name+": Android components not registered: "+
+                          ", ".join(entry["missing_components"]))
         report["modules"].append(entry)
         print("[PARITY] "+name+": "+str(entry["java"])+" Java, "+
               str(entry["python"])+" Python, "+str(entry["assets"])+" assets, "+
