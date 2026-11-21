@@ -194,8 +194,12 @@ public final class HomeActivity extends Activity {
             for(String pkg:savedHidden.split("\\|"))if(!pkg.isEmpty())hidden.add(pkg);
         String savedPins=config.getString("pinned","");
         if(!savedPins.isEmpty()) for(String p:savedPins.split("\\|")) if(!p.isEmpty()) pinned.add(p);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        getWindow().setStatusBarColor(backgroundColor);
+        getWindow().setNavigationBarColor(backgroundColor);
+        if(lightTheme){
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
         buildHome();
         refreshApps();
         LauncherUpdateManager.bootstrap(this);
@@ -539,17 +543,25 @@ public final class HomeActivity extends Activity {
     private View iconWithBadge(View icon,String packageName,int size){
         FrameLayout frame=new FrameLayout(this);
         frame.addView(icon,new FrameLayout.LayoutParams(size,size));
-        if(notificationDots && !packageName.startsWith("embedded:")
-            && LauncherNotificationDots.count(packageName)>0){
-            View dot=new View(this);
+        int number=LauncherNotificationDots.count(packageName);
+        if(notificationDots && !packageName.startsWith("embedded:") && number>0){
             GradientDrawable background=new GradientDrawable();
             background.setShape(GradientDrawable.OVAL);
             background.setColor(0xFFFF647C);
             background.setStroke(dp(1),0xFF161020);
-            dot.setBackground(background);
-            FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(dp(12),dp(12),
-                Gravity.TOP|Gravity.RIGHT);
-            frame.addView(dot,pos);
+            if(badgeStyle==1){
+                TextView numberBadge=text(number>99?"99+":String.valueOf(number),9,true);
+                numberBadge.setGravity(Gravity.CENTER);
+                numberBadge.setTextColor(Color.WHITE);
+                numberBadge.setBackground(background);
+                frame.addView(numberBadge,new FrameLayout.LayoutParams(
+                    dp(25),dp(23),Gravity.TOP|Gravity.RIGHT));
+            }else{
+                View dot=new View(this);
+                dot.setBackground(background);
+                frame.addView(dot,new FrameLayout.LayoutParams(
+                    dp(12),dp(12),Gravity.TOP|Gravity.RIGHT));
+            }
         }
         return frame;
     }
@@ -954,6 +966,12 @@ public final class HomeActivity extends Activity {
                 int height=clamp(config.getInt("widget_height_"+id,135),110,220);
                 maxHeight=Math.max(maxHeight,height);
                 AppWidgetHostView widget=widgetHost.createView(this,id,info);
+                GradientDrawable widgetOutline=new GradientDrawable();
+                widgetOutline.setColor(Color.TRANSPARENT);
+                widgetOutline.setCornerRadius(dp(widgetCornerRadius));
+                widget.setBackground(widgetOutline);
+                widget.setClipToOutline(widgetCornerRadius>0);
+                widget.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
                 android.os.Bundle options=new android.os.Bundle();
                 options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,width);
                 options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,height);
@@ -1431,6 +1449,28 @@ public final class HomeActivity extends Activity {
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
+    private void addChoice(LinearLayout body,int titleResource,String[] options,
+                           int selected,java.util.function.Consumer<Integer> onSelect){
+        Button choice=button(getString(titleResource)+" · "+
+            options[clamp(selected,0,options.length-1)]);
+        choice.setOnClickListener(v->new AlertDialog.Builder(this)
+            .setTitle(titleResource)
+            .setSingleChoiceItems(options,clamp(selected,0,options.length-1),
+                (dialog,index)->{
+                    onSelect.accept(index);
+                    choice.setText(getString(titleResource)+" · "+options[index]);
+                    dialog.dismiss();
+                })
+            .setNegativeButton(android.R.string.cancel,null).show());
+        body.addView(choice,new LinearLayout.LayoutParams(-1,dp(49)));
+    }
+
+    private void addGestureSetting(LinearLayout body,int title,String key,int fallback){
+        addChoice(body,title,LauncherPersonalization.gestureActions(this),
+            config.getInt(key,fallback),
+            action->config.edit().putInt(key,action).apply());
+    }
+
     private void showSettings(){
         ScrollView scroller=new ScrollView(this);
         final TextView appearanceAnchor=text(getString(R.string.appearance_section),18,true);
@@ -1454,6 +1494,20 @@ public final class HomeActivity extends Activity {
         systemHome.setOnClickListener(v->startHomeSettings());
         body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
         body.addView(appearanceAnchor);
+        addChoice(body,R.string.appearance_theme,
+            LauncherPersonalization.themes(this),themeMode,
+            selected->{
+                themeMode=selected;
+                config.edit().putInt("theme_mode",selected).apply();
+                recreate();
+            });
+        addChoice(body,R.string.appearance_accent,
+            LauncherPersonalization.accents(this),
+            clamp(config.getInt("accent_preset",0),0,6),
+            selected->{
+                config.edit().putInt("accent_preset",selected).apply();
+                recreate();
+            });
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
             notificationDots=enabled;
             config.edit().putBoolean("show_notification_dots",enabled).apply();
@@ -1466,6 +1520,13 @@ public final class HomeActivity extends Activity {
         });
         body.addView(notificationAccess,new LinearLayout.LayoutParams(-1,dp(48)));
         body.addView(text(getString(R.string.notification_privacy_note),12,false));
+        addChoice(body,R.string.badge_style,
+            LauncherPersonalization.badgeStyles(this),badgeStyle,
+            style->{
+                badgeStyle=style;
+                config.edit().putInt("badge_style",style).apply();
+                showHomeApps();renderDock();
+            });
         Button iconPacks=button(getString(R.string.choose_icon_pack));
         iconPacks.setOnClickListener(v->selectIconPack());
         body.addView(iconPacks,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -1533,12 +1594,31 @@ public final class HomeActivity extends Activity {
         slider(body,R.string.drawer_columns,3,7,drawerColumns,v->{
             drawerColumns=v;config.edit().putInt("drawer_columns",v).apply();
         });
+        addChoice(body,R.string.drawer_scroll_mode,
+            LauncherPersonalization.drawerScrollModes(this),drawerScrollMode,
+            selected->{
+                drawerScrollMode=selected;
+                config.edit().putInt("drawer_scroll_mode",selected).apply();
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            });
         slider(body,R.string.drawer_sort,0,3,drawerSort,v->{
             drawerSort=v;config.edit().putInt("drawer_sort",v).apply();
         });
-        slider(body,R.string.swipe_down_action,0,2,swipeDownAction,v->{
-            swipeDownAction=v;config.edit().putInt("swipe_down_action",v).apply();
-        });
+        body.addView(text(getString(R.string.gestures_heading),18,true));
+        addGestureSetting(body,R.string.gesture_up,"gesture_up",
+            LauncherPersonalization.DRAWER);
+        addGestureSetting(body,R.string.gesture_down,"gesture_down",
+            swipeDownAction==1?LauncherPersonalization.SEARCH:
+            swipeDownAction==2?LauncherPersonalization.SETTINGS:LauncherPersonalization.NONE);
+        addGestureSetting(body,R.string.gesture_double_tap,"gesture_double_tap",
+            LauncherPersonalization.NONE);
+        addGestureSetting(body,R.string.gesture_pinch_in,"gesture_pinch_in",
+            LauncherPersonalization.NONE);
+        addGestureSetting(body,R.string.gesture_pinch_out,"gesture_pinch_out",
+            LauncherPersonalization.NONE);
+        addGestureSetting(body,R.string.gesture_two_finger_down,
+            "gesture_two_finger_down",LauncherPersonalization.NONE);
+        body.addView(text(getString(R.string.gesture_permission_note),12,false));
         toggle(body,R.string.show_dock,dockVisible,on->{
             dockVisible=on;config.edit().putBoolean("show_dock",on).apply();
             if(dockView!=null)dockView.setVisibility(on?View.VISIBLE:View.GONE);
@@ -1578,6 +1658,11 @@ public final class HomeActivity extends Activity {
             config.edit().putBoolean("compact_home",on).apply();
             buildHome();
             showHomeApps();
+        });
+        slider(body,R.string.widget_corner_radius,0,28,widgetCornerRadius,value->{
+            widgetCornerRadius=value;
+            config.edit().putInt("widget_corner_radius",value).apply();
+            populateWidgets();
         });
         Button addWidgets=button(getString(R.string.add_widget));
         addWidgets.setOnClickListener(v->addWidget());
