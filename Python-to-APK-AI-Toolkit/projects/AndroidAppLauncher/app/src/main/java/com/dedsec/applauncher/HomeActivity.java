@@ -1252,8 +1252,62 @@ public final class HomeActivity extends Activity {
         grid.setOnItemLongClickListener((p,v,i,id)->{
             LaunchEntry e=matches.get(i);dialog.dismiss();contextMenu(e);return true;
         });
-        final Runnable refreshFiltered=()->{
+        final ArrayList<LaunchEntry> allMatches=new ArrayList<>();
+        final int[] drawerPage={0};
+        LinearLayout pageBar=new LinearLayout(this);
+        pageBar.setGravity(Gravity.CENTER);
+        Button previousPage=button("‹");
+        previousPage.setContentDescription(getString(R.string.gesture_previous_page));
+        Button nextPage=button("›");
+        nextPage.setContentDescription(getString(R.string.gesture_next_page));
+        TextView drawerPageStatus=text("",14,true);
+        drawerPageStatus.setGravity(Gravity.CENTER);
+        pageBar.addView(previousPage,new LinearLayout.LayoutParams(dp(70),dp(46)));
+        pageBar.addView(drawerPageStatus,new LinearLayout.LayoutParams(0,dp(46),1));
+        pageBar.addView(nextPage,new LinearLayout.LayoutParams(dp(70),dp(46)));
+        final Runnable displayPage=()->{
             matches.clear();
+            int count=allMatches.size();
+            if(drawerScrollMode==1){
+                int perPage=Math.max(drawerColumns*3,drawerColumns*4);
+                int total=Math.max(1,(count+perPage-1)/perPage);
+                drawerPage[0]=clamp(drawerPage[0],0,total-1);
+                int start=drawerPage[0]*perPage;
+                matches.addAll(allMatches.subList(start,Math.min(count,start+perPage)));
+                drawerPageStatus.setText((drawerPage[0]+1)+" / "+total);
+                previousPage.setEnabled(drawerPage[0]>0);
+                nextPage.setEnabled(drawerPage[0]+1<total);
+                pageBar.setVisibility(View.VISIBLE);
+            }else{
+                matches.addAll(allMatches);
+                pageBar.setVisibility(View.GONE);
+            }
+            adapter.notifyDataSetChanged();
+            grid.setSelection(0);
+        };
+        previousPage.setOnClickListener(v->{
+            if(drawerPage[0]>0){drawerPage[0]--;displayPage.run();}
+        });
+        nextPage.setOnClickListener(v->{drawerPage[0]++;displayPage.run();});
+        final float[] horizontalStart=new float[2];
+        grid.setOnTouchListener((view,event)->{
+            if(drawerScrollMode!=1)return false;
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
+                horizontalStart[0]=event.getX();
+                horizontalStart[1]=event.getY();
+            }else if(event.getActionMasked()==MotionEvent.ACTION_UP){
+                float dx=horizontalStart[0]-event.getX();
+                float dy=horizontalStart[1]-event.getY();
+                if(Math.abs(dx)>dp(70)&&Math.abs(dy)<dp(90)){
+                    drawerPage[0]+=dx>0?1:-1;
+                    displayPage.run();
+                    return true;
+                }
+            }
+            return false;
+        });
+        final Runnable refreshFiltered=()->{
+            allMatches.clear();
             String query=find.getText().toString().toLowerCase(Locale.ROOT).trim();
             for(LaunchEntry entry:installed){
                 if(hidden.contains(entry.pkg))continue;
@@ -1266,19 +1320,19 @@ public final class HomeActivity extends Activity {
                     && !LauncherAdvanced.customLabel(this,entry.pkg,entry.label)
                         .toLowerCase(Locale.ROOT).contains(query)
                     && !entry.pkg.toLowerCase(Locale.ROOT).contains(query))continue;
-                matches.add(entry);
+                allMatches.add(entry);
             }
             if(drawerTab[0]==0 || drawerTab[0]==3){
                 for(String name:LauncherFolders.read(this).keySet()){
                     if(!query.isEmpty()&&!name.toLowerCase(Locale.ROOT).contains(query))
                         continue;
-                    matches.add(new LaunchEntry(name,"folder:"+name,
+                    allMatches.add(new LaunchEntry(name,"folder:"+name,
                         getDrawable(android.R.drawable.ic_menu_agenda)));
                 }
             }
-            sortDrawer(matches);
-            adapter.notifyDataSetChanged();
-            grid.setSelection(0);
+            sortDrawer(allMatches);
+            drawerPage[0]=0;
+            displayPage.run();
         };
         HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
         categoryScroll.setHorizontalScrollBarEnabled(false);
@@ -1310,6 +1364,7 @@ public final class HomeActivity extends Activity {
         categoryScroll.addView(categories);
         root.addView(categoryScroll,new LinearLayout.LayoutParams(-1,dp(50)));
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
+        root.addView(pageBar,new LinearLayout.LayoutParams(-1,dp(46)));
         Button close=button(getString(R.string.close));
         close.setOnClickListener(v->dialog.dismiss());
         root.addView(close,new LinearLayout.LayoutParams(-1,dp(48)));
