@@ -1925,37 +1925,155 @@ public final class HomeActivity extends Activity {
         if(widgetHost!=null)widgetHost.stopListening();
         super.onStop();
     }
-    @Override public boolean dispatchTouchEvent(MotionEvent event){
-        if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
-            gestureStartY=event.getY();gestureStartX=event.getX();
-        }
-        if(event.getActionMasked()==MotionEvent.ACTION_UP
-            && Math.abs(gestureStartX-event.getX())>dp(110)
-            && Math.abs(gestureStartY-event.getY())<dp(85)
-            && homePageCount>1
-            && gestureStartY>getResources().getDisplayMetrics().heightPixels*0.28f){
-            int next=homePage+(gestureStartX>event.getX()?1:-1);
-            next=clamp(next,0,homePageCount-1);
-            if(next!=homePage){homePage=next;showHomeApps();return true;}
-        }
-        if(event.getActionMasked()==MotionEvent.ACTION_UP
-            && Math.abs(gestureStartX-event.getX())<dp(100)){
-            float travel=gestureStartY-event.getY();
-            if(gestureStartY>
-                getResources().getDisplayMetrics().heightPixels*0.75f
-                && travel>dp(105)){
+
+    private void requestGestureAccessibility(){
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.gesture_accessibility_settings)
+            .setMessage(R.string.gesture_accessibility_required)
+            .setPositiveButton(R.string.gesture_accessibility_settings,(dialog,index)->{
+                try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
+                catch(Exception ignored){startActivity(new Intent(Settings.ACTION_SETTINGS));}
+            })
+            .setNegativeButton(android.R.string.cancel,null)
+            .show();
+    }
+
+    private boolean performHomeGesture(int action){
+        switch(action){
+            case LauncherPersonalization.DRAWER:
                 showDrawer();return true;
+            case LauncherPersonalization.SEARCH:
+                if(search==null)return false;
+                search.setVisibility(View.VISIBLE);
+                search.requestFocus();
+                android.view.inputmethod.InputMethodManager keyboard=
+                    (android.view.inputmethod.InputMethodManager)getSystemService(
+                        Context.INPUT_METHOD_SERVICE);
+                if(keyboard!=null)keyboard.showSoftInput(search,
+                    android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                return true;
+            case LauncherPersonalization.SETTINGS:
+                showSettings();return true;
+            case LauncherPersonalization.NOTIFICATIONS:
+                if(!GhostAssistService.showNotifications())requestGestureAccessibility();
+                return true;
+            case LauncherPersonalization.QUICK_SETTINGS:
+                if(!GhostAssistService.showQuickSettings())requestGestureAccessibility();
+                return true;
+            case LauncherPersonalization.LOCK:
+                if(!GhostAssistService.lockScreen())requestGestureAccessibility();
+                return true;
+            case LauncherPersonalization.FIRST_PAGE:
+                homePage=0;showHomeApps();return true;
+            case LauncherPersonalization.NEXT_PAGE:
+                if(homePage+1<homePageCount){homePage++;showHomeApps();}
+                return true;
+            case LauncherPersonalization.PREVIOUS_PAGE:
+                if(homePage>0){homePage--;showHomeApps();}
+                return true;
+            case LauncherPersonalization.INSPECTOR:
+                startActivity(new Intent(this,MainActivity.class));return true;
+            default:return false;
+        }
+    }
+
+    private boolean insideHomeGrid(MotionEvent event){
+        if(homeGrid==null || homeGrid.getWidth()<=0 || homeGrid.getHeight()<=0)
+            return false;
+        int[] position=new int[2];
+        homeGrid.getLocationOnScreen(position);
+        float x=event.getRawX()-position[0],y=event.getRawY()-position[1];
+        return x>=0 && y>=0 && x<homeGrid.getWidth() && y<homeGrid.getHeight();
+    }
+
+    private boolean onEmptyWorkspace(MotionEvent event){
+        if(!insideHomeGrid(event))return false;
+        int[] position=new int[2];
+        homeGrid.getLocationOnScreen(position);
+        int slot=homeGrid.pointToPosition(
+            (int)(event.getRawX()-position[0]),
+            (int)(event.getRawY()-position[1]));
+        return slot==GridView.INVALID_POSITION ||
+            (slot>=0 && slot<visible.size() && visible.get(slot).placeholder);
+    }
+
+    private float twoPointerSpan(MotionEvent event){
+        return (float)Math.hypot(event.getX(1)-event.getX(0),
+            event.getY(1)-event.getY(0));
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        int type=event.getActionMasked();
+        if(type==MotionEvent.ACTION_DOWN){
+            gestureStartY=event.getY();gestureStartX=event.getX();
+            multiGestureTriggered=false;
+        }
+        if(type==MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount()==2
+            && insideHomeGrid(event)){
+            gesturePinchStart=twoPointerSpan(event);
+            gestureTwoFingerY=(event.getY(0)+event.getY(1))/2f;
+            multiGestureTriggered=false;
+        }
+        if(type==MotionEvent.ACTION_MOVE && event.getPointerCount()==2 &&
+            gesturePinchStart>0 && !multiGestureTriggered){
+            float span=twoPointerSpan(event);
+            float center=(event.getY(0)+event.getY(1))/2f;
+            int action=LauncherPersonalization.NONE;
+            if(Math.abs(span-gesturePinchStart)>dp(68)){
+                action=config.getInt(span<gesturePinchStart?
+                    "gesture_pinch_in":"gesture_pinch_out",0);
+            }else if(center-gestureTwoFingerY>dp(95) &&
+                Math.abs(span-gesturePinchStart)<dp(50)){
+                action=config.getInt("gesture_two_finger_down",0);
             }
-            if(travel<-dp(115) && gestureStartY>
-                getResources().getDisplayMetrics().heightPixels*0.22f){
-                if(swipeDownAction==1){
-                    if(search!=null && searchVisible)search.requestFocus();
-                    if(search!=null && searchVisible)
-                        ((android.view.inputmethod.InputMethodManager)getSystemService(
-                            Context.INPUT_METHOD_SERVICE)).showSoftInput(search,0);
-                    return true;
-                }else if(swipeDownAction==2){
-                    showSettings();return true;
+            if(action!=LauncherPersonalization.NONE){
+                multiGestureTriggered=true;
+                performHomeGesture(action);
+                return true;
+            }
+        }
+        if(type==MotionEvent.ACTION_POINTER_UP || type==MotionEvent.ACTION_CANCEL){
+            gesturePinchStart=0;
+        }
+        if(type==MotionEvent.ACTION_UP && !multiGestureTriggered){
+            float dx=gestureStartX-event.getX();
+            float dy=gestureStartY-event.getY();
+            if(Math.abs(dx)<dp(23) && Math.abs(dy)<dp(23)
+                && onEmptyWorkspace(event)){
+                long now=android.os.SystemClock.uptimeMillis();
+                if(now-lastEmptyTap<380 &&
+                    Math.abs(event.getRawX()-lastEmptyX)<dp(55) &&
+                    Math.abs(event.getRawY()-lastEmptyY)<dp(55)){
+                    lastEmptyTap=0L;
+                    int action=config.getInt("gesture_double_tap",0);
+                    if(performHomeGesture(action))return true;
+                }else{
+                    lastEmptyTap=now;
+                    lastEmptyX=event.getRawX();lastEmptyY=event.getRawY();
+                }
+            }
+            if(Math.abs(dx)>dp(110) && Math.abs(dy)<dp(85) &&
+                homePageCount>1 && gestureStartY>
+                getResources().getDisplayMetrics().heightPixels*0.28f){
+                int next=homePage+(dx>0?1:-1);
+                next=clamp(next,0,homePageCount-1);
+                if(next!=homePage){
+                    homePage=next;showHomeApps();return true;
+                }
+            }
+            if(Math.abs(dx)<dp(100)){
+                if(gestureStartY>getResources().getDisplayMetrics().heightPixels*0.75f
+                    && dy>dp(105)){
+                    if(performHomeGesture(config.getInt("gesture_up",
+                        LauncherPersonalization.DRAWER)))return true;
+                }
+                if(dy< -dp(115) && gestureStartY>
+                    getResources().getDisplayMetrics().heightPixels*0.22f){
+                    int fallback=swipeDownAction==1?LauncherPersonalization.SEARCH:
+                        swipeDownAction==2?LauncherPersonalization.SETTINGS:
+                            LauncherPersonalization.NONE;
+                    if(performHomeGesture(config.getInt("gesture_down",fallback)))
+                        return true;
                 }
             }
         }
