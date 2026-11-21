@@ -59,7 +59,11 @@ final class DedSecCatalog {
         new Item("Ghost-Mode", "com.dedsec.ghostmode",
             "Guided Android privacy controls (system confirmation required)",
             "Οδηγός ελέγχων απορρήτου Android (απαιτείται επιβεβαίωση)",
-            "GHOST", 0xFFD9C3FF, 10)
+            "GHOST", 0xFFD9C3FF, 10),
+        new Item("Phone Specs", "com.dedsec.phonespecs",
+            "Offline device, CPU, RAM, screen and battery report",
+            "Πληροφορίες συσκευής, CPU, RAM, οθόνης και μπαταρίας χωρίς διαδίκτυο",
+            "SPEC", 0xFF4DE2C8, 11)
     ));
 
     static Item byPackage(String packageName) {
