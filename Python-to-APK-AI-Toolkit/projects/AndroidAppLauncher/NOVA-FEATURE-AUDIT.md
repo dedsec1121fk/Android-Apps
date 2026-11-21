@@ -1,0 +1,60 @@
+# DedSec Launcher vs Nova Launcher / Σύγκριση δυνατοτήτων
+
+Basis: Nova Launcher public Google Play description and official FAQ, checked November 21, 2026.
+This is a feature-parity audit, not an endorsement or use of Nova source code, icons, brand or copyrighted assets.
+
+## Implemented in DedSec source (still subject to device tests)
+
+| Feature | DedSec implementation | State |
+|---|---|---|
+| Default Android Home app | HOME intent + RoleManager setup | Implemented; Android 16 tested |
+| Home grid/pages | 3–7 columns, 3–8 rows, free-grid slots, 8 pages | Implemented |
+| Drag home icons | Long-press drag between existing grid slots | Implemented; limited compared with Nova |
+| Favorites, folders, shortcuts | Favorites, home folders, launcher shortcuts context menu | Implemented |
+| Dock | User-chosen shortcuts, multiple dock pages, centered drawer | Implemented |
+| Widgets | System AppWidgetHost picker, permission/configuration, size presets, corner radius | Implemented; **widgets are in a horizontal strip**, not arbitrary grid cells |
+| Icon packs & individual icons | Common appfilter.xml icon packs, original app icons, per-app image override | Implemented; not every third-party pack/mask |
+| Hide/rename apps | Hide/restore, custom labels and icon swipe-up shortcut | Implemented |
+| Drawer | Search, categories, custom tabs, folders, sort modes, vertical list or paged horizontal layout | Implemented |
+| Gestures | Swipes, double tap in empty workspace, pinch in/out, two-finger down and limited icon swipe action | Implemented; optional Accessibility for system actions |
+| Color & night mode | Dark, light, follow Android, six accent palettes and Material You option on Android 12+ | Implemented |
+| Notifications | Opt-in local NotificationListener-based dots or numeric counts | Implemented; requires user approval |
+| Layout backup | JSON via Android Storage Access Framework, preferences/favorites/groups/workspace/gestures | Implemented; **not an Android app-data backup** |
+| Bilingual | Greek/English UI for main launcher | Implemented |
+| Built-in DedSec apps | Eight original modules, public Website, Offline Survival, Ghost-Mode | Implemented; hardware-specific functionality not exhaustively verified |
+
+## Remaining gaps — not yet Nova feature parity
+
+- **True subgrid placement**: arbitrary icon and **widget** placement between home grid cells, overlap/multiple widget pages, per-widget unrestricted resize and drag/drop. DedSec currently has sparse grid slots and a horizontal widget strip.
+- **Deep search**: contacts, inside-app content integrations, search suggestions, calculator micro-results, unit conversion and package tracking are not integrated into the native drawer.
+- **Nova's complete gesture/icon-action matrix**: per-icon down-swipe, folder gestures, more two-finger and diagonal gestures and assignable app/shortcut actions are not yet all present.
+- **Complete theme/icon masks and effects**: adaptive icon shape masks, every Material You dynamic token, full-screen transitions, dynamic badge media previews and every folder/scroll effect are not reproduced.
+- **Per-app work-profile controls and Google Discover integration** depend on the device or third-party companion services; not implemented.
+- **OEM-controlled system navigation and Recents screen** cannot be made identical by an ordinary third-party HOME launcher. Android and Samsung own those surfaces.
+- **Absolute 1:1 interface parity** with commercial Nova is not the goal; DedSec has an independently authored purple/butterfly visual design.
+
+## Android permissions / Δικαιώματα
+
+Accessibility is **optional**, user-enabled, and used by DedSec only for explicit Quick Settings,
+notification shade or lock-screen actions. It does not grant arbitrary camera/microphone/location/
+airplane-mode control. Optional NotificationListener is separately enabled for badges.
+No tool should display a false “all privacy sensors disabled” status.
+
+## Release acceptance / Προϋποθέσεις κυκλοφορίας
+
+1. Compilation, debug APK signing and checksum are verified.
+2. On Android 16 emulator: default Home, home/drawer categories, widget picker,
+   gesture preferences, theme modes, horizontal drawer, numeric badges and backup persistence.
+3. Integrated ButSystem, network tools, Offline Website and Survival smoke tests.
+4. On real Samsung device: launcher stability, system gestures, adaptive icon packs,
+   widgets, accessibility approvals, privacy switches and battery/performance; emulator
+   cannot establish all of these.
+
+## Ελληνική σύνοψη
+
+Ο DedSec Launcher αποκτά πολλές δυνατότητες τύπου Nova (χειρονομίες, χρώματα, θέματα,
+συρτάρι εφαρμογών, dock, folders, icons, ειδοποιήσεις, widgets, backups).
+Η παραπάνω λίστα ξεχωρίζει **τι υλοποιείται στον κώδικα** από **όσα δεν έχουν ακόμη
+πλήρη ισοδυναμία**, όπως αυθαίρετη τοποθέτηση widgets και βαθιά αναζήτηση.
+Για αλλαγές συστήματος απαιτείται επιβεβαίωση του Android· η Προσβασιμότητα
+δεν αποτελεί άδεια καθολικού ελέγχου αισθητήρων.
