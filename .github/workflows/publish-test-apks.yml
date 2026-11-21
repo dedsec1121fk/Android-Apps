@@ -62,6 +62,14 @@ jobs:
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ github.token }}
 
+      - name: Install Android 36 build tools for original APK verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$MANAGER"
+          "$MANAGER" --sdk_root="$ANDROID_HOME" 'build-tools;36.0.0'
+
       - name: Validate signatures, Android 8 eligibility and inventory
         shell: bash
         run: |
