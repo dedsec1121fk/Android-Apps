@@ -30,6 +30,7 @@ on:
           - butsystem
           - offline
           - specs
+          - standalone
           - compat_full
       android_api:
         description: Android version for manual compatibility test
