@@ -823,8 +823,7 @@ def main():
         # Each existing signed first-party standalone is inspected, installed,
         # launched and removed on an entirely disposable emulator. This is
         # a launch/packaging smoke test, not proof of live-network functions.
-        from pathlib import Path
-        import re
+        # pathlib and regex are imported at module scope for every test suite.
         sdk=int(adb("shell","getprop","ro.build.version.sdk").strip())
         android_home=os.environ.get("ANDROID_HOME","/usr/local/lib/android/sdk")
         tools=Path(android_home)/"build-tools"/"36.0.0"
