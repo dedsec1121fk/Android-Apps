@@ -580,6 +580,34 @@ public final class HomeActivity extends Activity {
             && search!=null && search.length()==0){
             acceptHomeDrop(tile,localSlot);
         }
+        if(isDrawer){
+            // GridView and an EditText with an open IME can swallow the first
+            // click on a non-clickable LinearLayout. A native Button covering
+            // the decorated tile owns its touch/accessibility target instead
+            // of competing with AdapterView selection.
+            FrameLayout hitTarget=new FrameLayout(this);
+            hitTarget.addView(tile,new FrameLayout.LayoutParams(-1,-2));
+            tile.setImportantForAccessibility(
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            Button openTile=new Button(this);
+            openTile.setAllCaps(false);
+            openTile.setText("");
+            openTile.setContentDescription(entry.label);
+            openTile.setBackgroundColor(Color.TRANSPARENT);
+            openTile.setPadding(0,0,0,0);
+            openTile.setOnClickListener(v->{
+                android.util.Log.i("DedSecDrawer","Opening "+entry.pkg);
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+                open(entry);
+            });
+            openTile.setOnLongClickListener(v->{
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+                contextMenu(entry);
+                return true;
+            });
+            hitTarget.addView(openTile,new FrameLayout.LayoutParams(-1,-1));
+            return hitTarget;
+        }
         return tile;
     }
 
@@ -1376,6 +1404,20 @@ public final class HomeActivity extends Activity {
         find.setTextColor(foregroundColor);
         find.setHintTextColor(hintTextColor);
         find.setSingleLine(true);
+        find.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        find.setOnEditorActionListener((v,action,event)->{
+            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                (event!=null && event.getKeyCode()==KeyEvent.KEYCODE_ENTER)){
+                find.clearFocus();
+                android.view.inputmethod.InputMethodManager keyboard=
+                    (android.view.inputmethod.InputMethodManager)getSystemService(
+                        Context.INPUT_METHOD_SERVICE);
+                if(keyboard!=null && find.getWindowToken()!=null)
+                    keyboard.hideSoftInputFromWindow(find.getWindowToken(),0);
+                return true;
+            }
+            return false;
+        });
         root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
         final int[] drawerTab={0};
         LinkedHashMap<String,LinkedHashSet<String>> userGroups=
@@ -1396,7 +1438,7 @@ public final class HomeActivity extends Activity {
                 return tile(matches.get(p),true);
             }
         };
-        grid.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        grid.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         grid.setAdapter(adapter);
         final java.util.function.Consumer<LaunchEntry> launchFromDrawer=entry->{
             // Release the search IME before starting the selected Activity.
