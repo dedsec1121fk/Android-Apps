@@ -546,21 +546,9 @@ public final class HomeActivity extends Activity {
             marker.setGravity(Gravity.CENTER);
             tile.addView(marker,new LinearLayout.LayoutParams(-1,-2));
         }
-        if(isDrawer){
-            // GridView item clicks can be lost when its search keyboard is
-            // dismissing, especially on API 26. Make the tile itself actionable.
-            tile.setClickable(true);
-            tile.setOnClickListener(v->{
-                if(drawer!=null && drawer.isShowing())drawer.dismiss();
-                if(entry.pkg.startsWith("embedded:") || !entry.pkg.isEmpty())
-                    open(entry);
-            });
-            tile.setOnLongClickListener(v->{
-                if(drawer!=null && drawer.isShowing())drawer.dismiss();
-                contextMenu(entry);
-                return true;
-            });
-        }
+        // Drawer tiles must NOT consume GridView's click/long-click events.
+        // Clickable adapter children made some first-row items unresponsive
+        // when Android's search IME was visible on API 26.
         if(!isDrawer && !entry.pkg.startsWith("folder:")){
             GestureDetector detector=new GestureDetector(this,
                 new GestureDetector.SimpleOnGestureListener(){
@@ -1408,10 +1396,27 @@ public final class HomeActivity extends Activity {
                 return tile(matches.get(p),true);
             }
         };
+        grid.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         grid.setAdapter(adapter);
-        grid.setOnItemClickListener((p,v,i,id)->{LaunchEntry e=matches.get(i);dialog.dismiss();open(e);});
+        final java.util.function.Consumer<LaunchEntry> launchFromDrawer=entry->{
+            // Release the search IME before starting the selected Activity.
+            // An open IME could intercept first-row taps after filtering.
+            find.clearFocus();
+            android.view.inputmethod.InputMethodManager keyboard=
+                (android.view.inputmethod.InputMethodManager)getSystemService(
+                    Context.INPUT_METHOD_SERVICE);
+            if(keyboard!=null && find.getWindowToken()!=null)
+                keyboard.hideSoftInputFromWindow(find.getWindowToken(),0);
+            dialog.dismiss();
+            open(entry);
+        };
+        grid.setOnItemClickListener((p,v,i,id)->{
+            if(i>=0 && i<matches.size())launchFromDrawer.accept(matches.get(i));
+        });
         grid.setOnItemLongClickListener((p,v,i,id)->{
-            LaunchEntry e=matches.get(i);dialog.dismiss();contextMenu(e);return true;
+            if(i<0 || i>=matches.size())return false;
+            LaunchEntry e=matches.get(i);
+            dialog.dismiss();contextMenu(e);return true;
         });
         final ArrayList<LaunchEntry> allMatches=new ArrayList<>();
         final int[] drawerPage={0};
@@ -1452,17 +1457,30 @@ public final class HomeActivity extends Activity {
         nextPage.setOnClickListener(v->{drawerPage[0]++;displayPage.run();});
         final float[] horizontalStart=new float[2];
         grid.setOnTouchListener((view,event)->{
-            if(drawerScrollMode!=1)return false;
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
                 horizontalStart[0]=event.getX();
                 horizontalStart[1]=event.getY();
             }else if(event.getActionMasked()==MotionEvent.ACTION_UP){
                 float dx=horizontalStart[0]-event.getX();
                 float dy=horizontalStart[1]-event.getY();
-                if(Math.abs(dx)>dp(70)&&Math.abs(dy)<dp(90)){
+                if(drawerScrollMode==1 &&
+                    Math.abs(dx)>dp(70)&&Math.abs(dy)<dp(90)){
                     drawerPage[0]+=dx>0?1:-1;
                     displayPage.run();
                     return true;
+                }
+                // GridView sometimes only clears EditText focus on the first
+                // filtered-result tap. Resolve a short, intentional tap from
+                // the touched cell so it launches in one touch even with IME.
+                if(Math.abs(dx)<dp(18)&&Math.abs(dy)<dp(18) &&
+                    event.getEventTime()-event.getDownTime() <
+                        android.view.ViewConfiguration.getLongPressTimeout()){
+                    int item=grid.pointToPosition(
+                        (int)event.getX(),(int)event.getY());
+                    if(item>=0 && item<matches.size()){
+                        launchFromDrawer.accept(matches.get(item));
+                        return true;
+                    }
                 }
             }
             return false;
