@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Structural source parity for original first-party modules versus integrated launcher.
+
+This checks source, resources and Android permission declarations. Behavioral
+parity still requires the emulator and real-device checks.
+"""
+from __future__ import annotations
+import json
+import os
+import sys
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+REPO=Path(__file__).resolve().parents[2]
+ROOT=REPO/"Python-to-APK-AI-Toolkit/projects"
+LAUNCHER=ROOT/"AndroidAppLauncher/app"
+GENERATED=LAUNCHER/"generated-embedded"
+ANDROID="{http://schemas.android.com/apk/res/android}name"
+MODULES=[
+    ("DedSecsNetwork","net"),
+    ("DevicesFinder","devices"),
+    ("SimpleWebsitesCreator","webcreator"),
+    ("Connections","connections"),
+    ("DedSecsServer","server"),
+    ("DigitalFootprintFinder","footprint"),
+    ("DeadMansSwitch","dead"),
+    ("ButSystem","butsystem"),
+]
+def main():
+    manifest=ET.parse(LAUNCHER/"src/main/AndroidManifest.xml").getroot()
+    declared={p.get(ANDROID) for p in manifest.findall("uses-permission")}
+    component_types=("activity","service","receiver","provider")
+    components={typ:set() for typ in component_types}
+    application=manifest.find("application")
+    for typ in component_types:
+        for c in application.findall(typ):
+            components[typ].add(c.get(ANDROID))
+    issues=[]
+    report={"modules":[],"android_min_api":26,"source_integrated":True}
+    for name,prefix in MODULES:
+        source=ROOT/name/"app/src/main"
+        entry={"module":name,"prefix":prefix,"java":0,"python":0,
+               "assets":0,"resources":0,"permissions":0,
+               "missing_permissions":[],"missing_components":[]}
+        if not source.is_dir():
+            issues.append(name+": original source not unpacked")
+            continue
+        for java in sorted((source/"java").rglob("*.java")):
+            relative=java.relative_to(source/"java")
+            target=GENERATED/"java"/relative
+            if not target.is_file():
+                issues.append(name+": missing Java source "+str(relative))
+            else:entry["java"]+=1
+        for py in sorted((source/"python").rglob("*.py")):
+            relative=py.relative_to(source/"python")
+            if relative.name=="android_entry.py":
+                relative=relative.with_name("embedded_"+prefix+"_android_entry.py")
+            target=GENERATED/"python"/relative
+            if not target.is_file():
+                issues.append(name+": missing Python module "+str(relative))
+            else:entry["python"]+=1
+        if (source/"assets").exists():
+            for asset in (source/"assets").rglob("*"):
+                if asset.is_file():
+                    relative=asset.relative_to(source/"assets")
+                    if not (GENERATED/"assets"/relative).is_file():
+                        issues.append(name+": missing asset "+str(relative))
+                    else:entry["assets"]+=1
+        for kind in ("values","values-el"):
+            original=source/"res"/kind/"strings.xml"
+            if not original.is_file():continue
+            translated=GENERATED/"res"/kind/("embedded_"+prefix+".xml")
+            if not translated.is_file():
+                issues.append(name+": missing translated resources "+kind)
+                continue
+            original_xml=ET.parse(original).getroot()
+            packaged_xml=ET.parse(translated).getroot()
+            actual={item.get("name") for item in packaged_xml
+                    if item.get("name")}
+            for item in original_xml:
+                old=item.get("name")
+                if old and "embedded_"+prefix+"_"+old not in actual:
+                    issues.append(name+": missing Android "+kind+" resource "+old)
+                else:entry["resources"]+=1
+        original_manifest=source/"AndroidManifest.xml"
+        if original_manifest.is_file():
+            src=ET.parse(original_manifest).getroot()
+            asked={p.get(ANDROID) for p in src.findall("uses-permission")
+                   if p.get(ANDROID)}
+            entry["permissions"]=len(asked)
+            missing=sorted(asked-declared)
+            entry["missing_permissions"]=missing
+            # Missing permissions can hide Android runtime features even when
+            # Java/Python sources are present. Require an explicit fix/exception.
+            if missing:issues.append(name+": Android permissions not declared "+", ".join(missing))
+            original_app=src.find("application")
+            if original_app is not None:
+                for typ in component_types:
+                    for component in original_app.findall(typ):
+                        value=component.get(ANDROID)
+                        package=src.get("package","")
+                        if not value:continue
+                        if value.startswith("."):value=package+value
+                        elif "." not in value:value=package+"."+value
+                        if value not in components[typ]:
+                            entry["missing_components"].append(typ+":"+value)
+        if entry["java"]==0:issues.append(name+": no original Java staged")
+        report["modules"].append(entry)
+        print("[PARITY] "+name+": "+str(entry["java"])+" Java, "+
+              str(entry["python"])+" Python, "+str(entry["assets"])+" assets, "+
+              str(entry["resources"])+" strings; missing permissions "+
+              str(len(entry["missing_permissions"]))+"; component gaps "+
+              str(entry["missing_components"]),flush=True)
+    report["caterpillar_app_icon"]=(LAUNCHER/"src/main/res/drawable/ic_caterpillar_foreground.xml").is_file()
+    report["phone_specs_embedded"]=(LAUNCHER/"src/main/java/com/dedsec/applauncher/PhoneSpecsActivity.java").is_file()
+    report["issues"]=issues
+    out=Path(sys.argv[1] if len(sys.argv)>1 else "android-parity-audit.json")
+    out.parent.mkdir(parents=True,exist_ok=True)
+    out.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    for issue in issues:print("[PARITY ERROR] "+issue,flush=True)
+    print("[PARITY] report: "+str(out),flush=True)
+    if issues:raise SystemExit(1)
+if __name__=="__main__":
+    main()
