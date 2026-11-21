@@ -40,4 +40,17 @@ public final class GhostAssistService extends AccessibilityService {
         return service!=null
             && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS);
     }
+    /** Explicitly requested launcher gesture. No UI inspection or automation. */
+    static boolean showNotifications() {
+        GhostAssistService service=connected;
+        return service!=null &&
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS);
+    }
+
+    /** API 28+: Android-owned screen lock, only on the user's gesture. */
+    static boolean lockScreen() {
+        GhostAssistService service=connected;
+        return service!=null && android.os.Build.VERSION.SDK_INT>=28
+            && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
+    }
 }
