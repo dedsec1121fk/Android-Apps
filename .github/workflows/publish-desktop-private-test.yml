@@ -77,7 +77,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag="dedsec-desktop-v0.1.0-test"
+          tag="dedsec-desktop-v0.1.1-test"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::TEST tag already exists. Never overwrite existing downloads."
             exit 1
@@ -88,6 +88,6 @@ jobs:
             "$RUNNER_TEMP/desktop-linux/DedSecDesktop-Linux.tar.gz" \
             "$RUNNER_TEMP/desktop-linux/DedSecDesktop-Linux.tar.gz.sha256" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "DedSec Desktop Windows / Linux v0.1.0 — Private TEST" \
-            --notes "Private TEST builds, not production. Native Windows and Ubuntu-22.04 Linux packages passed build and command-line checks; Linux Tkinter startup tested. Full per-app parity, optional tunnels and real-hardware QA are still pending. Dead Man's Switch on desktop is local archive-only and must never be used as an emergency monitoring system. Requires authorized access to this private repository."
+            --title "DedSec Desktop Windows / Linux v0.1.1 — Private TEST" \
+            --notes "Private TEST builds, not production. Native Windows and Ubuntu-22.04 Linux packages passed build and command-line checks; Linux Tkinter startup tested. Original Python engine import smoke checks passed on both platforms, and Linux Tkinter GUI startup passed. Full per-app parity, optional tunnels and real-hardware QA are still pending. Dead Man's Switch on desktop is local archive-only and must never be used as an emergency monitoring system. Requires authorized access to this private repository."
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
