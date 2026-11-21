@@ -350,7 +350,7 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
@@ -766,6 +766,65 @@ def main():
             screenshot("launcher-layout-imported")
         case("Launcher: actual Android SAF backup/export, change UI settings, import restores",
              layout_roundtrip)
+    elif scope == "specs":
+        def embedded_phone_specs():
+            launch(APP_LAUNCHER)
+            assert_visible("Open app drawer",timeout=22)
+            tap("Open app drawer")
+            assert_visible("DedSec tools",timeout=20)
+            tap("DedSec tools",exact=True)
+            found=None
+            for _ in range(16):
+                root,_=device_snapshot()
+                found=pick(root,"Phone Specs",exact=True)
+                if found:break
+                adb("shell","input","swipe","470","1140","470","560","280")
+                time.sleep(0.35)
+            if found is None:
+                raise TestFailure("Built-in Phone Specs absent from DedSec drawer")
+            x,y,_=node_bounds(found)
+            adb("shell","input","tap",str(x),str(y))
+            assert_visible("Phone Specs",timeout=22)
+            assert_visible("Device",timeout=15,exact=True)
+            root,_=device_snapshot()
+            text_seen=" | ".join(display_text(x) for x in elements(root))
+            if "Android" not in text_seen:
+                raise TestFailure("Phone Specs Android section missing")
+            sdk=adb("shell","getprop","ro.build.version.sdk").strip()
+            present=sdk in text_seen
+            for _ in range(12):
+                if present:break
+                adb("shell","input","swipe","470","1060","470","650","270")
+                root,_=device_snapshot()
+                text_seen=" | ".join(display_text(x) for x in elements(root))
+                present=sdk in text_seen and "Android API level" in text_seen
+            if not present:
+                raise TestFailure("Phone Specs did not display emulator API level "+sdk)
+            print("[EVIDENCE] Phone Specs dynamically reports Android API "+sdk,flush=True)
+            screenshot("phone-specs-embedded-api-"+sdk)
+            tap("Refresh",exact=True)
+            screenshot("phone-specs-refreshed")
+        case("Phone Specs: embedded reports real device CPU/API/RAM offline",
+             embedded_phone_specs)
+
+        def standalone_phone_specs():
+            import os
+            apk="/tmp/dedsec-native-apks/PhoneSpecs-debug.apk"
+            if not os.path.isfile(apk):
+                raise TestFailure("New standalone Phone Specs APK is absent")
+            adb("install","-r",apk,timeout=100)
+            pkg="com.dedsec.phonespecs"
+            installed=adb("shell","pm","path",pkg).strip()
+            if "base.apk" not in installed:
+                raise TestFailure("Phone Specs standalone install failed")
+            output=adb("shell","am","start","-W","-n",pkg+"/.PhoneSpecsActivity")
+            if "Status: ok" not in output:
+                raise TestFailure("Standalone Phone Specs cannot start: "+output)
+            assert_visible("Phone Specs",timeout=20)
+            assert_visible("Refresh",timeout=15)
+            screenshot("phone-specs-standalone")
+            print("[EVIDENCE] Standalone no-Python Phone Specs started on emulator",flush=True)
+        case("Phone Specs: independent small APK installs and runs",standalone_phone_specs)
     elif scope == "offline":
         def launch_builtin(label):
             # Isolate each source module: returning to Home while a large
@@ -1114,7 +1173,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home', 'advanced', 'personalization', 'widget_canvas', 'layout', 'updates', 'modules', 'butsystem', 'offline' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'advanced', 'personalization', 'widget_canvas', 'layout', 'updates', 'modules', 'butsystem', 'offline', 'specs' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
