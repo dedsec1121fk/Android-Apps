@@ -1,0 +1,117 @@
+name: Publish verified TEST APK downloads (manual, private preview)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful build containing Launcher + Network + Phone Specs
+        required: true
+        type: string
+      android8_test_run_id:
+        description: Successful full Android 8 compatibility smoke run
+        required: true
+        type: string
+      standalone_test_run_id:
+        description: Successful Android 8 original APK-by-APK smoke run
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: android-apps-test-release
+  cancel-in-progress: false
+
+jobs:
+  stage-test-apks:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out Android Apps main, never the production website
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Verify successful Android 8 and standalone runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID8_ID: ${{ inputs.android8_test_run_id }}
+          STANDALONE_ID: ${{ inputs.standalone_test_run_id }}
+          BUILD_ID: ${{ inputs.build_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for id in "$ANDROID8_ID" "$STANDALONE_ID" "$BUILD_ID"; do
+            test -n "$id"
+            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.conclusion')"
+            if [[ "$status" != "success" ]]; then
+              echo "::error::Run $id has not passed: $status"
+              exit 1
+            fi
+          done
+
+      - name: Download exact successfully tested artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dedsec-android-main-debug
+          path: ${{ runner.temp }}/release-apks
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Validate signatures, Android 8 eligibility and inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/release-apks"
+          (cd "$out" && sha256sum -c SHA256SUMS.txt)
+          for file in AndroidAppLauncher-debug.apk DedSecsNetwork-debug.apk PhoneSpecs-debug.apk; do
+            test -s "$out/$file"
+          done
+          for name in ButSystem Connections DeadMansSwitch DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
+            test -s "APPS/$name/$name.apk"
+            cp "APPS/$name/$name.apk" "$out/$name.apk"
+          done
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          for file in "$out"/*.apk; do
+            "$TOOLS/apksigner" verify "$file"
+            badge="$("$TOOLS/aapt" dump badging "$file")"
+            sdk="$(printf '%s\n' "$badge" | sed -n "s/^sdkVersion:'\([0-9][0-9]*\)'.*/\1/p" | head -1)"
+            [[ -n "$sdk" && "$sdk" -le 26 ]] || {
+              echo "::error::Not Android 8 compatible: $file min=$sdk"; exit 1;
+            }
+          done
+          (cd "$out" && sha256sum ./*.apk > SHA256SUMS.txt)
+          cat > "$out/README-TEST.txt" <<'TXT'
+          TEST / PRIVATE PREVIEW — NOT A PRODUCTION SITE RELEASE
+          Launcher 3.2.0 is an Android APK only, with 12 built-in apps.
+          Standalone Phone Specs has no native Python and no runtime permissions.
+          Debug APK signatures are for testing, not a permanent production signing key.
+          Never uninstall an existing app without backing up its private data.
+          Android 8 (API 26) installation was tested on disposable emulators.
+          Not all OEM/hardware/network-dependent functionality can be emulator-verified.
+          These release assets are private while the repository is private.
+          TXT
+
+      - name: Create prerelease with permanent internal APK download URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_ID: ${{ inputs.build_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="dedsec-launcher-v3.2.0-test"
+          out="$RUNNER_TEMP/release-apks"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" --jq '.head_sha')"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::TEST tag $tag already exists; never silently overwrite APKs"
+            exit 1
+          fi
+          gh release create "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" "$out/README-TEST.txt" \
+            --prerelease --title "DedSec Android Apps TEST · Launcher 3.2.0" \
+            --target "$head" \
+            --notes "Private TEST prerelease; Android 8 and signed original APK smoke checks passed. Launcher remains APK-only, not an APK source or desktop/Termux release. The production DedSec website is unchanged."
+          gh release view "$tag" --json assets --jq '.assets[].name'
