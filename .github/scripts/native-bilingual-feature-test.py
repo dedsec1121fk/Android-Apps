@@ -845,16 +845,22 @@ def main():
             screenshot("ghost-accessibility-consent")
         case("Ghost-Mode exposes user-controlled ON/OFF and opt-in Accessibility",ghost_controls)
     elif scope == "personalization":
-        def scroll_to(name,limit=19):
+        def scroll_to(name,limit=16):
+            # Long Android dialogs can land at an intermediate scroll offset
+            # after smoothScrollTo; scan in BOTH directions, not just down.
             latest=[]
-            for _ in range(limit):
-                root,_=device_snapshot()
-                match=pick(root,name)
-                if match:return match
-                latest=[display_text(n).strip()[:70] for n in elements(root)
-                        if display_text(n).strip()][-22:]
-                adb("shell","input","swipe","465","1120","465","855","330")
-                time.sleep(0.3)
+            for direction in (1,-1):
+                for _ in range(limit):
+                    root,_=device_snapshot()
+                    match=pick(root,name)
+                    if match:return match
+                    latest=[display_text(n).strip()[:70] for n in elements(root)
+                            if display_text(n).strip()][-22:]
+                    if direction==1:
+                        adb("shell","input","swipe","465","1120","465","895","380")
+                    else:
+                        adb("shell","input","swipe","465","820","465","1090","380")
+                    time.sleep(0.4)
             raise TestFailure("Cannot reach customization "+name+
                 "; latest: "+repr(latest))
 
@@ -865,7 +871,9 @@ def main():
         def theme_and_colors():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
+            assert_visible("Appearance",timeout=18,exact=True)
             tap("Appearance",exact=True)
+            time.sleep(1.2)
             scroll_to("Theme mode")
             tap("Theme mode")
             assert_visible("Light",timeout=12,exact=True)
@@ -876,7 +884,9 @@ def main():
                 raise TestFailure("Light theme preference was not saved")
             screenshot("personalization-light-theme")
             tap("Launcher settings")
+            assert_visible("Appearance",timeout=18,exact=True)
             tap("Appearance",exact=True)
+            time.sleep(1.2)
             scroll_to("Accent color")
             tap("Accent color")
             tap("Blue",exact=True)
@@ -889,7 +899,9 @@ def main():
         def drawer_and_gestures():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
+            assert_visible("Dock & drawer",timeout=18,exact=True)
             tap("Dock & drawer",exact=True)
+            time.sleep(1.2)
             scroll_to("App drawer scrolling")
             tap("App drawer scrolling")
             assert_visible("Horizontal paged drawer",timeout=12)
