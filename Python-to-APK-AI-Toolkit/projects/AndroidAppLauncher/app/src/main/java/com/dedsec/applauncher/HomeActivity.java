@@ -1669,7 +1669,12 @@ public final class HomeActivity extends Activity {
                     current[0]=index;
                     choice.setText(getString(titleResource)+" · "+options[index]);
                     dialog.dismiss();
-                    onSelect.accept(index);
+                    // Let Android remove the choice window before an
+                    // appearance change recreates this HOME Activity.
+                    // Otherwise the old chooser can remain as an invisible
+                    // modal over the newly drawn launcher on Android 8.
+                    new android.os.Handler(android.os.Looper.getMainLooper())
+                        .postDelayed(()->onSelect.accept(index),120);
                 })
             .setNegativeButton(android.R.string.cancel,null).show());
         body.addView(choice,new LinearLayout.LayoutParams(-1,dp(49)));
