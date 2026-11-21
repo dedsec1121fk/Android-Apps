@@ -357,31 +357,43 @@ def main():
 
     if scope in ("modules","butsystem"):
         def open_module(label: str) -> None:
-            # v2.5 uses a category-filtered app drawer, not one giant
-            # scrollable Home favorites grid. Keep all background services
-            # in the same process by returning Home without force-stop.
-            out=adb("shell","am","start","-W","-n",APP_LAUNCHER+"/.HomeActivity")
-            if "Status: ok" not in out:
-                raise TestFailure("Could not return to built-in Home: "+out[-300:])
-            assert_visible("Open app drawer",timeout=18)
+            # Never force-stop: all background services must coexist.
+            # Android 8 low-RAM devices can exceed adb 'am start -W' waiting
+            # for full draw, even when the launcher has successfully appeared.
+            adb("shell","am","start","-n",APP_LAUNCHER+"/.HomeActivity",
+                timeout=30,check=False)
+            for _ in range(5):
+                root,_=device_snapshot()
+                if pick(root,"Open app drawer"):break
+                if pick(root,"Close",exact=True) and pick(root,"DedSec tools"):
+                    tap("Close",exact=True)
+                else:
+                    adb("shell","input","keyevent","KEYCODE_BACK",timeout=10,check=False)
+                time.sleep(0.7)
+            assert_visible("Open app drawer",timeout=27)
             tap("Open app drawer")
             assert_visible("DedSec tools",timeout=18)
-            tap("Folders",exact=True)
-            assert_visible("All apps",timeout=12)
             tap("DedSec tools",exact=True)
-            target=None
-            for attempt in range(12):
-                root,_=device_snapshot()
-                target=pick(root,label,exact=True)
-                if target:break
-                adb("shell","input","swipe","470","1120","470","540","260")
-                time.sleep(0.35)
-            if target is None:
+            # Filter using native drawer search; don't depend on scroll position
+            # or dense grids on 1.5GB Android 8 emulators.
+            words={
+                "DedSec's Network":"network","ButSystem":"butsystem",
+                "Connections":"connections","Dead Man's Switch":"switch",
+                "DedSec's Server":"server","Devices Finder":"devices",
+                "Digital Footprint Finder":"footprint",
+                "Simple Websites Creator":"websites"
+            }
+            query=words.get(label,re.sub(r"[^a-z]","",label.lower()))
+            tap("",classname="android.widget.EditText")
+            adb("shell","input","text",query,timeout=15)
+            key("KEYCODE_BACK")
+            try:target=assert_visible(label,timeout=22,exact=True)
+            except Exception:
                 screenshot("missing-drawer-module-"+re.sub(r"[^a-z0-9]+","-",label.lower()))
-                raise TestFailure("Missing integrated module from DedSec drawer: "+label)
+                raise
             x,y,_=node_bounds(target)
             adb("shell","input","tap",str(x),str(y))
-            time.sleep(0.5)
+            time.sleep(0.7)
 
         def settle_module(title: str,comp: str,markers:list[str],timeout=40) -> str:
             deadline=time.monotonic()+timeout
