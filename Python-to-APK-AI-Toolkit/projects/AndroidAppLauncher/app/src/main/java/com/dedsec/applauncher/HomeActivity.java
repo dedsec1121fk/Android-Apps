@@ -877,6 +877,10 @@ public final class HomeActivity extends Activity {
                 startActivity(new Intent(this,GhostModeActivity.class));
                 return;
             }
+            if("com.dedsec.phonespecs".equals(packageName)){
+                startActivity(new Intent(this,PhoneSpecsActivity.class));
+                return;
+            }
             Class<?> main=Class.forName(packageName+".MainActivity");
             startActivity(new Intent(this,main));
         }catch(Exception error){
