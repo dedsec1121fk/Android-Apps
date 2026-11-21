@@ -277,6 +277,10 @@ public final class HomeActivity extends Activity {
 
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        // Take initial HOME focus before the EditText is added: otherwise
+        // Android 8 can open the keyboard on launch and cover the dock.
+        root.setFocusableInTouchMode(true);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(14),dp(14),dp(14),dp(14));
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets safe=insets.getInsets(android.view.WindowInsets.Type.systemBars());
@@ -427,7 +431,10 @@ public final class HomeActivity extends Activity {
         dock.setVisibility(dockVisible?View.VISIBLE:View.GONE);
         root.addView(dock,new LinearLayout.LayoutParams(-1,dp(58)));
         renderDock();
+        getWindow().setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         setContentView(background);
+        root.requestFocus();
     }
 
     private View builtInIcon(DedSecCatalog.Item item,int iconSizeDp){
@@ -2329,7 +2336,15 @@ public final class HomeActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         setIntent(intent);
-        if(search!=null)search.setText("");
+        if(search!=null){
+            search.setText("");
+            search.clearFocus();
+            android.view.inputmethod.InputMethodManager keyboard=
+                (android.view.inputmethod.InputMethodManager)getSystemService(
+                    Context.INPUT_METHOD_SERVICE);
+            if(keyboard!=null && search.getWindowToken()!=null)
+                keyboard.hideSoftInputFromWindow(search.getWindowToken(),0);
+        }
         if(homeGrid!=null)homeGrid.smoothScrollToPosition(0);
     }
     @Override public void onBackPressed(){
