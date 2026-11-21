@@ -755,6 +755,9 @@ public final class HomeActivity extends Activity {
                     getDrawable(android.R.drawable.ic_menu_agenda)));
         }
         if(searching){
+            String micro=LauncherSearchTools.result(needle);
+            if(micro!=null)allHome.add(0,new LaunchEntry(micro,"result:"+micro,
+                getDrawable(android.R.drawable.ic_menu_info_details)));
             visible.addAll(allHome);
             if(pageStatus!=null)pageStatus.setVisibility(View.GONE);
         }else{
@@ -786,6 +789,14 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(LaunchEntry e){
+        if(e.pkg.startsWith("result:")){
+            android.content.ClipboardManager clipboard=
+                (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            if(clipboard!=null)clipboard.setPrimaryClip(ClipData.newPlainText(
+                "DedSec search result",e.pkg.substring(7)));
+            Toast.makeText(this,R.string.search_result_copied,Toast.LENGTH_SHORT).show();
+            return;
+        }
         if(e.pkg.startsWith("folder:")){
             LauncherFolders.show(this,e.pkg.substring(7),installed,this::open,
                 this::showHomeApps);
@@ -1331,6 +1342,11 @@ public final class HomeActivity extends Activity {
                 }
             }
             sortDrawer(allMatches);
+            if(drawerTab[0]==0 && !query.isEmpty()){
+                String micro=LauncherSearchTools.result(query);
+                if(micro!=null)allMatches.add(0,new LaunchEntry(micro,"result:"+micro,
+                    getDrawable(android.R.drawable.ic_menu_info_details)));
+            }
             drawerPage[0]=0;
             displayPage.run();
         };
