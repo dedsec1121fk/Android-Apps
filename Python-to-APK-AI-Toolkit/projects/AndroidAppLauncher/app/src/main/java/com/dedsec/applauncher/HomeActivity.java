@@ -1419,6 +1419,13 @@ public final class HomeActivity extends Activity {
             return false;
         });
         root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
+        // A direct native action stays reachable above the grid/keyboard when
+        // a single result matches. AdapterView can swallow GridView tile taps
+        // while the search EditText still owns the input method focus.
+        Button quickOpen=button("");
+        quickOpen.setVisibility(View.GONE);
+        quickOpen.setAllCaps(false);
+        root.addView(quickOpen,new LinearLayout.LayoutParams(-1,dp(48)));
         final int[] drawerTab={0};
         LinkedHashMap<String,LinkedHashSet<String>> userGroups=
             LauncherAdvanced.drawerGroups(this);
@@ -1552,6 +1559,21 @@ public final class HomeActivity extends Activity {
                 }
             }
             sortDrawer(allMatches);
+            // Keep an explicit launch action outside GridView for one-result
+            // searches, rather than forcing repeated taps on an adapter cell.
+            if(!query.isEmpty() && allMatches.size()==1 &&
+               !allMatches.get(0).pkg.startsWith("result:")){
+                LaunchEntry onlyResult=allMatches.get(0);
+                quickOpen.setText(getString(R.string.open)+" · "+onlyResult.label);
+                quickOpen.setContentDescription(onlyResult.label);
+                quickOpen.setOnClickListener(v->{
+                    android.util.Log.i("DedSecDrawer","Quick open "+onlyResult.pkg);
+                    launchFromDrawer.accept(onlyResult);
+                });
+                quickOpen.setVisibility(View.VISIBLE);
+            }else{
+                quickOpen.setVisibility(View.GONE);
+            }
             if(drawerTab[0]==0 && !query.isEmpty()){
                 String micro=LauncherSearchTools.result(query);
                 if(micro!=null)allMatches.add(0,new LaunchEntry(micro,"result:"+micro,
