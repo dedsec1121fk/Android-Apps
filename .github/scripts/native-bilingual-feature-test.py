@@ -1001,9 +1001,9 @@ def main():
                     found=pick(root,"Place widgets on home workspace")
                     if found:break
                     if direction==1:
-                        adb("shell","input","swipe","460","1100","460","845","340")
+                        adb("shell","input","swipe","835","1100","835","845","340")
                     else:
-                        adb("shell","input","swipe","460","845","460","1100","340")
+                        adb("shell","input","swipe","835","845","835","1100","340")
                     time.sleep(0.35)
                     root,_=device_snapshot()
                     found=pick(root,"Place widgets on home workspace")
@@ -1039,9 +1039,9 @@ def main():
                     latest=[display_text(n).strip()[:70] for n in elements(root)
                             if display_text(n).strip()][-22:]
                     if direction==1:
-                        adb("shell","input","swipe","465","1120","465","895","380")
+                        adb("shell","input","swipe","835","1120","835","895","380")
                     else:
-                        adb("shell","input","swipe","465","820","465","1090","380")
+                        adb("shell","input","swipe","835","820","835","1090","380")
                     time.sleep(0.4)
                     # The last swipe can expose the target only AFTER its
                     # pre-swipe snapshot; inspect the resulting frame too.
