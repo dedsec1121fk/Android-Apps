@@ -228,4 +228,5 @@
 <string name="widget_corner_radius">Στρογγύλεμα γωνιών widget</string>
 <string name="gesture_accessibility_required">Για αυτή τη χειρονομία ενεργοποίησε την προαιρετική υπηρεσία Προσβασιμότητας Ghost-Mode. Χρησιμοποιείται μόνο για άνοιγμα πάνελ συστήματος ή κλείδωμα μετά από δικό σου αίτημα.</string>
 <string name="gesture_accessibility_settings">Ρυθμίσεις προσβασιμότητας</string>
+<string name="search_result_copied">Το αποτέλεσμα αντιγράφηκε στο πρόχειρο.</string>
 </resources>
