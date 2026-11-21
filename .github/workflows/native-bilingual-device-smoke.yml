@@ -31,6 +31,7 @@ on:
           - offline
           - specs
           - standalone
+          - performance
           - compat_full
       android_api:
         description: Android version for manual compatibility test
