@@ -350,7 +350,7 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs","standalone") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
@@ -766,6 +766,75 @@ def main():
             screenshot("launcher-layout-imported")
         case("Launcher: actual Android SAF backup/export, change UI settings, import restores",
              layout_roundtrip)
+    elif scope == "standalone":
+        # Each existing signed first-party standalone is inspected, installed,
+        # launched and removed on an entirely disposable emulator. This is
+        # a launch/packaging smoke test, not proof of live-network functions.
+        from pathlib import Path
+        import re
+        sdk=int(adb("shell","getprop","ro.build.version.sdk").strip())
+        android_home=os.environ.get("ANDROID_HOME","/usr/local/lib/android/sdk")
+        tools=Path(android_home)/"build-tools"/"36.0.0"
+        aapt=str(tools/"aapt")
+        apksigner=str(tools/"apksigner")
+        originals=[
+            ("DedSec Network","/tmp/dedsec-native-apks/DedSecsNetwork-debug.apk"),
+            ("ButSystem","APPS/ButSystem/ButSystem.apk"),
+            ("Connections","APPS/Connections/Connections.apk"),
+            ("Dead Man's Switch","APPS/DeadMansSwitch/DeadMansSwitch.apk"),
+            ("DedSec Server","APPS/DedSecsServer/DedSecsServer.apk"),
+            ("Devices Finder","APPS/DevicesFinder/DevicesFinder.apk"),
+            ("Digital Footprint Finder","APPS/DigitalFootprintFinder/DigitalFootprintFinder.apk"),
+            ("Simple Websites Creator","APPS/SimpleWebsitesCreator/SimpleWebsitesCreator.apk"),
+            ("Phone Specs","/tmp/dedsec-native-apks/PhoneSpecs-debug.apk"),
+        ]
+        for title,filename in originals:
+            def check_original(label=title,apk=filename):
+                file=Path(apk)
+                if not file.is_file() or file.stat().st_size<15000:
+                    raise TestFailure("Missing real signed original APK "+apk)
+                signed=subprocess.run([apksigner,"verify",str(file)],
+                    capture_output=True,text=True,timeout=30)
+                if signed.returncode!=0:
+                    raise TestFailure(label+" APK signature invalid: "+signed.stderr[-280:])
+                badge=subprocess.run([aapt,"dump","badging",str(file)],
+                    capture_output=True,text=True,timeout=25)
+                if badge.returncode!=0:
+                    raise TestFailure("Unparseable Android manifest: "+badge.stderr[-260:])
+                package=re.search(r"package: name='([^']+)'",badge.stdout)
+                minimum=re.search(r"sdkVersion:'(\\d+)'",badge.stdout)
+                launchable=re.search(r"launchable-activity: name='([^']+)'",badge.stdout)
+                if not package or not minimum or not launchable:
+                    raise TestFailure("No package, minSdk or launchable Activity in "+label)
+                pkg=package.group(1)
+                min_sdk=int(minimum.group(1))
+                if min_sdk>sdk:
+                    raise TestFailure(label+" requires API "+str(min_sdk)+
+                        ", emulator is API "+str(sdk))
+                install=adb("install","-r",str(file),timeout=140,check=False)
+                if "Success" not in install:
+                    raise TestFailure(label+" install failed: "+install[-400:])
+                try:
+                    output=adb("shell","am","start","-W","-n",
+                        pkg+"/"+launchable.group(1),timeout=40,check=False)
+                    if "Status: ok" not in output:
+                        raise TestFailure(label+" launch failed: "+output[-440:])
+                    time.sleep(2)
+                    activity=adb("shell","dumpsys","activity","activities",
+                        timeout=20,check=False)
+                    if pkg not in activity:
+                        raise TestFailure(label+" Activity absent after launch")
+                    root,_=device_snapshot()
+                    if not any(node_bounds(e) for e in elements(root)):
+                        raise TestFailure(label+" has no rendered UI")
+                    print("[EVIDENCE] "+label+" standalone minSdk "+str(min_sdk)+
+                        " running on Android API "+str(sdk),flush=True)
+                    screenshot("standalone-"+re.sub(r"[^a-z0-9]+","-",
+                        label.lower())+"-"+str(sdk))
+                finally:
+                    adb("shell","am","force-stop",pkg,timeout=15,check=False)
+                    adb("uninstall",pkg,timeout=90,check=False)
+            case("Standalone APK Android "+str(sdk)+": "+title,check_original)
     elif scope == "specs":
         def embedded_phone_specs():
             launch(APP_LAUNCHER)
