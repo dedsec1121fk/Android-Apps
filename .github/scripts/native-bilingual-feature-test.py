@@ -350,7 +350,7 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
@@ -844,6 +844,43 @@ def main():
             assert_visible("Continue manually",timeout=12)
             screenshot("ghost-accessibility-consent")
         case("Ghost-Mode exposes user-controlled ON/OFF and opt-in Accessibility",ghost_controls)
+    elif scope == "widget_canvas":
+        def widget_canvas_toggle():
+            launch(APP_LAUNCHER)
+            assert_visible("Open app drawer",timeout=20)
+            tap("Launcher settings")
+            assert_visible("Dock & drawer",timeout=20,exact=True)
+            tap("Dock & drawer",exact=True)
+            time.sleep(1)
+            found=None
+            for direction in (1,-1):
+                for _ in range(19):
+                    root,_=device_snapshot()
+                    found=pick(root,"Place widgets on home workspace")
+                    if found:break
+                    if direction==1:
+                        adb("shell","input","swipe","460","1100","460","845","340")
+                    else:
+                        adb("shell","input","swipe","460","845","460","1100","340")
+                    time.sleep(0.35)
+                if found:break
+            if found is None:
+                raise TestFailure("Cannot locate widget canvas setting")
+            x,y,_=node_bounds(found)
+            adb("shell","input","tap",str(x),str(y))
+            time.sleep(1.1)
+            prefs=adb("shell","run-as",APP_LAUNCHER,
+                "cat","shared_prefs/launcher.xml",timeout=20,check=False)
+            if 'name="widgets_on_home" value="true"' not in prefs:
+                raise TestFailure("Widget canvas toggle did not persist")
+            key("KEYCODE_BACK")
+            assert_visible("Open app drawer",timeout=20)
+            activity=adb("shell","dumpsys","activity","activities",timeout=20,check=False)
+            if APP_LAUNCHER+"/.HomeActivity" not in activity and "com.dedsec.applauncher.HomeActivity" not in activity:
+                raise TestFailure("Widget canvas toggle did not retain HOME Activity")
+            screenshot("widget-canvas-enabled")
+            print("[EVIDENCE] Widget canvas mode enabled; 2D widget interaction requires provider/device test",flush=True)
+        case("Widget canvas: option persists and home remains responsive",widget_canvas_toggle)
     elif scope == "personalization":
         def scroll_to(name,limit=16):
             # Long Android dialogs can land at an intermediate scroll offset
@@ -1072,7 +1109,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home', 'advanced', 'personalization', 'layout', 'updates', 'modules', 'butsystem', 'offline' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'advanced', 'personalization', 'widget_canvas', 'layout', 'updates', 'modules', 'butsystem', 'offline' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
