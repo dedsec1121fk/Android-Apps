@@ -59,3 +59,5 @@ Original source scripts may attempt optional dependency installation if packages
 The automated tests check native functions, subnet limits and permission acknowledgement, HTML escaping, original-source extraction and SHA-256 integrity. Windows and Linux desktop UI testing must also be completed before public releases.
 
 The maintained Digital Footprint Finder source includes modern f-string expressions that require **Python 3.12+**; Python 3.11 cannot compile it unmodified.
+
+The Linux binary is assembled on Ubuntu 22.04 (older glibc baseline) and receives a real headless-display Tkinter startup test. GUI compatibility on other Linux distributions is not guaranteed.

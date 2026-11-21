@@ -2,6 +2,13 @@ name: Build DedSec Desktop Windows and Linux (manual, TEST only)
 
 on:
   workflow_dispatch:
+    inputs:
+      build_target:
+        description: Build both OS variants or only the selected platform
+        required: true
+        type: choice
+        default: both
+        options: [both, windows, linux]
 
 permissions:
   contents: read
@@ -16,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: ${{ fromJSON(inputs.build_target == 'linux' && '["ubuntu-22.04"]' || inputs.build_target == 'windows' && '["windows-latest"]' || '["windows-latest","ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     steps:
@@ -32,7 +39,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq python3-tk libx11-6 libxext6 libxcb1
+          sudo apt-get install -y -qq python3-tk libx11-6 libxext6 libxcb1 xvfb xauth
       - name: Original engines, Python tests, and dependencies
         shell: bash
         run: |
@@ -62,6 +69,15 @@ jobs:
               --folder dist/DedSecDesktop --target dist/release --system Windows
           else
             ./dist/DedSecDesktop/DedSecDesktop --list
+            # An executable can pass --list while bundled Tk libraries fail.
+            # Start an actual GUI under a virtual display before packaging.
+            set +e
+            xvfb-run -a timeout 10 ./dist/DedSecDesktop/DedSecDesktop --app network
+            result=$?
+            set -e
+            [[ "$result" -eq 124 ]] || {
+              echo "::error::Linux desktop GUI exited unexpectedly: $result"; exit 1;
+            }
             python Desktop/package_desktop.py \
               --folder dist/DedSecDesktop --target dist/release --system Linux
           fi
