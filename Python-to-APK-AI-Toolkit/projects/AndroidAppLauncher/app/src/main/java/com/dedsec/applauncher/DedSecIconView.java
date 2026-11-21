@@ -126,6 +126,16 @@ final class DedSecIconView extends View {
                 canvas.drawCircle(41,47,5,p);
                 canvas.drawCircle(60,47,5,p);
                 break;
+            case 11: // Phone Specs: CPU chip and clocked memory trace
+                canvas.drawRoundRect(new RectF(27,28,73,73),7,7,p);
+                canvas.drawRoundRect(new RectF(39,40,61,61),3,3,p);
+                for(int z=34;z<=68;z+=12){
+                    canvas.drawLine(z,21,z,28,p);
+                    canvas.drawLine(z,73,z,80,p);
+                    canvas.drawLine(20,z,27,z,p);
+                    canvas.drawLine(73,z,80,z,p);
+                }
+                break;
             default: canvas.drawCircle(50,50,25,p);
         }
         canvas.restoreToCount(save);
