@@ -1673,6 +1673,7 @@ public final class HomeActivity extends Activity {
         ScrollView scroller=new ScrollView(this);
         final TextView appearanceAnchor=text(getString(R.string.appearance_section),18,true);
         final TextView layoutAnchor=text(getString(R.string.layout_mode),18,true);
+        final TextView widgetAnchor=text(getString(R.string.settings_jump_widgets),18,true);
         final TextView wallpaperAnchor=text(getString(R.string.wallpapers),18,true);
         final TextView backupAnchor=text(getString(R.string.layout_backup),18,true);
         LinearLayout body=new LinearLayout(this);
@@ -1857,6 +1858,7 @@ public final class HomeActivity extends Activity {
             buildHome();
             showHomeApps();
         });
+        body.addView(widgetAnchor);
         slider(body,R.string.widget_corner_radius,0,28,widgetCornerRadius,value->{
             widgetCornerRadius=value;
             config.edit().putInt("widget_corner_radius",value).apply();
@@ -1935,9 +1937,9 @@ public final class HomeActivity extends Activity {
         LinearLayout links=new LinearLayout(this);
         links.setGravity(Gravity.CENTER_VERTICAL);
         int[] names={R.string.settings_jump_home,R.string.settings_jump_appearance,
-            R.string.settings_jump_dock,R.string.settings_jump_wallpaper,
-            R.string.settings_jump_backup};
-        View[] destinations={null,appearanceAnchor,layoutAnchor,wallpaperAnchor,backupAnchor};
+            R.string.settings_jump_dock,R.string.settings_jump_widgets,
+            R.string.settings_jump_wallpaper,R.string.settings_jump_backup};
+        View[] destinations={null,appearanceAnchor,layoutAnchor,widgetAnchor,wallpaperAnchor,backupAnchor};
         for(int index=0;index<names.length;index++){
             final View section=destinations[index];
             Button shortcut=button(getString(names[index]));
