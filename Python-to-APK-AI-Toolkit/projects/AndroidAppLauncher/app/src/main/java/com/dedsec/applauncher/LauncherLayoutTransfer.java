@@ -308,7 +308,7 @@ final class LauncherLayoutTransfer {
             java.util.Iterator<String> keys=groups.keys();
             while(keys.hasNext()){
                 String key=keys.next();
-                if(key.isBlank()||key.length()>32||key.contains("|"))
+                if(key.trim().isEmpty()||key.length()>32||key.contains("|"))
                     throw new IllegalArgumentException("Invalid drawer tab");
                 org.json.JSONArray members=groups.getJSONArray(key);
                 if(members.length()>180)throw new IllegalArgumentException("Drawer tab too large");
