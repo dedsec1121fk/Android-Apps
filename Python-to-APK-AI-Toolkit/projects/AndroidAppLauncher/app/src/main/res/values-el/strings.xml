@@ -229,4 +229,13 @@
 <string name="gesture_accessibility_required">Για αυτή τη χειρονομία ενεργοποίησε την προαιρετική υπηρεσία Προσβασιμότητας Ghost-Mode. Χρησιμοποιείται μόνο για άνοιγμα πάνελ συστήματος ή κλείδωμα μετά από δικό σου αίτημα.</string>
 <string name="gesture_accessibility_settings">Ρυθμίσεις προσβασιμότητας</string>
 <string name="search_result_copied">Το αποτέλεσμα αντιγράφηκε στο πρόχειρο.</string>
+<string name="widgets_on_home">Τοποθέτηση widgets στην αρχική</string>
+<string name="widget_grid_note">Όταν ενεργοποιηθεί, τα widgets τοποθετούνται ανά σελίδα σε πλέγμα μισού κελιού. Πάτησε το μενού κάθε widget για σελίδα, στήλη, γραμμή, πλάτος και ύψος. Κράτησε παρατεταμένα το μενού και σύρε για μετακίνηση. Απενεργοποίησε για το αρχικό συρόμενο πλαίσιο widgets.</string>
+<string name="widget_move">Μετακίνηση ή αλλαγή μεγέθους widget</string>
+<string name="widget_placement">Θέση και μέγεθος widget</string>
+<string name="widget_position_page">Σελίδα αρχικής</string>
+<string name="widget_position_x">Στήλη (μισό κελί)</string>
+<string name="widget_position_y">Γραμμή (μισό κελί)</string>
+<string name="widget_position_w">Πλάτος (μισά κελιά)</string>
+<string name="widget_position_h">Ύψος (μισά κελιά)</string>
 </resources>
