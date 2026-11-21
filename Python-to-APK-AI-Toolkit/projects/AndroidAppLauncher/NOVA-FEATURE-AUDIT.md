@@ -12,7 +12,7 @@ This is a feature-parity audit, not an endorsement or use of Nova source code, i
 | Drag home icons | Long-press drag between existing grid slots | Implemented; limited compared with Nova |
 | Favorites, folders, shortcuts | Favorites, home folders, launcher shortcuts context menu | Implemented |
 | Dock | User-chosen shortcuts, multiple dock pages, centered drawer | Implemented |
-| Widgets | System AppWidgetHost picker, permission/configuration, size presets, corner radius | Implemented; **widgets are in a horizontal strip**, not arbitrary grid cells |
+| Widgets | System AppWidgetHost picker, permission/configuration, corner radius; optional half-cell widget canvas with per-page position and size; legacy strip | Implemented in source; widget-canvas runtime QA pending |
 | Icon packs & individual icons | Common appfilter.xml icon packs, original app icons, per-app image override | Implemented; not every third-party pack/mask |
 | Hide/rename apps | Hide/restore, custom labels and icon swipe-up shortcut | Implemented |
 | Drawer | Search, categories, custom tabs, folders, sort modes, vertical list or paged horizontal layout | Implemented |
@@ -25,7 +25,7 @@ This is a feature-parity audit, not an endorsement or use of Nova source code, i
 
 ## Remaining gaps — not yet Nova feature parity
 
-- **True subgrid placement**: arbitrary icon and **widget** placement between home grid cells, overlap/multiple widget pages, per-widget unrestricted resize and drag/drop. DedSec currently has sparse grid slots and a horizontal widget strip.
+- **Unrestricted subgrid placement**: DedSec now has a half-cell widget canvas and drag handles, but not free-form overlapping/resizing gestures or every Nova layout behavior. Widget IDs are device-local and do not restore across devices.
 - **Deep search**: contacts, inside-app content integrations, search suggestions, calculator micro-results, unit conversion and package tracking are not integrated into the native drawer.
 - **Nova's complete gesture/icon-action matrix**: per-icon down-swipe, folder gestures, more two-finger and diagonal gestures and assignable app/shortcut actions are not yet all present.
 - **Complete theme/icon masks and effects**: adaptive icon shape masks, every Material You dynamic token, full-screen transitions, dynamic badge media previews and every folder/scroll effect are not reproduced.
