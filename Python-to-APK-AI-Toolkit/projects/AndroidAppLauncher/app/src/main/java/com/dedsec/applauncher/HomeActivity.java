@@ -1965,7 +1965,7 @@ public final class HomeActivity extends Activity {
         body.addView(source);
         CheckBox automatic=new CheckBox(this);
         automatic.setText(R.string.updates_auto);
-        automatic.setTextColor(INK);
+        automatic.setTextColor(foregroundColor);
         automatic.setTextSize(13);
         automatic.setChecked(LauncherUpdateManager.enabled(this));
         automatic.setOnCheckedChangeListener((v,on)->{
@@ -1985,7 +1985,7 @@ public final class HomeActivity extends Activity {
         body.addView(wifi,new LinearLayout.LayoutParams(-1,dp(49)));
 
         updateSummary=text(LauncherUpdateManager.describe(this),13,false);
-        updateSummary.setTextColor(HINT);
+        updateSummary.setTextColor(hintTextColor);
         body.addView(updateSummary,new LinearLayout.LayoutParams(-1,-2));
         updateNotes=text(LauncherUpdateManager.changelog(this),13,false);
         body.addView(updateNotes,new LinearLayout.LayoutParams(-1,-2));
@@ -2324,8 +2324,20 @@ public final class HomeActivity extends Activity {
         if(homeGrid!=null)homeGrid.smoothScrollToPosition(0);
     }
     @Override public void onBackPressed(){
-        // HOME should remain on screen when the user presses Back.
-        if(search!=null && search.length()>0)search.setText("");
-        else super.onBackPressed();
+        // A HOME activity must not be finished by an ordinary Back press.
+        // Close launcher overlays first; otherwise return to the first page.
+        if(drawer!=null && drawer.isShowing()){
+            drawer.dismiss();
+            return;
+        }
+        if(search!=null && search.length()>0){
+            search.setText("");
+            search.clearFocus();
+            return;
+        }
+        if(homePage>0){
+            homePage=0;
+            showHomeApps();
+        }
     }
 }
