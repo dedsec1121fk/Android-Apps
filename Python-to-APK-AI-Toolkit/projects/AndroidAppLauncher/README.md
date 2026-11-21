@@ -1,4 +1,14 @@
-# DedSec Launcher v3.0.0 — bilingual, source-integrated Android Home
+# DedSec Launcher v3.1.0 — bilingual, source-integrated Android Home
+
+## v3.1.0 — Optional paged, half-cell widget canvas
+
+**English:** A selectable new home-widget mode displays actual Android AppWidgetHost widgets above the home workspace instead of the scrolling top strip. Users can configure widget page, X/Y half-cell coordinates and width/height, open a per-widget menu, or long-press that menu and drag the widget to a new half-cell position. Widget-only pages remain reachable by home swipes. The strip remains the default for backward compatibility. This uses standard Android widgets, which still need provider installation and user approval; widget IDs cannot be transferred across devices with a JSON layout backup.
+
+**Ελληνικά:** Προαιρετική τοποθέτηση πραγματικών widgets Android επάνω στις σελίδες της αρχικής οθόνης, αντί για την κλασική επάνω λωρίδα. Κάθε widget αποκτά σελίδα, θέση σε μισά κελιά, πλάτος/ύψος και μενού αλλαγής θέσης· το μενού μπορεί επίσης να συρθεί με παρατεταμένο πάτημα. Οι σελίδες μόνο με widgets είναι προσβάσιμες. Η αρχική λωρίδα widgets παραμένει η προεπιλογή. Οι άδειες και η εγκατάσταση των widget providers ελέγχονται από το Android· τα IDs των widgets δεν μεταφέρονται μέσω JSON σε άλλη συσκευή.
+
+**Parity:** Adds meaningful subgrid widget placement. Still not exact Nova compatibility for overlapping/free-form widgets, seamless cross-device widget restore, full content integration, adaptive icons and every OEM gesture/transition. Real-device testing is required.
+
+
 
 ## v3.0.0 — customizable themes, gestures, drawer paging and local search
 
