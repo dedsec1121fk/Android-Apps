@@ -1407,7 +1407,7 @@ public final class HomeActivity extends Activity {
         find.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         find.setOnEditorActionListener((v,action,event)->{
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
-                (event!=null && event.getKeyCode()==KeyEvent.KEYCODE_ENTER)){
+                (event!=null && event.getKeyCode()==android.view.KeyEvent.KEYCODE_ENTER)){
                 find.clearFocus();
                 android.view.inputmethod.InputMethodManager keyboard=
                     (android.view.inputmethod.InputMethodManager)getSystemService(
