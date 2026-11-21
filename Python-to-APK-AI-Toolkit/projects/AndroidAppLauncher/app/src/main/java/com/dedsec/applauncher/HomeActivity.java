@@ -117,6 +117,8 @@ public final class HomeActivity extends Activity {
     private AppWidgetManager widgetManager;
     private HorizontalScrollView widgetStrip;
     private LinearLayout widgetList;
+    private FrameLayout homeWorkspaceFrame,homeWidgetLayer;
+    private boolean widgetsOnHome;
     private View dockView, wallpaperScrim;
     private LinearLayout dockContent;
     private int dockPage, dockIconSize;
@@ -180,6 +182,7 @@ public final class HomeActivity extends Activity {
         hintTextColor=lightTheme?0xFF60566E:HINT;
         badgeStyle=clamp(config.getInt("badge_style",0),0,1);
         widgetCornerRadius=clamp(config.getInt("widget_corner_radius",12),0,28);
+        widgetsOnHome=config.getBoolean("widgets_on_home",false);
         drawerScrollMode=clamp(config.getInt("drawer_scroll_mode",0),0,1);
         if(saved!=null)pendingIconPkg=saved.getString("pending_icon_pkg");
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
@@ -331,7 +334,8 @@ public final class HomeActivity extends Activity {
         widgetList.setGravity(Gravity.CENTER_VERTICAL);
         widgetStrip.addView(widgetList);
         root.addView(widgetStrip,new LinearLayout.LayoutParams(-1,dp(172)));
-        populateWidgets();
+        if(!widgetsOnHome)populateWidgets();
+        else widgetStrip.setVisibility(View.GONE);
 
         search=new EditText(this);
         search.setSingleLine(true);
@@ -382,7 +386,35 @@ public final class HomeActivity extends Activity {
             if(!visible.get(index).placeholder)contextMenu(visible.get(index));
             return true;
         });
-        root.addView(homeGrid,new LinearLayout.LayoutParams(-1,0,1));
+        homeWorkspaceFrame=new FrameLayout(this);
+        homeWorkspaceFrame.addView(homeGrid,new FrameLayout.LayoutParams(-1,-1));
+        homeWidgetLayer=new FrameLayout(this);
+        homeWidgetLayer.setClipChildren(false);
+        homeWorkspaceFrame.addView(homeWidgetLayer,new FrameLayout.LayoutParams(-1,-1));
+        homeWorkspaceFrame.addOnLayoutChangeListener((v,left,top,right,bottom,
+            oldLeft,oldTop,oldRight,oldBottom)->{
+            if(widgetsOnHome && (right-left!=oldRight-oldLeft ||
+                bottom-top!=oldBottom-oldTop))populateWidgets();
+        });
+        homeWorkspaceFrame.setOnDragListener((target,event)->{
+            if(!widgetsOnHome || !(event.getLocalState() instanceof Integer))
+                return false;
+            if(event.getAction()==DragEvent.ACTION_DRAG_STARTED)return true;
+            if(event.getAction()==DragEvent.ACTION_DROP){
+                if(homeWorkspaceFrame.getWidth()<=0||homeWorkspaceFrame.getHeight()<=0)
+                    return false;
+                int x=clamp((int)(event.getX()/(homeWorkspaceFrame.getWidth()/
+                    (float)(columns*2))),0,columns*2-1);
+                int y=clamp((int)(event.getY()/(homeWorkspaceFrame.getHeight()/
+                    (float)(rows*2))),0,rows*2-1);
+                LauncherWidgetGrid.move(this,(Integer)event.getLocalState(),x,y,
+                    columns,rows);
+                populateWidgets();
+                return true;
+            }
+            return true;
+        });
+        root.addView(homeWorkspaceFrame,new LinearLayout.LayoutParams(-1,0,1));
         pageStatus=text("",12,false);
         pageStatus.setTextColor(hintTextColor);
         pageStatus.setGravity(Gravity.CENTER);
@@ -784,6 +816,8 @@ public final class HomeActivity extends Activity {
         homeGrid.setVerticalSpacing(dp(gridGap));
         gridAdapter.notifyDataSetChanged();
         renderDock();
+        if(widgetsOnHome && homeWorkspaceFrame!=null &&
+            homeWorkspaceFrame.getWidth()>0)populateWidgets();
         count.setText(String.valueOf(allHome.size()));
         modeText.setText(getString(searching||!drawerMode?R.string.all_apps:R.string.pinned_apps));
     }
@@ -939,6 +973,8 @@ public final class HomeActivity extends Activity {
         ArrayList<Integer> ids=widgetIds();
         if(!ids.contains(id))ids.add(id);
         saveWidgets(ids);
+        if(widgetsOnHome)LauncherWidgetGrid.set(this,id,homePage,0,0,
+            Math.min(columns*2,4),Math.min(rows*2,3),columns,rows);
         pendingWidget=-1;
         populateWidgets();
     }
