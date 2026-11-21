@@ -10,7 +10,7 @@ export DEDSEC_LAUNCHER_EDITION="${4:-lite}"
 if [[ "$feature_mode" == "true" ]]; then
     if [[ "${3:-all}" == "compat_full" ]]; then
         failures=0
-        for scope in specs modules offline home widget_canvas; do
+        for scope in specs modules offline home widget_canvas personalization; do
             echo "[ANDROID COMPAT] Running scope $scope"
             python3 .github/scripts/native-bilingual-feature-test.py "$scope" || failures=$((failures + 1))
         done
