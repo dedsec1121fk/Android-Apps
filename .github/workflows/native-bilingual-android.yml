@@ -82,6 +82,7 @@ jobs:
             python3 .github/scripts/test-launcher-search.py
             python3 -m py_compile .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/prepare-integrated-launcher.py
+            python3 .github/scripts/audit-integrated-app-parity.py "$RUNNER_TEMP/native-apks/source-parity.json"
             python3 -m pip install --disable-pip-version-check mistune==3.2.0
             python3 -m py_compile .github/scripts/prepare-offline-firstparty.py
             python3 .github/scripts/prepare-offline-firstparty.py
