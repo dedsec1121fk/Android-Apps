@@ -802,7 +802,7 @@ def main():
                 if badge.returncode!=0:
                     raise TestFailure("Unparseable Android manifest: "+badge.stderr[-260:])
                 package=re.search(r"package: name='([^']+)'",badge.stdout)
-                minimum=re.search(r"sdkVersion:'(\\d+)'",badge.stdout)
+                minimum=re.search(r"sdkVersion:'(\d+)'",badge.stdout)
                 launchable=re.search(r"launchable-activity: name='([^']+)'",badge.stdout)
                 if not package or not minimum or not launchable:
                     raise TestFailure("No package, minSdk or launchable Activity in "+label)
