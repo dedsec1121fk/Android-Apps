@@ -96,6 +96,13 @@ public final class HomeActivity extends Activity {
     };
     private int columns, rows, labelSize, wallpaper, iconSize, gridGap, drawerColumns;
     private int drawerSort, labelTint, wallpaperDim, swipeDownAction;
+    private int themeMode, accentColor, backgroundColor, foregroundColor, hintTextColor;
+    private int badgeStyle, widgetCornerRadius, drawerScrollMode;
+    private boolean lightTheme;
+    private long lastEmptyTap=0L;
+    private float lastEmptyX=0f,lastEmptyY=0f;
+    private float gesturePinchStart=0f,gestureTwoFingerY=0f;
+    private boolean multiGestureTriggered=false;
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, compactHome, freeLayout;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283;
     private String pendingIconPkg;
@@ -165,6 +172,15 @@ public final class HomeActivity extends Activity {
         wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
         swipeDownAction=clamp(config.getInt("swipe_down_action",0),0,2);
         notificationDots=config.getBoolean("show_notification_dots",false);
+        themeMode=clamp(config.getInt("theme_mode",0),0,2);
+        lightTheme=LauncherPersonalization.isLight(this,config);
+        accentColor=LauncherPersonalization.accent(this,config);
+        backgroundColor=lightTheme?0xFFF5F3FA:BG;
+        foregroundColor=lightTheme?0xFF21192E:INK;
+        hintTextColor=lightTheme?0xFF60566E:HINT;
+        badgeStyle=clamp(config.getInt("badge_style",0),0,1);
+        widgetCornerRadius=clamp(config.getInt("widget_corner_radius",12),0,28);
+        drawerScrollMode=clamp(config.getInt("drawer_scroll_mode",0),0,1);
         if(saved!=null)pendingIconPkg=saved.getString("pending_icon_pkg");
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
         widgetManager=AppWidgetManager.getInstance(this);
@@ -224,7 +240,7 @@ public final class HomeActivity extends Activity {
     private TextView text(String text,int sp,boolean strong) {
         TextView v=new TextView(this);
         v.setText(text);
-        v.setTextColor(INK);
+        v.setTextColor(foregroundColor);
         v.setTextSize(sp);
         v.setGravity(Gravity.CENTER_VERTICAL);
         if(strong)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
@@ -233,16 +249,16 @@ public final class HomeActivity extends Activity {
     private Button button(String value){
         Button b=new Button(this);
         b.setText(value);
-        b.setTextColor(INK);
+        b.setTextColor(Color.luminance(accentColor)>0.48f?Color.BLACK:Color.WHITE);
         b.setTextSize(13);
         b.setAllCaps(false);
-        b.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
+        b.setBackgroundTintList(ColorStateList.valueOf(accentColor));
         return b;
     }
 
     private void buildHome() {
         FrameLayout background=new FrameLayout(this);
-        background.setBackgroundColor(wallpaper==1?0xFFF4F1F9:BG);
+        background.setBackgroundColor(backgroundColor);
         wallpaperPreview=new ImageView(this);
         wallpaperPreview.setImageResource(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
         wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -265,7 +281,7 @@ public final class HomeActivity extends Activity {
         TextClock clock=new TextClock(this);
         clock.setFormat24Hour("HH:mm");
         clock.setFormat12Hour("h:mm");
-        clock.setTextColor(INK);
+        clock.setTextColor(foregroundColor);
         clock.setTextSize(compactHome?34:44);
         clock.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         root.addView(clock,new LinearLayout.LayoutParams(-1,dp(compactHome?49:61)));
@@ -274,7 +290,7 @@ public final class HomeActivity extends Activity {
         TextClock date=new TextClock(this);
         date.setFormat24Hour("EEEE, d MMMM");
         date.setFormat12Hour("EEEE, d MMMM");
-        date.setTextColor(HINT);
+        date.setTextColor(hintTextColor);
         date.setTextSize(15);
         root.addView(date,new LinearLayout.LayoutParams(-1,dp(compactHome?26:31)));
         dateView=date;
@@ -315,11 +331,11 @@ public final class HomeActivity extends Activity {
 
         search=new EditText(this);
         search.setSingleLine(true);
-        search.setTextColor(INK);
-        search.setHintTextColor(HINT);
+        search.setTextColor(foregroundColor);
+        search.setHintTextColor(hintTextColor);
         search.setTextSize(16);
         search.setHint(R.string.search);
-        search.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
+        search.setBackgroundTintList(ColorStateList.valueOf(accentColor));
         LinearLayout.LayoutParams searchParams=new LinearLayout.LayoutParams(-1,dp(56));
         root.addView(search,searchParams);
         search.setVisibility(searchVisible?View.VISIBLE:View.GONE);
@@ -334,7 +350,7 @@ public final class HomeActivity extends Activity {
         modeText=text(getString(drawerMode?R.string.pinned_apps:R.string.all_apps),16,true);
         head.addView(modeText,new LinearLayout.LayoutParams(0,dp(43),1));
         count=text("",12,false);
-        count.setTextColor(HINT);
+        count.setTextColor(hintTextColor);
         head.addView(count);
         head.setVisibility(compactHome?View.GONE:View.VISIBLE);
         root.addView(head);
@@ -364,7 +380,7 @@ public final class HomeActivity extends Activity {
         });
         root.addView(homeGrid,new LinearLayout.LayoutParams(-1,0,1));
         pageStatus=text("",12,false);
-        pageStatus.setTextColor(HINT);
+        pageStatus.setTextColor(hintTextColor);
         pageStatus.setGravity(Gravity.CENTER);
         root.addView(pageStatus,new LinearLayout.LayoutParams(-1,dp(24)));
 
@@ -638,7 +654,7 @@ public final class HomeActivity extends Activity {
                 drawerButton.setOnLongClickListener(v->{
                     LauncherAdvanced.manageDock(this,installed,this::renderDock);return true;});
                 GradientDrawable icon=new GradientDrawable();
-                icon.setColor(ACCENT);icon.setCornerRadius(dp(26));
+                icon.setColor(accentColor);icon.setCornerRadius(dp(26));
                 icon.setStroke(dp(2),0xFFCDA5FF);
                 drawerButton.setBackground(icon);
                 dockContent.addView(drawerButton,new LinearLayout.LayoutParams(dp(60),dp(54)));
@@ -1182,7 +1198,7 @@ public final class HomeActivity extends Activity {
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(14),dp(28),dp(14),dp(14));
-        root.setBackgroundColor(BG);
+        root.setBackgroundColor(backgroundColor);
         TextView title=text(getString(R.string.apps_drawer),24,true);
         root.addView(title,new LinearLayout.LayoutParams(-1,dp(52)));
         Button drawerSettings=button(getString(R.string.launcher_settings));
@@ -1190,8 +1206,8 @@ public final class HomeActivity extends Activity {
         root.addView(drawerSettings,new LinearLayout.LayoutParams(-1,dp(45)));
         EditText find=new EditText(this);
         find.setHint(R.string.search);
-        find.setTextColor(INK);
-        find.setHintTextColor(HINT);
+        find.setTextColor(foregroundColor);
+        find.setHintTextColor(hintTextColor);
         find.setSingleLine(true);
         root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
         final int[] drawerTab={0};
@@ -1299,7 +1315,7 @@ public final class HomeActivity extends Activity {
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(14),dp(24),dp(14),dp(12));
-        root.setBackgroundColor(BG);
+        root.setBackgroundColor(backgroundColor);
         root.addView(text(getString(R.string.catalog),23,true));
         root.addView(text(getString(R.string.catalog_note),13,false));
         ScrollView scroll=new ScrollView(this);
@@ -1424,7 +1440,7 @@ public final class HomeActivity extends Activity {
         LinearLayout body=new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18),dp(14),dp(18),dp(14));
-        body.setBackgroundColor(BG);
+        body.setBackgroundColor(backgroundColor);
         body.addView(text(getString(R.string.launcher_settings),23,true));
         body.addView(text(getString(R.string.default_home_section),18,true));
         defaultHomeStatus=text(getString(defaultHomeActive()?
@@ -1624,7 +1640,7 @@ public final class HomeActivity extends Activity {
         scroller.addView(body);
         LinearLayout wrapper=new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
-        wrapper.setBackgroundColor(BG);
+        wrapper.setBackgroundColor(backgroundColor);
         HorizontalScrollView quickLinks=new HorizontalScrollView(this);
         quickLinks.setHorizontalScrollBarEnabled(false);
         LinearLayout links=new LinearLayout(this);
