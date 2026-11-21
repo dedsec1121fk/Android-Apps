@@ -215,10 +215,10 @@ public final class HomeActivity extends Activity {
     }
     private int labelColor(){
         switch(labelTint){
-            case 1:return 0xFFCAAAFF;
-            case 2:return 0xFFFFD88A;
+            case 1:return lightTheme?0xFF6B21A8:0xFFCAAAFF;
+            case 2:return lightTheme?0xFF895400:0xFFFFD88A;
             case 3:return 0xFF121015;
-            default:return 0xFFFFFFFF;
+            default:return foregroundColor;
         }
     }
     private void sortDrawer(ArrayList<LaunchEntry> entries){
@@ -497,7 +497,7 @@ public final class HomeActivity extends Activity {
             title.setTextColor(labelColor());
             title.setMaxLines(2);
             title.setEllipsize(TextUtils.TruncateAt.END);
-            title.setShadowLayer(3f,0,1,0xFF000000);
+            title.setShadowLayer(lightTheme?0f:3f,0,1,0xFF000000);
             tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
         }
         if(markersVisible && entry.pkg.startsWith("embedded:")){
