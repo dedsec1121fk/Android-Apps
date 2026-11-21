@@ -15,6 +15,10 @@ on:
         description: Successful Android 8 original APK-by-APK smoke run
         required: true
         type: string
+      android16_test_run_id:
+        description: Successful Android 16 full compatibility smoke run
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -41,11 +45,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ANDROID8_ID: ${{ inputs.android8_test_run_id }}
           STANDALONE_ID: ${{ inputs.standalone_test_run_id }}
+          ANDROID16_ID: ${{ inputs.android16_test_run_id }}
           BUILD_ID: ${{ inputs.build_run_id }}
         shell: bash
         run: |
           set -euo pipefail
-          for id in "$ANDROID8_ID" "$STANDALONE_ID" "$BUILD_ID"; do
+          for id in "$ANDROID8_ID" "$ANDROID16_ID" "$STANDALONE_ID" "$BUILD_ID"; do
             test -n "$id"
             status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.conclusion')"
             if [[ "$status" != "success" ]]; then
@@ -76,7 +81,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/release-apks"
           (cd "$out" && sha256sum -c SHA256SUMS.txt)
-          for file in AndroidAppLauncher-debug.apk DedSecsNetwork-debug.apk PhoneSpecs-debug.apk; do
+          for file in AndroidAppLauncher-debug.apk AndroidAppLauncher-arm64-v8a-debug.apk AndroidAppLauncher-armeabi-v7a-debug.apk DedSecsNetwork-debug.apk PhoneSpecs-debug.apk; do
             test -s "$out/$file"
           done
           for name in ButSystem Connections DeadMansSwitch DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
@@ -98,6 +103,8 @@ jobs:
           Launcher 3.2.0 is an Android APK only, with 12 built-in apps.
           Standalone Phone Specs has no native Python and no runtime permissions.
           Debug APK signatures are for testing, not a permanent production signing key.
+          ARMv7/ARM64 variants are smaller than universal; choose the correct phone ABI.
+          The original ButSystem tunnel binary is only available for 64-bit runtimes.
           Never uninstall an existing app without backing up its private data.
           Android 8 (API 26) installation was tested on disposable emulators.
           Not all OEM/hardware/network-dependent functionality can be emulator-verified.
