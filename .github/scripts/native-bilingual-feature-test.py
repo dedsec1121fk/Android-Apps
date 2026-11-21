@@ -486,6 +486,21 @@ def main():
                 print("[DRAWER TAP DIAGNOSTICS] focus="+focus[-1000:]+
                       "\nactivities="+acts[-1000:]+
                       "\nlogs="+"\n".join(relevant[-65:])[-9500:],flush=True)
+                # Only as diagnostics: bypass the drawer on the disposable
+                # emulator to distinguish an input bug from missing Activity
+                # registration or a real module startup exception. Never
+                # silently mark drawer failure as a passing app launch.
+                package_by_label={
+                    "ButSystem":"com.dedsec.butsystem.MainActivity",
+                    "Connections":"com.dedsec.connections.MainActivity"}
+                if label in package_by_label:
+                    direct=adb("shell","am","start","-W","-n",
+                        APP_LAUNCHER+"/"+package_by_label[label],
+                        timeout=28,check=False)
+                    print("[DIRECT ACTIVITY DIAGNOSTIC] "+label+": "+
+                          direct[-1200:],flush=True)
+                    screenshot("direct-start-diagnostic-"+
+                               re.sub(r"[^a-z0-9]+","-",label.lower()))
                 raise TestFailure(label+" drawer tile did not launch after retries")
 
         def settle_module(title: str,comp: str,markers:list[str],timeout=40) -> str:
