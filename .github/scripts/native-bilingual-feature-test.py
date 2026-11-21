@@ -350,7 +350,7 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","updates","offline") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
@@ -844,6 +844,72 @@ def main():
             assert_visible("Continue manually",timeout=12)
             screenshot("ghost-accessibility-consent")
         case("Ghost-Mode exposes user-controlled ON/OFF and opt-in Accessibility",ghost_controls)
+    elif scope == "personalization":
+        def scroll_to(name,limit=19):
+            latest=[]
+            for _ in range(limit):
+                root,_=device_snapshot()
+                match=pick(root,name)
+                if match:return match
+                latest=[display_text(n).strip()[:70] for n in elements(root)
+                        if display_text(n).strip()][-22:]
+                adb("shell","input","swipe","465","1120","465","855","330")
+                time.sleep(0.3)
+            raise TestFailure("Cannot reach customization "+name+
+                "; latest: "+repr(latest))
+
+        def preferences():
+            return adb("shell","run-as",APP_LAUNCHER,
+                       "cat","shared_prefs/launcher.xml",timeout=15)
+
+        def theme_and_colors():
+            launch(APP_LAUNCHER)
+            tap("Launcher settings")
+            tap("Appearance",exact=True)
+            scroll_to("Theme mode")
+            tap("Theme mode")
+            assert_visible("Light",timeout=12,exact=True)
+            tap("Light",exact=True)
+            assert_visible("Open app drawer",timeout=20)
+            xml=preferences()
+            if 'name="theme_mode" value="1"' not in xml:
+                raise TestFailure("Light theme preference was not saved")
+            screenshot("personalization-light-theme")
+            tap("Launcher settings")
+            tap("Appearance",exact=True)
+            scroll_to("Accent color")
+            tap("Accent color")
+            tap("Blue",exact=True)
+            assert_visible("Open app drawer",timeout=20)
+            if 'name="accent_preset" value="1"' not in preferences():
+                raise TestFailure("Blue accent preference was not saved")
+            screenshot("personalization-blue-accent")
+        case("Personalization: light theme and custom accent persist",theme_and_colors)
+
+        def drawer_and_gestures():
+            launch(APP_LAUNCHER)
+            tap("Launcher settings")
+            tap("Dock & drawer",exact=True)
+            scroll_to("App drawer scrolling")
+            tap("App drawer scrolling")
+            assert_visible("Horizontal paged drawer",timeout=12)
+            tap("Horizontal paged drawer",exact=True)
+            if 'name="drawer_scroll_mode" value="1"' not in preferences():
+                raise TestFailure("Horizontal drawer mode was not saved")
+            scroll_to("Double tap empty home")
+            tap("Double tap empty home")
+            assert_visible("Open app drawer",timeout=12)
+            tap("Open app drawer",exact=True)
+            if 'name="gesture_double_tap" value="1"' not in preferences():
+                raise TestFailure("Double-tap action was not saved")
+            key("KEYCODE_BACK")
+            assert_visible("Open app drawer",timeout=18)
+            tap("Open app drawer")
+            assert_visible("All apps",timeout=18)
+            assert_visible("Next home page",timeout=12)
+            screenshot("personalization-paged-drawer")
+        case("Personalization: paged drawer and double-tap gesture persist",
+             drawer_and_gestures)
     elif scope == "advanced":
         def advanced_settings():
             launch(APP_LAUNCHER)
@@ -994,7 +1060,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home', 'advanced', 'layout', 'updates', 'modules', 'butsystem', 'offline' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'advanced', 'personalization', 'layout', 'updates', 'modules', 'butsystem', 'offline' or 'focused'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
