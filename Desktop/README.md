@@ -20,17 +20,17 @@ Android-only features such as widgets, Accessibility services, OEM HOME role, ph
 
 ## Source installation
 
-**Windows:** Install Python 3.11 or newer with Tkinter. From the repository root, install the requirements in a virtual environment, then run `Desktop\Start-DedSec-Windows.cmd`, or:
+**Windows:** Install Python 3.12 or newer with Tkinter. From the repository root, install the requirements in a virtual environment, then run `Desktop\Start-DedSec-Windows.cmd`, or:
 
-    py -3 Desktop\prepare_desktop.py
-    py -3 Desktop\dedsec_desktop.py
+    py -3.12 Desktop\prepare_desktop.py
+    py -3.12 Desktop\dedsec_desktop.py
 
-**Linux:** Install Python 3.11 or newer, pip and Tkinter (e.g. `sudo apt install python3 python3-tk python3-pip`). Activate a virtual environment, install requirements, then run:
+**Linux:** Install Python 3.12 or newer, pip and Tkinter (e.g. `sudo apt install python3 python3-tk python3-pip`). Activate a virtual environment, install requirements, then run:
 
-    python3 -m pip install -r Desktop/requirements-desktop.txt
+    python3.12 -m pip install -r Desktop/requirements-desktop.txt
     bash Desktop/Start-DedSec-Linux.sh
 
-List tools without a graphical display: `python3 Desktop/dedsec_desktop.py --list`. Open just one module with e.g. `--app devices`. The original Python engines are read locally from the original app source ZIPs in this repository, not downloaded; the generated copies go to ignored `Desktop/.generated/`. The desktop launcher has Greek and English controls.
+List tools without a graphical display: `python3.12 Desktop/dedsec_desktop.py --list`. Open just one module with e.g. `--app devices`. The original Python engines are read locally from the original app source ZIPs in this repository, not downloaded; the generated copies go to ignored `Desktop/.generated/`. The desktop launcher has Greek and English controls.
 
 ## Windows EXE and Linux native executable
 
@@ -52,8 +52,10 @@ Original source scripts may attempt optional dependency installation if packages
 ## Local QA
 
     python3 -m unittest discover -s Desktop/tests -p 'test_*.py' -v
-    python3 Desktop/prepare_desktop.py
-    python3 Desktop/prepare_desktop.py --check
-    python3 Desktop/dedsec_desktop.py --list
+    python3.12 Desktop/prepare_desktop.py
+    python3.12 Desktop/prepare_desktop.py --check
+    python3.12 Desktop/dedsec_desktop.py --list
 
 The automated tests check native functions, subnet limits and permission acknowledgement, HTML escaping, original-source extraction and SHA-256 integrity. Windows and Linux desktop UI testing must also be completed before public releases.
+
+The maintained Digital Footprint Finder source includes modern f-string expressions that require **Python 3.12+**; Python 3.11 cannot compile it unmodified.
