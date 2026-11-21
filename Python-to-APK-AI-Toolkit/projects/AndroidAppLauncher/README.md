@@ -1,4 +1,12 @@
-# DedSec Launcher v3.1.0 — bilingual, source-integrated Android Home
+# DedSec Launcher v3.2.0 — Caterpillar + Phone Specs · Android 8+
+
+## v3.2.0 — Android 8 / low-RAM support and source-verified apps
+
+**English:** Replaces the default launcher app icon with an original neon caterpillar adaptive icon. Adds **Phone Specs** as the twelfth source-built companion application, with a separate standalone APK using exactly the same Java source. It reports Android API/security patch, CPU architecture/cores, available and total RAM, internal storage, display, battery and supported hardware; no personal IDs, new runtime permissions, network calls or background polling. A shared Python 3.11 Chaquopy runtime enables Android 8.0 (API 26) and both ARM32/ARM64 plus emulator x86/x86_64 architectures. Build artifacts include full universal APK and compact full-featured ARMv7 and ARM64 phone APKs. The original eight tools continue to ship as compiled source—not nested APKs—and the offline Site, Survival and Ghost-Mode are retained. Original ButSystem's native Cloudflare tunnel library is **available only on ARM64/x86_64**; core tools can run on ARMv7 but that particular tunnel feature has not been established there. Original signed standalone APKs are tested and tracked separately.
+
+**Ελληνικά:** Νέο μόνιμο εικονίδιο launcher με **μωβ κάμπια**, προσαρμοστικό για Android 8+. Η δωδέκατη ενσωματωμένη εφαρμογή **Phone Specs** ελέγχει CPU, RAM, ελεύθερο χώρο, έκδοση Android, οθόνη, μπαταρία και εξοπλισμό, χωρίς προσωπικά αναγνωριστικά ή επιπλέον άδειες. Διατίθεται και αυτόνομο ελαφρύ APK από τον ίδιο πηγαίο κώδικα. Με Python 3.11 προστίθεται υποστήριξη για 32-bit ARM σε παλαιότερα κινητά και παραμένει η υποστήριξη 64-bit. Παράγονται μικρότερα APK ειδικά για ARM32 και ARM64 πέρα από το καθολικό πακέτο. **Προσοχή:** το αρχικό cloudflared του ButSystem δεν διαθέτει εξακριβωμένο δυαδικό ARM32. Οι άλλες λειτουργίες και τα αυτόνομα APK ελέγχονται χωριστά σε Android 8 και νεότερο.
+
+**TEST-only distribution:** Site links must only be added to the private TEST repository after source-parity, signed-APK and emulator checks; do **not** modify the production DedSec website. Private GitHub release assets require authorized GitHub access until a public object-store mirror is approved.
 
 ## v3.1.0 — Optional paged, half-cell widget canvas
 
