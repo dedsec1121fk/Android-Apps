@@ -437,13 +437,21 @@ def main():
             tap("",classname="android.widget.EditText")
             adb("shell","input","text",query,timeout=15)
             key("KEYCODE_BACK")
-            try:target=assert_visible(label,timeout=22,exact=True)
-            except Exception:
-                screenshot("missing-drawer-module-"+re.sub(r"[^a-z0-9]+","-",label.lower()))
-                raise
-            x,y,_=node_bounds(target)
-            adb("shell","input","tap",str(x),str(y))
-            time.sleep(0.7)
+            # Retry a tile tap lost while the input method is dismissing.
+            for attempt in range(3):
+                try:target=assert_visible(label,timeout=22,exact=True)
+                except Exception:
+                    screenshot("missing-drawer-module-"+re.sub(r"[^a-z0-9]+","-",label.lower()))
+                    raise
+                x,y,_=node_bounds(target)
+                adb("shell","input","tap",str(x),str(y))
+                time.sleep(1.1)
+                root,_=device_snapshot()
+                still_drawer=(pick(root,"Close",exact=True) is not None and
+                    pick(root,"DedSec tools",exact=True) is not None)
+                if not still_drawer:break
+            else:
+                raise TestFailure(label+" drawer tile did not launch after retries")
 
         def settle_module(title: str,comp: str,markers:list[str],timeout=40) -> str:
             deadline=time.monotonic()+timeout
@@ -460,7 +468,7 @@ def main():
                     for choice in ("Allow","While using the app",
                                    "Allow only while using the app","Only this time"):
                         candidate=pick(root,choice,exact=True)
-                        if candidate:
+                        if candidate is not None:
                             x,y,_=node_bounds(candidate)
                             adb("shell","input","tap",str(x),str(y))
                             time.sleep(1)
@@ -475,9 +483,10 @@ def main():
                 if all(any(word.casefold() in x.casefold() for x in text_list)
                        for word in markers):
                     activities=adb("shell","dumpsys","activity","activities",timeout=22,check=False)
-                    if comp not in activities:
-                        raise TestFailure(title+" UI was shown but native Activity is not active")
-                    return xml
+                    if comp in activities:
+                        return xml
+                    # A drawer result may contain the title before Activity start.
+                    seen=text_list
                 # Android 16's uiautomator intermittently returns an opaque
                 # single WebView node even when the HTML editor visibly renders.
                 # Verify native Activity AND a real rendered screenshot instead.
@@ -645,6 +654,11 @@ def main():
                 elif t=="DedSec Network":
                     assert_visible("Local network interfaces",timeout=18)
                     tap("Run check",exact=True)
+                    for _ in range(8):
+                        root,_=device_snapshot()
+                        if pick(root,"Local interfaces") is not None:break
+                        adb("shell","input","swipe","500","1380","500","700","320")
+                        time.sleep(0.4)
                     assert_visible("Local interfaces",timeout=22)
                 screenshot("source-module-"+c.split(".")[-2].lower())
             case("Integrated source functionality: "+title,run_one)
@@ -744,7 +758,7 @@ def main():
                     if "DocumentsUI" in foreground:
                         root,_=device_snapshot()
                         candidate=pick(root,"Save",exact=True)
-                        if candidate:
+                        if candidate is not None:
                             x,y,_=node_bounds(candidate)
                             adb("shell","input","tap",str(x),str(y))
                             print("[SAF] Retapped save after pending document-picker screen",
@@ -810,9 +824,9 @@ def main():
             for attempt in range(9):
                 root,_=device_snapshot()
                 chosen=pick(root,"DedSecLauncher-Layout")
-                if chosen:break
+                if chosen is not None:break
                 adb("shell","input","swipe","480","1360","480","480","330")
-            if not chosen:
+            if chosen is None:
                 raise TestFailure("Android open-document picker does not list exported layout")
             x,y,_=node_bounds(chosen)
             adb("shell","input","tap",str(x),str(y))

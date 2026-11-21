@@ -71,6 +71,7 @@ public final class MainActivity extends Activity {
     private Spinner tool;
     private EditText target, ports;
     private TextView output;
+    private ScrollView pageScroller, reportScroll;
     private Button start, cancel;
     private volatile boolean stopped=false;
     private final AtomicInteger generation = new AtomicInteger();
@@ -90,9 +91,15 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(BLACK);
         getWindow().setNavigationBarColor(BLACK);
+        // Let the full diagnostic page scroll on compact Android screens.
+        pageScroller=new ScrollView(this);
+        pageScroller.setFillViewport(true);
+        pageScroller.setBackgroundColor(BLACK);
         LinearLayout root=new LinearLayout(this);
+        root.setFocusableInTouchMode(true);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(14),dp(8),dp(14),dp(8));
+        pageScroller.addView(root);
         root.setBackgroundColor(BLACK);
         if(Build.VERSION.SDK_INT>=35) root.setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(dp(14),dp(8)+i.getSystemWindowInsetTop(),
@@ -175,16 +182,19 @@ public final class MainActivity extends Activity {
         reportActions.addView(save,saveParams);
         root.addView(reportActions);
         root.addView(label(getString(R.string.privacy),11,MUTED));
-        ScrollView scroll=new ScrollView(this);
-        scroll.setFillViewport(true);
+        reportScroll=new ScrollView(this);
+        reportScroll.setFillViewport(true);
         output=label(getString(R.string.ready),14,Color.WHITE);
         output.setTextIsSelectable(true);
         output.setBackgroundColor(PANEL);
         output.setPadding(dp(12),dp(14),dp(12),dp(14));
-        scroll.addView(output);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        reportScroll.addView(output);
+        root.addView(reportScroll,new LinearLayout.LayoutParams(-1,dp(260)));
         root.addView(label(getString(R.string.tool_note),11,MUTED));
-        setContentView(root);
+        getWindow().setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        setContentView(pageScroller);
+        root.requestFocus();
         if (state != null) {
             reportToSave = state.getString("pendingReport");
             String previous = state.getString("lastOutput");
@@ -268,6 +278,10 @@ public final class MainActivity extends Activity {
                 if (generation.get() != id || isFinishing() || isDestroyed()) return;
                 output.setText(text);
                 buttons(false);
+                // Bring completed diagnostics into view after the worker exits.
+                if(pageScroller!=null && reportScroll!=null)
+                    pageScroller.post(()->pageScroller.smoothScrollTo(0,
+                        Math.max(0,reportScroll.getTop()-dp(50))));
             });
         });
     }
