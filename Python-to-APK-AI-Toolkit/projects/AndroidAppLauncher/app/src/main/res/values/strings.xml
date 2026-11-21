@@ -229,4 +229,13 @@
 <string name="gesture_accessibility_required">Enable Ghost-Mode Accessibility service to use this gesture. It only opens system panels or locks the screen when you explicitly request it.</string>
 <string name="gesture_accessibility_settings">Accessibility settings</string>
 <string name="search_result_copied">Search result copied to clipboard.</string>
+<string name="widgets_on_home">Place widgets on home workspace</string>
+<string name="widget_grid_note">When enabled, widgets occupy home pages on a half-cell grid. Tap the widget\'s menu to set page, column, row, width and height. Long-press that menu and drag to move a widget. Switch off for the original scrolling widget strip.</string>
+<string name="widget_move">Move or resize widget</string>
+<string name="widget_placement">Widget location and size</string>
+<string name="widget_position_page">Home page</string>
+<string name="widget_position_x">Column (half-cell)</string>
+<string name="widget_position_y">Row (half-cell)</string>
+<string name="widget_position_w">Width (half-cells)</string>
+<string name="widget_position_h">Height (half-cells)</string>
 </resources>
