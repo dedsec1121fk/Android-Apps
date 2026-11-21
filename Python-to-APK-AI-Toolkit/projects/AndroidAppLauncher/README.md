@@ -1,4 +1,12 @@
-# DedSec Launcher v2.9.0 — source-integrated programs / Ενσωματωμένος κώδικας
+# DedSec Launcher v3.0.0 — bilingual, source-integrated Android Home
+
+## v3.0.0 — customizable themes, gestures, drawer paging and local search
+
+**English:** Adds real dark/light/system-following launcher themes, six DedSec accent colors plus Android 12+ Material You system accent; number-style notification badges; customizable widget corner radius; horizontal-paged or vertical app drawer; and new direct gesture assignments for swipe up/down, double tap on an empty home cell, pinch in/out and two-finger downward swipe. Gestures can open the drawer/search/settings/inspector, change pages or request notification shade, Quick Settings or lock screen through the **optional**, user-enabled Ghost Accessibility service. A local search micro-result calculator supports simple math and ten basic unit pairs (no server). All new preferences are validated and included in layout JSON backup/restore.
+
+This is **not** a verified 1:1 reproduction of Nova Prime. Remaining gaps, including arbitrary widget subgrid positioning, full contact/inside-app integrated search and proprietary animations, are listed in `NOVA-FEATURE-AUDIT.md`. The DedSec design and icons remain independently authored.
+
+**Ελληνικά:** Προστέθηκαν φωτεινό/σκοτεινό θέμα ή συγχρονισμός με Android, έξι χρώματα έμφασης μαζί με Material You, αριθμοί ειδοποιήσεων, στρογγυλεμένες γωνίες widgets, συρτάρι με οριζόντιες σελίδες, και προσαρμόσιμες χειρονομίες (πάνω/κάτω, διπλό πάτημα σε κενό, pinch και σύρσιμο δύο δαχτύλων). Οι ενέργειες μπορούν να ανοίγουν συρτάρι, αναζήτηση, ρυθμίσεις, αλλαγή σελίδων ή προαιρετικά μέσω επιβεβαιωμένης προσβασιμότητας τις ειδοποιήσεις/γρήγορες ρυθμίσεις/κλείδωμα. Η αναζήτηση υπολογίζει απλά μαθηματικά και μετατροπές μονάδων χωρίς σύνδεση. Οι επιλογές αποθηκεύονται σε JSON backup. Οι ελλείψεις έναντι του πλήρους Nova καταγράφονται ξεχωριστά και δεν παρουσιάζονται ως ολοκληρωμένες.
 
 ## v2.9.0 — Free-position workspace and persistent Settings navigation
 
