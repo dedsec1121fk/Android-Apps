@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       application:
-        description: Launcher with integrated source, standalone Network, or both
+        description: Launcher, Network, Phone Specs or their combined APKs
         type: choice
         required: true
         default: both
@@ -12,6 +12,8 @@ on:
           - both
           - AndroidAppLauncher
           - DedSecsNetwork
+          - PhoneSpecs
+          - all
 
 permissions:
   contents: read
@@ -64,19 +66,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/native-apks"
-          if [[ "$SELECTED" != "both" && "$SELECTED" != "AndroidAppLauncher" && "$SELECTED" != "DedSecsNetwork" ]]; then
+          if [[ "$SELECTED" != "both" && "$SELECTED" != "all" && "$SELECTED" != "AndroidAppLauncher" && "$SELECTED" != "DedSecsNetwork" && "$SELECTED" != "PhoneSpecs" ]]; then
             echo "::error::Unrecognized application"; exit 2
           fi
           network="Python-to-APK-AI-Toolkit/projects/DedSecsNetwork"
           launcher="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
-          if [[ "$SELECTED" == "both" || "$SELECTED" == "DedSecsNetwork" ]]; then
+          if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "DedSecsNetwork" ]]; then
             gradle -p "$network" --no-daemon --max-workers=2 :app:assembleDebug
             net_apk="$network/app/build/outputs/apk/debug/app-debug.apk"
             test -s "$net_apk"
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$net_apk"
             cp "$net_apk" "$RUNNER_TEMP/native-apks/DedSecsNetwork-debug.apk"
           fi
-          if [[ "$SELECTED" == "both" || "$SELECTED" == "AndroidAppLauncher" ]]; then
+          if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "AndroidAppLauncher" ]]; then
             python3 .github/scripts/test-launcher-search.py
             python3 -m py_compile .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/prepare-integrated-launcher.py
@@ -95,6 +97,16 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'GhostAssistService'
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
             cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
+          fi
+          if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "PhoneSpecs" ]]; then
+            python3 .github/scripts/prepare-phone-specs.py
+            specs="Python-to-APK-AI-Toolkit/projects/PhoneSpecs"
+            gradle -p "$specs" --no-daemon --max-workers=2 :app:assembleDebug
+            specs_apk="$specs/app/build/outputs/apk/debug/app-debug.apk"
+            test -s "$specs_apk"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$specs_apk"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$specs_apk" | grep -F 'sdkVersion:' | grep -F "'26'"
+            cp "$specs_apk" "$RUNNER_TEMP/native-apks/PhoneSpecs-debug.apk"
           fi
           (cd "$RUNNER_TEMP/native-apks" && sha256sum *-debug.apk > SHA256SUMS.txt)
           echo "Launcher contains program source/native runtime, NEVER nested APKs."
