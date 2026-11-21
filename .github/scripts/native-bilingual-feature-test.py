@@ -360,17 +360,29 @@ def main():
             # Never force-stop: all background services must coexist.
             # Android 8 low-RAM devices can exceed adb 'am start -W' waiting
             # for full draw, even when the launcher has successfully appeared.
-            adb("shell","am","start","-n",APP_LAUNCHER+"/.HomeActivity",
+            out=adb("shell","am","start","-n",APP_LAUNCHER+"/.HomeActivity",
                 timeout=30,check=False)
-            for _ in range(5):
+            if "Error:" in out or "Exception" in out:
+                raise TestFailure("Cannot start integrated Home: "+out[-350:])
+            # Never send BACK while the app is still drawing on Android 8.
+            # Doing so sends the user to the unrelated stock launcher.
+            seen=[]
+            for _ in range(13):
                 root,_=device_snapshot()
                 if pick(root,"Open app drawer"):break
                 if pick(root,"Close",exact=True) and pick(root,"DedSec tools"):
                     tap("Close",exact=True)
-                else:
-                    adb("shell","input","keyevent","KEYCODE_BACK",timeout=10,check=False)
-                time.sleep(0.7)
-            assert_visible("Open app drawer",timeout=27)
+                seen=[display_text(e).strip()[:80] for e in elements(root)
+                      if display_text(e).strip()][-12:]
+                time.sleep(1)
+            else:
+                screenshot("launcher-home-not-ready")
+                logs=adb("shell","logcat","-d","-t","350",timeout=20,check=False)
+                error=[line for line in logs.splitlines()
+                       if APP_LAUNCHER in line and
+                          ("FATAL" in line or "ANR" in line or "Exception" in line)]
+                raise TestFailure("Home not ready after launch: "+repr(seen)+
+                                  "\\n"+ "\\n".join(error[-8:]))
             tap("Open app drawer")
             assert_visible("DedSec tools",timeout=18)
             tap("DedSec tools",exact=True)
