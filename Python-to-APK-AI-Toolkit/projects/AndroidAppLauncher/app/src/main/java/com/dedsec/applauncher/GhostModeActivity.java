@@ -105,7 +105,11 @@ public final class GhostModeActivity extends Activity {
             // System camera/microphone, airplane and location switches remain
             // controlled by Android and the user, not by the Accessibility API.
             if(GhostAssistService.showQuickSettings()){
-                returningFromSettings=true;
+                // A notification shade does not reliably pause/resume an
+                // Activity on every Android release. Prepare the next manual
+                // step even if onResume is never called after it closes.
+                android.view.View root=findViewById(android.R.id.content);
+                if(root!=null)root.post(this::next);
                 return;
             }
         }
@@ -167,10 +171,23 @@ public final class GhostModeActivity extends Activity {
         updateVerifiedState();
         if(waitingForAccessibility){
             waitingForAccessibility=false;
-            new AlertDialog.Builder(this)
-                .setMessage(t("Accessibility service status is shown above. Tap ON or OFF to continue.",
-                    "Η κατάσταση προσβασιμότητας εμφανίζεται παραπάνω. Πάτησε ON ή OFF για συνέχεια."))
-                .setPositiveButton(android.R.string.ok,null).show();
+            android.view.View root=findViewById(android.R.id.content);
+            if(root!=null)root.postDelayed(()->{
+                updateVerifiedState();
+                if(GhostAssistService.isConnected()){
+                    // Resume the explicitly requested flow after the user
+                    // enabled our service; no additional ON tap is needed.
+                    next();
+                }else{
+                    new AlertDialog.Builder(this)
+                        .setMessage(t(
+                            "Accessibility is not enabled. You can enable the optional service or continue using Android settings manually.",
+                            "Η Προσβασιμότητα δεν ενεργοποιήθηκε. Μπορείς να ενεργοποιήσεις την προαιρετική υπηρεσία ή να συνεχίσεις χειροκίνητα από τις ρυθμίσεις Android."))
+                        .setPositiveButton(t("Continue manually","Συνέχεια χειροκίνητα"),
+                            (dialog,which)->next())
+                        .setNegativeButton(android.R.string.cancel,null).show();
+                }
+            },400);
         }
         if(returningFromSettings){
             returningFromSettings=false;
