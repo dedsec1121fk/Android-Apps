@@ -762,6 +762,15 @@ public final class HomeActivity extends Activity {
         for(LaunchEntry e:installed)if(e.pkg.equals(pkg) && !e.placeholder)return true;
         return false;
     }
+    private int widgetPageCount(){
+        int pages=1;
+        if(widgetsOnHome){
+            for(int id:widgetIds())
+                pages=Math.max(pages,LauncherWidgetGrid.get(this,id,"page",0)+1);
+        }
+        return clamp(pages,1,LauncherWorkspace.MAX_PAGES);
+    }
+
     private void showHomeApps(){
         if(search==null || homeGrid==null)return;
         String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
@@ -796,13 +805,15 @@ public final class HomeActivity extends Activity {
             int perPage=Math.max(1,columns*rows);
             if(freeLayout && drawerMode){
                 LinkedHashMap<String,Integer> places=LauncherWorkspace.read(config,allHome);
-                homePageCount=LauncherWorkspace.pageCount(config,places,perPage);
+                homePageCount=Math.max(widgetPageCount(),
+                    LauncherWorkspace.pageCount(config,places,perPage));
                 homePage=clamp(homePage,0,homePageCount-1);
                 visible.addAll(LauncherWorkspace.page(places,allHome,homePage,perPage));
             }else{
-                homePageCount=Math.max(1,(allHome.size()+perPage-1)/perPage);
+                homePageCount=Math.max(widgetPageCount(),
+                    Math.max(1,(allHome.size()+perPage-1)/perPage));
                 homePage=clamp(homePage,0,homePageCount-1);
-                int start=homePage*perPage;
+                int start=Math.min(allHome.size(),homePage*perPage);
                 int end=Math.min(allHome.size(),start+perPage);
                 visible.addAll(allHome.subList(start,end));
             }
