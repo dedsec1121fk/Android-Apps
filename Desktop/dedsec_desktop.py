@@ -528,10 +528,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--list",action="store_true",help="List integrated desktop tools")
     parser.add_argument("--app", choices=APP_NAMES, help="Open one desktop module")
     parser.add_argument("--core-app",choices=ENGINE_FILES,help=argparse.SUPPRESS)
+    parser.add_argument("--import-smoke",choices=ENGINE_FILES,help=argparse.SUPPRESS)
     args, additional = parser.parse_known_args(argv)
     if args.list:
         for key,en,el,kind in APP_LIST:
             print(f"{key:18} {en:28} ({kind})")
+        return 0
+    if args.import_smoke:
+        # Import the real staged Python engine without invoking its CLI,
+        # starting servers, sending alerts or using external accounts.
+        original=engine_path(args.import_smoke)
+        sys.path.insert(0,str(original.parent))
+        runpy.run_path(str(original),run_name="dedsec_import_smoke")
+        print("ORIGINAL ENGINE IMPORT OK:",args.import_smoke)
         return 0
     if args.core_app:
         run_engine(args.core_app,additional)

@@ -60,9 +60,20 @@ jobs:
             --name DedSecDesktop \
             --add-data "Desktop/.generated${separator}.generated" \
             --collect-all flask --collect-all flask_socketio \
-            --collect-all cryptography --collect-all qrcode \
-            --hidden-import requests --hidden-import markupsafe \
+            --collect-all werkzeug --collect-all socketio \
+            --collect-all engineio --collect-all cryptography \
+            --collect-all qrcode --collect-all requests \
+            --hidden-import sqlite3 --hidden-import csv \
+            --hidden-import getpass --hidden-import difflib \
+            --hidden-import mimetypes --hidden-import urllib.robotparser \
+            --hidden-import xml.etree.ElementTree --hidden-import shlex \
+            --hidden-import ssl --hidden-import site \
             Desktop/dedsec_desktop.py
+          binary="./dist/DedSecDesktop/DedSecDesktop"
+          [[ "$RUNNER_OS" == "Windows" ]] && binary+=".exe"
+          for engine in butsystem connections server footprint deadmansswitch; do
+            "$binary" --import-smoke "$engine"
+          done
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             ./dist/DedSecDesktop/DedSecDesktop.exe --list
             python Desktop/package_desktop.py \
