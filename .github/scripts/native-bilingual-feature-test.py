@@ -898,6 +898,11 @@ def main():
                     else:
                         adb("shell","input","swipe","465","820","465","1090","380")
                     time.sleep(0.4)
+                    # The last swipe can expose the target only AFTER its
+                    # pre-swipe snapshot; inspect the resulting frame too.
+                    root,_=device_snapshot()
+                    match=pick(root,name)
+                    if match:return match
             raise TestFailure("Cannot reach customization "+name+
                 "; latest: "+repr(latest))
 
