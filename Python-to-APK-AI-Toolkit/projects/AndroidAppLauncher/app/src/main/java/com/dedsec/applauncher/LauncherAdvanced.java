@@ -136,7 +136,7 @@ final class LauncherAdvanced {
             java.util.Iterator<String> names=all.keys();
             while(names.hasNext()&&result.size()<MAX_GROUPS){
                 String name=names.next();
-                if(name.isBlank()||name.length()>32)continue;
+                if(name.trim().isEmpty()||name.length()>32)continue;
                 JSONArray members=all.optJSONArray(name);
                 if(members==null)continue;
                 LinkedHashSet<String> keys=new LinkedHashSet<>();
@@ -155,7 +155,7 @@ final class LauncherAdvanced {
             if(groups.size()>MAX_GROUPS)throw new IllegalArgumentException("Group limit");
             for(Map.Entry<String,LinkedHashSet<String>> group:groups.entrySet()){
                 String name=group.getKey();
-                if(name.length()>32 || name.isBlank())throw new IllegalArgumentException("Invalid group name");
+                if(name.length()>32 || name.trim().isEmpty())throw new IllegalArgumentException("Invalid group name");
                 if(group.getValue().size()>MAX_MEMBERS)throw new IllegalArgumentException("Too many apps");
                 JSONArray members=new JSONArray();
                 for(String pkg:group.getValue())members.put(pkg);
@@ -210,7 +210,7 @@ final class LauncherAdvanced {
                         .setPositiveButton(R.string.save,(d,i)->{
                             String newName=value.getText().toString().trim();
                             LinkedHashMap<String,LinkedHashSet<String>> entries=drawerGroups(a);
-                            if(newName.isBlank()||newName.length()>32||entries.containsKey(newName)){
+                            if(newName.trim().isEmpty()||newName.length()>32||entries.containsKey(newName)){
                                 Toast.makeText(a,R.string.invalid_group_name,Toast.LENGTH_LONG).show();return;
                             }
                             LinkedHashSet<String> original=entries.remove(name);
