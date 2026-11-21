@@ -1,0 +1,59 @@
+# DedSec Desktop — Windows / Linux (TEST)
+
+This is a **native desktop suite** for the DedSec Android apps, not a Windows/Linux replacement OS launcher or a copy of Nova Launcher. It uses Tkinter and retains the maintained Python engines where they are actually available.
+
+## Feature support — distinguish source reuse from full parity
+
+| Module | Desktop implementation | Current limitations |
+|---|---|---|
+| DedSec's Network | Native DNS and local diagnostics | Basic port; not all Android diagnostics yet |
+| ButSystem | Runs the original maintained `ButSystem.py` web engine | Requires optional packages; desktop server/tunnel device QA pending |
+| Connections | Runs original `connections_core.py` / Flask-SocketIO | LAN disabled by default; remote connectivity requires testing |
+| Dead Man's Switch | Original `dead_switch_core.py` used for local archive status/site generation | **No emergency monitoring, recording or alert service** |
+| DedSec's Server | Runs original `dedsec_server_core.py` | Configure strong credentials before any external access |
+| Devices Finder | Native opt-in private IPv4 reachability probe; bounded to 256 addresses | Only responsive HTTP(S) ports; not full device inventory |
+| Digital Footprint Finder | Runs original `digital_footprint_core.py` | Optional modules, public API behavior and exports need desktop QA |
+| Simple Websites Creator | Native save-and-preview responsive HTML editor | Basic desktop port, not every Android editor function |
+| Phone / PC Specs | Read-only offline CPU/RAM/storage/OS report | Desktop extra |
+
+Android-only features such as widgets, Accessibility services, OEM HOME role, phone Ghost Mode, and the Android-specific Offline Survival/Website modules are **not** claimed to have identical Windows/Linux equivalents.
+
+## Source installation
+
+**Windows:** Install Python 3.11 or newer with Tkinter. From the repository root, install the requirements in a virtual environment, then run `Desktop\Start-DedSec-Windows.cmd`, or:
+
+    py -3 Desktop\prepare_desktop.py
+    py -3 Desktop\dedsec_desktop.py
+
+**Linux:** Install Python 3.11 or newer, pip and Tkinter (e.g. `sudo apt install python3 python3-tk python3-pip`). Activate a virtual environment, install requirements, then run:
+
+    python3 -m pip install -r Desktop/requirements-desktop.txt
+    bash Desktop/Start-DedSec-Linux.sh
+
+List tools without a graphical display: `python3 Desktop/dedsec_desktop.py --list`. Open just one module with e.g. `--app devices`. The original Python engines are read locally from the original app source ZIPs in this repository, not downloaded; the generated copies go to ignored `Desktop/.generated/`. The desktop launcher has Greek and English controls.
+
+## Windows EXE and Linux native executable
+
+The repository contains one **manual-only** workflow at `.github/workflows/dedsec-desktop-windows-linux.yml`, on `main`. One dispatch builds a native Windows EXE folder and a Linux executable folder, with separate app launcher shortcuts. It produces SHA-256 checksums and temporary TEST artifacts:
+
+- `DedSecDesktop-Windows.zip`
+- `DedSecDesktop-Linux.tar.gz`
+
+These are test builds, **not a verified stable release**. Compilation and a command-line smoke test are not proof that every original Python engine, tunnel or UI operation works on both real operating systems. If the binary packaging fails, use the source version and inspect CI logs. Never present unverified artifacts as published stable installers.
+
+## Privacy, networking and safety
+
+The native LAN check requires an explicit ownership acknowledgement, accepts only private IPv4 subnets of at most 256 addresses and checks only TCP 80/443. It does not enumerate all devices. Hardware reporting is offline and never uploads device identifiers.
+
+Original source scripts may attempt optional dependency installation if packages are absent. Install `Desktop/requirements-desktop.txt` in a virtual environment before launching them. Some modes require separately installed `tor` or `cloudflared`. The original server implementations contain inherited defaults; replace every default password and review bind addresses before exposing services.
+
+**The desktop Dead Man's Switch is for local archives only.** It does not take camera/microphone recordings, perform background emergency monitoring or deliver alerts. Do not rely on it for emergencies. Nothing is automatically uploaded to GitHub or published on the production website.
+
+## Local QA
+
+    python3 -m unittest discover -s Desktop/tests -p 'test_*.py' -v
+    python3 Desktop/prepare_desktop.py
+    python3 Desktop/prepare_desktop.py --check
+    python3 Desktop/dedsec_desktop.py --list
+
+The automated tests check native functions, subnet limits and permission acknowledgement, HTML escaping, original-source extraction and SHA-256 integrity. Windows and Linux desktop UI testing must also be completed before public releases.

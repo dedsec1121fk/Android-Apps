@@ -1,0 +1,550 @@
+#!/usr/bin/env python3
+"""DedSec desktop suite for Windows and Linux.
+
+Runs the original Python engines unchanged except the generated Connections
+frozen-process spawn adaptation. Android-only services are never impersonated.
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import html
+import importlib.util
+import ipaddress
+import json
+import locale
+import os
+from pathlib import Path
+import platform
+import queue
+import runpy
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import webbrowser
+
+APP_LIST = [
+    ("network", "DedSec's Network", "Δίκτυο DedSec", "native"),
+    ("butsystem", "ButSystem", "ButSystem", "original"),
+    ("connections", "Connections", "Connections", "original"),
+    ("deadmansswitch", "Dead Man's Switch", "Διακόπτης έκτακτης ανάγκης", "local"),
+    ("server", "DedSec's Server", "Διακομιστής DedSec", "original"),
+    ("devices", "Devices Finder", "Εντοπισμός συσκευών", "native"),
+    ("footprint", "Digital Footprint Finder", "Ψηφιακό αποτύπωμα", "original"),
+    ("webcreator", "Simple Websites Creator", "Δημιουργία ιστοσελίδων", "native"),
+    ("phonespecs", "Phone / PC Specs", "Στοιχεία υπολογιστή", "native"),
+]
+APP_NAMES = {key: (en, el, kind) for key, en, el, kind in APP_LIST}
+ENGINE_FILES = {
+    "butsystem": "butsystem.py",
+    "connections": "connections_core.py",
+    "server": "dedsec_server_core.py",
+    "footprint": "digital_footprint_core.py",
+    "deadmansswitch": "dead_switch_core.py",
+}
+SUPPORTED_PLATFORMS = ("Windows", "Linux")
+
+
+def generated_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys._MEIPASS) / ".generated"
+    return Path(__file__).resolve().parent / ".generated"
+
+
+def engine_path(name: str) -> Path:
+    if name not in ENGINE_FILES:
+        raise ValueError("No original Python engine for " + name)
+    path = generated_dir() / ENGINE_FILES[name]
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Missing {path.name}. Run: python Desktop/prepare_desktop.py"
+        )
+    return path
+
+
+def run_engine(name: str, arguments: list[str]) -> None:
+    script = engine_path(name)
+    # Deliberately launch inside the current process. A bundled EXE can
+    # re-enter itself with --core-app for Connections' server child.
+    previous_argv = sys.argv
+    sys.argv = [str(script), *arguments]
+    sys.path.insert(0, str(script.parent))
+    try:
+        runpy.run_path(str(script), run_name="__main__")
+    finally:
+        sys.argv = previous_argv
+
+
+def subprocess_command(name: str) -> list[str]:
+    if name not in ENGINE_FILES:
+        raise ValueError("Not an original engine")
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--core-app", name]
+    return [sys.executable, str(Path(__file__).resolve()), "--core-app", name]
+
+
+def network_lookup(target: str) -> str:
+    """Read-only name resolution and local host info, without port scanning."""
+    target = target.strip()
+    if not target or len(target) > 250:
+        raise ValueError("Enter a valid hostname or IP")
+    if any(c in target for c in "/:@ \\") or target.startswith("-"):
+        raise ValueError("Enter only a hostname or IP address")
+    from urllib.parse import urlsplit
+    try:
+        # IDNA normalization is provided by the system resolver.
+        results = socket.getaddrinfo(target, None, proto=socket.IPPROTO_TCP)
+    except OSError as exc:
+        return f"DNS lookup failed: {exc}"
+    addresses = sorted({item[4][0] for item in results})
+    return "\n".join(
+        ["Host: " + target, "Resolved addresses:"] +
+        ["  " + address for address in addresses]
+    )
+
+
+def validate_local_cidr(text: str) -> ipaddress.IPv4Network:
+    try:
+        subnet = ipaddress.ip_network(text.strip(), strict=False)
+    except ValueError as exc:
+        raise ValueError("Enter an IPv4 CIDR, for example 192.168.1.0/24") from exc
+    if not isinstance(subnet, ipaddress.IPv4Network):
+        raise ValueError("Only IPv4 private networks are supported")
+    if (not subnet.is_private or subnet.is_multicast
+            or subnet.is_unspecified or subnet.num_addresses > 256):
+        raise ValueError("Only private IPv4 ranges of at most 256 addresses are allowed")
+    return subnet
+
+
+def find_local_devices(cidr: str, *, timeout: float = .20,
+                       consent: bool = False) -> list[str]:
+    """A bounded, opt-in probe on a network the user owns or administers.
+
+    A connection only indicates that TCP port 80 or 443 responds; it is not a
+    complete host discovery result, and silent devices can be missed.
+    """
+    if not consent:
+        raise PermissionError("Confirm that you own or administer this network")
+    net = validate_local_cidr(cidr)
+    hosts = list(net.hosts())
+    def probe(host: ipaddress.IPv4Address):
+        for port in (80, 443):
+            try:
+                with socket.create_connection((str(host), port), timeout=timeout):
+                    return f"{host} · TCP {port} responds"
+            except (OSError, TimeoutError):
+                pass
+        return None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        found = list(pool.map(probe, hosts))
+    return [item for item in found if item is not None]
+
+
+def pc_report() -> str:
+    lines = [
+        "DedSec Desktop / Hardware & OS",
+        f"Operating system: {platform.system()} {platform.release()}",
+        f"Architecture: {platform.machine()}",
+        f"Processor: {platform.processor() or 'Not reported'}",
+        f"Logical processors: {os.cpu_count() or 'Unknown'}",
+        f"Python runtime: {platform.python_version()}",
+        f"Hostname: {socket.gethostname()}",
+    ]
+    try:
+        total, used, free = shutil.disk_usage(Path.home())
+        lines.append(f"User disk: {total // (1024**3)} GiB total / {free // (1024**3)} GiB free")
+    except OSError:
+        pass
+    if sys.platform.startswith("linux"):
+        try:
+            info = Path("/proc/meminfo").read_text(encoding="utf-8")
+            item = next(x for x in info.splitlines() if x.startswith("MemTotal:"))
+            lines.append("RAM: " + str(int(item.split()[1]) // 1024) + " MiB")
+        except (OSError, StopIteration, ValueError, IndexError):
+            pass
+    elif sys.platform == "win32":
+        try:
+            import ctypes
+            class MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+            memory = MEMORYSTATUSEX()
+            memory.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
+                lines.append(f"RAM: {memory.ullTotalPhys // (1024**2)} MiB")
+        except (AttributeError, OSError):
+            pass
+    lines.append("Offline report. No device IDs or diagnostics are uploaded.")
+    return "\n".join(lines)
+
+
+def render_website(title: str, description: str) -> str:
+    title = html.escape(title.strip()[:150] or "My website")
+    description = html.escape(description[:20000])
+    return (
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n"
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
+        f"<title>{title}</title><style>body{{max-width:780px;margin:4rem auto;"
+        "padding:1.5rem;background:#100b19;color:#e7def8;font:18px system-ui}}"
+        "h1{color:#b997ff}p{white-space:pre-wrap;line-height:1.6}</style></head>\n"
+        f"<body><h1>{title}</h1><p>{description}</p></body></html>\n"
+    )
+
+
+def _local_switch_status(workspace: Path) -> dict:
+    """Original switch core: local files/site only, no sensor capture or push."""
+    script = engine_path("deadmansswitch")
+    spec = importlib.util.spec_from_file_location("dedsec_local_dead_core", script)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Dead Man's Switch core is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return json.loads(module.status_json(str(workspace)))
+
+
+def _local_switch_generate(workspace: Path) -> Path:
+    """Creates a static local site, never arms emergency actions or uploads."""
+    script = engine_path("deadmansswitch")
+    spec = importlib.util.spec_from_file_location("dedsec_local_dead_core", script)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Dead Man's Switch core is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.generate_site(str(workspace))
+    return workspace / "index.html"
+
+
+def launch_gui(initial: str | None = None) -> None:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, scrolledtext, ttk
+
+    class Desktop(tk.Tk):
+        def __init__(self):
+            super().__init__()
+            self.title("DedSec Desktop — Windows & Linux")
+            self.geometry("1020x710")
+            self.minsize(720, 520)
+            self.configure(bg="#100b19")
+            self.language = "el" if (locale.getlocale()[0] or "").startswith("el") else "en"
+            self.current = initial or "network"
+            self.process = None
+            self.messages = queue.Queue()
+            self.workspace = tk.StringVar(value=str(Path.home() / "DedSec-Switch-Local"))
+            self.network_target = tk.StringVar(value="localhost")
+            self.network_cidr = tk.StringVar(value="192.168.1.0/24")
+            self.approved = tk.BooleanVar(value=False)
+            self.status = tk.StringVar(value="")
+            shell = tk.Frame(self, bg="#100b19")
+            shell.pack(fill="both", expand=True, padx=14, pady=12)
+            self.side = tk.Frame(shell, bg="#211532", width=220)
+            self.side.pack(side="left", fill="y", padx=(0, 12))
+            self.body = tk.Frame(shell, bg="#100b19")
+            self.body.pack(side="left", fill="both", expand=True)
+            self.content = tk.Frame(self.body, bg="#100b19")
+            self.content.pack(fill="both", expand=True)
+            tk.Label(self.body, textvariable=self.status, bg="#100b19",
+                     fg="#cbb6fc", anchor="w").pack(fill="x")
+            self.console = scrolledtext.ScrolledText(
+                self.body, height=11, bg="#080610", fg="#e6dbfd",
+                insertbackground="#ffffff", wrap="word", font=("Courier", 10))
+            self.console.pack(fill="x", pady=(8, 0))
+            self.protocol("WM_DELETE_WINDOW", self.close)
+            self.menu()
+            self.select(self.current)
+            self.after(130, self.flush)
+
+        def t(self, en: str, el: str) -> str:
+            return el if self.language == "el" else en
+
+        def log(self, value: str) -> None:
+            self.messages.put(str(value))
+
+        def flush(self):
+            try:
+                while True:
+                    item = self.messages.get_nowait()
+                    self.console.insert("end", item.rstrip() + "\n")
+                    self.console.see("end")
+            except queue.Empty:
+                pass
+            if self.process and self.process.poll() is not None:
+                self.status.set(self.t("Process exited", "Η διεργασία τερματίστηκε") +
+                                f" ({self.process.returncode})")
+                self.process = None
+            self.after(130, self.flush)
+
+        def menu(self):
+            for widget in self.side.winfo_children():
+                widget.destroy()
+            tk.Label(self.side, text="DedSec Desktop", font=("Arial", 17, "bold"),
+                     bg="#211532", fg="#d3bfff").pack(padx=8, pady=12)
+            tk.Button(self.side, text="EN / ΕΛ", command=self.change_language,
+                      bg="#6f42bf", fg="white").pack(fill="x", padx=8, pady=(0, 8))
+            for key, en, el, kind in APP_LIST:
+                caption = el if self.language == "el" else en
+                tk.Button(self.side, text=caption, anchor="w", bg="#33204a",
+                          fg="white", wraplength=190,
+                          command=lambda selected=key:self.select(selected)
+                          ).pack(fill="x", padx=8, pady=3)
+
+        def change_language(self):
+            self.language = "en" if self.language == "el" else "el"
+            self.menu()
+            self.select(self.current)
+
+        def clear(self):
+            for widget in self.content.winfo_children():
+                widget.destroy()
+
+        def label(self, en: str, el: str, size: int = 12):
+            return tk.Label(self.content, text=self.t(en, el), anchor="w",
+                            justify="left", bg="#100b19", fg="#f0e7fd",
+                            wraplength=660, font=("Arial", size))
+
+        def button(self, en: str, el: str, handler):
+            b = tk.Button(self.content, text=self.t(en, el), command=handler,
+                          bg="#6f42bf", fg="white", padx=14, pady=8)
+            b.pack(anchor="w", pady=7)
+            return b
+
+        def select(self, key):
+            self.current = key
+            self.clear()
+            name = APP_NAMES[key]
+            self.label(name[0], name[1], 19).pack(fill="x", pady=(0, 12))
+            if name[2] == "original":
+                self.original_panel(key)
+            elif key == "network":
+                self.network_panel()
+            elif key == "devices":
+                self.devices_panel()
+            elif key == "webcreator":
+                self.web_panel()
+            elif key == "phonespecs":
+                self.specs_panel()
+            elif key == "deadmansswitch":
+                self.switch_panel()
+
+        def original_panel(self, key):
+            self.label(
+                "Runs the maintained original Python engine, not a visual imitation. "
+                "This module may open a local server and may require optional dependencies.",
+                "Εκτελεί τον αυθεντικό Python κώδικα, όχι απομίμηση. "
+                "Μπορεί να ανοίξει τοπικό διακομιστή ή να χρειάζεται επιπλέον πακέτα."
+            ).pack(fill="x", pady=5)
+            self.button("Run original engine", "Εκτέλεση αρχικού εργαλείου",
+                        lambda:self.start_engine(key))
+            self.button("Stop process", "Διακοπή διεργασίας", self.stop_engine)
+            address = {"butsystem":"http://127.0.0.1:6970",
+                       "connections":"http://127.0.0.1:5000",
+                       "server":"http://127.0.0.1:8080"}.get(key)
+            if address:
+                self.button("Open local page", "Άνοιγμα τοπικής σελίδας",
+                            lambda:webbrowser.open(address))
+            self.label("Command input (for CLI menus):",
+                       "Εντολές για μενού τερματικού:").pack(anchor="w", pady=4)
+            self.stdin = tk.Entry(self.content, bg="#e8ddf7")
+            self.stdin.pack(fill="x", pady=4)
+            self.stdin.bind("<Return>", lambda event:self.send_input())
+            self.button("Send input", "Αποστολή", self.send_input)
+            if key == "footprint":
+                self.label("Use only public or authorized targets. Data collected by "
+                           "the original engine may require network access.",
+                           "Μόνο δημόσιοι ή εξουσιοδοτημένοι στόχοι. "
+                           "Το αρχικό εργαλείο μπορεί να χρειάζεται σύνδεση δικτύου."
+                           ).pack(fill="x", pady=5)
+
+        def start_engine(self, key):
+            if self.process and self.process.poll() is None:
+                messagebox.showinfo("DedSec", self.t(
+                    "Stop the current engine before starting another.",
+                    "Σταμάτησε την ενεργή διεργασία πριν ξεκινήσεις άλλη."))
+                return
+            try:
+                engine_path(key)
+                self.process = subprocess.Popen(
+                    subprocess_command(key), stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, encoding="utf-8", errors="replace",
+                    bufsize=1, env={**os.environ, "PYTHONUNBUFFERED":"1"})
+            except (OSError, ValueError) as error:
+                messagebox.showerror("DedSec", str(error))
+                return
+            self.status.set(self.t("Running", "Εκτελείται") + ": " + APP_NAMES[key][0])
+            self.log("START " + APP_NAMES[key][0])
+            def reader(proc):
+                try:
+                    for line in proc.stdout:
+                        self.log(line)
+                except (OSError, ValueError):
+                    pass
+            threading.Thread(target=reader,args=(self.process,),daemon=True).start()
+
+        def stop_engine(self):
+            if self.process and self.process.poll() is None:
+                self.process.terminate()
+                self.log("Stop requested / Ζητήθηκε διακοπή")
+            else:
+                self.log("No active process / Δεν υπάρχει ενεργή διεργασία")
+
+        def send_input(self):
+            value = self.stdin.get()
+            if self.process and self.process.poll() is None and self.process.stdin:
+                try:
+                    self.process.stdin.write(value + "\n")
+                    self.process.stdin.flush()
+                    self.stdin.delete(0, "end")
+                except OSError as error:
+                    self.log(str(error))
+            else:
+                self.log("No active console / Δεν υπάρχει ενεργή κονσόλα")
+
+        def network_panel(self):
+            self.label("DNS and local system diagnostics. No external port scan.",
+                       "Έλεγχος DNS και τοπικού συστήματος, χωρίς εξωτερική σάρωση."
+                       ).pack(fill="x")
+            tk.Entry(self.content, textvariable=self.network_target,
+                     bg="#e8ddf7").pack(fill="x", pady=9)
+            def lookup():
+                try:
+                    self.log(network_lookup(self.network_target.get()))
+                except ValueError as error:
+                    self.log(str(error))
+            self.button("Resolve hostname / IP", "Επίλυση ονόματος / IP", lookup)
+            self.button("Show PC details", "Στοιχεία υπολογιστή", lambda:self.log(pc_report()))
+
+        def devices_panel(self):
+            self.label("Private network only, up to 256 IP addresses. "
+                       "Check ownership before testing. Devices without open "
+                       "web ports may not appear.",
+                       "Μόνο ιδιωτικό δίκτυο έως 256 IP. Βεβαιώσου ότι "
+                       "είσαι ο διαχειριστής. Συσκευές χωρίς ανοιχτές θύρες "
+                       "ιστού μπορεί να μην εμφανιστούν.").pack(fill="x")
+            tk.Entry(self.content, textvariable=self.network_cidr,
+                     bg="#e8ddf7").pack(fill="x", pady=9)
+            tk.Checkbutton(self.content, variable=self.approved,
+                           text=self.t("I own or administer this network",
+                                       "Είμαι ιδιοκτήτης ή διαχειριστής του δικτύου"),
+                           bg="#100b19", fg="#eddbff",
+                           selectcolor="#382653").pack(anchor="w")
+            def scan():
+                cidr = self.network_cidr.get()
+                approved = self.approved.get()
+                self.status.set(self.t("Scanning owned LAN...", "Έλεγχος ιδιωτικού LAN..."))
+                def worker():
+                    try:
+                        found = find_local_devices(cidr,consent=approved)
+                        self.log("\n".join(found) if found else self.t(
+                            "No HTTP(S) listeners found; this does not prove there are no devices.",
+                            "Δεν εντοπίστηκαν υπηρεσίες HTTP(S), χωρίς αυτό να αποδεικνύει ότι δεν υπάρχουν συσκευές."))
+                    except (ValueError, PermissionError) as error:
+                        self.log(str(error))
+                    finally:
+                        self.messages.put("LAN check complete / Ο έλεγχος ολοκληρώθηκε")
+                threading.Thread(target=worker,daemon=True).start()
+            self.button("Check owned LAN", "Έλεγχος δικού μου LAN", scan)
+
+        def web_panel(self):
+            self.label("Create a standalone HTML page (local only).",
+                       "Δημιούργησε αυτόνομη HTML σελίδα (μόνο τοπικά).").pack(fill="x")
+            title_var = tk.StringVar(value="My DedSec page")
+            tk.Entry(self.content, textvariable=title_var,bg="#e8ddf7").pack(fill="x",pady=7)
+            editor = scrolledtext.ScrolledText(self.content,height=13,bg="#e8ddf7",
+                                                fg="#17101f",wrap="word")
+            editor.pack(fill="both",expand=True)
+            def save():
+                target = filedialog.asksaveasfilename(
+                    title=self.t("Save HTML", "Αποθήκευση HTML"),
+                    defaultextension=".html",filetypes=[("HTML","*.html")])
+                if target:
+                    try:
+                        Path(target).write_text(
+                            render_website(title_var.get(),editor.get("1.0","end-1c")),
+                            encoding="utf-8")
+                        self.log("Saved / Αποθηκεύτηκε: "+target)
+                        if messagebox.askyesno("DedSec",self.t(
+                                "Open the file in your browser?",
+                                "Άνοιγμα αρχείου στον φυλλομετρητή;")):
+                            webbrowser.open(Path(target).resolve().as_uri())
+                    except OSError as error:
+                        messagebox.showerror("DedSec",str(error))
+            self.button("Save & preview", "Αποθήκευση και προεπισκόπηση", save)
+
+        def specs_panel(self):
+            self.label("Offline, read-only report. No sensitive IDs.",
+                       "Αναφορά χωρίς σύνδεση ή ευαίσθητα αναγνωριστικά.").pack(fill="x")
+            self.button("Refresh hardware info", "Ανανέωση στοιχείων",
+                        lambda:self.log(pc_report()))
+            self.log(pc_report())
+
+        def switch_panel(self):
+            self.label(
+                "Desktop supports local archive status and offline site generation "
+                "ONLY. It does not arm emergency alerts, record camera/microphone "
+                "or pretend to replace Android foreground services.",
+                "Σε PC/Linux υποστηρίζεται ΜΟΝΟ τοπικό αρχείο και δημιουργία "
+                "offline ιστοσελίδας. Δεν ενεργοποιούνται ειδοποιήσεις ανάγκης "
+                "ή καταγραφή κάμερας/μικροφώνου.").pack(fill="x")
+            tk.Entry(self.content,textvariable=self.workspace,
+                     bg="#e8ddf7").pack(fill="x",pady=8)
+            self.button("Choose local folder", "Επιλογή τοπικού φακέλου",
+                        lambda:self.workspace.set(
+                            filedialog.askdirectory() or self.workspace.get()))
+            def status():
+                try:
+                    self.log(json.dumps(_local_switch_status(
+                        Path(self.workspace.get())),indent=2,ensure_ascii=False))
+                except (OSError,ValueError,ImportError) as error:
+                    self.log(str(error))
+            self.button("Show archive status", "Κατάσταση αρχείου", status)
+            def generate():
+                try:
+                    target = _local_switch_generate(Path(self.workspace.get()))
+                    self.log("Created local archive: "+str(target))
+                    if target.is_file():
+                        webbrowser.open(target.resolve().as_uri())
+                except (OSError,ValueError,ImportError) as error:
+                    self.log(str(error))
+            self.button("Build offline archive page", "Δημιουργία τοπικής σελίδας", generate)
+
+        def close(self):
+            if self.process and self.process.poll() is None:
+                self.process.terminate()
+            self.destroy()
+
+    root = Desktop()
+    root.mainloop()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="DedSec Windows/Linux desktop app suite")
+    parser.add_argument("--list",action="store_true",help="List integrated desktop tools")
+    parser.add_argument("--app", choices=APP_NAMES, help="Open one desktop module")
+    parser.add_argument("--core-app",choices=ENGINE_FILES,help=argparse.SUPPRESS)
+    args, additional = parser.parse_known_args(argv)
+    if args.list:
+        for key,en,el,kind in APP_LIST:
+            print(f"{key:18} {en:28} ({kind})")
+        return 0
+    if args.core_app:
+        run_engine(args.core_app,additional)
+        return 0
+    if additional:
+        parser.error("unrecognized arguments: " + " ".join(additional))
+    try:
+        launch_gui(args.app)
+    except ImportError as error:
+        print("Tkinter is required for the graphical interface:",error,file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
