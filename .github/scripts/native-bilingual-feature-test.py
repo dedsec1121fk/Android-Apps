@@ -451,6 +451,22 @@ def main():
                     pick(root,"DedSec tools",exact=True) is not None)
                 if not still_drawer:break
             else:
+                # Preserve actionable platform evidence for launch failures;
+                # a stuck search IME and an Activity crash look identical
+                # unless the window/Activity state is captured here.
+                screenshot("drawer-launch-failed-"+re.sub(r"[^a-z0-9]+","-",label.lower()))
+                focus=adb("shell","dumpsys","window","windows",timeout=20,check=False)
+                acts=adb("shell","dumpsys","activity","activities",timeout=20,check=False)
+                logs=adb("shell","logcat","-d","-t","600",timeout=20,check=False)
+                relevant=[line for line in logs.splitlines() if
+                          ("com.dedsec.applauncher" in line or
+                           "com.dedsec.butsystem" in line or
+                           "com.dedsec.connections" in line or
+                           "FATAL EXCEPTION" in line or
+                           "InputMethodManager" in line)]
+                print("[DRAWER TAP DIAGNOSTICS] focus="+focus[-1000:]+
+                      "\nactivities="+acts[-1000:]+
+                      "\nlogs="+"\n".join(relevant[-65:])[-9500:],flush=True)
                 raise TestFailure(label+" drawer tile did not launch after retries")
 
         def settle_module(title: str,comp: str,markers:list[str],timeout=40) -> str:
