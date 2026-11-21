@@ -64,6 +64,7 @@ jobs:
           linux="$RUNNER_TEMP/desktop-linux"
           test -s "$win/DedSecDesktop-Windows.zip"
           test -s "$linux/DedSecDesktop-Linux.tar.gz"
+          sed -i 's/\r$//' "$win/DedSecDesktop-Windows.zip.sha256"
           (cd "$win" && sha256sum -c DedSecDesktop-Windows.zip.sha256)
           (cd "$linux" && sha256sum -c DedSecDesktop-Linux.tar.gz.sha256)
           unzip -t "$win/DedSecDesktop-Windows.zip" >/dev/null
