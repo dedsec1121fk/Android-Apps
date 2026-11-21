@@ -190,6 +190,7 @@
 <string name="settings_jump_home">Αρχική</string>
 <string name="settings_jump_appearance">Εμφάνιση</string>
 <string name="settings_jump_dock">Dock και συρτάρι</string>
+<string name="settings_jump_widgets">Widgets / Γραφικά στοιχεία</string>
 <string name="settings_jump_wallpaper">Ταπετσαρίες</string>
 <string name="settings_jump_backup">Αντίγραφα και ενημερώσεις</string>
 <string name="gesture_none">Καμία</string>
