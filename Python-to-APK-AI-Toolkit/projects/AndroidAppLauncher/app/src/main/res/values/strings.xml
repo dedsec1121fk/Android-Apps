@@ -228,4 +228,5 @@
 <string name="widget_corner_radius">Widget corner radius</string>
 <string name="gesture_accessibility_required">Enable Ghost-Mode Accessibility service to use this gesture. It only opens system panels or locks the screen when you explicitly request it.</string>
 <string name="gesture_accessibility_settings">Accessibility settings</string>
+<string name="search_result_copied">Search result copied to clipboard.</string>
 </resources>
