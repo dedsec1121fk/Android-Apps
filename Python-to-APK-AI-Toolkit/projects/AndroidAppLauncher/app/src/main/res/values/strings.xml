@@ -190,6 +190,7 @@
 <string name="settings_jump_home">Default Home</string>
 <string name="settings_jump_appearance">Appearance</string>
 <string name="settings_jump_dock">Dock &amp; drawer</string>
+<string name="settings_jump_widgets">Widgets</string>
 <string name="settings_jump_wallpaper">Wallpapers</string>
 <string name="settings_jump_backup">Backup &amp; updates</string>
 <string name="gesture_none">None</string>
