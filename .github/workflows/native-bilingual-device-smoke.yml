@@ -23,6 +23,7 @@ on:
           - home
           - advanced
           - personalization
+          - widget_canvas
           - layout
           - updates
           - modules
