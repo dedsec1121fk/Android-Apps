@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 /** Optional per-page half-cell widget placement; original widget IDs stay device-local. */
@@ -58,13 +59,16 @@ final class LauncherWidgetGrid {
         caption.setText(label);
         caption.setTextSize(14);
         caption.setTextColor(0xFFDED3F2);
-        row.addView(caption,new LinearLayout.LayoutParams(0,72,1));
+        int densityHeight=(int)(56*c.getResources().getDisplayMetrics().density+0.5f);
+        row.addView(caption,new LinearLayout.LayoutParams(0,densityHeight,1));
         NumberPicker picker=new NumberPicker(c);
         picker.setMinValue(min);
         picker.setMaxValue(max);
         picker.setWrapSelectorWheel(false);
         picker.setValue(clamp(selected,min,max));
-        row.addView(picker,new LinearLayout.LayoutParams(128,164));
+        int pickerWidth=(int)(100*c.getResources().getDisplayMetrics().density+0.5f);
+        int pickerHeight=(int)(118*c.getResources().getDisplayMetrics().density+0.5f);
+        row.addView(picker,new LinearLayout.LayoutParams(pickerWidth,pickerHeight));
         parent.addView(row);
         return picker;
     }
@@ -84,10 +88,15 @@ final class LauncherWidgetGrid {
             1,xMax,get(activity,widgetId,"w",Math.min(xMax,4)),content);
         NumberPicker height=spinner(activity,activity.getString(R.string.widget_position_h),
             1,yMax,get(activity,widgetId,"h",Math.min(yMax,3)),content);
+        // Keep all placement controls reachable on Android 8 / small phones.
+        // Without a scroll container, five tall NumberPickers were clipped.
+        ScrollView scroller=new ScrollView(activity);
+        scroller.setFillViewport(false);
+        scroller.addView(content);
         new AlertDialog.Builder(activity)
             .setTitle(R.string.widget_placement)
             .setMessage(R.string.widget_grid_note)
-            .setView(content)
+            .setView(scroller)
             .setPositiveButton(R.string.save,(dialog,which)->{
                 set(activity,widgetId,page.getValue()-1,x.getValue()-1,y.getValue()-1,
                     width.getValue(),height.getValue(),columns,rows);
