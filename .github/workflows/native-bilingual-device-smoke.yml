@@ -29,6 +29,7 @@ on:
           - modules
           - butsystem
           - offline
+          - specs
       android_api:
         description: Android version for manual compatibility test
         required: true
