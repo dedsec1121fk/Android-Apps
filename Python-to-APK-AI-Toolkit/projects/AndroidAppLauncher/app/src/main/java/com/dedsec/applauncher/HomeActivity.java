@@ -88,6 +88,7 @@ public final class HomeActivity extends Activity {
     private TextView count, modeText;
     private ImageView wallpaperPreview;
     private Dialog drawer;
+    private AlertDialog settingsDialog;
     private TextView updateSummary, updateNotes;
     private Button updateInstall, updateDiscard;
     private boolean updateReceiverRegistered=false;
@@ -544,6 +545,21 @@ public final class HomeActivity extends Activity {
             marker.setTextColor(lightTheme?0xFF603A8C:0xFFD9BBFF);
             marker.setGravity(Gravity.CENTER);
             tile.addView(marker,new LinearLayout.LayoutParams(-1,-2));
+        }
+        if(isDrawer){
+            // GridView item clicks can be lost when its search keyboard is
+            // dismissing, especially on API 26. Make the tile itself actionable.
+            tile.setClickable(true);
+            tile.setOnClickListener(v->{
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+                if(entry.pkg.startsWith("embedded:") || !entry.pkg.isEmpty())
+                    open(entry);
+            });
+            tile.setOnLongClickListener(v->{
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+                contextMenu(entry);
+                return true;
+            });
         }
         if(!isDrawer && !entry.pkg.startsWith("folder:")){
             GestureDetector detector=new GestureDetector(this,
@@ -1687,6 +1703,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void showSettings(){
+        if(settingsDialog!=null && settingsDialog.isShowing())settingsDialog.dismiss();
         ScrollView scroller=new ScrollView(this);
         final TextView appearanceAnchor=text(getString(R.string.appearance_section),18,true);
         final TextView layoutAnchor=text(getString(R.string.layout_mode),18,true);
@@ -1715,6 +1732,8 @@ public final class HomeActivity extends Activity {
             selected->{
                 themeMode=selected;
                 config.edit().putInt("theme_mode",selected).apply();
+                if(settingsDialog!=null)settingsDialog.dismiss();
+                settingsDialog=null;
                 recreate();
             });
         addChoice(body,R.string.appearance_accent,
@@ -1722,6 +1741,8 @@ public final class HomeActivity extends Activity {
             clamp(config.getInt("accent_preset",0),0,6),
             selected->{
                 config.edit().putInt("accent_preset",selected).apply();
+                if(settingsDialog!=null)settingsDialog.dismiss();
+                settingsDialog=null;
                 recreate();
             });
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
@@ -1974,8 +1995,13 @@ public final class HomeActivity extends Activity {
         quickLinks.addView(links);
         wrapper.addView(quickLinks,new LinearLayout.LayoutParams(-1,dp(53)));
         wrapper.addView(scroller,new LinearLayout.LayoutParams(-1,0,1));
-        new AlertDialog.Builder(this).setView(wrapper)
-            .setPositiveButton(R.string.close,null).show();
+        final AlertDialog currentSettings=new AlertDialog.Builder(this)
+            .setView(wrapper).setPositiveButton(R.string.close,null).create();
+        settingsDialog=currentSettings;
+        currentSettings.setOnDismissListener(d->{
+            if(settingsDialog==currentSettings)settingsDialog=null;
+        });
+        currentSettings.show();
         scroller.post(()->scroller.scrollTo(0,0));
     }
 
