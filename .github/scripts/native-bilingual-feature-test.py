@@ -1225,6 +1225,13 @@ def main():
             assert_visible("Open app drawer")
             assert_visible("Add widget")
             screenshot("home-launcher")
+            # Back must not finish the user's selected Android HOME activity.
+            key("KEYCODE_BACK")
+            assert_visible("Open app drawer",timeout=15)
+            activity=adb("shell","dumpsys","activity","activities",timeout=16,check=False)
+            if (APP_LAUNCHER+"/.HomeActivity" not in activity and
+                    "com.dedsec.applauncher.HomeActivity" not in activity):
+                raise TestFailure("Back unexpectedly closed the default HOME activity")
             tap("Launcher settings")
             # Accessibility-visible default-home controls demonstrate the real
             # system ROLE_HOME integration without relying on brittle flings.
