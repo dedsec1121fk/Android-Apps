@@ -1426,6 +1426,29 @@ public final class HomeActivity extends Activity {
         quickOpen.setVisibility(View.GONE);
         quickOpen.setAllCaps(false);
         root.addView(quickOpen,new LinearLayout.LayoutParams(-1,dp(48)));
+        // The keyboard's Done/Enter key is a reliable activation path even
+        // when an OEM IME obscures GridView and absorbs the first tap.
+        // No arbitrary search result is opened: only an exact single match.
+        find.setOnEditorActionListener((v,action,event)->{
+            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                (event!=null && event.getKeyCode()==android.view.KeyEvent.KEYCODE_ENTER
+                 && event.getAction()==android.view.KeyEvent.ACTION_DOWN)){
+                android.util.Log.i("DedSecDrawer","IME Done; unique="+
+                    (quickOpen.getVisibility()==View.VISIBLE));
+                if(quickOpen.getVisibility()==View.VISIBLE){
+                    quickOpen.performClick();
+                }else{
+                    find.clearFocus();
+                    android.view.inputmethod.InputMethodManager keyboard=
+                        (android.view.inputmethod.InputMethodManager)getSystemService(
+                            Context.INPUT_METHOD_SERVICE);
+                    if(keyboard!=null && find.getWindowToken()!=null)
+                        keyboard.hideSoftInputFromWindow(find.getWindowToken(),0);
+                }
+                return true;
+            }
+            return false;
+        });
         final int[] drawerTab={0};
         LinkedHashMap<String,LinkedHashSet<String>> userGroups=
             LauncherAdvanced.drawerGroups(this);

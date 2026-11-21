@@ -436,8 +436,26 @@ def main():
             query=words.get(label,re.sub(r"[^a-z]","",label.lower()))
             tap("",classname="android.widget.EditText")
             adb("shell","input","text",query,timeout=15)
-            key("KEYCODE_BACK")
-            # Retry a tile tap lost while the input method is dismissing.
+            # A single filtered match has a native Quick Open control. The
+            # keyboard Done action should launch it without any GridView tap.
+            root,_=device_snapshot()
+            candidate=pick(root,label,exact=True)
+            print("[DRAWER SEARCH] target="+label+" candidates="+
+                  repr([(x.attrib.get("class"),x.attrib.get("text"),
+                          x.attrib.get("content-desc"),x.attrib.get("bounds"))
+                         for x in elements(root) if
+                         x.attrib.get("content-desc","").casefold()==label.casefold()][:5]),
+                  flush=True)
+            key("KEYCODE_ENTER")
+            root,_=device_snapshot()
+            done_launched=not (pick(root,"Close",exact=True) is not None
+                and pick(root,"DedSec tools",exact=True) is not None)
+            if done_launched:
+                print("[EVIDENCE] Keyboard Done launched "+label,flush=True)
+                return
+            print("[DRAWER SEARCH] Done left drawer visible; using explicit button tap",
+                  flush=True)
+            # Retry a tile/button tap lost while the input method is dismissing.
             for attempt in range(3):
                 try:target=assert_visible(label,timeout=22,exact=True)
                 except Exception:
@@ -463,7 +481,8 @@ def main():
                            "com.dedsec.butsystem" in line or
                            "com.dedsec.connections" in line or
                            "FATAL EXCEPTION" in line or
-                           "InputMethodManager" in line)]
+                           "InputMethodManager" in line or
+                           "DedSecDrawer" in line)]
                 print("[DRAWER TAP DIAGNOSTICS] focus="+focus[-1000:]+
                       "\nactivities="+acts[-1000:]+
                       "\nlogs="+"\n".join(relevant[-65:])[-9500:],flush=True)
