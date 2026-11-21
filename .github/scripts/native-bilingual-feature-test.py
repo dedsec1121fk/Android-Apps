@@ -1033,25 +1033,15 @@ def main():
             assert_visible("Open app drawer",timeout=20)
             tap("Launcher settings")
             assert_visible("Dock & drawer",timeout=20,exact=True)
-            tap("Dock & drawer",exact=True)
-            time.sleep(1)
-            found=None
-            for direction in (1,-1):
-                for _ in range(19):
-                    root,_=device_snapshot()
-                    found=pick(root,"Place widgets on home workspace")
-                    if found:break
-                    if direction==1:
-                        adb("shell","input","swipe","835","1100","835","845","340")
-                    else:
-                        adb("shell","input","swipe","835","845","835","1100","340")
-                    time.sleep(0.35)
-                    root,_=device_snapshot()
-                    found=pick(root,"Place widgets on home workspace")
-                    if found:break
-                if found:break
+            # The dedicated jump is an actual user-facing launcher control.
+            # It prevents low-RAM Android 8 test swipes from accidentally
+            # editing SeekBars instead of scrolling the settings dialog.
+            tap("Widgets",exact=True)
+            time.sleep(1.1)
+            root,_=device_snapshot()
+            found=pick(root,"Place widgets on home workspace")
             if found is None:
-                raise TestFailure("Cannot locate widget canvas setting")
+                raise TestFailure("Widgets settings shortcut did not expose canvas toggle")
             x,y,_=node_bounds(found)
             adb("shell","input","tap",str(x),str(y))
             time.sleep(1.1)
