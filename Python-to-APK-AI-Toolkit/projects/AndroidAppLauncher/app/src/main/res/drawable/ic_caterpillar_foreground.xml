@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Distinct original DedSec cyber-caterpillar mascot; adaptive-safe foreground. -->
+    <path android:fillColor="#1B1032" android:pathData="M17,63 C17,49 32,46 41,51 C47,40 64,40 70,52 C85,44 94,58 88,70 C81,83 54,84 33,78 C25,77 17,72 17,63 Z"/>
+    <path android:fillColor="#481D85" android:pathData="M19,62 C22,54 31,52 36,57 C35,70 34,75 32,77 C24,75 18,70 19,62Z"/>
+    <path android:fillColor="#7C36DB" android:pathData="M30,57 C33,48 45,46 50,53 C52,61 48,74 44,79 C36,78 30,69 30,57Z"/>
+    <path android:fillColor="#54249A" android:pathData="M43,54 C45,45 57,45 61,50 C63,57 59,76 55,80 C47,77 43,68 43,54Z"/>
+    <path android:fillColor="#9B4DF8" android:pathData="M25,69 C29,68 31,71 31,77 C30,81 25,83 22,79 C21,74 22,71 25,69Z"/>
+    <path android:fillColor="#B465FF" android:pathData="M38,74 C43,72 45,75 44,81 C43,85 39,86 36,83 C34,80 35,76 38,74Z"/>
+    <path android:fillColor="#7C36DB" android:pathData="M51,77 C56,74 60,78 58,83 C56,88 51,88 48,84 C47,81 48,78 51,77Z"/>
+    <path android:fillColor="#14E2E6" android:pathData="M20,67 C23,61 25,61 27,65 L27,69 L24,66 L21,72Z M34,62 C37,56 39,55 41,61 L40,66 L37,62 L34,69Z M48,63 L51,58 L54,60 L51,69Z"/>
+    <path android:fillColor="#211137" android:pathData="M56,51 C53,34 65,24 79,28 C91,31 95,43 91,55 C87,69 74,74 64,68 C59,65 57,58 56,51 Z"/>
+    <path android:fillColor="#A95FFF" android:pathData="M58,49 C58,37 65,30 76,30 C87,30 93,39 90,51 C87,62 76,68 66,64 C60,62 58,55 58,49Z"/>
+    <path android:fillColor="#D6A2FF" android:pathData="M64,49 C64,41 71,37 77,38 C85,39 88,44 87,51 C85,58 77,63 69,59 C66,57 64,54 64,49Z"/>
+    <path android:fillColor="#2C1649" android:pathData="M66,35 C62,24 61,19 58,17 C54,16 53,22 54,24 C56,25 57,24 59,23 C60,27 61,32 64,38Z M79,34 C81,23 87,17 90,18 C94,20 92,26 89,27 C86,28 85,25 85,24 L82,37Z"/>
+    <path android:fillColor="#23ECEB" android:pathData="M52,21 A5,5 0,1 1,62,21 A5,5 0,1 1,52,21Z M86,23 A5,5 0,1 1,96,23 A5,5 0,1 1,86,23Z"/>
+    <path android:fillColor="#211137" android:pathData="M64,46 C64,40 68,38 73,39 C78,40 79,45 77,49 C75,54 67,54 65,50Z M80,45 C81,40 86,40 89,44 C90,49 87,52 83,51 C81,50 80,48 80,45Z"/>
+    <path android:fillColor="#E9C2FF" android:pathData="M67,43 A2.5,2.5 0,1 1,72,43 A2.5,2.5 0,1 1,67,43Z M83,43 A2.3,2.3 0,1 1,87.6,43 A2.3,2.3 0,1 1,83,43Z"/>
+    <path android:strokeColor="#14E2E6" android:strokeWidth="1.8"
+          android:strokeLineCap="round" android:strokeLineJoin="round"
+          android:fillColor="@android:color/transparent"
+          android:pathData="M73,37 L73,32 L70,29 M73,32 L77,29 M70,29 L68,29 M77,29 L79,29"/>
+    <path android:strokeColor="#481D85" android:strokeWidth="1.8"
+          android:strokeLineCap="round" android:fillColor="@android:color/transparent"
+          android:pathData="M75,55 Q79,59 83,55"/>
+</vector>
