@@ -1649,15 +1649,20 @@ public final class HomeActivity extends Activity {
 
     private void addChoice(LinearLayout body,int titleResource,String[] options,
                            int selected,java.util.function.Consumer<Integer> onSelect){
+        // Retain the actual selection while this settings dialog stays open.
+        // Appearance actions can recreate the activity, so dismiss the nested
+        // chooser before invoking the action that may destroy its window.
+        final int[] current={clamp(selected,0,options.length-1)};
         Button choice=button(getString(titleResource)+" · "+
-            options[clamp(selected,0,options.length-1)]);
+            options[current[0]]);
         choice.setOnClickListener(v->new AlertDialog.Builder(this)
             .setTitle(titleResource)
-            .setSingleChoiceItems(options,clamp(selected,0,options.length-1),
+            .setSingleChoiceItems(options,current[0],
                 (dialog,index)->{
-                    onSelect.accept(index);
+                    current[0]=index;
                     choice.setText(getString(titleResource)+" · "+options[index]);
                     dialog.dismiss();
+                    onSelect.accept(index);
                 })
             .setNegativeButton(android.R.string.cancel,null).show());
         body.addView(choice,new LinearLayout.LayoutParams(-1,dp(49)));
@@ -1949,7 +1954,9 @@ public final class HomeActivity extends Activity {
             links.addView(shortcut,params);
             shortcut.setOnClickListener(v->scroller.post(()->{
                 int top=section==null?0:section.getTop();
-                scroller.smoothScrollTo(0,top);
+                // Deterministic jumps: animated scrolls could leave settings at
+                // an intermediate section when another control was tapped.
+                scroller.scrollTo(0,Math.max(0,top));
             }));
         }
         quickLinks.addView(links);
