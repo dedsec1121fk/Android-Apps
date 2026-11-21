@@ -350,7 +350,7 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs","standalone") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs","standalone","performance") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
@@ -778,6 +778,35 @@ def main():
             screenshot("launcher-layout-imported")
         case("Launcher: actual Android SAF backup/export, change UI settings, import restores",
              layout_roundtrip)
+    elif scope == "performance":
+        def low_ram_launcher():
+            adb("shell","am","force-stop",APP_LAUNCHER,timeout=20,check=False)
+            adb("shell","logcat","-c",timeout=20,check=False)
+            started=time.monotonic()
+            adb("shell","am","start","-n",
+                APP_LAUNCHER+"/.HomeActivity",timeout=30,check=False)
+            assert_visible("Open app drawer",timeout=40)
+            elapsed=round(time.monotonic()-started,2)
+            tap("Open app drawer")
+            assert_visible("DedSec tools",timeout=20)
+            tap("Close",exact=True)
+            assert_visible("Open app drawer",timeout=20)
+            info=adb("shell","dumpsys","meminfo",APP_LAUNCHER,timeout=25,check=False)
+            matches=re.findall(r"TOTAL PSS:\\s*(\\d+)",info)
+            if matches:
+                memory=int(matches[-1])
+                print("[EVIDENCE] Baseline launcher PSS "+str(memory)+
+                      " KiB; initial interactive draw "+str(elapsed)+" s",flush=True)
+                if memory>512*1024:
+                    raise TestFailure("Launcher baseline exceeds 512 MiB on low-end emulator")
+            else:
+                print("[EVIDENCE] meminfo PSS unavailable; UI and crash checks completed",flush=True)
+            logs=adb("shell","logcat","-d","-t","400",timeout=25,check=False)
+            if "ANR in "+APP_LAUNCHER in logs or
+               "FATAL EXCEPTION" in logs and APP_LAUNCHER in logs:
+                raise TestFailure("Launcher ANR or fatal exception in logcat")
+            screenshot("low-ram-launcher-baseline")
+        case("Low-RAM: launcher HOME and drawer responsive, no ANR",low_ram_launcher)
     elif scope == "standalone":
         # Each existing signed first-party standalone is inspected, installed,
         # launched and removed on an entirely disposable emulator. This is
