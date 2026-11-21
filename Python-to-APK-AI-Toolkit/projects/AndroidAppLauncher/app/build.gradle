@@ -13,8 +13,10 @@ android {
         versionCode 19
         versionName "3.2.0"
         ndk {
-            // Android 8+: 32-bit ARM phones, ARM64 phones and both emulator ABIs.
-            abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+            // Build universal by default; TEST distribution builds small phone-specific APKs.
+            def targetAbis = (project.findProperty("dedsecAbis") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
+                .toString().split(",")
+            abiFilters(*targetAbis)
         }
     }
 
