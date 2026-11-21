@@ -1000,15 +1000,98 @@ public final class HomeActivity extends Activity {
                 populateWidgets();
             }).setNegativeButton(R.string.close,null).show();
     }
+    private void removeWidget(int id){
+        ArrayList<Integer> remaining=widgetIds();
+        remaining.remove(Integer.valueOf(id));
+        saveWidgets(remaining);
+        config.edit().remove("widget_width_"+id)
+            .remove("widget_height_"+id).apply();
+        LauncherWidgetGrid.remove(this,id);
+        try{widgetHost.deleteAppWidgetId(id);}catch(Exception ignored){}
+        populateWidgets();
+    }
+
+    private void widgetHomeMenu(int id){
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.widget_placement)
+            .setItems(new String[]{getString(R.string.widget_move),
+                    getString(R.string.remove_widget)},(dialog,option)->{
+                if(option==0){
+                    LauncherWidgetGrid.configure(this,id,columns,rows,this::populateWidgets);
+                }else{
+                    new AlertDialog.Builder(this)
+                        .setMessage(R.string.remove_widget)
+                        .setPositiveButton(R.string.remove_widget,
+                            (d,w)->removeWidget(id))
+                        .setNegativeButton(android.R.string.cancel,null).show();
+                }
+            }).setNegativeButton(R.string.close,null).show();
+    }
+
     private void populateWidgets(){
-        if(widgetList==null)return;
+        if(widgetList==null || config==null)return;
         widgetList.removeAllViews();
+        if(homeWidgetLayer!=null)homeWidgetLayer.removeAllViews();
         ArrayList<Integer> valid=new ArrayList<>();
         int maxHeight=110;
         for(int id:widgetIds()){
             AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(id);
             if(info==null)continue;
+            valid.add(id);
             try{
+                if(widgetsOnHome){
+                    if(homeWorkspaceFrame==null || homeWidgetLayer==null ||
+                        homeWorkspaceFrame.getWidth()<=0 || homeWorkspaceFrame.getHeight()<=0)
+                        continue;
+                    int page=LauncherWidgetGrid.get(this,id,"page",0);
+                    if(page!=homePage)continue;
+                    int maxX=columns*2,maxY=rows*2;
+                    int x=clamp(LauncherWidgetGrid.get(this,id,"x",0),0,maxX-1);
+                    int y=clamp(LauncherWidgetGrid.get(this,id,"y",0),0,maxY-1);
+                    int w=clamp(LauncherWidgetGrid.get(this,id,"w",4),1,maxX-x);
+                    int h=clamp(LauncherWidgetGrid.get(this,id,"h",3),1,maxY-y);
+                    int fullWidth=homeWorkspaceFrame.getWidth();
+                    int fullHeight=homeWorkspaceFrame.getHeight();
+                    int left=Math.round(x*fullWidth/(float)maxX);
+                    int top=Math.round(y*fullHeight/(float)maxY);
+                    int width=Math.max(dp(44),Math.round(w*fullWidth/(float)maxX));
+                    int height=Math.max(dp(44),Math.round(h*fullHeight/(float)maxY));
+                    width=Math.min(width,fullWidth-left);
+                    height=Math.min(height,fullHeight-top);
+                    AppWidgetHostView widget=widgetHost.createView(this,id,info);
+                    GradientDrawable rounded=new GradientDrawable();
+                    rounded.setColor(Color.TRANSPARENT);
+                    rounded.setCornerRadius(dp(widgetCornerRadius));
+                    widget.setBackground(rounded);
+                    widget.setClipToOutline(widgetCornerRadius>0);
+                    widget.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+                    android.os.Bundle options=new android.os.Bundle();
+                    int realWidth=Math.max(1,width/dp(1)),realHeight=Math.max(1,height/dp(1));
+                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,realWidth);
+                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,realHeight);
+                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,realWidth);
+                    options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,realHeight);
+                    widgetManager.updateAppWidgetOptions(id,options);
+                    FrameLayout tile=new FrameLayout(this);
+                    tile.addView(widget,new FrameLayout.LayoutParams(-1,-1));
+                    Button move=button("⋮");
+                    move.setTextSize(16);
+                    move.setContentDescription(getString(R.string.widget_move));
+                    move.setOnClickListener(v->widgetHomeMenu(id));
+                    move.setOnLongClickListener(v->{
+                        tile.startDragAndDrop(ClipData.newPlainText("widget",String.valueOf(id)),
+                            new View.DragShadowBuilder(tile),Integer.valueOf(id),0);
+                        return true;
+                    });
+                    FrameLayout.LayoutParams action=new FrameLayout.LayoutParams(
+                        dp(36),dp(36),Gravity.RIGHT|Gravity.TOP);
+                    tile.addView(move,action);
+                    FrameLayout.LayoutParams location=new FrameLayout.LayoutParams(width,height);
+                    location.leftMargin=left;
+                    location.topMargin=top;
+                    homeWidgetLayer.addView(tile,location);
+                    continue;
+                }
                 int width=clamp(config.getInt("widget_width_"+id,250),180,320);
                 int height=clamp(config.getInt("widget_height_"+id,135),110,220);
                 maxHeight=Math.max(maxHeight,height);
@@ -1037,18 +1120,10 @@ public final class HomeActivity extends Activity {
                 controls.addView(resize,new LinearLayout.LayoutParams(0,dp(34),1));
                 Button remove=button(getString(R.string.remove_widget));
                 remove.setTextSize(10);
-                remove.setOnClickListener(v->{
-                    ArrayList<Integer> ids=widgetIds();ids.remove(Integer.valueOf(id));
-                    saveWidgets(ids);
-                    config.edit().remove("widget_width_"+id)
-                        .remove("widget_height_"+id).apply();
-                    widgetHost.deleteAppWidgetId(id);
-                    populateWidgets();
-                });
+                remove.setOnClickListener(v->removeWidget(id));
                 controls.addView(remove,new LinearLayout.LayoutParams(0,dp(34),1));
                 column.addView(controls,new LinearLayout.LayoutParams(-1,dp(35)));
                 widgetList.addView(column);
-                valid.add(id);
             }catch(Exception ignored){}
         }
         if(valid.size()!=widgetIds().size())saveWidgets(valid);
@@ -1057,7 +1132,8 @@ public final class HomeActivity extends Activity {
             layout.height=dp(maxHeight+48);
             widgetStrip.setLayoutParams(layout);
         }
-        widgetStrip.setVisibility(valid.isEmpty()?View.GONE:View.VISIBLE);
+        widgetStrip.setVisibility(widgetsOnHome || valid.isEmpty()?
+            View.GONE:View.VISIBLE);
     }
 
     private void saveHidden(){
