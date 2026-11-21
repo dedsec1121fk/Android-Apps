@@ -792,7 +792,7 @@ def main():
             tap("Close",exact=True)
             assert_visible("Open app drawer",timeout=20)
             info=adb("shell","dumpsys","meminfo",APP_LAUNCHER,timeout=25,check=False)
-            matches=re.findall(r"TOTAL PSS:\\s*(\\d+)",info)
+            matches=re.findall(r"TOTAL PSS:\s*(\d+)",info)
             if matches:
                 memory=int(matches[-1])
                 print("[EVIDENCE] Baseline launcher PSS "+str(memory)+
@@ -802,8 +802,8 @@ def main():
             else:
                 print("[EVIDENCE] meminfo PSS unavailable; UI and crash checks completed",flush=True)
             logs=adb("shell","logcat","-d","-t","400",timeout=25,check=False)
-            if "ANR in "+APP_LAUNCHER in logs or
-               "FATAL EXCEPTION" in logs and APP_LAUNCHER in logs:
+            if (("ANR in "+APP_LAUNCHER) in logs or
+                ("FATAL EXCEPTION" in logs and APP_LAUNCHER in logs)):
                 raise TestFailure("Launcher ANR or fatal exception in logcat")
             screenshot("low-ram-launcher-baseline")
         case("Low-RAM: launcher HOME and drawer responsive, no ANR",low_ram_launcher)
