@@ -90,12 +90,16 @@ def pick(root: ET.Element, needle: str, exact=False, classname=None):
     for e in elements(root):
         if classname and e.attrib.get("class") != classname:
             continue
-        text = display_text(e).strip().casefold()
+        # Android exposes label text and content descriptions independently.
+        # Do not concatenate them for exact comparisons: many app tiles set both.
+        labels = [e.attrib.get("text", "").strip().casefold(),
+                  e.attrib.get("content-desc", "").strip().casefold()]
         normalized = needle.casefold()
-        if needle and (text == normalized if exact else normalized in text):
-            if node_bounds(e):
+        if needle and (any(label == normalized for label in labels) if exact
+                       else any(normalized in label for label in labels)):
+            if node_bounds(e) is not None:
                 matches.append(e)
-        elif not needle and classname and node_bounds(e):
+        elif not needle and classname and node_bounds(e) is not None:
             matches.append(e)
     return matches[0] if matches else None
 
@@ -120,6 +124,39 @@ def tap(needle: str = "", exact=False, classname=None):
     adb("shell", "input", "tap", str(x), str(y))
     time.sleep(0.5)
     return match
+
+def tap_settings_shortcut(name: str):
+    """Select a top settings tab, including tabs outside the horizontal viewport."""
+    for direction in (1, -1):
+        for _ in range(8):
+            root, _ = device_snapshot()
+            target = pick(root, name, exact=True)
+            if target is not None:
+                x, y, _ = node_bounds(target)
+                adb("shell", "input", "tap", str(x), str(y))
+                time.sleep(0.5)
+                return
+            # Use the actual visible tab row rather than scrolling the settings
+            # content area (which changes sliders and may hide other controls).
+            tabs = []
+            for node in elements(root):
+                bounds = node_bounds(node)
+                if (node.attrib.get("class") == "android.widget.Button"
+                        and bounds is not None and 80 < bounds[1] < 280):
+                    tabs.append(bounds)
+            if not tabs:
+                raise TestFailure("Settings tab row not found for " + name)
+            # Screenshot width comes from the hierarchy's root viewport.
+            width = max((node_bounds(node)[2][2] for node in elements(root)
+                         if node_bounds(node) is not None), default=1080)
+            row_y = tabs[0][1]
+            start = int(width * (0.81 if direction == 1 else 0.22))
+            end = int(width * (0.22 if direction == 1 else 0.81))
+            adb("shell", "input", "swipe", str(start), str(row_y),
+                str(end), str(row_y), "260")
+            time.sleep(0.25)
+    raise TestFailure("Settings shortcut not reachable: " + name)
+
 
 def long_tap(needle: str):
     e = assert_visible(needle)
@@ -183,7 +220,7 @@ def app_laucher_tests():
     tap("Launcher settings")
     for _ in range(25):
         root,_=device_snapshot()
-        if pick(root,"App inspector"):break
+        if pick(root,"App inspector") is not None:break
         adb("shell","input","swipe","470","1110","470","730","290")
         time.sleep(0.3)
     tap("App inspector",exact=True)
@@ -369,8 +406,9 @@ def main():
             seen=[]
             for _ in range(13):
                 root,_=device_snapshot()
-                if pick(root,"Open app drawer"):break
-                if pick(root,"Close",exact=True) and pick(root,"DedSec tools"):
+                if pick(root,"Open app drawer") is not None:break
+                if (pick(root,"Close",exact=True) is not None and
+                        pick(root,"DedSec tools") is not None):
                     tap("Close",exact=True)
                 seen=[display_text(e).strip()[:80] for e in elements(root)
                       if display_text(e).strip()][-12:]
@@ -625,7 +663,7 @@ def main():
             tap("Launcher settings")
             for _ in range(25):
                 root,_=device_snapshot()
-                if pick(root,"Repository updates"):break
+                if pick(root,"Repository updates") is not None:break
                 adb("shell","input","swipe","475","1110","475","730","290")
                 time.sleep(0.25)
             assert_visible("Repository updates", timeout=18)
@@ -675,7 +713,7 @@ def main():
             root,xml=device_snapshot()
             if "Save" not in xml and "SAVE" not in xml:
                 raise TestFailure("Android SAF create-document UI did not open")
-            if pick(root,"Downloads"):
+            if pick(root,"Downloads") is not None:
                 tap("Downloads")
             tap("Save")
             # DocumentsUI on slower emulators may create an empty placeholder
@@ -766,7 +804,7 @@ def main():
             show_settings()
             find_setting_and_tap("Import layout backup (JSON)")
             # Open actual user-created document from Android DocumentsUI.
-            if pick(device_snapshot()[0],"Downloads"):
+            if pick(device_snapshot()[0],"Downloads") is not None:
                 tap("Downloads")
             chosen=None
             for attempt in range(9):
@@ -898,7 +936,7 @@ def main():
             for _ in range(16):
                 root,_=device_snapshot()
                 found=pick(root,"Phone Specs",exact=True)
-                if found:break
+                if found is not None:break
                 adb("shell","input","swipe","470","1140","470","560","280")
                 time.sleep(0.35)
             if found is None:
@@ -1031,11 +1069,12 @@ def main():
             launch(APP_LAUNCHER)
             assert_visible("Open app drawer",timeout=20)
             tap("Launcher settings")
-            assert_visible("Dock & drawer",timeout=20,exact=True)
+            # On compact Android 8 screens Dock & drawer may be offscreen
+            # in the horizontally scrollable shortcuts row.
             # The dedicated jump is an actual user-facing launcher control.
             # It prevents low-RAM Android 8 test swipes from accidentally
             # editing SeekBars instead of scrolling the settings dialog.
-            tap("Widgets",exact=True)
+            tap_settings_shortcut("Widgets")
             time.sleep(1.1)
             root,_=device_snapshot()
             found=pick(root,"Place widgets on home workspace")
@@ -1065,7 +1104,7 @@ def main():
                 for _ in range(limit):
                     root,_=device_snapshot()
                     match=pick(root,name)
-                    if match:return match
+                    if match is not None:return match
                     latest=[display_text(n).strip()[:70] for n in elements(root)
                             if display_text(n).strip()][-22:]
                     if direction==1:
@@ -1077,7 +1116,7 @@ def main():
                     # pre-swipe snapshot; inspect the resulting frame too.
                     root,_=device_snapshot()
                     match=pick(root,name)
-                    if match:return match
+                    if match is not None:return match
             raise TestFailure("Cannot reach customization "+name+
                 "; latest: "+repr(latest))
 
@@ -1089,7 +1128,7 @@ def main():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
             assert_visible("Appearance",timeout=18,exact=True)
-            tap("Appearance",exact=True)
+            tap_settings_shortcut("Appearance")
             time.sleep(1.2)
             scroll_to("Theme mode")
             tap("Theme mode")
@@ -1102,7 +1141,7 @@ def main():
             screenshot("personalization-light-theme")
             tap("Launcher settings")
             assert_visible("Appearance",timeout=18,exact=True)
-            tap("Appearance",exact=True)
+            tap_settings_shortcut("Appearance")
             time.sleep(1.2)
             scroll_to("Accent color")
             tap("Accent color")
@@ -1116,8 +1155,7 @@ def main():
         def drawer_and_gestures():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
-            assert_visible("Dock & drawer",timeout=18,exact=True)
-            tap("Dock & drawer",exact=True)
+            tap_settings_shortcut("Dock & drawer")
             time.sleep(1.2)
             scroll_to("App drawer scrolling")
             tap("App drawer scrolling")
@@ -1156,10 +1194,10 @@ def main():
             tap("Launcher settings")
             assert_visible("Default home app",timeout=18)
             assert_visible("Appearance",timeout=18)
-            tap("Appearance",exact=True)
+            tap_settings_shortcut("Appearance")
             assert_visible("Show notification dots",timeout=15)
             assert_visible("Icon size",timeout=15)
-            tap("Dock & drawer",exact=True)
+            tap_settings_shortcut("Dock & drawer")
             assert_visible("Dock icon size",timeout=15)
             assert_visible("Manage dock shortcuts",timeout=15)
             assert_visible("Custom drawer tabs",timeout=15)
@@ -1181,7 +1219,7 @@ def main():
             for attempt in range(10):
                 root,_=device_snapshot()
                 target=pick(root,"ButSystem",exact=True)
-                if target:break
+                if target is not None:break
                 adb("shell","input","swipe","470","1180","470","610","300")
                 time.sleep(0.3)
             if target is None:raise TestFailure("DedSec drawer missing ButSystem icon")
@@ -1201,12 +1239,12 @@ def main():
             assert_visible("Launcher settings",timeout=25)
             tap("Launcher settings")
             assert_visible("Dock & drawer",timeout=15)
-            tap("Dock & drawer",exact=True)
+            tap_settings_shortcut("Dock & drawer")
             target=None
             for _ in range(25):
                 root,_=device_snapshot()
                 target=pick(root,"Free home icon positioning")
-                if target:break
+                if target is not None:break
                 adb("shell","input","swipe","460","1120","460","925","290")
                 time.sleep(0.24)
             if target is None:
