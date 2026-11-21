@@ -38,10 +38,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Python 3.12
+      - name: Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.11'
 
       - name: Setup Android 36 SDK
         shell: bash
