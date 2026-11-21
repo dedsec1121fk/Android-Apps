@@ -1847,6 +1847,12 @@ public final class HomeActivity extends Activity {
             config.edit().putInt("widget_corner_radius",value).apply();
             populateWidgets();
         });
+        toggle(body,R.string.widgets_on_home,widgetsOnHome,enabled->{
+            widgetsOnHome=enabled;
+            config.edit().putBoolean("widgets_on_home",enabled).apply();
+            buildHome();showHomeApps();
+        });
+        body.addView(text(getString(R.string.widget_grid_note),12,false));
         Button addWidgets=button(getString(R.string.add_widget));
         addWidgets.setOnClickListener(v->addWidget());
         body.addView(addWidgets,new LinearLayout.LayoutParams(-1,dp(48)));
