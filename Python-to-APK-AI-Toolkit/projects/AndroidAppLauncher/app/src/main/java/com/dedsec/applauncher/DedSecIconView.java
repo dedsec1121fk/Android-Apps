@@ -20,7 +20,8 @@ final class DedSecIconView extends View {
         String[] names={"DedSec's Network","ButSystem","Connections",
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
-            "DedSec Project Website","Offline Survival Project","Ghost-Mode"};
+            "DedSec Project Website","Offline Survival Project","Ghost-Mode",
+            "Phone Specs"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
