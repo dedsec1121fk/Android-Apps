@@ -534,7 +534,7 @@ public final class HomeActivity extends Activity {
         }
         if(markersVisible && entry.pkg.startsWith("embedded:")){
             TextView marker=text(getString(R.string.built_in_marker),10,false);
-            marker.setTextColor(0xFFD9BBFF);
+            marker.setTextColor(lightTheme?0xFF603A8C:0xFFD9BBFF);
             marker.setGravity(Gravity.CENTER);
             tile.addView(marker,new LinearLayout.LayoutParams(-1,-2));
         }
@@ -1548,7 +1548,7 @@ public final class HomeActivity extends Activity {
             info.setPadding(dp(10),0,dp(4),0);
             info.addView(text(item.name,15,true));
             TextView sub=text(item.detail(greek()),12,false);
-            sub.setTextColor(HINT);
+            sub.setTextColor(hintTextColor);
             info.addView(sub);
             info.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
             row.addView(info);
@@ -1597,7 +1597,7 @@ public final class HomeActivity extends Activity {
                         java.util.function.Consumer<Boolean> apply){
         CheckBox box=new CheckBox(this);
         box.setText(title);
-        box.setTextColor(INK);
+        box.setTextColor(foregroundColor);
         box.setTextSize(14);
         box.setChecked(initial);
         box.setOnCheckedChangeListener((v,value)->apply.accept(value));
@@ -1684,7 +1684,7 @@ public final class HomeActivity extends Activity {
         body.addView(text(getString(R.string.default_home_section),18,true));
         defaultHomeStatus=text(getString(defaultHomeActive()?
             R.string.default_status_on:R.string.default_status_off),14,false);
-        defaultHomeStatus.setTextColor(HINT);
+        defaultHomeStatus.setTextColor(hintTextColor);
         body.addView(defaultHomeStatus);
         Button guide=button(getString(R.string.set_default_launcher));
         guide.setOnClickListener(v->showDefaultHomeGuide());
@@ -1916,7 +1916,7 @@ public final class HomeActivity extends Activity {
         body.addView(language,new LinearLayout.LayoutParams(-1,dp(48)));
         body.addView(backupAnchor);
         TextView backupNote=text(getString(R.string.layout_backup_note),12,false);
-        backupNote.setTextColor(HINT);
+        backupNote.setTextColor(hintTextColor);
         body.addView(backupNote);
         Button exportLayout=button(getString(R.string.layout_export));
         exportLayout.setOnClickListener(v->LauncherLayoutTransfer.export(this));
@@ -1936,10 +1936,10 @@ public final class HomeActivity extends Activity {
         quickLinks.setHorizontalScrollBarEnabled(false);
         LinearLayout links=new LinearLayout(this);
         links.setGravity(Gravity.CENTER_VERTICAL);
-        int[] names={R.string.settings_jump_home,R.string.settings_jump_appearance,
-            R.string.settings_jump_dock,R.string.settings_jump_widgets,
+        int[] names={R.string.settings_jump_home,R.string.settings_jump_widgets,
+            R.string.settings_jump_appearance,R.string.settings_jump_dock,
             R.string.settings_jump_wallpaper,R.string.settings_jump_backup};
-        View[] destinations={null,appearanceAnchor,layoutAnchor,widgetAnchor,wallpaperAnchor,backupAnchor};
+        View[] destinations={null,widgetAnchor,appearanceAnchor,layoutAnchor,wallpaperAnchor,backupAnchor};
         for(int index=0;index<names.length;index++){
             final View section=destinations[index];
             Button shortcut=button(getString(names[index]));
@@ -1963,7 +1963,7 @@ public final class HomeActivity extends Activity {
     private void addUpdateSettings(LinearLayout body){
         body.addView(text(getString(R.string.updates_heading),19,true));
         TextView source=text(getString(R.string.updates_source),13,false);
-        source.setTextColor(HINT);
+        source.setTextColor(hintTextColor);
         body.addView(source);
         CheckBox automatic=new CheckBox(this);
         automatic.setText(R.string.updates_auto);
@@ -2015,7 +2015,7 @@ public final class HomeActivity extends Activity {
         body.addView(updateDiscard,new LinearLayout.LayoutParams(-1,dp(49)));
 
         TextView explanation=text(getString(R.string.updates_note),12,false);
-        explanation.setTextColor(HINT);
+        explanation.setTextColor(hintTextColor);
         body.addView(explanation,new LinearLayout.LayoutParams(-1,-2));
 
         View divider=new View(this);
