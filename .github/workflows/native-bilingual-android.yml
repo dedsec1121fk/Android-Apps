@@ -77,6 +77,7 @@ jobs:
             cp "$net_apk" "$RUNNER_TEMP/native-apks/DedSecsNetwork-debug.apk"
           fi
           if [[ "$SELECTED" == "both" || "$SELECTED" == "AndroidAppLauncher" ]]; then
+            python3 .github/scripts/test-launcher-search.py
             python3 -m py_compile .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/prepare-integrated-launcher.py
             python3 -m pip install --disable-pip-version-check mistune==3.2.0
