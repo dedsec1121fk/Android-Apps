@@ -57,6 +57,7 @@ final class LauncherLayoutTransfer {
                 j.put("accent_preset",bounded(p.getInt("accent_preset",0),0,6,"accent"));
                 j.put("badge_style",bounded(p.getInt("badge_style",0),0,1,"badge"));
                 j.put("widget_corner_radius",bounded(p.getInt("widget_corner_radius",12),0,28,"widget radius"));
+                j.put("widgets_on_home",p.getBoolean("widgets_on_home",false));
                 j.put("drawer_scroll_mode",bounded(p.getInt("drawer_scroll_mode",0),0,1,"drawer scroll"));
                 for(String gesture:new String[]{"gesture_up","gesture_down","gesture_double_tap",
                     "gesture_pinch_in","gesture_pinch_out","gesture_two_finger_down"}){
@@ -127,6 +128,7 @@ final class LauncherLayoutTransfer {
                 int accentPreset=bounded(j.optInt("accent_preset",0),0,6,"accent");
                 int badgeStyle=bounded(j.optInt("badge_style",0),0,1,"badge");
                 int widgetCornerRadius=bounded(j.optInt("widget_corner_radius",12),0,28,"widget radius");
+                boolean widgetsOnHome=j.optBoolean("widgets_on_home",false);
                 int drawerScrollMode=bounded(j.optInt("drawer_scroll_mode",0),0,1,"drawer scroll");
                 java.util.LinkedHashMap<String,Integer> gestures=new java.util.LinkedHashMap<>();
                 for(String gesture:new String[]{"gesture_up","gesture_down","gesture_double_tap",
@@ -167,6 +169,7 @@ final class LauncherLayoutTransfer {
                     .putBoolean("show_notification_dots",notificationDots)
                     .putInt("theme_mode",themeMode).putInt("accent_preset",accentPreset)
                     .putInt("badge_style",badgeStyle).putInt("widget_corner_radius",widgetCornerRadius)
+                    .putBoolean("widgets_on_home",widgetsOnHome)
                     .putInt("drawer_scroll_mode",drawerScrollMode)
                     .putString("dock_apps",dockApps).putInt("dock_icon_size",dockIcons)
                     .putString("drawer_groups",drawerGroups)
