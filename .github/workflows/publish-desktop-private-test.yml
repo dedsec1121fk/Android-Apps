@@ -1,0 +1,92 @@
+name: Publish DedSec Desktop private TEST prerelease (manual only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      windows_build_run_id:
+        description: Successful Windows desktop build run ID
+        required: true
+        type: string
+      linux_build_run_id:
+        description: Successful Linux desktop build run ID
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: dedsec-desktop-private-prerelease
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Verify exact successful Windows/Linux builds on main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WIN_RUN: ${{ inputs.windows_build_run_id }}
+          LINUX_RUN: ${{ inputs.linux_build_run_id }}
+        run: |
+          set -euo pipefail
+          for id in "$WIN_RUN" "$LINUX_RUN"; do
+            [[ "$id" =~ ^[0-9]{8,15}$ ]] || { echo "::error::Invalid build run id"; exit 1; }
+            payload="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")"
+            [[ "$(jq -r '.conclusion' <<< "$payload")" == "success" ]] || exit 1
+            [[ "$(jq -r '.event' <<< "$payload")" == "workflow_dispatch" ]] || exit 1
+            [[ "$(jq -r '.head_branch' <<< "$payload")" == "main" ]] || exit 1
+            [[ "$(jq -r '.name' <<< "$payload")" == "Build DedSec Desktop Windows and Linux (manual, TEST only)" ]] || exit 1
+          done
+      - name: Download verified Windows desktop package
+        uses: actions/download-artifact@v4
+        with:
+          name: DedSecDesktop-Windows-TEST
+          path: ${{ runner.temp }}/desktop-windows
+          run-id: ${{ inputs.windows_build_run_id }}
+          github-token: ${{ github.token }}
+      - name: Download verified Linux desktop package
+        uses: actions/download-artifact@v4
+        with:
+          name: DedSecDesktop-Linux-TEST
+          path: ${{ runner.temp }}/desktop-linux
+          run-id: ${{ inputs.linux_build_run_id }}
+          github-token: ${{ github.token }}
+      - name: Check signatures, archive structure and checksum files
+        shell: bash
+        run: |
+          set -euo pipefail
+          win="$RUNNER_TEMP/desktop-windows"
+          linux="$RUNNER_TEMP/desktop-linux"
+          test -s "$win/DedSecDesktop-Windows.zip"
+          test -s "$linux/DedSecDesktop-Linux.tar.gz"
+          (cd "$win" && sha256sum -c DedSecDesktop-Windows.zip.sha256)
+          (cd "$linux" && sha256sum -c DedSecDesktop-Linux.tar.gz.sha256)
+          unzip -t "$win/DedSecDesktop-Windows.zip" >/dev/null
+          tar -tzf "$linux/DedSecDesktop-Linux.tar.gz" >/dev/null
+          unzip -Z1 "$win/DedSecDesktop-Windows.zip" | grep -F 'DedSecDesktop/DedSecDesktop.exe'
+          tar -tzf "$linux/DedSecDesktop-Linux.tar.gz" | grep -F 'DedSecDesktop/DedSecDesktop'
+      - name: Create permanent private TEST prerelease, never production
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="dedsec-desktop-v0.1.0-test"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::TEST tag already exists. Never overwrite existing downloads."
+            exit 1
+          fi
+          gh release create "$tag" \
+            "$RUNNER_TEMP/desktop-windows/DedSecDesktop-Windows.zip" \
+            "$RUNNER_TEMP/desktop-windows/DedSecDesktop-Windows.zip.sha256" \
+            "$RUNNER_TEMP/desktop-linux/DedSecDesktop-Linux.tar.gz" \
+            "$RUNNER_TEMP/desktop-linux/DedSecDesktop-Linux.tar.gz.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "DedSec Desktop Windows / Linux v0.1.0 — Private TEST" \
+            --notes "Private TEST builds, not production. Native Windows and Ubuntu-22.04 Linux packages passed build and command-line checks; Linux Tkinter startup tested. Full per-app parity, optional tunnels and real-hardware QA are still pending. Dead Man's Switch on desktop is local archive-only and must never be used as an emergency monitoring system. Requires authorized access to this private repository."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
