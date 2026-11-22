@@ -1311,6 +1311,10 @@ public final class HomeActivity extends Activity {
     }
 
     private void placeOnWorkspace(LaunchEntry app){
+        if(layoutLocked){
+            Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();
+            return;
+        }
         if(!app.pkg.startsWith("folder:") && !pinned.contains(app.pkg)){
             pinned.add(app.pkg);
             savePins();
@@ -2367,6 +2371,8 @@ public final class HomeActivity extends Activity {
         });
         LinearLayout wrapper=new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setFocusableInTouchMode(true);
+        wrapper.requestFocus();
         wrapper.setBackgroundColor(backgroundColor);
         LinearLayout bar=new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -2402,6 +2408,8 @@ public final class HomeActivity extends Activity {
         });
         currentSettings.show();
         if(currentSettings.getWindow()!=null){
+            currentSettings.getWindow().setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
             currentSettings.getWindow().setBackgroundDrawable(
                 new android.graphics.drawable.ColorDrawable(backgroundColor));
             currentSettings.getWindow().setLayout(
