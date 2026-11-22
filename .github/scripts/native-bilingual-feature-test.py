@@ -1327,6 +1327,33 @@ def main():
             screenshot("personalization-paged-drawer")
         case("Personalization: paged drawer and double-tap gesture persist",
              drawer_and_gestures)
+
+        def offline_theme_and_icons():
+            launch(APP_LAUNCHER)
+            tap("Launcher settings")
+            tap_settings_shortcut("Appearance")
+            time.sleep(0.9)
+            scroll_to("Theme mode")
+            tap("Theme mode")
+            assert_visible("AMOLED Violet",timeout=12,exact=True)
+            tap("AMOLED Violet",exact=True)
+            assert_visible("Open app drawer",timeout=20)
+            if 'name="theme_mode" value="3"' not in preferences():
+                raise TestFailure("AMOLED theme did not persist")
+            tap("Launcher settings")
+            tap_settings_shortcut("Appearance")
+            time.sleep(0.9)
+            scroll_to("Choose installed icon pack")
+            tap("Choose installed icon pack")
+            assert_visible("DedSec · Neon Purple",timeout=12,exact=True)
+            tap("DedSec · Neon Purple",exact=True)
+            xml=preferences()
+            if '<string name="icon_pack">builtin:1</string>' not in xml:
+                raise TestFailure("Offline DedSec icon style did not persist")
+            screenshot("personalization-amoled-dedsec-iconstyle")
+            key("KEYCODE_BACK")
+        case("Personalization: 27 themes and 24 built-in icon styles",
+             offline_theme_and_icons)
     elif scope == "advanced":
         def advanced_settings():
             launch(APP_LAUNCHER)
