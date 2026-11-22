@@ -28,7 +28,30 @@ for spec in "AndroidAppLauncher:com.dedsec.applauncher" "DedSecsNetwork:com.deds
     "$aapt" dump badging "$apk" | grep -F "package: name='$package'" >/dev/null
     "$aapt" dump badging "$apk" | grep -F "sdkVersion:'26'" >/dev/null
     echo "[SMOKE] Installing $app / $package"
-    adb install -r "$apk"
+    # Cold emulators occasionally reset the package-manager binder on their
+    # first large APK install. Retry *transport-only* failures, not genuine
+    # Android install rejections such as ABI, signature or minSdk mismatch.
+    installed=0
+    for attempt in 1 2 3; do
+        output="$(adb install --no-streaming -r "$apk" 2>&1)" && {
+            printf '%s\n' "$output"
+            installed=1
+            break
+        }
+        printf '%s\n' "$output" >&2
+        if ! printf '%s\n' "$output" | grep -Eqi 'Broken pipe|device offline|device not found|connection reset|closed|transport error|service package'; then
+            echo "Non-transient APK installation failure for $app" >&2
+            exit 1
+        fi
+        echo "[SMOKE] Retrying transient emulator install failure ($attempt/3)" >&2
+        adb wait-for-device
+        adb shell getprop sys.boot_completed >/dev/null 2>&1 || true
+        sleep 5
+    done
+    if [[ "$installed" -ne 1 ]]; then
+        echo "Emulator package service did not recover for $app" >&2
+        exit 1
+    fi
     adb shell logcat -c >/dev/null 2>&1 || true # API26 emulator may deny clearing log buffer
     adb shell am force-stop "$package" || true
 
