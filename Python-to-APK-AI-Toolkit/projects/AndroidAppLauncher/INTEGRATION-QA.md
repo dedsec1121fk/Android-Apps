@@ -1,8 +1,20 @@
 # DedSec Launcher — Source Integration Acceptance Tests / Έλεγχοι αποδοχής
 
-**Release candidate:** 3.3.3 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
+**Release candidate:** 3.3.4 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
 
-## Launcher 3.3.3 — 22 November 2026 (current TEST source candidate)
+## Launcher 3.3.4 — 22 November 2026 (current TEST source candidate)
+
+- [Theme-icon renderer commit 7a1b53b](https://github.com/dedsec1121fk/Android-Apps/commit/7a1b53bb2d429b738159b1b6d12f1f5403f2b514): on-device procedural theme-color icon wrappers for **all visible installed apps** (external apps and integrated tools) on home, dock and drawer. The app's original icon is preserved as recognizable center art, with letter glyph fallback if no icon is available. There is no network download or persistent bitmap dump.
+- Icon precedence: user-picked single-app overrides > actual installed third-party pack artwork or fallback > selected DedSec procedural style > automatic generated theme icon > original launcher icon. **Selecting a color theme re-enables automatic icons**; selecting *Original application icons* explicitly disables it; the bilingual Appearance checkbox can toggle it. Full backup exports/imports that preference.
+- [Settings consistency commit 97002d2](https://github.com/dedsec1121fk/Android-Apps/commit/97002d2378598fa8dbc0ad0840acafbc279e2704): chooser now updates the visible automatic-theme checkbox without requiring Settings to reopen.
+- [Final current-source build 45042973578](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45042973578) **PASS**. Universal and ARM variants of the Android 8+ debug launcher compiled successfully. Test APK signing is ephemeral and is not suitable for future production OTA updates.
+- [Emulator personalization QA Android 8 45043336740](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45043336740) and [Android 16 45043336793](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45043336793) were queued against exact final build 45042973578; **do not record PASS until complete**. Tests install a separate third-party Android app, select the original icons then enable theme generation, and require a real themed drawable draw event plus successful external-app launch.
+- This enables on-device appearance **inside DedSec Launcher**, not changing other launchers or Android Settings. Apps hidden by profile policy, non-launchable packages and vendor-restricted apps are outside the standard visible launcher inventory.
+- **Release gate remains CLOSED** until emulator results are green and physical low-end Samsung/OEM, launch/permission and multi-profile scenarios have been checked. A successful UI test does not establish 100% compatibility of every installed third-party package.
+
+---
+
+## Launcher 3.3.3 — 22 November 2026 (previous TEST source candidate)
 
 - [Source commit 2323016](https://github.com/dedsec1121fk/Android-Apps/commit/23230168c49f4ee084998c342b4471ba439b7673): adds discovery of visible installed packs with appfilter XML/raw/assets but no advertised theme action. Discovery runs off the main/UI thread and preserves original icons, manually overridden icons and activity-specific mapping for unrelated applications.
 - [Build 45040835882](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45040835882): **PASS** for the integrated universal and ARM-specific Launcher, standalone Network and Phone Specs and the independent icon-pack test fixture. This is a debug-signing/build integrity check, not a universal functionality certificate.
