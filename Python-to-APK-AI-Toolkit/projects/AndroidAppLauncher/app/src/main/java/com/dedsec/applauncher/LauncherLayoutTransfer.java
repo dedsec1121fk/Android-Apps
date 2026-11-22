@@ -53,8 +53,8 @@ final class LauncherLayoutTransfer {
                 j.put("drawer_columns",bounded(p.getInt("drawer_columns",4),3,7,"drawer columns"));
                 j.put("show_dock",p.getBoolean("show_dock",true));
                 j.put("show_notification_dots",p.getBoolean("show_notification_dots",false));
-                j.put("theme_mode",bounded(p.getInt("theme_mode",0),0,2,"theme"));
-                j.put("accent_preset",bounded(p.getInt("accent_preset",0),0,6,"accent"));
+                j.put("theme_mode",bounded(p.getInt("theme_mode",0),0,LauncherPersonalization.themeCount()-1,"theme"));
+                j.put("accent_preset",bounded(p.getInt("accent_preset",0),0,7,"accent"));
                 j.put("badge_style",bounded(p.getInt("badge_style",0),0,1,"badge"));
                 j.put("widget_corner_radius",bounded(p.getInt("widget_corner_radius",12),0,28,"widget radius"));
                 j.put("widgets_on_home",p.getBoolean("widgets_on_home",false));
@@ -124,8 +124,8 @@ final class LauncherLayoutTransfer {
                 int drawerColumns=bounded(j.optInt("drawer_columns",columns),3,7,"drawer columns");
                 boolean showDock=j.optBoolean("show_dock",true);
                 boolean notificationDots=j.optBoolean("show_notification_dots",false);
-                int themeMode=bounded(j.optInt("theme_mode",0),0,2,"theme");
-                int accentPreset=bounded(j.optInt("accent_preset",0),0,6,"accent");
+                int themeMode=bounded(j.optInt("theme_mode",0),0,LauncherPersonalization.themeCount()-1,"theme");
+                int accentPreset=bounded(j.optInt("accent_preset",0),0,7,"accent");
                 int badgeStyle=bounded(j.optInt("badge_style",0),0,1,"badge");
                 int widgetCornerRadius=bounded(j.optInt("widget_corner_radius",12),0,28,"widget radius");
                 boolean widgetsOnHome=j.optBoolean("widgets_on_home",false);
@@ -227,7 +227,8 @@ final class LauncherLayoutTransfer {
     }
     private static String safeIconPack(String pkg){
         if(pkg==null || pkg.length()>160 ||
-            (!pkg.isEmpty() && !pkg.matches("[a-zA-Z0-9._]{1,160}")))
+            (!pkg.isEmpty() && !pkg.matches("[a-zA-Z0-9._]{1,160}") &&
+              LauncherBuiltInIconStyles.style(pkg)==0))
             throw new IllegalArgumentException("Invalid icon-pack package");
         return pkg;
     }

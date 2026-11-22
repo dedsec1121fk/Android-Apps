@@ -175,12 +175,12 @@ public final class HomeActivity extends Activity {
         wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
         swipeDownAction=clamp(config.getInt("swipe_down_action",0),0,2);
         notificationDots=config.getBoolean("show_notification_dots",false);
-        themeMode=clamp(config.getInt("theme_mode",0),0,2);
+        themeMode=clamp(config.getInt("theme_mode",0),0,LauncherPersonalization.themeCount()-1);
         lightTheme=LauncherPersonalization.isLight(this,config);
         accentColor=LauncherPersonalization.accent(this,config);
-        backgroundColor=lightTheme?0xFFF5F3FA:BG;
-        foregroundColor=lightTheme?0xFF21192E:INK;
-        hintTextColor=lightTheme?0xFF60566E:HINT;
+        backgroundColor=LauncherPersonalization.background(this,config);
+        foregroundColor=LauncherPersonalization.foreground(this,config);
+        hintTextColor=LauncherPersonalization.muted(this,config);
         badgeStyle=clamp(config.getInt("badge_style",0),0,1);
         widgetCornerRadius=clamp(config.getInt("widget_corner_radius",12),0,28);
         widgetsOnHome=config.getBoolean("widgets_on_home",false);
@@ -520,9 +520,14 @@ public final class HomeActivity extends Activity {
         View artwork;
         if(chosen==null && entry.pkg.startsWith("embedded:") && companion!=null){
             artwork=builtInIcon(companion,iconDp);
+            LauncherBuiltInIconStyles.decorate(artwork,iconDp,
+                config.getString("icon_pack",""),entry.pkg);
         }else{
             ImageView icon=new ImageView(this);
-            Drawable themed=iconPackManager==null?null:iconPackManager.get(this,entry.pkg);
+            Drawable themed=LauncherBuiltInIconStyles.wrap(
+                config.getString("icon_pack",""),entry.pkg,entry.icon);
+            if(themed==null && iconPackManager!=null)
+                themed=iconPackManager.get(this,entry.pkg);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:entry.icon!=null?entry.icon:
                 getDrawable(android.R.drawable.sym_def_app_icon));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -680,9 +685,14 @@ public final class HomeActivity extends Activity {
         Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
         if(chosen==null && item!=null && app.pkg.startsWith("embedded:")){
             content=builtInIcon(item,size);
+            LauncherBuiltInIconStyles.decorate(content,size,
+                config.getString("icon_pack",""),app.pkg);
         }else{
             ImageView icon=new ImageView(this);
-            Drawable themed=iconPackManager==null?null:iconPackManager.get(this,app.pkg);
+            Drawable themed=LauncherBuiltInIconStyles.wrap(
+                config.getString("icon_pack",""),app.pkg,app.icon);
+            if(themed==null && iconPackManager!=null)
+                themed=iconPackManager.get(this,app.pkg);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:app.icon);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             content=icon;
@@ -1761,16 +1771,22 @@ public final class HomeActivity extends Activity {
     }
 
     private void selectIconPack(){
-        List<LauncherIconPacks.Pack> packs=LauncherIconPacks.installed(this);
-        String[] choices=new String[packs.size()+1];
+        List<LauncherIconPacks.Pack> installedPacks=LauncherIconPacks.installed(this);
+        String[] builtin=LauncherBuiltInIconStyles.names(this);
+        String[] choices=new String[1+builtin.length+installedPacks.size()];
         choices[0]=getString(R.string.default_icons);
-        for(int i=0;i<packs.size();i++)choices[i+1]=packs.get(i).label;
+        for(int i=0;i<builtin.length;i++)choices[1+i]=builtin[i];
+        for(int i=0;i<installedPacks.size();i++)
+            choices[1+builtin.length+i]=installedPacks.get(i).label;
         new AlertDialog.Builder(this).setTitle(R.string.choose_icon_pack)
             .setItems(choices,(dialog,index)->{
-                String pkg=index==0?"":packs.get(index-1).pkg;
+                String pkg=index==0?"":index<=builtin.length?
+                    LauncherBuiltInIconStyles.key(index):
+                    installedPacks.get(index-1-builtin.length).pkg;
                 config.edit().putString("icon_pack",pkg).apply();
                 iconPackManager=new LauncherIconPacks(this,pkg);
                 showHomeApps();
+                renderDock();
                 if(drawer!=null && drawer.isShowing())drawer.dismiss();
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -1836,14 +1852,15 @@ public final class HomeActivity extends Activity {
             LauncherPersonalization.themes(this),themeMode,
             selected->{
                 themeMode=selected;
-                config.edit().putInt("theme_mode",selected).apply();
+                config.edit().putInt("theme_mode",selected)
+                    .putInt("accent_preset",7).apply();
                 if(settingsDialog!=null)settingsDialog.dismiss();
                 settingsDialog=null;
                 recreate();
             });
         addChoice(body,R.string.appearance_accent,
             LauncherPersonalization.accents(this),
-            clamp(config.getInt("accent_preset",0),0,6),
+            clamp(config.getInt("accent_preset",0),0,7),
             selected->{
                 config.edit().putInt("accent_preset",selected).apply();
                 if(settingsDialog!=null)settingsDialog.dismiss();

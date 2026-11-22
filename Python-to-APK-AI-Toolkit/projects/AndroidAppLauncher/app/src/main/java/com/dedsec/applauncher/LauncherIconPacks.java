@@ -31,7 +31,8 @@ final class LauncherIconPacks {
         ArrayList<Pack> result=new ArrayList<>();
         for(String category:new String[]{
             "com.novalauncher.THEME","com.anddoes.launcher.THEME",
-            "com.gau.go.launcherex.theme"
+            "com.gau.go.launcherex.theme","org.adw.launcher.THEMES",
+            "com.teslacoilsw.launcher.THEME","com.fede.launcher.THEME_ICONPACK"
         }){
             Intent intent=new Intent(Intent.ACTION_MAIN);
             intent.addCategory(category);

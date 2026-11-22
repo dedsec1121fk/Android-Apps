@@ -1,4 +1,11 @@
-# DedSec Launcher v3.2.0 — Caterpillar + Phone Specs · Android 8+
+# DedSec Launcher v3.3.0 — expanded offline themes and icon styles · Android 8+
+
+## v3.3.0 — 27 themes, 24 original built-in icon styles, third-party icon packs
+
+**English:** The launcher now has 27 complete color themes (including the original dark/light/system choices), a matching automatic accent option and 24 original built-in icon-frame styles. Users can continue to use original app icons, apply a pack installed separately via supported appfilter.xml protocols or override a single app's icon. Built-in styles do not require downloads, accounts, network or additional permissions. Styling is painted on demand, rather than storing large duplicated image sets, to accommodate Android 8 and low-memory phones. Backup import/export validates and preserves the new selections. The original per-app launcher identities remain distinct; system/default original icons and user overrides remain supported. Full physical-device testing and APK release remain separate acceptance steps.
+
+**Ελληνικά:** Ο launcher διαθέτει 27 θέματα χρωμάτων (μαζί με σκοτεινό, φωτεινό και συστήματος), επιλογή έμφασης του θέματος και 24 ενσωματωμένα πρωτότυπα στυλ εικονιδίων. Τα στυλ λειτουργούν εκτός σύνδεσης και δεν χρειάζονται πρόσθετες άδειες. Παραμένουν διαθέσιμα τα αρχικά εικονίδια, τα εγκατεστημένα συμβατά icon packs και η αλλαγή μεμονωμένου εικονιδίου. Οι ρυθμίσεις περιλαμβάνονται στον έλεγχο και την επαναφορά αντιγράφων JSON. Απαιτείται ξεχωριστός έλεγχος APK σε πραγματική συσκευή.
+
 
 ## v3.2.0 — Android 8 / low-RAM support and source-verified apps
 

@@ -45,6 +45,12 @@
             <category android:name="com.anddoes.launcher.THEME" /></intent>
         <intent><action android:name="android.intent.action.MAIN" />
             <category android:name="com.gau.go.launcherex.theme" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" />
+            <category android:name="org.adw.launcher.THEMES" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" />
+            <category android:name="com.teslacoilsw.launcher.THEME" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" />
+            <category android:name="com.fede.launcher.THEME_ICONPACK" /></intent>
         <package android:name="com.dedsec.network" />
         <package android:name="com.dedsec.butsystem" />
         <package android:name="com.dedsec.connections" />
