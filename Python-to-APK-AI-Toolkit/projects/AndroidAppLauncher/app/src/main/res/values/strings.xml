@@ -315,4 +315,7 @@
     <string name="settings_search_hint">Search settings (clock, icons, folders, dock…)</string>
     <string name="lock_layout">Lock home icon positions (prevent dragging)</string>
     <string name="layout_locked_tip">Home layout is locked. Unlock it in Settings &gt; Home screen.</string>
+    <string name="drawer_icon_size">App drawer icon size</string>
+    <string name="drawer_label_size">App drawer label size</string>
+    <string name="drawer_labels">Show app drawer labels</string>
 </resources>
