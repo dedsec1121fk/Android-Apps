@@ -11,6 +11,11 @@ on:
         description: Successful Linux desktop build run ID
         required: true
         type: string
+      desktop_version:
+        description: New private TEST prerelease version (semver, not a production release)
+        required: true
+        type: string
+        default: '0.1.2'
 
 permissions:
   contents: write
@@ -75,9 +80,13 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DESKTOP_VERSION: ${{ inputs.desktop_version }}
         run: |
           set -euo pipefail
-          tag="dedsec-desktop-v0.1.1-test"
+          [[ "$DESKTOP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::Invalid semantic version"; exit 1;
+          }
+          tag="dedsec-desktop-v${DESKTOP_VERSION}-test"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::TEST tag already exists. Never overwrite existing downloads."
             exit 1
@@ -88,6 +97,6 @@ jobs:
             "$RUNNER_TEMP/desktop-linux/DedSecDesktop-Linux.tar.gz" \
             "$RUNNER_TEMP/desktop-linux/DedSecDesktop-Linux.tar.gz.sha256" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "DedSec Desktop Windows / Linux v0.1.1 — Private TEST" \
-            --notes "Private TEST builds, not production. Native Windows and Ubuntu-22.04 Linux packages passed build and command-line checks; Linux Tkinter startup tested. Original Python engine import smoke checks passed on both platforms, and Linux Tkinter GUI startup passed. Full per-app parity, optional tunnels and real-hardware QA are still pending. Dead Man's Switch on desktop is local archive-only and must never be used as an emergency monitoring system. Requires authorized access to this private repository."
+            --title "DedSec Desktop Windows / Linux v${DESKTOP_VERSION} — Private TEST" \
+            --notes "Private TEST builds, not production. Native Windows and Ubuntu-22.04 Linux packaging, tests and import checks passed; Linux Tkinter GUI startup verified. Desktop Stop/Exit now terminates original Python engine process trees to prevent orphaned child servers. Full per-app parity, optional tunnels and physical device QA are still pending. Desktop Dead Man's Switch is local archive-only, not an emergency monitoring system. Requires authorized access to this private repository."
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
