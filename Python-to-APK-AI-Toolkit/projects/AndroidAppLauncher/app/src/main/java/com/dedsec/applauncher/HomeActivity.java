@@ -217,6 +217,20 @@ public final class HomeActivity extends Activity {
         buildHome();
         refreshApps();
         LauncherUpdateManager.bootstrap(this);
+        processFkNavigation(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        processFkNavigation(intent);
+    }
+    private void processFkNavigation(Intent intent){
+        if(intent==null)return;
+        String pkg=intent.getStringExtra("fk_open_embedded");
+        if(pkg==null || DedSecCatalog.byPackage(pkg)==null)return;
+        intent.removeExtra("fk_open_embedded");
+        getWindow().getDecorView().post(()->openEmbedded(pkg));
     }
 
     private int dp(int n) {
