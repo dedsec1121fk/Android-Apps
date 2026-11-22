@@ -119,6 +119,16 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$specs_apk" | grep -F 'sdkVersion:' | grep -F "'26'"
             cp "$specs_apk" "$RUNNER_TEMP/native-apks/PhoneSpecs-debug.apk"
           fi
+          if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "AndroidAppLauncher" ]]; then
+            fixture="QA/AndroidIconPackFixtures"
+            gradle -p "$fixture" --no-daemon --max-workers=2 :externalapp:assembleDebug :iconpack:assembleDebug
+            mkdir -p "$RUNNER_TEMP/native-apks/qa-fixtures"
+            cp "$fixture/externalapp/build/outputs/apk/debug/externalapp-debug.apk" "$RUNNER_TEMP/native-apks/qa-fixtures/externalapp.apk"
+            cp "$fixture/iconpack/build/outputs/apk/debug/iconpack-debug.apk" "$RUNNER_TEMP/native-apks/qa-fixtures/iconpack.apk"
+            for apk in "$RUNNER_TEMP/native-apks/qa-fixtures/"*.apk; do
+              "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+            done
+          fi
           (cd "$RUNNER_TEMP/native-apks" && sha256sum *-debug.apk > SHA256SUMS.txt)
           echo "Launcher contains program source/native runtime, NEVER nested APKs."
 

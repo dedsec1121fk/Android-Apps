@@ -1354,6 +1354,52 @@ def main():
             key("KEYCODE_BACK")
         case("Personalization: 27 themes and 24 built-in icon styles",
              offline_theme_and_icons)
+
+        def third_party_external_app_icons():
+            fixture=Path("/tmp/dedsec-native-apks/qa-fixtures")
+            for name in ("externalapp.apk","iconpack.apk"):
+                apk=fixture/name
+                if not apk.is_file():
+                    raise TestFailure("Missing independent icon-pack APK fixture: "+str(apk))
+                adb("install","-r",str(apk),timeout=90)
+            launch(APP_LAUNCHER)
+            tap("Launcher settings")
+            tap_settings_shortcut("Appearance")
+            time.sleep(1.0)
+            scroll_to("Choose installed icon pack")
+            tap("Choose installed icon pack")
+            assert_visible("DedSec QA Icon Pack",timeout=15,exact=True)
+            adb("logcat","-c")
+            tap("DedSec QA Icon Pack",exact=True)
+            end=time.monotonic()+24
+            ready=False
+            while time.monotonic()<end:
+                data=adb("logcat","-d","-s","DedSecIconPacks:I","*:S",timeout=15)
+                if "PACK_READY com.dedsec.qafixture.iconpack mapped=1" in data:
+                    ready=True
+                    break
+                time.sleep(0.5)
+            if not ready:
+                raise TestFailure("External pack XML resource was not parsed")
+            settings=preferences()
+            if '<string name="icon_pack">com.dedsec.qafixture.iconpack</string>' not in settings:
+                raise TestFailure("Third-party installed pack was not saved")
+            key("KEYCODE_BACK")
+            assert_visible("Open app drawer",timeout=15)
+            tap("Open app drawer")
+            assert_visible("All apps",timeout=15)
+            assert_visible("DedSec Fixture External App",timeout=20)
+            log=adb("logcat","-d","-s","DedSecIconPacks:I","*:S",timeout=15)
+            if "EXTERNAL_MATCH com.dedsec.qafixture.external" not in log or (
+                "activity=com.dedsec.qafixture.external.MainActivity" not in log):
+                raise TestFailure("Icon pack did not map external app's actual launcher Activity")
+            screenshot("external-installed-app-thirdparty-iconpack")
+            tap("DedSec Fixture External App")
+            assert_visible("External app launched successfully",timeout=15)
+            screenshot("external-app-actually-launched")
+            key("KEYCODE_BACK")
+        case("Icon packs: map and launch a separately installed external app",
+             third_party_external_app_icons)
     elif scope == "advanced":
         def advanced_settings():
             launch(APP_LAUNCHER)
