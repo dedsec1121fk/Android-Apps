@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Offline regression tests for FK's Greek/English command classifier."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[2]
+SOURCE=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/java/com/dedsec/applauncher/FKLocalIntents.java"
+TEST=r'''package com.dedsec.applauncher;
+final class FKIntentSmoke {
+    static int passed=0;
+    static void expect(String spoken,String action,String value){
+        FKLocalIntents.Match found=FKLocalIntents.parse(spoken);
+        String actualAction=found==null?null:found.action;
+        String actualValue=found==null?null:found.value;
+        if(!java.util.Objects.equals(actualAction,action) ||
+            (value!=null && !java.util.Objects.equals(actualValue,value)))
+            throw new AssertionError(spoken+" expected "+action+"/"+value+
+                " but got "+actualAction+"/"+actualValue);
+        passed++;
+    }
+    public static void main(String[] args){
+        expect("time","time","");
+        expect("hey FK what time is it","time","");
+        expect("τι ώρα είναι","time","");
+        expect("What day is today?","date","");
+        expect("πόση μπαταρία έχω","battery","");
+        expect("open Chrome","open_app","chrome");
+        expect("άνοιξε την εφαρμογή Chrome","open_app","chrome");
+        expect("set a timer for five minutes","timer","5");
+        expect("βάλε χρονόμετρο για 5 λεπτά","timer","5");
+        expect("set a timer for 2 hours","timer","120");
+        expect("set alarm for 07:30","alarm","07:30");
+        expect("βάλε ξυπνητήρι στις 7:30","alarm","07:30");
+        expect("call +301234567890","dial","+301234567890");
+        expect("dial private contact","dial_invalid","");
+        expect("turn on airplane mode","airplane","");
+        expect("open Wi-Fi settings","wifi","");
+        expect("αναζήτησε Αθήνα","search","αθηνα");
+        expect("take me to Athens","navigate","athens");
+        expect("DedSec Transfer","transfer","");
+        expect("help me","help","");
+        expect("delete all files",null,null);
+        expect("open arbitrary://unsupported","open_app","arbitrary://unsupported");
+        expect("set timer for 9999 minutes","timer_invalid","");
+        System.out.println("[PASS] FK Greek/English command routing: "+passed+" assertions");
+    }
+}
+'''
+def main():
+    with tempfile.TemporaryDirectory(prefix="fk-smoke-") as t:
+        tmp=Path(t)
+        pkg=tmp/"com/dedsec/applauncher"
+        pkg.mkdir(parents=True)
+        (pkg/"FKIntentSmoke.java").write_text(TEST,encoding="utf-8")
+        subprocess.run(["javac","-encoding","UTF-8","-d",str(tmp),
+                        str(SOURCE),str(pkg/"FKIntentSmoke.java")],
+                        check=True,timeout=40)
+        subprocess.run(["java","-cp",str(tmp),
+                        "com.dedsec.applauncher.FKIntentSmoke"],
+                        check=True,timeout=20)
+if __name__=="__main__":
+    main()
