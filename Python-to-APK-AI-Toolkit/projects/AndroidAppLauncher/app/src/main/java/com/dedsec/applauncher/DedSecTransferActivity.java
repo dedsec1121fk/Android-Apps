@@ -107,6 +107,11 @@ public final class DedSecTransferActivity extends Activity {
         Intent chooser=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         chooser.addCategory(Intent.CATEGORY_OPENABLE);
         chooser.setType(mime);
+        if(request==PICK_PHOTOS){
+            chooser.setType("*/*");
+            chooser.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"image/*","video/*"});
+        }
         chooser.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try{startActivityForResult(chooser,request);}
