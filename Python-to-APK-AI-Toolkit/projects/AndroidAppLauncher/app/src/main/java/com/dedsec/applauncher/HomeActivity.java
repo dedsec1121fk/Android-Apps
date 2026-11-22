@@ -555,7 +555,9 @@ public final class HomeActivity extends Activity {
             cellWidth-dp(6))),dp(20),dp(82));
         Drawable chosen=LauncherIconOverrides.load(this,entry.pkg);
         View artwork;
-        if(chosen==null && entry.pkg.startsWith("embedded:") && companion!=null){
+        if(chosen==null && entry.pkg.startsWith("folder:")){
+            artwork=LauncherFolders.icon(this,entry.pkg.substring("folder:".length()));
+        }else if(chosen==null && entry.pkg.startsWith("embedded:") && companion!=null){
             Drawable integrated=iconPackManager==null?null:
                 iconPackManager.get(this,companion.packageName,null,null);
             if(integrated!=null){
@@ -2256,6 +2258,24 @@ public final class HomeActivity extends Activity {
         Button folders=button(getString(R.string.home_folders));
         folders.setOnClickListener(v->LauncherFolders.manage(this,installed,this::showHomeApps));
         body.addView(folders,new LinearLayout.LayoutParams(-1,dp(48)));
+        addChoice(body,R.string.folder_icon_color,
+            greek()?new String[]{"Μωβ","Γαλάζιο","Πράσινο","Πορτοκαλί","Ροζ","Απαλό μωβ"}:
+                new String[]{"DedSec purple","Blue","Green","Orange","Pink","Lavender"},
+            clamp(config.getInt("folder_icon_color",0),0,5),
+            selected->{
+                config.edit().putInt("folder_icon_color",selected).apply();
+                showHomeApps();
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            });
+        addChoice(body,R.string.folder_icon_shape,
+            greek()?new String[]{"Στρογγυλεμένο","Τετράγωνο","Κυκλικό"}:
+                new String[]{"Rounded","Square","Circle"},
+            clamp(config.getInt("folder_icon_shape",0),0,2),
+            selected->{
+                config.edit().putInt("folder_icon_shape",selected).apply();
+                showHomeApps();
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            });
         transferSettings(body,folderSection);
         Button builtIn=button(getString(R.string.catalog));
         builtIn.setOnClickListener(v->showCatalog());
@@ -2263,6 +2283,14 @@ public final class HomeActivity extends Activity {
         Button inspector=button(getString(R.string.inspector));
         inspector.setOnClickListener(v->startActivity(new Intent(this,MainActivity.class)));
         body.addView(inspector,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button fkAssistant=button(getString(R.string.open_fk_assistant));
+        fkAssistant.setOnClickListener(v->startActivity(
+            new Intent(this,FKAssistantActivity.class)));
+        body.addView(fkAssistant,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button phoneTransfer=button(getString(R.string.open_phone_transfer));
+        phoneTransfer.setOnClickListener(v->startActivity(
+            new Intent(this,DedSecTransferActivity.class)));
+        body.addView(phoneTransfer,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,systemSection);
         Button mode=button(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
         mode.setOnClickListener(v->{
