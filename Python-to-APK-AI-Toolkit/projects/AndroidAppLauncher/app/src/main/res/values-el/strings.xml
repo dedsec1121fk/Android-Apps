@@ -318,4 +318,8 @@
     <string name="drawer_icon_size">Μέγεθος εικονιδίων συρταριού</string>
     <string name="drawer_label_size">Μέγεθος κειμένου συρταριού</string>
     <string name="drawer_labels">Εμφάνιση ονομάτων συρταριού</string>
+    <string name="folder_icon_color">Χρώμα εικονιδίου φακέλου</string>
+    <string name="folder_icon_shape">Σχήμα εικονιδίου φακέλου</string>
+    <string name="open_fk_assistant">Άνοιγμα βοηθού FK</string>
+    <string name="open_phone_transfer">Άνοιγμα DedSec Transfer</string>
 </resources>
