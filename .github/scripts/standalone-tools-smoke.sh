@@ -2,6 +2,25 @@
 set -euo pipefail
 
 OUT=/tmp/standalone-tools-smoke
+# Android 16 UiAutomator intermittently returns a null hierarchy even when the
+# tested application is responsive. Retry capture, but never waive UI assertions.
+capture_required_ui() {
+  local remote="$1" localcopy="$2" expected="$3"
+  local attempt
+  for attempt in $(seq 1 12); do
+    adb shell rm -f "$remote" >/dev/null 2>&1 || true
+    adb shell uiautomator dump "$remote" >/dev/null 2>&1 || true
+    adb pull "$remote" "$localcopy" >/dev/null 2>&1 || true
+    if [ -s "$localcopy" ] && grep -q '<hierarchy' "$localcopy" &&
+       grep -Fqi "$expected" "$localcopy"; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo "Missing required UI $expected after 12 hierarchy retries" >&2
+  return 1
+}
+
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
@@ -180,9 +199,7 @@ PYMENU
     test -n "$menu_xy"
     adb shell input tap $menu_xy
     sleep 1
-    adb shell rm -f /sdcard/connections-menu.xml || true
-    adb shell uiautomator dump /sdcard/connections-menu.xml >/dev/null
-    adb pull /sdcard/connections-menu.xml "$OUT/Connections-menu.xml" >/dev/null
+    capture_required_ui /sdcard/connections-menu.xml "$OUT/Connections-menu.xml" "Local workspace"
     for label in "Local workspace" "Copy one-time key" "Copy LAN link" "Reload workspace" "Theme: Light"; do
       grep -qi "$label" "$OUT/Connections-menu.xml"
     done
@@ -237,9 +254,7 @@ PYLIGHTMENU
     test -n "$light_menu_xy"
     adb shell input tap $light_menu_xy
     sleep 1
-    adb shell rm -f /sdcard/connections-light-menu.xml || true
-    adb shell uiautomator dump /sdcard/connections-light-menu.xml >/dev/null
-    adb pull /sdcard/connections-light-menu.xml "$OUT/Connections-light-menu.xml" >/dev/null
+    capture_required_ui /sdcard/connections-light-menu.xml "$OUT/Connections-light-menu.xml" "Theme: Dark"
     grep -qi "Theme: Dark" "$OUT/Connections-light-menu.xml"
     adb exec-out screencap -p > "$OUT/Connections-light-menu.png" || true
     test -s "$OUT/Connections-light-menu.png"
