@@ -1426,6 +1426,19 @@ def main():
             if "EXTERNAL_MATCH com.dedsec.qafixture.external" not in log or (
                 "activity=com.dedsec.qafixture.external.MainActivity" not in log):
                 raise TestFailure("Icon pack did not map external app's actual launcher Activity")
+            if "EXTERNAL_FALLBACK " not in log:
+                # Scroll the actual app grid before declaring an unmapped-icon
+                # failure. The first visible row may contain only mapped apps.
+                for _ in range(5):
+                    adb("shell","input","swipe","540","1320","540","640","320")
+                    time.sleep(0.5)
+                    log=adb("logcat","-d","-s","DedSecIconPacks:I","*:S",timeout=15)
+                    if "EXTERNAL_FALLBACK " in log:
+                        break
+            if "EXTERNAL_FALLBACK " not in log:
+                raise TestFailure("Selected icon pack did not style any unmapped installed app")
+            print("[EVIDENCE] Installed pack applied mapped icon AND fallback to ordinary external apps",
+                  flush=True)
             screenshot("external-installed-app-thirdparty-iconpack")
             tap("DedSec Fixture External App")
             assert_visible("External app launched successfully",timeout=15)
