@@ -1374,9 +1374,22 @@ def main():
             time.sleep(1.0)
             scroll_to("Choose installed icon pack")
             tap("Choose installed icon pack")
-            assert_visible("DedSec QA Icon Pack",timeout=15,exact=True)
+            # All 24 built-in styles appear before third-party packs.
+            # Android only exposes currently scrolled chooser rows to UiAutomator.
+            selected=None
+            for _ in range(18):
+                hierarchy,_=device_snapshot()
+                selected=pick(hierarchy,"DedSec QA Icon Pack",exact=True)
+                if selected is not None:
+                    break
+                adb("shell","input","swipe","520","1420","520","470","330")
+                time.sleep(0.35)
+            if selected is None:
+                raise TestFailure("Installed external icon pack missing after scrolling all chooser options")
             adb("logcat","-c")
-            tap("DedSec QA Icon Pack",exact=True)
+            x,y,_=node_bounds(selected)
+            adb("shell","input","tap",str(x),str(y))
+            time.sleep(0.6)
             end=time.monotonic()+24
             ready=False
             while time.monotonic()<end:
