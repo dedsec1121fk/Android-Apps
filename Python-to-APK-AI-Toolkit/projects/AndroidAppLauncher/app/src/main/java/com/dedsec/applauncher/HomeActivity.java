@@ -527,9 +527,18 @@ public final class HomeActivity extends Activity {
         Drawable chosen=LauncherIconOverrides.load(this,entry.pkg);
         View artwork;
         if(chosen==null && entry.pkg.startsWith("embedded:") && companion!=null){
-            artwork=builtInIcon(companion,iconDp);
-            LauncherBuiltInIconStyles.decorate(artwork,iconDp,
-                config.getString("icon_pack",""),entry.pkg);
+            Drawable integrated=iconPackManager==null?null:
+                iconPackManager.get(this,companion.packageName,null,null);
+            if(integrated!=null){
+                ImageView image=new ImageView(this);
+                image.setImageDrawable(integrated);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                artwork=image;
+            }else{
+                artwork=builtInIcon(companion,iconDp);
+                LauncherBuiltInIconStyles.decorate(artwork,iconDp,
+                    config.getString("icon_pack",""),entry.pkg);
+            }
         }else{
             ImageView icon=new ImageView(this);
             Drawable themed=LauncherBuiltInIconStyles.wrap(
@@ -692,9 +701,18 @@ public final class HomeActivity extends Activity {
         View content;
         Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
         if(chosen==null && item!=null && app.pkg.startsWith("embedded:")){
-            content=builtInIcon(item,size);
-            LauncherBuiltInIconStyles.decorate(content,size,
-                config.getString("icon_pack",""),app.pkg);
+            Drawable integrated=iconPackManager==null?null:
+                iconPackManager.get(this,item.packageName,null,null);
+            if(integrated!=null){
+                ImageView image=new ImageView(this);
+                image.setImageDrawable(integrated);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                content=image;
+            }else{
+                content=builtInIcon(item,size);
+                LauncherBuiltInIconStyles.decorate(content,size,
+                    config.getString("icon_pack",""),app.pkg);
+            }
         }else{
             ImageView icon=new ImageView(this);
             Drawable themed=LauncherBuiltInIconStyles.wrap(
@@ -1794,6 +1812,7 @@ public final class HomeActivity extends Activity {
         iconPackManager=new LauncherIconPacks(getApplicationContext(),packageName,()->{
             if(generation!=iconPackGeneration || isDestroyed() || isFinishing())return;
             showHomeApps();
+            renderDock();
             if(drawer!=null && drawer.isShowing())drawer.dismiss();
         });
     }
