@@ -2,6 +2,9 @@
 
 **Release candidate:** 3.3.8 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
 
+
+**Exact 3.3.8 outcome:** [build 45070319760](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45070319760) passed Java FK natural-language tests, compilation and signed APK checks. [Android 8 focused run 45071034516](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45071034516) and [Android 16 focused run 45071034615](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45071034615) each passed 2/2 FK+Transfer and folder-customization cases. Test candidate only; other launcher feature gates and physical-device tests remain.
+
 ## Launcher 3.3.8 — 22 November 2026 (current TEST source candidate)
 
 - FK: local Greek/English natural-language intent classifier with 23 isolated no-network assertions; in-app conversation history and quick shortcuts, plus opt-in API model choices. Prompted microphone permission, online use with user key and lack of full local LLM are unchanged boundaries.
