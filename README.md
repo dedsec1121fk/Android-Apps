@@ -11,7 +11,34 @@
 
 > **Για να μεταβείτε στην πλήρη Ελληνική έκδοση, συνεχίστε [Πατώντας Εδώ](#greek-readme).**
 
-## Current release candidate: DedSec Launcher v2.2.1
+## Current TEST release: DedSec Launcher v3.3.8 + standalone Android APKs
+
+**[Open the Android APK TEST prerelease](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.8-test)** · Android 8.0+ · 22 November 2026 · private GitHub downloads (repository access required). This is **not** a production, fully hardware-certified release.
+
+**Launcher 3.3.8:** an actual Android HOME app with Nova-inspired categorized/searchable settings, configurable home grid, pages, dock and removable app-drawer button, optional clock/date, widgets, gesture shortcuts, custom folder colors/shapes, 27 color themes, 24 built-in icon styles and support for compatible icon packs. Its 14 built-in entries include **FK** (Greek/English commands and optional separately billed conversational AI using the user's own API key) and **DedSec Transfer** (user-selected photos/files ZIP export/import and an app inventory; not protected app-account or password migration). Use **one** Launcher APK matching the phone's CPU, not all three.
+
+| Installable APK / download | Version | What it does |
+| --- | --- | --- |
+| [DedSec Launcher — Universal](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSec-Launcher-3.3.8-Universal-debug.apk) | 3.3.8 | Full Android HOME replacement; searchable customization, 27 themes, icon styles, widgets, FK and Transfer |
+| [DedSec Launcher — ARM64](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSec-Launcher-3.3.8-ARM64-debug.apk) | 3.3.8 | Smaller Launcher APK for 64-bit ARM phones; same built-in features |
+| [DedSec Launcher — ARM32](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSec-Launcher-3.3.8-ARM32-debug.apk) | 3.3.8 | Smaller Launcher APK for 32-bit ARM phones; same supported features |
+| [ButSystem](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/ButSystem.apk) | 1.0.0 | ButSystem local workspace, server and original tools; device-specific components need testing |
+| [Connections](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/Connections.apk) | 1.0.3 | Connections and trusted local-network diagnostics |
+| [Dead Man's Switch](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DeadMansSwitch.apk) | 1.0.1 | User-configured emergency actions; not certified for critical safety use |
+| [DedSec's Server](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSecsServer.apk) | 1.0.3 | Local-server and LAN management utilities |
+| [Devices Finder](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DevicesFinder.apk) | 1.0.3 | Find compatible devices on a permitted local network |
+| [Digital Footprint Finder](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DigitalFootprintFinder.apk) | 1.0.3 | Research publicly available digital-footprint information |
+| [Simple Websites Creator](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/SimpleWebsitesCreator.apk) | 1.0.3 | Build and edit simple websites with local project files |
+| [DedSec's Network](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSecsNetwork-debug.apk) | 1.0.1 | DNS, IP and TLS diagnostic utilities (debug build) |
+| [Phone Specs](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/PhoneSpecs-debug.apk) | 1.0.0 | Read device CPU, RAM, battery and screen characteristics (debug build) |
+
+[Verify SHA-256 checksums](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/SHA256SUMS.txt) · [Release notes, permissions and limitations](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/README-TEST.txt) · [Launcher 3.3.8 build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45070319760) · [Android 8 focused test](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45071034516) · [Android 16 focused test](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45071034615).
+
+**Version boundaries:** Existing original standalone APKs retain their own package names, signing identities and release versions; they were **not** silently updated to Launcher 3.3.8. The Launcher variants and Network/Phone Specs debug APKs are **test-signed**; back up existing launcher data before replacing an incompatible signature. Physical-phone, device-specific permissions, online AI provider and every standalone feature require additional verification. APK links are GitHub private release assets, **not public website-hosted downloads**.
+
+---
+
+## Historical release candidate: DedSec Launcher v2.2.1
 
 **One source-integrated APK, with all eight DedSec program modules; zero nested APK installers.** The verified [v2.2.1 manual build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625) produced a 66.8 MB debug-signed launcher, featuring the repaired shared Python runtime, separate per-module storage, Dead Man's Switch loading overlay fix, and newly added safe layout JSON export/import. Standalone original APKs remain available separately in `APPS/`.
 
@@ -50,7 +77,7 @@ The **Lite** APK is small; the **Offline** APK includes all **eight companion AP
 
 The launcher now has **repository updates** in its Customize screen. It targets **00:00 in the phone's current local timezone** for daily checks using Android's battery-friendly JobScheduler; Android can defer the actual time. After reboot or a missed day it recovers automatically. A newer published public GitHub Release APK is **downloaded automatically (Wi-Fi only by default)** using DownloadManager and SHA-256, size, APK package, version and signing-identity checks. Once verified, **Settings displays the downloaded version, localized EN/GR change notes and a separate Install button**; installing always requires user approval in Android. The public update feed lives at [launcher-updates/stable.json](https://github.com/dedsec1121fk/dedsec1121fk.github.io/blob/main/launcher-updates/stable.json), because `Android-Apps` is private and cannot be read anonymously from a phone. **No stable update is published yet**. Stable release publishing is manual via `.github/workflows/publish-dedsec-launcher-update.yml` and requires a persistent production signing key plus a write-scoped token for the public website repo. Debug-signed beta builds cannot upgrade directly to a different production key.
 
-## Current: DedSec Launcher v2.2 — eight source-integrated apps
+## Historical: DedSec Launcher v2.2 — eight source-integrated apps
 
 **The launcher is now one 66.8 MB debug APK (including signed ButSystem native tunnel code) compiled from eight original program source projects, not an installer that carries seven or eight complete APK files.** [Successful v2.2 source-integrated build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42500521097) verified **17 Java source files + 10 Python source files** and **zero embedded APKs**. The DedSec home screen and app catalog launch the eight program Activities directly inside `com.dedsec.applauncher`, with one shared Chaquopy Python 3.12 runtime. Standalone builds remain independent and are not deleted: seven already-signed programs live under `APPS/`, and DedSec's Network also builds its own APK in the combined workflow. This architecture has different app-private storage from separately installed APKs; no data migration is implied.
 
@@ -184,7 +211,34 @@ The current compatibility baseline used by the Android projects in this reposito
 
 # Ελληνικά
 
-## Τρέχουσα δοκιμαστική έκδοση: DedSec Launcher v2.2.1
+## Τρέχουσα έκδοση TEST: DedSec Launcher v3.3.8 και αυτόνομα Android APK
+
+**[Άνοιγμα δοκιμαστικής έκδοσης Android APK](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.8-test)** · Android 8.0+ · 22 Νοεμβρίου 2026 · ιδιωτικές λήψεις GitHub (απαιτείται πρόσβαση). **Δεν αποτελεί τελική πιστοποιημένη έκδοση παραγωγής.**
+
+**Launcher 3.3.8:** πραγματική εφαρμογή αρχικής οθόνης (HOME) με κατηγορίες ρυθμίσεων εμπνευσμένες από τον Nova, αναζήτηση ρυθμίσεων, πλέγμα, σελίδες, dock, προαιρετικό κουμπί συρταριού/ρολόι, widgets, χειρονομίες, χρώματα και σχήματα φακέλων, 27 θέματα και 24 στυλ εικονιδίων. Περιλαμβάνει **FK** (ελληνικές/αγγλικές εντολές και προαιρετική συνομιλία AI με δικό σου API key που χρεώνεται χωριστά) και **DedSec Transfer** (επιλεγμένες φωτογραφίες/αρχεία σε ZIP και λίστα εφαρμογών, όχι μεταφορά κωδικών ή προστατευμένων λογαριασμών). Εγκατάστησε **μόνο ένα** APK Launcher, ανάλογα με τον επεξεργαστή.
+
+| Εφαρμογή / λήψη APK | Έκδοση | Περιγραφή |
+| --- | --- | --- |
+| [DedSec Launcher — Universal](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSec-Launcher-3.3.8-Universal-debug.apk) | 3.3.8 | Αρχική οθόνη Android με πλήρεις κατηγορίες ρυθμίσεων, 27 θέματα, εικονίδια, widgets, FK και Transfer |
+| [DedSec Launcher — ARM64](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSec-Launcher-3.3.8-ARM64-debug.apk) | 3.3.8 | Μικρότερο Launcher APK για κινητά ARM 64-bit με ίδιες λειτουργίες |
+| [DedSec Launcher — ARM32](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSec-Launcher-3.3.8-ARM32-debug.apk) | 3.3.8 | Μικρότερο Launcher APK για ARM 32-bit με ίδιες υποστηριζόμενες λειτουργίες |
+| [ButSystem](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/ButSystem.apk) | 1.0.0 | Περιβάλλον ButSystem, τοπικός διακομιστής και εργαλεία· απαιτούνται δοκιμές συσκευής |
+| [Connections](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/Connections.apk) | 1.0.3 | Συνδέσεις και διαγνωστικά έμπιστου τοπικού δικτύου |
+| [Dead Man's Switch](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DeadMansSwitch.apk) | 1.0.1 | Ενέργειες ανάγκης με ρυθμίσεις χρήστη· όχι πιστοποιημένο για κρίσιμη ασφάλεια |
+| [DedSec's Server](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSecsServer.apk) | 1.0.3 | Εργαλεία τοπικού διακομιστή και δικτύου LAN |
+| [Devices Finder](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DevicesFinder.apk) | 1.0.3 | Εντοπισμός συμβατών συσκευών σε επιτρεπόμενο τοπικό δίκτυο |
+| [Digital Footprint Finder](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DigitalFootprintFinder.apk) | 1.0.3 | Έρευνα δημόσια διαθέσιμων στοιχείων ψηφιακού αποτυπώματος |
+| [Simple Websites Creator](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/SimpleWebsitesCreator.apk) | 1.0.3 | Δημιουργία και επεξεργασία απλών ιστοσελίδων με τοπικά αρχεία |
+| [DedSec's Network](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/DedSecsNetwork-debug.apk) | 1.0.1 | Εργαλεία διαγνωστικών DNS, IP και TLS (δοκιμαστικό APK) |
+| [Phone Specs](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/PhoneSpecs-debug.apk) | 1.0.0 | Έλεγχος CPU, RAM, μπαταρίας και χαρακτηριστικών οθόνης (δοκιμαστικό APK) |
+
+[Έλεγχος SHA-256](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/SHA256SUMS.txt) · [Σημειώσεις έκδοσης και δικαιώματα](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.8-test/README-TEST.txt) · [Build Launcher 3.3.8](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45070319760) · [Δοκιμή Android 8](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45071034516) · [Δοκιμή Android 16](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45071034615).
+
+**Σημαντικό:** Τα αρχικά ανεξάρτητα APK διατηρούν τις παλιές δικές τους εκδόσεις και υπογραφές, δεν αναβαθμίστηκαν όλα στην 3.3.8. Τα δοκιμαστικά APK ενδέχεται να μην αναβαθμίζουν εγκαταστάσεις διαφορετικής υπογραφής. Πάρε αντίγραφο της διάταξης πριν από αντικατάσταση. Απαιτούνται επιπλέον δοκιμές πραγματικής συσκευής και κάθε επιμέρους λειτουργίας. Οι σύνδεσμοι απαιτούν πρόσβαση στο ιδιωτικό GitHub repository.
+
+---
+
+## Ιστορική δοκιμαστική έκδοση: DedSec Launcher v2.2.1
 
 **Ένα ενιαίο APK με ενσωματωμένο πηγαίο κώδικα από οκτώ προγράμματα, χωρίς άλλους εγκαταστάτες APK.** Το [επιτυχές build v2.2.1](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625) δημιούργησε δοκιμαστικό debug APK 66,8 MB. Περιλαμβάνει βελτιώσεις στον κοινό Python runtime, ξεχωριστούς χώρους αποθήκευσης, διόρθωση του loading του Dead Man's Switch και δυνατότητα **Εξαγωγής/Εισαγωγής διάταξης JSON**. Τα αυτόνομα APK παραμένουν στο `APPS/`.
 
