@@ -1,4 +1,18 @@
-# DedSec Launcher v3.3.6 — FK assistant and DedSec Transfer (TEST)
+# DedSec Launcher v3.3.7 — searchable settings, locked layout and optional conversational FK AI (TEST)
+
+## v3.3.7 · 22 November 2026
+
+**FK intelligent mode (optional):** FK retains its local offline voice and typed system commands, while adding a separate on-demand conversational answer mode backed by OpenAI's Responses API. The user must opt in, provide their own separately billed API key, and explicitly submit every message. The key is encrypted with Android Keystore AES-GCM and excluded from all launcher backups; the model receives only the message and up to four preceding Q/A pairs in temporary memory, not microphone audio, contacts, photos, phone credentials or other apps' data. Remote output is shown and optionally spoken; it cannot automatically execute OS commands. Uses `store:false` and caps response size and output tokens. Internet/API billing required, and no general offline LLM is bundled. ChatGPT subscriptions do not include OpenAI API usage.
+
+**Launcher UI:** The existing Nova-inspired settings categories now have a searchable settings index (including labels nested inside each section). Home workspace positions can be locked without losing the long-press context menu; the option survives a layout backup/export. The original 27 themes, 24 icon styles, visibility toggles for clock/date and drawer button, gestures, widgets, folders, icon pack support and both EN/GR languages are retained.
+
+**Ελληνικά:** Το FK διαθέτει πλέον προαιρετική **κανονική συνομιλία AI** μέσω OpenAI API με προσωπικό κλειδί του χρήστη και χωριστή χρέωση. Οι εντολές κινητού λειτουργούν τοπικά, χωρίς ενεργοποίηση AI. Μόνο οι ερωτήσεις που υποβάλλει ο χρήστης και έως τέσσερα προηγούμενα ζεύγη συνομιλίας αποστέλλονται στην υπηρεσία, με ρητή ενεργοποίηση. Το κλειδί κρυπτογραφείται και δεν περιλαμβάνεται στα αντίγραφα ασφαλείας. Οι απαντήσεις AI δεν εκτελούν ενέργειες στη συσκευή. Προστέθηκε επίσης αναζήτηση στις ενότητες ρυθμίσεων και κλείδωμα θέσεων εικονιδίων στην αρχική.
+
+**Verification boundary:** A successful build does not guarantee all original standalone APKs are updated or prove Nova feature parity. The original standalone APKs remain separately maintained. Native Android 8/16 emulator QA, physical phones, credential/AI-provider behavior, gestures and all original modules have separate acceptance criteria. Never publish to production website based on this source change.
+
+---
+
+## Previous release: v3.3.6 — FK assistant and DedSec Transfer (TEST)
 
 ## v3.3.6 · 22 November 2026
 
