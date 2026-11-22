@@ -2,7 +2,15 @@
 
 **Release candidate:** 3.3.0 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
 
-## Launcher 3.3.0 — 22 November 2026 (current TEST candidate)
+## Launcher 3.3.2 — 22 November 2026 (current TEST source candidate)
+
+- [Build 45035218326](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45035218326) **PASS**. The launcher compiled universal, armeabi-v7a and arm64-v8a debug APKs and verified the original signed ButSystem tunnel code is byte-identical for ARM64, ARM32, x86 and x86_64 inside the universal launcher APK. QA fixture apps for installed third-party external app icon mapping also built successfully.
+- [Original source mapping commit d854389](https://github.com/dedsec1121fk/Android-Apps/commit/d8543890521ee26fdb0c40fcac8791437b997d99) adds external installed app icon rendering, res/xml and res/raw appfilter compatibility and full activity matching; test fixtures drive the real launcher UI.
+- **Full Android 8/16 feature and external icon QA is not yet complete.** Debug build pass is not a physical device/OEM guarantee. Permanent TEST APK publication remains gated.
+
+---
+
+## Launcher 3.3.0 — 22 November 2026 (previous release evidence)
 
 - [Targeted build 45030379130](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45030379130): success. Launcher universal, ARM32 and ARM64 debug APK builds completed; source-parity, package and signature checks passed.
 - [Android 16/API 36 personalization QA 45030801875](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45030801875): **3 passed, 0 failed**. Validated light/accent preference persistence, horizontal-paged drawer and double-tap gesture persistence, and a 27-theme / 24-style selection roundtrip (AMOLED Violet and DedSec Neon Purple).
