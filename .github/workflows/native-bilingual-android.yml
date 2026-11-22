@@ -94,6 +94,20 @@ jobs:
             app_apk="$launcher/app/build/outputs/apk/debug/app-debug.apk"
             test -s "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$app_apk"
+            python3 - "APPS/ButSystem/ButSystem.apk" "$app_apk" <<'PYABI'
+            import sys, zipfile
+            original, launched=sys.argv[1:]
+            with zipfile.ZipFile(original) as source, zipfile.ZipFile(launched) as integrated:
+                source_files=set(source.namelist())
+                integrated_files=set(integrated.namelist())
+                expected=[f"lib/{abi}/libcloudflared.so" for abi in (
+                    "arm64-v8a","armeabi-v7a","x86","x86_64")
+                    if f"lib/{abi}/libcloudflared.so" in source_files]
+                assert expected,"Signed original ButSystem APK contains no native tunnel library"
+                missing=[x for x in expected if x not in integrated_files]
+                assert not missing, "Original ButSystem ABIs missing from launcher: "+repr(missing)
+                print("VERIFIED integrated native ButSystem tunnel ABIs:", ", ".join(expected))
+            PYABI
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'android.intent.category.HOME'
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'GhostAssistService'
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
