@@ -84,10 +84,16 @@ class ServiceShutdownTests(unittest.TestCase):
         process = mock.Mock(pid=4321)
         process.poll.return_value = None
         with mock.patch.object(desktop, "_is_windows", return_value=False), \
-             mock.patch.object(desktop.os, "killpg") as kill:
+             mock.patch.object(desktop.os, "killpg", create=True) as kill:
             self.assertTrue(desktop.stop_engine_tree(process))
             kill.assert_called_once_with(4321, desktop.signal.SIGTERM)
             process.terminate.assert_not_called()
+
+    def test_windows_process_group_flag(self):
+        with mock.patch.object(desktop, "_is_windows", return_value=True):
+            expected = getattr(desktop.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            self.assertEqual(desktop.engine_spawn_options(),
+                             {"creationflags": expected})
 
     def test_windows_stop_terminates_child_process_tree(self):
         process = mock.Mock(pid=7331)
@@ -103,7 +109,7 @@ class ServiceShutdownTests(unittest.TestCase):
     def test_no_tree_kill_for_completed_process(self):
         process = mock.Mock()
         process.poll.return_value = 0
-        with mock.patch.object(desktop.os, "killpg") as kill:
+        with mock.patch.object(desktop.os, "killpg", create=True) as kill:
             self.assertFalse(desktop.stop_engine_tree(process))
             kill.assert_not_called()
 
