@@ -88,6 +88,8 @@ final class LauncherLayoutTransfer {
                 j.put("icon_pack",safeIconPack(p.getString("icon_pack","")));
                 j.put("theme_icons_enabled",p.getBoolean(LauncherThemeIconGenerator.ENABLED,true));
                 j.put("folders",safeFolders(p.getString("folders","{}")));
+                j.put("folder_icon_color",bounded(p.getInt("folder_icon_color",0),0,5,"folder color"));
+                j.put("folder_icon_shape",bounded(p.getInt("folder_icon_shape",0),0,2,"folder shape"));
                 j.put("pinned",safePinned(p.getString("pinned","")));
                 j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
                 j.put("grid_gap",bounded(p.getInt("grid_gap",5),2,16,"grid gap"));
@@ -167,6 +169,8 @@ final class LauncherLayoutTransfer {
                 String iconPack=safeIconPack(j.optString("icon_pack",""));
                 boolean autoThemeIcons=j.optBoolean("theme_icons_enabled",true);
                 String folders=safeFolders(j.optString("folders","{}"));
+                int folderColor=bounded(j.optInt("folder_icon_color",0),0,5,"folder color");
+                int folderShape=bounded(j.optInt("folder_icon_shape",0),0,2,"folder shape");
                 String pinned=safePinned(j.getString("pinned"));
                 int iconSize=bounded(j.optInt("icon_size",54),32,76,"icon size");
                 int gridGap=bounded(j.optInt("grid_gap",5),2,16,"grid gap");
@@ -204,6 +208,8 @@ final class LauncherLayoutTransfer {
                     .putString("icon_pack",iconPack)
                     .putBoolean(LauncherThemeIconGenerator.ENABLED,autoThemeIcons)
                     .putString("folders",folders)
+                    .putInt("folder_icon_color",folderColor)
+                    .putInt("folder_icon_shape",folderShape)
                     .putInt("icon_size",iconSize).putInt("grid_gap",gridGap)
                     .putBoolean("show_labels",labels).putBoolean("show_markers",markers)
                     .putBoolean("show_clock",clock).putBoolean("show_search",search)
