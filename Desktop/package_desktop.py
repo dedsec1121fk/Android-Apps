@@ -37,7 +37,7 @@ def package(folder: Path, target: Path, system: str) -> Path:
     readme = folder / "READ-ME-FIRST.txt"
     readme.write_text(
         "DedSec Desktop — Windows/Linux testing build\n"
-        "This suite contains 8 DedSec tools + hardware diagnostics.\n"
+        "This suite contains the original tools, FK assistant and Transfer.\n"
         "Launch the suite or individual app shortcuts. Close/stop processes "
         "before switching services.\n"
         "Local 'Dead Man's Switch' is NOT an emergency alarm or recorder.\n"
