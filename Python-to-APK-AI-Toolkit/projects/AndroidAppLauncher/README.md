@@ -1,4 +1,9 @@
-# DedSec Launcher v3.3.0 — expanded offline themes and icon styles · Android 8+
+# DedSec Launcher 3.3.1 — external app icon-pack compatibility · Android 8+
+
+**English:** Third-party icon packs now apply to normal installed apps from the device's launcher inventory as well as DedSec-built tools. The selected pack resolves actual target Activity components where available; supports res/xml, res/raw, and assets appfilter.xml; supports appfilter.xml.gz; finds action-based and category-based pack advertising; loads mappings off the UI thread; and bounds drawable caching for low-end phones. Existing per-app overrides take priority. Pack creators determine which apps have authored icons, so unmatched apps retain their original icons. Multi-user/work-profile, animated clock/calendar, all masks and OEM system screens are not automatically themed. Build/test evidence is linked in INTEGRATION-QA.md.
+
+**Ελληνικά:** Τα εγκατεστημένα icon packs εφαρμόζονται και στις εξωτερικές εφαρμογές που εμφανίζονται στον launcher, όχι μόνο στις ενσωματωμένες DedSec. Υποστηρίζονται αντιστοιχίσεις με πραγματική Activity και οι βασικές θέσεις appfilter.xml, με φόρτωση στο παρασκήνιο για παλαιότερες συσκευές. Προηγούνται τα μεμονωμένα εικονίδια του χρήστη. Όταν δεν υπάρχει εικόνα στο πακέτο, διατηρείται το αρχικό εικονίδιο. Χρειάζονται δοκιμές σε πραγματικά τηλέφωνα και εναλλακτικά προφίλ Android.
+
 
 ## v3.3.0 — 27 themes, 24 original built-in icon styles, third-party icon packs
 

@@ -51,6 +51,10 @@
             <category android:name="com.teslacoilsw.launcher.THEME" /></intent>
         <intent><action android:name="android.intent.action.MAIN" />
             <category android:name="com.fede.launcher.THEME_ICONPACK" /></intent>
+        <intent><action android:name="org.adw.ActivityStarter.THEMES" /></intent>
+        <intent><action android:name="com.novalauncher.THEME" /></intent>
+        <intent><action android:name="com.anddoes.launcher.THEME" /></intent>
+        <intent><action android:name="app.lawnchair.icons.THEMED_ICON" /></intent>
         <package android:name="com.dedsec.network" />
         <package android:name="com.dedsec.butsystem" />
         <package android:name="com.dedsec.connections" />

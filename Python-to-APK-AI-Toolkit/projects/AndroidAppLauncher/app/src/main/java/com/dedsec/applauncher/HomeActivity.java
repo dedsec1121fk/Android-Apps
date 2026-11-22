@@ -132,14 +132,22 @@ public final class HomeActivity extends Activity {
     private LauncherIconPacks iconPackManager;
 
     static final class LaunchEntry {
-        final String label, pkg;
+        final String label, pkg, launcherClass;
         final Drawable icon;
         final boolean placeholder;
         LaunchEntry(String label,String pkg,Drawable icon) {
-            this(label,pkg,icon,false);
+            this(label,pkg,icon,false,null);
+        }
+        LaunchEntry(String label,String pkg,Drawable icon,String launcherClass){
+            this(label,pkg,icon,false,launcherClass);
         }
         LaunchEntry(String label,String pkg,Drawable icon,boolean placeholder) {
-            this.label=label;this.pkg=pkg;this.icon=icon;this.placeholder=placeholder;
+            this(label,pkg,icon,placeholder,null);
+        }
+        LaunchEntry(String label,String pkg,Drawable icon,boolean placeholder,
+                    String launcherClass) {
+            this.label=label;this.pkg=pkg;this.icon=icon;
+            this.placeholder=placeholder;this.launcherClass=launcherClass;
         }
     }
 
@@ -188,7 +196,7 @@ public final class HomeActivity extends Activity {
         if(saved!=null)pendingIconPkg=saved.getString("pending_icon_pkg");
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
         widgetManager=AppWidgetManager.getInstance(this);
-        iconPackManager=new LauncherIconPacks(this,config.getString("icon_pack",""));
+        loadIconPack(config.getString("icon_pack",""));
         labelsVisible=config.getBoolean("show_labels",true);
         markersVisible=config.getBoolean("show_markers",true);
         clockVisible=config.getBoolean("show_clock",true);
@@ -527,7 +535,7 @@ public final class HomeActivity extends Activity {
             Drawable themed=LauncherBuiltInIconStyles.wrap(
                 config.getString("icon_pack",""),entry.pkg,entry.icon);
             if(themed==null && iconPackManager!=null)
-                themed=iconPackManager.get(this,entry.pkg);
+                themed=iconPackManager.get(this,entry.pkg,entry.launcherClass);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:entry.icon!=null?entry.icon:
                 getDrawable(android.R.drawable.sym_def_app_icon));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -692,7 +700,7 @@ public final class HomeActivity extends Activity {
             Drawable themed=LauncherBuiltInIconStyles.wrap(
                 config.getString("icon_pack",""),app.pkg,app.icon);
             if(themed==null && iconPackManager!=null)
-                themed=iconPackManager.get(this,app.pkg);
+                themed=iconPackManager.get(this,app.pkg,app.launcherClass);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:app.icon);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             content=icon;
@@ -777,7 +785,7 @@ public final class HomeActivity extends Activity {
                     if(!packages.add(pkg)||pkg.equals(getPackageName()))continue;
                     CharSequence label=activity.loadLabel(pm);
                     found.add(new LaunchEntry(label==null?pkg:label.toString(),
-                        pkg,activity.loadIcon(pm)));
+                        pkg,activity.loadIcon(pm),activity.activityInfo.name));
                 }
                 // Integrated DedSec source modules run inside THIS application's
                 // process, independently of whether their standalone APKs exist.
@@ -903,9 +911,19 @@ public final class HomeActivity extends Activity {
             return;
         }
         try{
-            Intent launch=getPackageManager().getLaunchIntentForPackage(e.pkg);
-            if(launch!=null){launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(launch);}
-            else Toast.makeText(this,R.string.cannot_launch,Toast.LENGTH_LONG).show();
+            Intent launch=null;
+            if(e.launcherClass!=null){
+                launch=new Intent(Intent.ACTION_MAIN);
+                launch.addCategory(Intent.CATEGORY_LAUNCHER);
+                launch.setClassName(e.pkg,e.launcherClass);
+            }else launch=getPackageManager().getLaunchIntentForPackage(e.pkg);
+            if(launch==null){
+                Toast.makeText(this,R.string.cannot_launch,Toast.LENGTH_LONG).show();
+                return;
+            }
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
+                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            startActivity(launch);
         }catch(Exception error){Toast.makeText(this,
             getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
     }
@@ -1770,6 +1788,16 @@ public final class HomeActivity extends Activity {
             .setNegativeButton(android.R.string.cancel,null).show();
     }
 
+    private int iconPackGeneration=0;
+    private void loadIconPack(String packageName){
+        final int generation=++iconPackGeneration;
+        iconPackManager=new LauncherIconPacks(getApplicationContext(),packageName,()->{
+            if(generation!=iconPackGeneration || isDestroyed() || isFinishing())return;
+            showHomeApps();
+            if(drawer!=null && drawer.isShowing())drawer.dismiss();
+        });
+    }
+
     private void selectIconPack(){
         List<LauncherIconPacks.Pack> installedPacks=LauncherIconPacks.installed(this);
         String[] builtin=LauncherBuiltInIconStyles.names(this);
@@ -1784,7 +1812,7 @@ public final class HomeActivity extends Activity {
                     LauncherBuiltInIconStyles.key(index):
                     installedPacks.get(index-1-builtin.length).pkg;
                 config.edit().putString("icon_pack",pkg).apply();
-                iconPackManager=new LauncherIconPacks(this,pkg);
+                loadIconPack(pkg);
                 showHomeApps();
                 renderDock();
                 if(drawer!=null && drawer.isShowing())drawer.dismiss();
