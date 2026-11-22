@@ -7,6 +7,13 @@ import android.content.SharedPreferences;
 import android.widget.EditText;
 import android.widget.Toast;
 import android.view.ViewGroup;
+import android.view.View;
+import android.view.Gravity;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import org.json.JSONObject;
 import org.json.JSONArray;
 import java.util.List;
@@ -23,6 +30,46 @@ final class LauncherFolders {
     private static final String PREF="launcher", KEY="folders";
     private static final int MAX_FOLDERS=20, MAX_MEMBERS=100;
     private LauncherFolders(){}
+
+    /** Fast original folder artwork; matches selected global folder palette/shape. */
+    static View icon(Context c,String name){
+        SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+        int preset=Math.max(0,Math.min(5,p.getInt("folder_icon_color",0)));
+        int shape=Math.max(0,Math.min(2,p.getInt("folder_icon_shape",0)));
+        int[] palette={0xFF7946DB,0xFF38BDF8,0xFF42B68E,
+            0xFFEA9C43,0xFFF071AA,0xFFAC9BCE};
+        int tint=palette[preset];
+        float density=c.getResources().getDisplayMetrics().density;
+        FrameLayout frame=new FrameLayout(c);
+        GradientDrawable plate=new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,new int[]{tint,0xFF1D1235});
+        if(shape==2)plate.setShape(GradientDrawable.OVAL);
+        else plate.setCornerRadius(shape==1?3f*density:18f*density);
+        plate.setStroke(Math.max(1,Math.round(2*density)),0xFFE2CFFF);
+        frame.setBackground(plate);
+        LinearLayout label=new LinearLayout(c);
+        label.setGravity(Gravity.CENTER);
+        label.setOrientation(LinearLayout.VERTICAL);
+        TextView symbol=new TextView(c);
+        symbol.setText("▤");
+        symbol.setTextSize(23);
+        symbol.setTextColor(Color.WHITE);
+        symbol.setGravity(Gravity.CENTER);
+        label.addView(symbol);
+        LinkedHashSet<String> selected=read(c).get(name);
+        int count=selected==null?0:selected.size();
+        if(count>0){
+            TextView quantity=new TextView(c);
+            quantity.setText(String.valueOf(count));
+            quantity.setTextSize(10);
+            quantity.setTextColor(0xFFE9DDFF);
+            quantity.setGravity(Gravity.CENTER);
+            label.addView(quantity);
+        }
+        frame.addView(label,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        frame.setContentDescription(name);
+        return frame;
+    }
 
     static LinkedHashMap<String,LinkedHashSet<String>> read(Context c){
         LinkedHashMap<String,LinkedHashSet<String>> result=new LinkedHashMap<>();
