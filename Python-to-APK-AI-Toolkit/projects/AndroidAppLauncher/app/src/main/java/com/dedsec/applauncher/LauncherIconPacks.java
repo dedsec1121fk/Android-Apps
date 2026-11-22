@@ -3,6 +3,7 @@ package com.dedsec.applauncher;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
@@ -63,6 +64,7 @@ final class LauncherIconPacks {
     }
 
     private final String pack;
+    private final boolean debuggable;
     private final LruCache<String,Drawable.ConstantState> icons=new LruCache<>(96);
     private final HashSet<String> missing=new HashSet<>();
     private volatile Map<String,String> byComponent=Collections.emptyMap();
@@ -71,6 +73,7 @@ final class LauncherIconPacks {
 
     LauncherIconPacks(Context context,String packageName,Runnable whenReady){
         pack=packageName==null?"":packageName;
+        debuggable=(context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE)!=0;
         if(pack.isEmpty() || LauncherBuiltInIconStyles.style(pack)>0)return;
         Context app=context.getApplicationContext();
         new Thread(()->{
@@ -111,7 +114,7 @@ final class LauncherIconPacks {
                 byComponent=Collections.unmodifiableMap(components);
                 byPackage=Collections.unmodifiableMap(packages);
                 resources=external; // publish all parsed mappings before icons are requested
-                if(BuildConfig.DEBUG)Log.i(TAG,"PACK_READY "+pack+" mapped="+components.size());
+                if(debuggable)Log.i(TAG,"PACK_READY "+pack+" mapped="+components.size());
             }catch(Exception unavailable){
                 Log.w(TAG,"Selected icon pack is unavailable",unavailable);
             }finally{
@@ -185,7 +188,7 @@ final class LauncherIconPacks {
                 synchronized(icons){icons.put(cacheKey,state);}
                 found=state.newDrawable(res).mutate();
             }
-            if(BuildConfig.DEBUG)Log.i(TAG,"EXTERNAL_MATCH "+packageName+
+            if(debuggable)Log.i(TAG,"EXTERNAL_MATCH "+packageName+
                 " activity="+activityClass+" pack="+pack+" drawable="+drawable);
             return found;
         }catch(Exception error){
