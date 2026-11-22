@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for id in 45070319760 45071034516 45071034615; do
+          for id in 45070319760 45071034516 45071034615 45073984936; do
             result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .conclusion)"
             test "$result" = "success" || { echo "::error::Run $id: $result"; exit 1; }
           done
