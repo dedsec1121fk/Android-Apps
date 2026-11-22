@@ -15,6 +15,8 @@ This is a **native desktop suite** for the DedSec Android apps, not a Windows/Li
 | Digital Footprint Finder | Runs original `digital_footprint_core.py` | Optional modules, public API behavior and exports need desktop QA |
 | Simple Websites Creator | Native save-and-preview responsive HTML editor | Basic desktop port, not every Android editor function |
 | Phone / PC Specs | Read-only offline CPU/RAM/storage/OS report | Desktop extra |
+| FK — Personal Assistant | Local English/Greek typed commands, optional OS text-to-speech | Does not provide desktop microphone hotword or general AI/LLM reasoning |
+| DedSec Transfer | User-picked local files/folders to portable ZIP, program inventory, verified non-overwriting restore | Not full licensed-program relocation, private app databases or account/session transfer |
 
 Android-only features such as widgets, Accessibility services, OEM HOME role, phone Ghost Mode, and the Android-specific Offline Survival/Website modules are **not** claimed to have identical Windows/Linux equivalents.
 
