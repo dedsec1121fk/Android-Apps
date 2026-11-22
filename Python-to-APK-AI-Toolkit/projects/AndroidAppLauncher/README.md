@@ -1,4 +1,20 @@
-# DedSec Launcher v3.3.7 — searchable settings, locked layout and optional conversational FK AI (TEST)
+# DedSec Launcher v3.3.8 — improved FK and folder customization (TEST)
+
+## v3.3.8 · 22 November 2026
+
+**EN — FK:** Expanded the fully local command interpreter with a bilingual Greek/English normalizer for everyday phrases (such as "set a timer for five minutes", "βάλε ξυπνητήρι στις 7:30", app launching, Wi-Fi/Bluetooth/airplane settings, system dialer, browser search and navigation). FK now has visible session-only chat history, tap shortcuts, a clear-chat action, and a choice of economy (GPT-4.1 mini), balanced (GPT-6.2 Sol), or stronger (GPT-6.2 Astra) optional conversational models. The stronger models may have higher API costs. AI still requires the user's own billed API credentials and explicit opt-in; local commands work offline. Device actions are performed through permitted Android Activities/system confirmation screens, never by arbitrary model-generated code or silent permission bypass. No wake-word/background mic listener or full offline LLM is claimed.
+
+**ΕΛ — FK:** Νέες φυσικές ελληνικές/αγγλικές εντολές, ορατό ιστορικό συνομιλίας μόνο όσο είναι ανοιχτή η εφαρμογή, γρήγορες επιλογές και καθαρισμός. Στο προαιρετικό online AI επιλέγεις οικονομικό, ισορροπημένο ή ισχυρότερο μοντέλο με αντίστοιχη πιθανή χρέωση API. Η τοπική λειτουργία δεν χρειάζεται λογαριασμό. Οι ενέργειες συσκευής παραπέμπουν σε ασφαλή μενού και εφαρμογές Android, χωρίς παράκαμψη αδειών.
+
+**EN — Launcher:** Folder icons can now change across six colors and three shapes, displaying a count of the folder's assigned apps. Added direct entries to FK and DedSec Transfer under System settings. Folder colors and shapes are backed up in layout JSON. Existing searchable Nova-inspired settings, lockable workspace, drawer sizing/labels, icon themes and hidden clock/drawer controls remain. Nova-level 1:1 feature parity is not claimed.
+
+**ΕΛ — Launcher:** Εικονίδια φακέλων με έξι χρώματα και τρία σχήματα, αριθμό εφαρμογών και αποθήκευση των επιλογών στο αντίγραφο διάταξης. Το FK και το DedSec Transfer ανοίγουν και από τις ρυθμίσεις Συστήματος.
+
+**Verification:** Source changes need a passing exact-version Android build and Android 8/16 emulator tests. The eight original standalone apps remain separately versioned; updating Launcher source does **not** update their signed APKs. Physical-device voice recognition, all OEMs, all provider API keys and complete app transfer are outside automated acceptance.
+
+---
+
+## Previous release: v3.3.7 — searchable settings, locked layout and optional conversational FK AI (TEST)
 
 ## v3.3.7 · 22 November 2026
 
