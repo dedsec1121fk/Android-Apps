@@ -26,6 +26,12 @@ import sys
 import threading
 import webbrowser
 
+try:
+    from . import dedsec_transfer, fk_assistant
+except ImportError:
+    import dedsec_transfer
+    import fk_assistant
+
 APP_LIST = [
     ("network", "DedSec's Network", "Δίκτυο DedSec", "native"),
     ("butsystem", "ButSystem", "ButSystem", "original"),
@@ -36,6 +42,8 @@ APP_LIST = [
     ("footprint", "Digital Footprint Finder", "Ψηφιακό αποτύπωμα", "original"),
     ("webcreator", "Simple Websites Creator", "Δημιουργία ιστοσελίδων", "native"),
     ("phonespecs", "Phone / PC Specs", "Στοιχεία υπολογιστή", "native"),
+    ("fk", "FK — Personal Assistant", "FK — Προσωπικός βοηθός", "native"),
+    ("transfer", "DedSec Transfer", "Μεταφορά DedSec", "native"),
 ]
 APP_NAMES = {key: (en, el, kind) for key, en, el, kind in APP_LIST}
 ENGINE_FILES = {
@@ -371,6 +379,10 @@ def launch_gui(initial: str | None = None) -> None:
                 self.specs_panel()
             elif key == "deadmansswitch":
                 self.switch_panel()
+            elif key == "fk":
+                self.fk_panel()
+            elif key == "transfer":
+                self.transfer_panel()
 
         def original_panel(self, key):
             self.label(
@@ -554,6 +566,124 @@ def launch_gui(initial: str | None = None) -> None:
                 except (OSError,ValueError,ImportError) as error:
                     self.log(str(error))
             self.button("Build offline archive page", "Δημιουργία τοπικής σελίδας", generate)
+
+        def fk_panel(self):
+            self.label(
+                "FK runs local text commands. Voice replies use built-in Windows speech "
+                "or optional Linux espeak when installed. No microphone is activated.",
+                "Το FK εκτελεί τοπικές εντολές κειμένου. Η φωνητική απάντηση "
+                "χρησιμοποιεί Windows Speech ή προαιρετικά espeak στο Linux. "
+                "Δεν ενεργοποιείται το μικρόφωνο.").pack(fill="x",pady=4)
+            command=tk.StringVar(value="")
+            field=tk.Entry(self.content,textvariable=command,bg="#E8DDF7",fg="#100A1D")
+            field.pack(fill="x",pady=8)
+            spoken=tk.BooleanVar(value=False)
+            tk.Checkbutton(self.content,variable=spoken,
+                text=self.t("Speak FK response when command is submitted",
+                            "Εκφώνηση απάντησης μετά την εντολή"),
+                bg="#100b19",fg="white",selectcolor="#382653").pack(anchor="w")
+            def execute():
+                message,action=fk_assistant.respond(command.get(),
+                    greek=self.language=="el")
+                self.log("FK: "+message)
+                if action:
+                    operation,argument=action
+                    if operation=="transfer":
+                        self.select("transfer")
+                    elif operation=="folder":
+                        webbrowser.open(Path(argument).as_uri())
+                    elif operation=="url":
+                        webbrowser.open(argument)
+                if spoken.get():
+                    threading.Thread(target=lambda:self.log(
+                        "FK TTS: "+("OK" if fk_assistant.speak(message)
+                                    else "Speech unavailable (install espeak on Linux)")),
+                        daemon=True).start()
+            self.button("Run FK command","Εκτέλεση εντολής FK",execute)
+            field.bind("<Return>",lambda event:execute())
+            self.button("List supported commands","Υποστηριζόμενες εντολές",
+                        lambda:self.log(fk_assistant.respond(
+                            "help",greek=self.language=="el")[0]))
+
+        def transfer_panel(self):
+            self.label(
+                "Choose files or folders from this PC, export an unencrypted ZIP, "
+                "then import it into a directory you choose on the other Windows/Linux PC. "
+                "Installed programs are inventoried, not copied or installed. Passwords, "
+                "browser profiles and private account sessions are excluded. "
+                "No network or administrator permission is required.",
+                "Επέλεξε αρχεία/φακέλους και εξήγαγε ZIP χωρίς κρυπτογράφηση. "
+                "Στον νέο υπολογιστή επίλεξε ZIP και φάκελο για επαναφορά. "
+                "Οι εγκατεστημένες εφαρμογές καταγράφονται σε λίστα, δεν "
+                "αντιγράφονται ή εγκαθίστανται αυτόματα. Εξαιρούνται κωδικοί, "
+                "προφίλ browser και ιδιωτικές συνδέσεις.").pack(fill="x",pady=4)
+            sources=[]
+            shown=tk.Listbox(self.content,bg="#2B1E42",fg="white",height=5)
+            shown.pack(fill="both",expand=True,pady=6)
+            def add(selected):
+                for item in selected:
+                    entry=Path(item)
+                    if entry not in sources:
+                        sources.append(entry)
+                        shown.insert("end",str(entry))
+            self.button("Add files","Προσθήκη αρχείων",
+                        lambda:add(filedialog.askopenfilenames()))
+            def add_folder():
+                picked=filedialog.askdirectory()
+                if picked:add([picked])
+            self.button("Add folder","Προσθήκη φακέλου",add_folder)
+            def remove():
+                indices=shown.curselection()
+                for idx in reversed(indices):
+                    shown.delete(idx)
+                    sources.pop(idx)
+            self.button("Remove selection","Αφαίρεση επιλογής",remove)
+            def worker(operation):
+                def run():
+                    try:
+                        result=operation()
+                        self.log(json.dumps(result,ensure_ascii=False,indent=2)[:14000])
+                    except (OSError,ValueError,RuntimeError) as error:
+                        self.log("Transfer error / Σφάλμα: "+str(error))
+                threading.Thread(target=run,daemon=True).start()
+            def export():
+                if not sources and not messagebox.askyesno("DedSec Transfer",
+                    self.t("Export only an installed-app inventory?",
+                        "Εξαγωγή μόνο λίστας εφαρμογών;")):
+                    return
+                if not messagebox.askyesno("DedSec Transfer",self.t(
+                    "The ZIP is NOT encrypted. Export only your selected non-sensitive "
+                    "files and share it only with trusted recipients. Continue?",
+                    "Το ZIP ΔΕΝ είναι κρυπτογραφημένο. Μόνο επιλεγμένα μη ευαίσθητα "
+                    "αρχεία και κοινοποίηση σε έμπιστα άτομα. Συνέχεια;")):
+                    return
+                target=filedialog.asksaveasfilename(
+                    title="DedSec Transfer",
+                    defaultextension=".zip",filetypes=[("ZIP archive","*.zip")])
+                if target:
+                    source_copy=list(sources)
+                    worker(lambda:dedsec_transfer.export_archive(source_copy,Path(target)))
+            self.button("Export ZIP (user approved)","Εξαγωγή ZIP με συναίνεση",export)
+            def restore():
+                archive=filedialog.askopenfilename(
+                    title="Import DedSec ZIP",filetypes=[("ZIP archive","*.zip")])
+                if not archive:return
+                folder=filedialog.askdirectory(title="Choose destination folder")
+                if not folder:return
+                if not messagebox.askyesno("DedSec Transfer",self.t(
+                    "Restore selected ZIP to the chosen directory? Existing files "
+                    "will never be overwritten. No programs will be installed.",
+                    "Επαναφορά ZIP στον επιλεγμένο φάκελο; Δεν θα αντικατασταθούν "
+                    "υπάρχοντα αρχεία ή εγκατασταθούν προγράμματα.")):
+                    return
+                worker(lambda:dedsec_transfer.import_archive(
+                    Path(archive),Path(folder)))
+            self.button("Import ZIP into chosen folder",
+                        "Επαναφορά ZIP σε επιλεγμένο φάκελο",restore)
+            def inventory_only():
+                worker(dedsec_transfer.inventory)
+            self.button("View local installed-app inventory",
+                        "Λίστα εγκατεστημένων εφαρμογών",inventory_only)
 
         def close(self):
             if self.process and self.process.poll() is None:
