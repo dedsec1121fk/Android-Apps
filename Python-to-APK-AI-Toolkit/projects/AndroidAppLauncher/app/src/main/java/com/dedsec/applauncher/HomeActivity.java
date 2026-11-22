@@ -104,7 +104,7 @@ public final class HomeActivity extends Activity {
     private float lastEmptyX=0f,lastEmptyY=0f;
     private float gesturePinchStart=0f,gestureTwoFingerY=0f;
     private boolean multiGestureTriggered=false;
-    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, compactHome, freeLayout;
+    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283;
     private String pendingIconPkg;
     private boolean notificationDots, dotReceiverRegistered=false;
@@ -177,6 +177,7 @@ public final class HomeActivity extends Activity {
         dockPage=Math.max(0,config.getInt("dock_page",0));
         dockIconSize=clamp(config.getInt("dock_icon_size",42),28,56);
         dockVisible=config.getBoolean("show_dock",true);
+        drawerButtonVisible=config.getBoolean("show_drawer_button",true);
         compactHome=config.getBoolean("compact_home",false);
         freeLayout=config.getBoolean("free_layout",false);
         drawerSort=clamp(config.getInt("drawer_sort",0),0,3);
@@ -308,6 +309,14 @@ public final class HomeActivity extends Activity {
         root.addView(clock,new LinearLayout.LayoutParams(-1,dp(compactHome?49:61)));
         clockView=clock;
         clockView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
+        clock.setOnLongClickListener(v->{
+            clockVisible=false;
+            config.edit().putBoolean("show_clock",false).apply();
+            if(clockView!=null)clockView.setVisibility(View.GONE);
+            if(dateView!=null)dateView.setVisibility(View.GONE);
+            Toast.makeText(this,R.string.clock_hidden_tip,Toast.LENGTH_SHORT).show();
+            return true;
+        });
         TextClock date=new TextClock(this);
         date.setFormat24Hour("EEEE, d MMMM");
         date.setFormat12Hour("EEEE, d MMMM");
@@ -316,6 +325,7 @@ public final class HomeActivity extends Activity {
         root.addView(date,new LinearLayout.LayoutParams(-1,dp(compactHome?26:31)));
         dateView=date;
         dateView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
+        date.setOnLongClickListener(v->clock.performLongClick());
 
         LinearLayout quick=new LinearLayout(this);
         quick.setGravity(Gravity.CENTER_VERTICAL);
@@ -340,6 +350,8 @@ public final class HomeActivity extends Activity {
         opt.leftMargin=dp(5);
         quick.addView(options,opt);
         root.addView(quick);
+        quick.setVisibility(config.getBoolean("show_quick_controls",true)?
+            View.VISIBLE:View.GONE);
 
         widgetStrip=new HorizontalScrollView(this);
         widgetStrip.setHorizontalScrollBarEnabled(false);
@@ -766,7 +778,7 @@ public final class HomeActivity extends Activity {
         left.setEnabled(dockPage>0);
         left.setAlpha(dockPage>0?1f:0.20f);
         left.setOnClickListener(v->{dockPage--;config.edit().putInt("dock_page",dockPage).apply();renderDock();});
-        dockContent.addView(left,new LinearLayout.LayoutParams(dp(25),dp(50)));
+        if(pages>1)dockContent.addView(left,new LinearLayout.LayoutParams(dp(25),dp(50)));
         for(int side=0;side<2;side++){
             LinearLayout panel=new LinearLayout(this);panel.setGravity(Gravity.CENTER);
             for(int n=0;n<2;n++){
@@ -776,7 +788,7 @@ public final class HomeActivity extends Activity {
                 else panel.addView(new View(this),new LinearLayout.LayoutParams(0,dp(54),1));
             }
             dockContent.addView(panel,new LinearLayout.LayoutParams(0,dp(56),1));
-            if(side==0){
+            if(side==0 && drawerButtonVisible){
                 Button drawerButton=button("☷");
                 drawerButton.setTextSize(27);
                 drawerButton.setContentDescription(getString(R.string.open_drawer));
@@ -796,7 +808,7 @@ public final class HomeActivity extends Activity {
         right.setEnabled(dockPage+1<pages);
         right.setAlpha(dockPage+1<pages?1f:0.20f);
         right.setOnClickListener(v->{dockPage++;config.edit().putInt("dock_page",dockPage).apply();renderDock();});
-        dockContent.addView(right,new LinearLayout.LayoutParams(dp(25),dp(50)));
+        if(pages>1)dockContent.addView(right,new LinearLayout.LayoutParams(dp(25),dp(50)));
     }
 
     private void refreshApps(){
@@ -1915,19 +1927,37 @@ public final class HomeActivity extends Activity {
             action->config.edit().putInt(key,action).commit());
     }
 
+    private LinearLayout newSettingsSection(){
+        LinearLayout section=new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setPadding(dp(18),dp(12),dp(18),dp(20));
+        section.setBackgroundColor(backgroundColor);
+        return section;
+    }
+
+    private static void transferSettings(LinearLayout staging,LinearLayout target){
+        while(staging.getChildCount()>0){
+            View control=staging.getChildAt(0);
+            staging.removeViewAt(0);
+            target.addView(control);
+        }
+    }
+
     private void showSettings(){
         if(settingsDialog!=null && settingsDialog.isShowing())settingsDialog.dismiss();
         ScrollView scroller=new ScrollView(this);
-        final TextView appearanceAnchor=text(getString(R.string.appearance_section),18,true);
-        final TextView layoutAnchor=text(getString(R.string.layout_mode),18,true);
-        final TextView widgetAnchor=text(getString(R.string.settings_jump_widgets),18,true);
-        final TextView wallpaperAnchor=text(getString(R.string.wallpapers),18,true);
-        final TextView backupAnchor=text(getString(R.string.layout_backup),18,true);
-        LinearLayout body=new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(18),dp(14),dp(18),dp(14));
-        body.setBackgroundColor(backgroundColor);
-        body.addView(text(getString(R.string.launcher_settings),23,true));
+        LinearLayout body=newSettingsSection();
+        LinearLayout homeSection=newSettingsSection();
+        LinearLayout drawerSection=newSettingsSection();
+        LinearLayout dockSection=newSettingsSection();
+        LinearLayout folderSection=newSettingsSection();
+        LinearLayout searchSection=newSettingsSection();
+        LinearLayout lookSection=newSettingsSection();
+        LinearLayout gesturesSection=newSettingsSection();
+        LinearLayout notificationSection=newSettingsSection();
+        LinearLayout wallpaperSection=newSettingsSection();
+        LinearLayout backupSection=newSettingsSection();
+        LinearLayout systemSection=newSettingsSection();
         body.addView(text(getString(R.string.default_home_section),18,true));
         defaultHomeStatus=text(getString(defaultHomeActive()?
             R.string.default_status_on:R.string.default_status_off),14,false);
@@ -1939,7 +1969,7 @@ public final class HomeActivity extends Activity {
         Button systemHome=button(getString(R.string.open_home_settings));
         systemHome.setOnClickListener(v->startHomeSettings());
         body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
-        body.addView(appearanceAnchor);
+        transferSettings(body,systemSection);
         addChoice(body,R.string.appearance_theme,
             LauncherPersonalization.themes(this),themeMode,
             selected->{
@@ -1960,6 +1990,7 @@ public final class HomeActivity extends Activity {
                 settingsDialog=null;
                 recreate();
             },true);
+        transferSettings(body,lookSection);
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
             notificationDots=enabled;
             config.edit().putBoolean("show_notification_dots",enabled).apply();
@@ -1979,6 +2010,7 @@ public final class HomeActivity extends Activity {
                 config.edit().putInt("badge_style",style).apply();
                 showHomeApps();renderDock();
             });
+        transferSettings(body,notificationSection);
         Button iconPacks=button(getString(R.string.choose_icon_pack));
         iconPacks.setOnClickListener(v->selectIconPack());
         body.addView(iconPacks,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -1989,13 +2021,15 @@ public final class HomeActivity extends Activity {
                 if(drawer!=null && drawer.isShowing())drawer.dismiss();
             });
         body.addView(text(getString(R.string.auto_theme_app_icons_note),12,false));
-        // Display controls are first; update diagnostics appear at the bottom.
+        transferSettings(body,lookSection);
+        // Home presentation controls remain together instead of a long mixed dialog.
         slider(body,R.string.icon_size,32,76,iconSize,v->{
             iconSize=v;config.edit().putInt("icon_size",v).apply();showHomeApps();
         });
         slider(body,R.string.grid_gap,2,16,gridGap,v->{
             gridGap=v;config.edit().putInt("grid_gap",v).apply();showHomeApps();
         });
+        transferSettings(body,homeSection);
         slider(body,R.string.wallpaper_dimming,0,85,wallpaperDim,v->{
             wallpaperDim=v;config.edit().putInt("wallpaper_dim",v).apply();
             updateWallpaperDim();
@@ -2004,6 +2038,7 @@ public final class HomeActivity extends Activity {
             labelTint=v;config.edit().putInt("label_tint",v).apply();
             showHomeApps();
         });
+        transferSettings(body,lookSection);
         slider(body,R.string.text_size,10,20,labelSize,v->{
             labelSize=v;config.edit().putInt("text",v).apply();showHomeApps();
         });
@@ -2026,6 +2061,12 @@ public final class HomeActivity extends Activity {
             if(clockView!=null)clockView.setVisibility(on?View.VISIBLE:View.GONE);
             if(dateView!=null)dateView.setVisibility(on?View.VISIBLE:View.GONE);
         });
+        toggle(body,R.string.show_quick_controls,
+            config.getBoolean("show_quick_controls",true),on->{
+                config.edit().putBoolean("show_quick_controls",on).apply();
+                buildHome();showHomeApps();
+            });
+        transferSettings(body,homeSection);
         toggle(body,R.string.show_search,searchVisible,on->{
             searchVisible=on;config.edit().putBoolean("show_search",on).apply();
             if(search!=null){
@@ -2033,7 +2074,7 @@ public final class HomeActivity extends Activity {
                 search.setVisibility(on?View.VISIBLE:View.GONE);
             }
         });
-        body.addView(layoutAnchor);
+        transferSettings(body,searchSection);
         slider(body,R.string.dock_icon_size,28,56,dockIconSize,v->{
             dockIconSize=v;
             config.edit().putInt("dock_icon_size",v).apply();
@@ -2045,6 +2086,7 @@ public final class HomeActivity extends Activity {
         Button orderDock=button(getString(R.string.reorder_dock));
         orderDock.setOnClickListener(v->LauncherAdvanced.reorderDock(this,this::renderDock));
         body.addView(orderDock,new LinearLayout.LayoutParams(-1,dp(48)));
+        transferSettings(body,dockSection);
         Button drawerGroups=button(getString(R.string.manage_drawer_groups));
         drawerGroups.setOnClickListener(v->LauncherAdvanced.manageGroups(this,installed,()->{
             if(drawer!=null && drawer.isShowing())drawer.dismiss();
@@ -2063,7 +2105,7 @@ public final class HomeActivity extends Activity {
         slider(body,R.string.drawer_sort,0,3,drawerSort,v->{
             drawerSort=v;config.edit().putInt("drawer_sort",v).apply();
         });
-        body.addView(text(getString(R.string.gestures_heading),18,true));
+        transferSettings(body,drawerSection);
         addGestureSetting(body,R.string.gesture_up,"gesture_up",
             LauncherPersonalization.DRAWER);
         addGestureSetting(body,R.string.gesture_down,"gesture_down",
@@ -2078,10 +2120,17 @@ public final class HomeActivity extends Activity {
         addGestureSetting(body,R.string.gesture_two_finger_down,
             "gesture_two_finger_down",LauncherPersonalization.NONE);
         body.addView(text(getString(R.string.gesture_permission_note),12,false));
+        transferSettings(body,gesturesSection);
         toggle(body,R.string.show_dock,dockVisible,on->{
             dockVisible=on;config.edit().putBoolean("show_dock",on).apply();
             if(dockView!=null)dockView.setVisibility(on?View.VISIBLE:View.GONE);
         });
+        toggle(body,R.string.show_drawer_button,drawerButtonVisible,on->{
+            drawerButtonVisible=on;
+            config.edit().putBoolean("show_drawer_button",on).apply();
+            renderDock();
+        });
+        transferSettings(body,dockSection);
         body.addView(text(getString(R.string.free_workspace_note),12,false));
         toggle(body,R.string.free_workspace,freeLayout,on->{
             freeLayout=on;
@@ -2118,7 +2167,7 @@ public final class HomeActivity extends Activity {
             buildHome();
             showHomeApps();
         });
-        body.addView(widgetAnchor);
+        transferSettings(body,homeSection);
         slider(body,R.string.widget_corner_radius,0,28,widgetCornerRadius,value->{
             widgetCornerRadius=value;
             config.edit().putInt("widget_corner_radius",value).apply();
@@ -2139,15 +2188,18 @@ public final class HomeActivity extends Activity {
         Button reorder=button(getString(R.string.reorder_favorites));
         reorder.setOnClickListener(v->showFavoritesOrder());
         body.addView(reorder,new LinearLayout.LayoutParams(-1,dp(48)));
+        transferSettings(body,homeSection);
         Button folders=button(getString(R.string.home_folders));
         folders.setOnClickListener(v->LauncherFolders.manage(this,installed,this::showHomeApps));
         body.addView(folders,new LinearLayout.LayoutParams(-1,dp(48)));
+        transferSettings(body,folderSection);
         Button builtIn=button(getString(R.string.catalog));
         builtIn.setOnClickListener(v->showCatalog());
         body.addView(builtIn,new LinearLayout.LayoutParams(-1,dp(48)));
         Button inspector=button(getString(R.string.inspector));
         inspector.setOnClickListener(v->startActivity(new Intent(this,MainActivity.class)));
         body.addView(inspector,new LinearLayout.LayoutParams(-1,dp(48)));
+        transferSettings(body,systemSection);
         Button mode=button(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
         mode.setOnClickListener(v->{
             drawerMode=!drawerMode;config.edit().putBoolean("drawer",drawerMode).apply();
@@ -2155,17 +2207,18 @@ public final class HomeActivity extends Activity {
             showHomeApps();
         });
         body.addView(mode,new LinearLayout.LayoutParams(-1,dp(51)));
+        transferSettings(body,homeSection);
         Button hiddenApps=button(getString(R.string.manage_hidden_apps));
         hiddenApps.setOnClickListener(v->manageHiddenApps());
         body.addView(hiddenApps,new LinearLayout.LayoutParams(-1,dp(49)));
-
-        body.addView(wallpaperAnchor);
+        transferSettings(body,drawerSection);
         Button dark=button(getString(R.string.wallpaper_dark));
         dark.setOnClickListener(v->applyWallpaper(0));
         body.addView(dark,new LinearLayout.LayoutParams(-1,dp(48)));
         Button light=button(getString(R.string.wallpaper_light));
         light.setOnClickListener(v->applyWallpaper(1));
         body.addView(light,new LinearLayout.LayoutParams(-1,dp(48)));
+        transferSettings(body,wallpaperSection);
 
         Button language=button(getString(R.string.language));
         language.setOnClickListener(v->{
@@ -2174,7 +2227,7 @@ public final class HomeActivity extends Activity {
             recreate();
         });
         body.addView(language,new LinearLayout.LayoutParams(-1,dp(48)));
-        body.addView(backupAnchor);
+        transferSettings(body,systemSection);
         TextView backupNote=text(getString(R.string.layout_backup_note),12,false);
         backupNote.setTextColor(hintTextColor);
         body.addView(backupNote);
@@ -2185,40 +2238,92 @@ public final class HomeActivity extends Activity {
         importLayout.setOnClickListener(v->LauncherLayoutTransfer.importBackup(this));
         body.addView(importLayout,new LinearLayout.LayoutParams(-1,dp(48)));
         addUpdateSettings(body);
+        transferSettings(body,backupSection);
         body.addView(text(getString(R.string.privacy_note),12,false));
-        body.setFocusableInTouchMode(true);
-        body.requestFocus();
-        scroller.addView(body);
+        transferSettings(body,systemSection);
+
+        // Nova-style primary navigation, with independently scrolling pages.
+        // Never cram every setting into one dialog or place buttons over lists.
+        final LinearLayout[] sections={
+            homeSection,drawerSection,dockSection,folderSection,searchSection,
+            lookSection,gesturesSection,notificationSection,wallpaperSection,
+            backupSection,systemSection
+        };
+        final int[] labels={
+            R.string.settings_nav_home,R.string.settings_nav_drawer,
+            R.string.settings_nav_dock,R.string.settings_nav_folders,
+            R.string.settings_nav_search,R.string.settings_nav_look,
+            R.string.settings_nav_gestures,R.string.settings_nav_notifications,
+            R.string.settings_nav_wallpapers,R.string.settings_nav_backup,
+            R.string.settings_nav_system
+        };
+        final int[] subtitles={
+            R.string.settings_desc_home,R.string.settings_desc_drawer,
+            R.string.settings_desc_dock,R.string.settings_desc_folders,
+            R.string.settings_desc_search,R.string.settings_desc_look,
+            R.string.settings_desc_gestures,R.string.settings_desc_notifications,
+            R.string.settings_desc_wallpapers,R.string.settings_desc_backup,
+            R.string.settings_desc_system
+        };
+        LinearLayout menu=newSettingsSection();
+        menu.addView(text(getString(R.string.launcher_settings),23,true));
+        for(int i=0;i<sections.length;i++){
+            final int destination=i;
+            LinearLayout row=new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(16),dp(13),dp(12),dp(13));
+            GradientDrawable background=new GradientDrawable();
+            background.setColor(lightTheme?0xFFF1EDF7:0xFF191422);
+            background.setCornerRadius(dp(12));
+            background.setStroke(dp(1),lightTheme?0xFFD8C7EA:0xFF45335A);
+            row.setBackground(background);
+            TextView label=text(getString(labels[i]),17,true);
+            TextView description=text(getString(subtitles[i]),12,false);
+            description.setTextColor(hintTextColor);
+            row.addView(label);
+            row.addView(description);
+            LinearLayout.LayoutParams card=new LinearLayout.LayoutParams(-1,-2);
+            card.bottomMargin=dp(8);
+            menu.addView(row,card);
+            row.setContentDescription(getString(labels[i])+". "+getString(subtitles[i]));
+            row.setOnClickListener(v->{
+                scroller.removeAllViews();
+                scroller.addView(sections[destination]);
+                settingsTitle.setText(labels[destination]);
+                settingsBack.setVisibility(View.VISIBLE);
+                scroller.scrollTo(0,0);
+            });
+        }
         LinearLayout wrapper=new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setBackgroundColor(backgroundColor);
-        HorizontalScrollView quickLinks=new HorizontalScrollView(this);
-        quickLinks.setHorizontalScrollBarEnabled(false);
-        LinearLayout links=new LinearLayout(this);
-        links.setGravity(Gravity.CENTER_VERTICAL);
-        int[] names={R.string.settings_jump_home,R.string.settings_jump_widgets,
-            R.string.settings_jump_appearance,R.string.settings_jump_dock,
-            R.string.settings_jump_wallpaper,R.string.settings_jump_backup};
-        View[] destinations={null,widgetAnchor,appearanceAnchor,layoutAnchor,wallpaperAnchor,backupAnchor};
-        for(int index=0;index<names.length;index++){
-            final View section=destinations[index];
-            Button shortcut=button(getString(names[index]));
-            shortcut.setTextSize(12);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(126),dp(48));
-            params.leftMargin=dp(4);
-            links.addView(shortcut,params);
-            shortcut.setOnClickListener(v->scroller.post(()->{
-                int top=section==null?0:section.getTop();
-                // Deterministic jumps: animated scrolls could leave settings at
-                // an intermediate section when another control was tapped.
-                scroller.scrollTo(0,Math.max(0,top));
-            }));
-        }
-        quickLinks.addView(links);
-        wrapper.addView(quickLinks,new LinearLayout.LayoutParams(-1,dp(53)));
+        LinearLayout bar=new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        Button settingsBack=button("‹");
+        settingsBack.setTextSize(25);
+        settingsBack.setContentDescription(getString(R.string.settings_nav_back));
+        settingsBack.setVisibility(View.GONE);
+        TextView settingsTitle=text(getString(R.string.launcher_settings),19,true);
+        Button settingsClose=button("×");
+        settingsClose.setTextSize(23);
+        settingsClose.setContentDescription(getString(R.string.close));
+        bar.addView(settingsBack,new LinearLayout.LayoutParams(dp(52),dp(52)));
+        bar.addView(settingsTitle,new LinearLayout.LayoutParams(0,dp(52),1));
+        bar.addView(settingsClose,new LinearLayout.LayoutParams(dp(52),dp(52)));
+        wrapper.addView(bar);
+        scroller.setFillViewport(true);
+        scroller.addView(menu);
         wrapper.addView(scroller,new LinearLayout.LayoutParams(-1,0,1));
+        settingsBack.setOnClickListener(v->{
+            scroller.removeAllViews();
+            scroller.addView(menu);
+            settingsTitle.setText(R.string.launcher_settings);
+            settingsBack.setVisibility(View.GONE);
+            scroller.scrollTo(0,0);
+        });
         final AlertDialog currentSettings=new AlertDialog.Builder(this)
-            .setView(wrapper).setPositiveButton(R.string.close,null).create();
+            .setView(wrapper).create();
+        settingsClose.setOnClickListener(v->currentSettings.dismiss());
         settingsDialog=currentSettings;
         currentSettings.setOnDismissListener(d->{
             if(settingsDialog==currentSettings){
@@ -2227,6 +2332,12 @@ public final class HomeActivity extends Activity {
             }
         });
         currentSettings.show();
+        if(currentSettings.getWindow()!=null){
+            currentSettings.getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(backgroundColor));
+            currentSettings.getWindow().setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);
+        }
         scroller.post(()->scroller.scrollTo(0,0));
     }
 
