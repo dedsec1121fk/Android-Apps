@@ -1,8 +1,17 @@
 # DedSec Launcher — Source Integration Acceptance Tests / Έλεγχοι αποδοχής
 
-**Release candidate:** 3.3.5 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
+**Release candidate:** 3.3.8 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
 
-## Launcher 3.3.5 — 22 November 2026 (current TEST source candidate)
+## Launcher 3.3.8 — 22 November 2026 (current TEST source candidate)
+
+- FK: local Greek/English natural-language intent classifier with 23 isolated no-network assertions; in-app conversation history and quick shortcuts, plus opt-in API model choices. Prompted microphone permission, online use with user key and lack of full local LLM are unchanged boundaries.
+- Launcher: six folder icon colors, three shapes, app count previews and layout-JSON round trip. FK and Transfer are reachable from the System settings category.
+- Standalone APKs do not inherit Launcher changes. Audit their own release assets/metadata and separately run original tool emulator smoke checks. Do not represent a Launcher build as an all-APK update.
+- **Acceptance:** pass exact-version 3.3.8 build (including FK classifier tests), Android 8 and 16 focused Launcher tests and real phone verification before general release.
+
+---
+
+## Launcher 3.3.5 — 22 November 2026 (previous TEST source candidate)
 
 - Fixed user's screenshot findings: generated icons are now monochrome artwork, not simply framed original full-color squares. The 24 procedural styles use the same in-memory silhouette generator.
 - Replaced one large settings dialog with independent category screens inspired by the order in Nova Launcher; all controls remain DedSec original UI.
