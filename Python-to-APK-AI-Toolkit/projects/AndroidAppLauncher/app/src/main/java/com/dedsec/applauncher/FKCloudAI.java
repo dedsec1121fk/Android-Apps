@@ -32,6 +32,10 @@ final class FKCloudAI {
     private static final String ALIAS="dedsec_fk_ai_aes_v1";
     private static final String ENDPOINT="https://api.openai.com/v1/responses";
     private static final int MAX_REPLY_BYTES=128*1024;
+    static final String MODEL_ECONOMY="gpt-4.1-mini";
+    static final String MODEL_BALANCED="gpt-6.2-sol";
+    static final String MODEL_SMART="gpt-6.2-astra";
+    static final String[] MODELS={MODEL_ECONOMY,MODEL_BALANCED,MODEL_SMART};
     private final Context app;
     private final ArrayDeque<String[]> exchanges=new ArrayDeque<>();
     private boolean inFlight=false;
@@ -41,6 +45,20 @@ final class FKCloudAI {
 
     boolean configured(){return app.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
         .contains("secret");}
+    String model(){
+        String saved=app.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+            .getString("model",MODEL_ECONOMY);
+        for(String allowed:MODELS)if(allowed.equals(saved))return saved;
+        return MODEL_ECONOMY;
+    }
+    void setModel(String requested){
+        boolean valid=false;
+        for(String allowed:MODELS)if(allowed.equals(requested))valid=true;
+        if(!valid)throw new IllegalArgumentException("Unsupported FK AI model");
+        app.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+            .edit().putString("model",requested).apply();
+        resetConversation();
+    }
 
     private SecretKey key() throws Exception {
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");
@@ -108,9 +126,14 @@ final class FKCloudAI {
             String answer=null,error=null;
             try {
                 JSONObject body=new JSONObject();
-                body.put("model","gpt-4.1-mini");
+                String selected=model();
+                body.put("model",selected);
                 body.put("store",false);
-                body.put("max_output_tokens",500);
+                body.put("max_output_tokens",selected.equals(MODEL_ECONOMY)?700:1800);
+                if(!selected.equals(MODEL_ECONOMY)){
+                    body.put("reasoning",new JSONObject().put("effort",
+                        selected.equals(MODEL_SMART)?"medium":"low"));
+                }
                 body.put("instructions",greek?
                     "Είσαι ο FK, βοηθός του DedSec Launcher. Απάντησε φιλικά, ακριβώς και σύντομα στα Ελληνικά. "+
                     "Μπορείς να συζητάς αλλά δεν μπορείς να εκτελείς ενέργειες στο τηλέφωνο. "+
