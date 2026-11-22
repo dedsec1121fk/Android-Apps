@@ -51,6 +51,9 @@ final class LauncherLayoutTransfer {
                 j.put("wallpaper",bounded(p.getInt("wallpaper",0),0,1,"wallpaper"));
                 j.put("drawer",p.getBoolean("drawer",true));
                 j.put("drawer_columns",bounded(p.getInt("drawer_columns",4),3,7,"drawer columns"));
+                j.put("drawer_icon_size",bounded(p.getInt("drawer_icon_size",54),32,76,"drawer icon size"));
+                j.put("drawer_label_size",bounded(p.getInt("drawer_label_size",12),10,20,"drawer label size"));
+                j.put("drawer_labels",p.getBoolean("drawer_labels",true));
                 j.put("show_dock",p.getBoolean("show_dock",true));
                 j.put("show_drawer_button",p.getBoolean("show_drawer_button",true));
                 j.put("show_quick_controls",p.getBoolean("show_quick_controls",true));
@@ -126,6 +129,9 @@ final class LauncherLayoutTransfer {
                 int wall=bounded(j.getInt("wallpaper"),0,1,"wallpaper");
                 boolean drawer=j.getBoolean("drawer");
                 int drawerColumns=bounded(j.optInt("drawer_columns",columns),3,7,"drawer columns");
+                int drawerIconSize=bounded(j.optInt("drawer_icon_size",54),32,76,"drawer icon size");
+                int drawerLabelSize=bounded(j.optInt("drawer_label_size",12),10,20,"drawer label size");
+                boolean drawerLabels=j.optBoolean("drawer_labels",true);
                 boolean showDock=j.optBoolean("show_dock",true);
                 boolean showDrawerButton=j.optBoolean("show_drawer_button",true);
                 boolean showQuickControls=j.optBoolean("show_quick_controls",true);
@@ -181,7 +187,11 @@ final class LauncherLayoutTransfer {
                     .putInt("drawer_scroll_mode",drawerScrollMode)
                     .putString("dock_apps",dockApps).putInt("dock_icon_size",dockIcons)
                     .putString("drawer_groups",drawerGroups)
-                    .putInt("drawer_columns",drawerColumns).putBoolean("show_dock",showDock)
+                    .putInt("drawer_columns",drawerColumns)
+                    .putInt("drawer_icon_size",drawerIconSize)
+                    .putInt("drawer_label_size",drawerLabelSize)
+                    .putBoolean("drawer_labels",drawerLabels)
+                    .putBoolean("show_dock",showDock)
                     .putBoolean("show_drawer_button",showDrawerButton)
                     .putBoolean("show_quick_controls",showQuickControls)
                     .putBoolean("compact_home",compactHome)
