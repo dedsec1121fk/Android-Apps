@@ -35,7 +35,7 @@ class TransferTests(unittest.TestCase):
             restored=root/"new-computer"
             result=transfer.import_archive(archive,restored)
             self.assertEqual(result["restored_files"],3)
-            self.assertEqual((restored/"files"/"001-source"/"notes.txt").read_text(), "αρχείο")
+            self.assertEqual((restored/"files"/"001-source"/"notes.txt").read_text(encoding="utf-8"), "αρχείο")
             self.assertEqual((restored/"files"/"001-source"/"sub"/"memo.txt").read_text(),"hello")
             with self.assertRaises((ValueError,FileExistsError)):
                 transfer.import_archive(archive,restored)
