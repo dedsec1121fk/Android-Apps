@@ -1,0 +1,55 @@
+# DedSec Android Suite — device and feature acceptance matrix
+
+**Scope:** Launcher (Android-only) and independent APKs. All changes are on `main`. TEST website only. Nothing in this checklist authorizes release to the production website.
+
+This is a **test plan**, not a claim that the suite works perfectly on every Android device. Android/OEM/CPU/permission differences are real. Record a failure even when the app starts. Keep the exact commit SHA, APK SHA-256, OS API, CPU ABI, model, RAM, permissions and run link with every result.
+
+## Android environment matrix
+
+| Platform | What must be checked | Automated evidence |
+|---|---|---|
+| Android 8 / API 26, x86_64 emulator | Compile, install, launch, basic integrated behavior, standalone APKs, restored settings | Native feature workflow and dedicated standalone smoke workflows |
+| Android 16 / API 36, x86_64 emulator | Target-SDK permissions, HOME role, startup, fonts, drawer, UI/theme, integrated behavior | Same workflows, selected API 36 |
+| Android 8+ ARM32 handset | Install armeabi-v7a launcher APK, low RAM, native libraries, phone camera/SMS/Wi-Fi and battery management | **Physical-device acceptance still required** |
+| Android 8+ ARM64 handset | Install arm64-v8a, original app functionality, biometric/permission prompts, prolonged launch and memory test | **Physical-device acceptance still required** |
+| Samsung One UI and other OEM skins | HOME gesture navigation, Recents system behavior, app killing/background services, battery optimization | **Physical-device acceptance still required** |
+| No network / weak network | Offline website and survival, no blocking on first launch, recoverable service errors | Partial emulator coverage only |
+
+## Feature-by-feature acceptance
+
+Legend: **Automated** means a specific existing executable smoke/QA test is available; it does not mean all runtime behavior has passed. **Hardware** means a real handset or consenting test account/network is required.
+
+| APK or launcher module | Required real behavior to verify | Type |
+|---|---|---|
+| DedSec Launcher | Set/default HOME, installed *external* apps in drawer/home/dock, user-chosen icon override, 24 offline styles, installed third-party icon-pack res/xml mapping, launcher Activity component resolution, saved layout, settings/gestures/wallpaper, widget placement and OS notifications | Automated UI subset; Hardware for OEM behavior |
+| DedSec's Network | DNS/TLS/IP diagnostics produce actual output, offline errors, copy/export, runtime permissions | Automated diagnostic subset; Hardware |
+| ButSystem | Auth/Creator approval, LAN server, upload/download, private chat/groups, local storage, backup, signed upgrade, permissions, biometric prompts, tunnel stop, optionally Cloudflare/Tor with test accounts | Automated HTTP integration subset; Hardware/network/cloud tests |
+| Connections | Trusted-LAN server starts, peer/access controls, permissions, transfer, export, response/error handling | Automated local service subset; Hardware/network |
+| Dead Man's Switch | Main UI and GitHub device flow; startup, persistence, camera/mic/location, notifications/SMS dispatch and real background behavior with **consenting test recipient** | Automated UI subset; Hardware for emergency path |
+| DedSec's Server | LAN server starts, authentication/access restrictions, files, network errors and persistence | Automated local service subset; Hardware |
+| Devices Finder | Consent-bound discovery on a controlled owned LAN, stop/cancel, accurate IP/hostnames, export and permission rejection | Automated UI subset; Hardware/network |
+| Digital Footprint Finder | Passive queries on authorized test domains/accounts; result handling, rate limits, redaction and export | Automated UI subset; Test accounts/network |
+| Simple Websites Creator | Create/edit/save/reopen a project, live preview, HTML export, rotate/restoring state and verifying exported file separately | Automated UI subset; Hardware/SAF |
+| Offline DedSec Project Website | All included EN/GR pages open without network, links and in-page search work | Automated offline load subset |
+| Offline Survival Project | Original command center starts and offline content is available; local storage and navigation | Automated offline load subset |
+| Ghost-Mode | Displays *actual* verifiable state when Android exposes it; requests voluntary Accessibility; guides user through restricted camera/mic/location/airplane toggles | Automated UI subset; Hardware |
+| Phone Specs | Actual CPU architecture, RAM, patch level, screen, battery and storage; no identifiers or unnecessary permission | Automated report subset; Hardware cross-check |
+
+### Explicit platform restrictions
+
+- Android third-party HOME apps cannot replace the OS's protected system Recents/OEM navigation features on all devices.
+- Camera, microphone, location and airplane mode may require user interaction in Android system UI; Accessibility alone cannot promise a device-wide kill switch. Ghost-Mode must not claim to have done what Android forbids.
+- ButSystem's original Cloudflare tunnel native binary has not been validated for **ARM32**; do not claim equal ARM32 support for that feature merely because the launcher APK has an armeabi-v7a build.
+- Built-in icon-frame styles decorate any launchable external application; independently installed third-party icon packs only replace applications for which the pack includes matching drawable mappings. Work profile apps and custom launcher activity aliases need separate acceptance; icon masks/animated clocks/dynamic calendars are not implied.
+- The Windows/Linux suite is distinct from Android's launcher and permissions; do not claim full mobile functionality on desktop.
+
+### Before opening permanent TEST downloads
+
+1. Confirm the exact launcher APK version, architecture, signing certificate, SHA-256 and successful build on `main`.
+2. Require Android 8 **and** Android 16 feature suites plus independent external-app icon-pack fixtures to pass on the **exact APK**.
+3. Confirm separately signed standalone APKs install, start and function on Android 8 and 16; record any scope untested (e.g. physical sensors).
+4. Obtain explicit physical-device verification for critical privacy or emergency functions before describing them as reliable.
+5. Distribute only to the TEST website and verify that links point to the exact tested artifact. Never remove or silently replace existing user APKs and never alter production.
+6. If signing keys differ, do not claim in-place upgrade continuity. Require a backup first.
+
+**Important:** No emulator result proves a guaranteed emergency notification or identical operation on every Android phone.
