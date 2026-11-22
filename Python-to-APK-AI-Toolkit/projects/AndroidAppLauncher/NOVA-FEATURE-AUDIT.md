@@ -13,7 +13,7 @@ This is a feature-parity audit, not an endorsement or use of Nova source code, i
 | Favorites, folders, shortcuts | Favorites, home folders, launcher shortcuts context menu | Implemented |
 | Dock | User-chosen shortcuts, multiple dock pages, centered drawer | Implemented |
 | Widgets | System AppWidgetHost picker, permission/configuration, corner radius; optional half-cell widget canvas with per-page position and size; legacy strip | Implemented in source; widget-canvas runtime QA pending |
-| Icon packs & individual icons | Original app icons, 24 original offline icon-frame styles, compatible installed appfilter.xml packs, per-app image override | Added in v3.3.0 source; Android 8/16 preference QA passed; not every third-party mask |
+| Icon packs & individual icons | Original app icons, 24 original offline icon-frame styles, compatible appfilter.xml packs with mapped external activities and iconback/iconupon/scale fallback, per-app image override | Added in v3.3.0 source; Android 8/16 preference QA passed; not every third-party mask |
 | Hide/rename apps | Hide/restore, custom labels and icon swipe-up shortcut | Implemented |
 | Drawer | Search, categories, custom tabs, folders, sort modes, vertical list or paged horizontal layout | Implemented |
 | Gestures | Swipes, double tap in empty workspace, pinch in/out, two-finger down and limited icon swipe action | Implemented; optional Accessibility for system actions |

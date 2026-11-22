@@ -8,6 +8,10 @@ import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.graphics.drawable.Drawable;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
@@ -70,6 +74,23 @@ final class LauncherIconPacks {
     private volatile Map<String,String> byComponent=Collections.emptyMap();
     private volatile Map<String,String> byPackage=Collections.emptyMap();
     private volatile Resources resources;
+    private volatile FallbackConfig fallback=FallbackConfig.NONE;
+
+    /** Standard ADW iconback/iconupon/scale fallback for apps without an explicit map. */
+    private static final class FallbackConfig {
+        static final FallbackConfig NONE=new FallbackConfig(null,null,0.78f);
+        String background, overlay;
+        float scale;
+        FallbackConfig(String back,String top,float factor){
+            background=back;overlay=top;scale=factor;
+        }
+        boolean available(){return background!=null || overlay!=null;}
+    }
+    private static final class FallbackBuilder {
+        String background,overlay;
+        float scale=0.78f;
+        FallbackConfig freeze(){return new FallbackConfig(background,overlay,scale);}
+    }
 
     LauncherIconPacks(Context context,String packageName,Runnable whenReady){
         pack=packageName==null?"":packageName;
@@ -82,11 +103,12 @@ final class LauncherIconPacks {
                 HashMap<String,String> components=new HashMap<>();
                 HashMap<String,String> packages=new HashMap<>();
                 boolean parsed=false;
+                FallbackBuilder options=new FallbackBuilder();
                 // Android icon-pack standard permits res/xml, res/raw and assets.
                 int xmlId=external.getIdentifier("appfilter","xml",pack);
                 if(xmlId!=0){
                     try(XmlResourceParser xml=external.getXml(xmlId)){
-                        read(xml,components,packages);
+                        read(xml,components,packages,options);
                         parsed=true;
                     }catch(Exception badXml){Log.w(TAG,"Invalid XML icon-pack map",badXml);}
                 }
@@ -94,25 +116,26 @@ final class LauncherIconPacks {
                     int rawId=external.getIdentifier("appfilter","raw",pack);
                     if(rawId!=0){
                         try(InputStream in=external.openRawResource(rawId)){
-                            readStream(in,components,packages);
+                            readStream(in,components,packages,options);
                             parsed=true;
                         }catch(Exception badRaw){Log.w(TAG,"Invalid raw icon-pack map",badRaw);}
                     }
                 }
                 if(!parsed){
                     try(InputStream in=external.getAssets().open("appfilter.xml")){
-                        readStream(in,components,packages);
+                        readStream(in,components,packages,options);
                         parsed=true;
                     }catch(java.io.IOException missingXml){
                         try(InputStream in=new GZIPInputStream(
                             external.getAssets().open("appfilter.xml.gz"))){
-                            readStream(in,components,packages);
+                            readStream(in,components,packages,options);
                             parsed=true;
                         }catch(Exception ignored){}
                     }
                 }
                 byComponent=Collections.unmodifiableMap(components);
                 byPackage=Collections.unmodifiableMap(packages);
+                fallback=options.freeze();
                 resources=external; // publish all parsed mappings before icons are requested
                 if(debuggable)Log.i(TAG,"PACK_READY "+pack+" mapped="+components.size());
             }catch(Exception unavailable){
@@ -124,10 +147,10 @@ final class LauncherIconPacks {
         },"dedsec-icon-pack-loader").start();
     }
     private static void readStream(InputStream in,Map<String,String> byComponent,
-            Map<String,String> byPackage) throws Exception{
+            Map<String,String> byPackage,FallbackBuilder options) throws Exception{
         XmlPullParser xml=Xml.newPullParser();
         xml.setInput(in,"UTF-8");
-        read(xml,byComponent,byPackage);
+        read(xml,byComponent,byPackage,options);
     }
     private static String parseComponent(String value){
         if(value==null || !value.startsWith("ComponentInfo{") || !value.endsWith("}"))
@@ -142,59 +165,127 @@ final class LauncherIconPacks {
         if(cls.startsWith("."))cls=pkg+cls;
         return pkg+"/"+cls;
     }
+    private static String validDrawable(String value){
+        if(value==null || !value.matches("[a-zA-Z0-9_]{1,180}"))return null;
+        return value;
+    }
     private static void read(XmlPullParser xml,Map<String,String> components,
-            Map<String,String> packages) throws Exception{
+            Map<String,String> packages,FallbackBuilder options) throws Exception{
         int mappings=0;
         int event=xml.getEventType();
         while(event!=XmlPullParser.END_DOCUMENT && mappings<MAX_ENTRIES){
-            if(event==XmlPullParser.START_TAG && "item".equalsIgnoreCase(xml.getName())){
-                String key=parseComponent(xml.getAttributeValue(null,"component"));
-                String drawable=xml.getAttributeValue(null,"drawable");
-                if(key!=null && drawable!=null && drawable.matches("[a-zA-Z0-9_]{1,180}")){
-                    components.putIfAbsent(key,drawable);
-                    packages.putIfAbsent(key.substring(0,key.indexOf('/')),drawable);
-                    mappings++;
+            if(event==XmlPullParser.START_TAG){
+                String tag=xml.getName().toLowerCase(java.util.Locale.ROOT);
+                if("item".equals(tag)){
+                    String key=parseComponent(xml.getAttributeValue(null,"component"));
+                    String drawable=validDrawable(xml.getAttributeValue(null,"drawable"));
+                    if(key!=null && drawable!=null){
+                        components.putIfAbsent(key,drawable);
+                        packages.putIfAbsent(key.substring(0,key.indexOf('/')),drawable);
+                        mappings++;
+                    }
+                }else if("iconback".equals(tag)){
+                    String drawable=validDrawable(xml.getAttributeValue(null,"img"));
+                    // Many popular packs use img1, img2 ... rather than img.
+                    for(int n=1;drawable==null && n<=16;n++)
+                        drawable=validDrawable(xml.getAttributeValue(null,"img"+n));
+                    if(drawable!=null)options.background=drawable;
+                }else if("iconupon".equals(tag)){
+                    String drawable=validDrawable(xml.getAttributeValue(null,"img"));
+                    if(drawable!=null)options.overlay=drawable;
+                }else if("scale".equals(tag)){
+                    try{
+                        float factor=Float.parseFloat(xml.getAttributeValue(null,"factor"));
+                        if(Float.isFinite(factor))
+                            options.scale=Math.max(0.45f,Math.min(1.0f,factor));
+                    }catch(Exception ignored){}
                 }
             }
             event=xml.next();
         }
     }
     static String normalizedComponentForTest(String value){return parseComponent(value);}
-    Drawable get(Context c,String packageName,String activityClass){
+    private Drawable packDrawable(Context context,Resources res,String drawable){
+        if(drawable==null)return null;
+        synchronized(icons){
+            Drawable.ConstantState state=icons.get(drawable);
+            if(state!=null)return state.newDrawable(res).mutate();
+            if(missing.contains(drawable))return null;
+        }
+        int id=res.getIdentifier(drawable,"drawable",pack);
+        if(id==0)id=res.getIdentifier(drawable,"mipmap",pack);
+        if(id==0){
+            synchronized(icons){if(missing.size()<256)missing.add(drawable);}
+            return null;
+        }
+        try{
+            Drawable image=res.getDrawable(id,context.getTheme());
+            if(image!=null){
+                Drawable.ConstantState state=image.getConstantState();
+                if(state!=null){
+                    synchronized(icons){icons.put(drawable,state);}
+                    return state.newDrawable(res).mutate();
+                }
+            }
+            return image;
+        }catch(Exception error){
+            Log.w(TAG,"Invalid icon drawable "+drawable,error);
+            return null;
+        }
+    }
+    private static final class FallbackDrawable extends Drawable {
+        private final Drawable original,background,overlay;
+        private final float scale;
+        FallbackDrawable(Drawable original,Drawable bg,Drawable overlay,float scale){
+            this.original=original;this.background=bg;this.overlay=overlay;this.scale=scale;
+        }
+        @Override public void draw(Canvas canvas){
+            Rect bounds=getBounds();
+            if(bounds.isEmpty())return;
+            if(background!=null){background.setBounds(bounds);background.draw(canvas);}
+            int inset=Math.round(Math.min(bounds.width(),bounds.height())*(1f-scale)*.5f);
+            original.setBounds(bounds.left+inset,bounds.top+inset,bounds.right-inset,
+                bounds.bottom-inset);
+            original.draw(canvas);
+            if(overlay!=null){overlay.setBounds(bounds);overlay.draw(canvas);}
+        }
+        @Override public void setAlpha(int value){
+            original.setAlpha(value);
+            if(background!=null)background.setAlpha(value);
+            if(overlay!=null)overlay.setAlpha(value);
+        }
+        @Override public void setColorFilter(ColorFilter f){original.setColorFilter(f);}
+        @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+        @Override public int getIntrinsicWidth(){return original.getIntrinsicWidth();}
+        @Override public int getIntrinsicHeight(){return original.getIntrinsicHeight();}
+    }
+    private Drawable fallback(Context context,Resources res,String packageName,Drawable original){
+        FallbackConfig config=fallback;
+        if(original==null || !config.available())return null;
+        Drawable back=packDrawable(context,res,config.background);
+        Drawable top=packDrawable(context,res,config.overlay);
+        if(back==null && top==null)return null;
+        Drawable.ConstantState originalState=original.getConstantState();
+        Drawable safe=originalState==null?original:originalState.newDrawable().mutate();
+        if(debuggable)Log.i(TAG,"EXTERNAL_FALLBACK "+packageName+" pack="+pack);
+        return new FallbackDrawable(safe,back,top,config.scale);
+    }
+    Drawable get(Context c,String packageName,String activityClass,Drawable original){
         Resources res=resources;
         if(res==null || packageName==null || packageName.startsWith("embedded:"))
             return null;
         String key=packageName+"/"+(activityClass==null?"":activityClass);
         String drawable=activityClass==null?null:byComponent.get(key);
         if(drawable==null)drawable=byPackage.get(packageName);
-        if(drawable==null)return null;
-        String cacheKey=drawable;
-        synchronized(icons){
-            Drawable.ConstantState cached=icons.get(cacheKey);
-            if(cached!=null)return cached.newDrawable(res).mutate();
-            if(missing.contains(cacheKey))return null;
-        }
-        int id=res.getIdentifier(drawable,"drawable",pack);
-        if(id==0)id=res.getIdentifier(drawable,"mipmap",pack);
-        if(id==0){
-            synchronized(icons){if(missing.size()<256)missing.add(cacheKey);}
-            return null;
-        }
-        try{
-            Drawable found=res.getDrawable(id,c.getTheme());
-            if(found==null)return null;
-            Drawable.ConstantState state=found.getConstantState();
-            if(state!=null){
-                synchronized(icons){icons.put(cacheKey,state);}
-                found=state.newDrawable(res).mutate();
-            }
-            if(debuggable)Log.i(TAG,"EXTERNAL_MATCH "+packageName+
-                " activity="+activityClass+" pack="+pack+" drawable="+drawable);
-            return found;
-        }catch(Exception error){
-            Log.w(TAG,"Failed to load mapped icon "+drawable,error);
-            return null;
-        }
+        if(drawable==null)return fallback(c,res,packageName,original);
+        Drawable found=packDrawable(c,res,drawable);
+        if(found==null)return fallback(c,res,packageName,original);
+        if(debuggable)Log.i(TAG,"EXTERNAL_MATCH "+packageName+
+            " activity="+activityClass+" pack="+pack+" drawable="+drawable);
+        return found;
     }
-    Drawable get(Context c,String packageName){return get(c,packageName,null);}
+    Drawable get(Context c,String packageName,String activityClass){
+        return get(c,packageName,activityClass,null);
+    }
+    Drawable get(Context c,String packageName){return get(c,packageName,null,null);}
 }

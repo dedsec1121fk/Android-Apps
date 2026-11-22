@@ -1311,8 +1311,22 @@ def main():
             tap("App drawer scrolling")
             assert_visible("Horizontal paged drawer",timeout=12)
             tap("Horizontal paged drawer",exact=True)
-            if 'name="drawer_scroll_mode" value="1"' not in preferences():
-                raise TestFailure("Horizontal drawer mode was not saved")
+            end=time.monotonic()+8
+            latest=""
+            while time.monotonic()<end:
+                latest=preferences()
+                if 'name="drawer_scroll_mode" value="1"' in latest:
+                    break
+                time.sleep(0.3)
+            else:
+                screenshot("drawer-mode-not-saved")
+                root,_=device_snapshot()
+                labels=[display_text(n).strip()[:65] for n in elements(root)
+                        if display_text(n).strip()][-20:]
+                match=re.search(r'<int name="drawer_scroll_mode"[^>]*/>',latest)
+                raise TestFailure("Horizontal drawer mode was not saved; pref="+
+                    repr(match.group(0) if match else "absent")+
+                    "; visible UI="+repr(labels))
             scroll_to("Double tap empty home")
             tap("Double tap empty home")
             assert_visible("Open app drawer",timeout=12)

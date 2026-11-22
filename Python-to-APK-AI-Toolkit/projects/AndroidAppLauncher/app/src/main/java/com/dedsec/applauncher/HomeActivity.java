@@ -535,7 +535,7 @@ public final class HomeActivity extends Activity {
             Drawable themed=LauncherBuiltInIconStyles.wrap(
                 config.getString("icon_pack",""),entry.pkg,entry.icon);
             if(themed==null && iconPackManager!=null)
-                themed=iconPackManager.get(this,entry.pkg,entry.launcherClass);
+                themed=iconPackManager.get(this,entry.pkg,entry.launcherClass,entry.icon);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:entry.icon!=null?entry.icon:
                 getDrawable(android.R.drawable.sym_def_app_icon));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -700,7 +700,7 @@ public final class HomeActivity extends Activity {
             Drawable themed=LauncherBuiltInIconStyles.wrap(
                 config.getString("icon_pack",""),app.pkg,app.icon);
             if(themed==null && iconPackManager!=null)
-                themed=iconPackManager.get(this,app.pkg,app.launcherClass);
+                themed=iconPackManager.get(this,app.pkg,app.launcherClass,app.icon);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:app.icon);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             content=icon;

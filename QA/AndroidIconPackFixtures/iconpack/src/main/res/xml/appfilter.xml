@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+<iconback img="fixture_icon_background"/>
+<scale factor="0.78"/>
 <item component="ComponentInfo{com.dedsec.qafixture.external/.MainActivity}" drawable="fixture_mapped_icon"/>
 </resources>
