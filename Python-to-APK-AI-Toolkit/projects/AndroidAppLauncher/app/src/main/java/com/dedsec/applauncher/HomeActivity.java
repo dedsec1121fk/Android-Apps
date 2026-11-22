@@ -1793,6 +1793,12 @@ public final class HomeActivity extends Activity {
 
     private void addChoice(LinearLayout body,int titleResource,String[] options,
                            int selected,java.util.function.Consumer<Integer> onSelect){
+        addChoice(body,titleResource,options,selected,onSelect,false);
+    }
+    private void addChoice(LinearLayout body,int titleResource,String[] options,
+                           int selected,java.util.function.Consumer<Integer> onSelect,
+                           boolean requiresRecreate){
+        // Save ordinary preferences immediately; defer only activity recreation.
         // Retain the actual selection while this settings dialog stays open.
         // Appearance actions can recreate the activity, so dismiss the nested
         // chooser before invoking the action that may destroy its window.
@@ -1810,8 +1816,10 @@ public final class HomeActivity extends Activity {
                     // appearance change recreates this HOME Activity.
                     // Otherwise the old chooser can remain as an invisible
                     // modal over the newly drawn launcher on Android 8.
-                    new android.os.Handler(android.os.Looper.getMainLooper())
-                        .postDelayed(()->onSelect.accept(index),120);
+                    if(requiresRecreate){
+                        new android.os.Handler(android.os.Looper.getMainLooper())
+                            .postDelayed(()->onSelect.accept(index),120);
+                    }else onSelect.accept(index);
                 })
             .setNegativeButton(android.R.string.cancel,null).show());
         body.addView(choice,new LinearLayout.LayoutParams(-1,dp(49)));
@@ -1820,7 +1828,7 @@ public final class HomeActivity extends Activity {
     private void addGestureSetting(LinearLayout body,int title,String key,int fallback){
         addChoice(body,title,LauncherPersonalization.gestureActions(this),
             config.getInt(key,fallback),
-            action->config.edit().putInt(key,action).apply());
+            action->config.edit().putInt(key,action).commit());
     }
 
     private void showSettings(){
@@ -1857,7 +1865,7 @@ public final class HomeActivity extends Activity {
                 if(settingsDialog!=null)settingsDialog.dismiss();
                 settingsDialog=null;
                 recreate();
-            });
+            },true);
         addChoice(body,R.string.appearance_accent,
             LauncherPersonalization.accents(this),
             clamp(config.getInt("accent_preset",0),0,7),
@@ -1866,7 +1874,7 @@ public final class HomeActivity extends Activity {
                 if(settingsDialog!=null)settingsDialog.dismiss();
                 settingsDialog=null;
                 recreate();
-            });
+            },true);
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
             notificationDots=enabled;
             config.edit().putBoolean("show_notification_dots",enabled).apply();
@@ -1957,7 +1965,7 @@ public final class HomeActivity extends Activity {
             LauncherPersonalization.drawerScrollModes(this),drawerScrollMode,
             selected->{
                 drawerScrollMode=selected;
-                config.edit().putInt("drawer_scroll_mode",selected).apply();
+                config.edit().putInt("drawer_scroll_mode",selected).commit();
                 if(drawer!=null && drawer.isShowing())drawer.dismiss();
             });
         slider(body,R.string.drawer_sort,0,3,drawerSort,v->{
