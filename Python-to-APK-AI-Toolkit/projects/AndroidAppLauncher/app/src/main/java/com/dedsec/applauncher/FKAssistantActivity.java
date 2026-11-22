@@ -1,0 +1,347 @@
+package com.dedsec.applauncher;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.AlarmClock;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.net.Uri;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.text.DateFormat;
+import java.text.SimpleDateFormat;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.Locale;
+
+/** FK is an explicitly invoked, on-device command assistant; never a hot-mic service.
+ * Offline recognition is preferred where Android offers it. A system recognition
+ * provider can process voice online; users choose to proceed in that case.
+ */
+public final class FKAssistantActivity extends Activity implements TextToSpeech.OnInitListener {
+    private static final int MIC=4301;
+    private SpeechRecognizer recognizer;
+    private TextToSpeech speech;
+    private TextView answer, privacy;
+    private EditText command;
+    private CheckBox readAloud;
+    private boolean greek;
+    private boolean listening;
+    private boolean recognitionConsent=false;
+
+    private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private String t(String en,String el){return greek?el:en;}
+    private TextView text(String value,int size){
+        TextView view=new TextView(this);
+        view.setText(value);view.setTextColor(Color.WHITE);view.setTextSize(size);
+        view.setPadding(dp(3),dp(8),dp(3),dp(8));
+        return view;
+    }
+    private Button button(LinearLayout parent,String name,Runnable action){
+        Button b=new Button(this);b.setText(name);b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);b.setBackgroundTintList(
+            android.content.res.ColorStateList.valueOf(0xFF7C3AED));
+        parent.addView(b,new LinearLayout.LayoutParams(-1,dp(51)));
+        b.setOnClickListener(v->action.run());return b;
+    }
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        getWindow().setStatusBarColor(0xFF0B0811);
+        getWindow().setNavigationBarColor(0xFF0B0811);
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18),dp(14),dp(18),dp(32));root.setBackgroundColor(0xFF100A1D);
+        scroll.addView(root);setContentView(scroll);
+        root.addView(text("FK · "+t("Personal Assistant","Προσωπικός βοηθός"),26));
+        root.addView(text(t("Speak or type a command. FK does not listen in the background.",
+            "Μίλησε ή πληκτρολόγησε εντολή. Το FK δεν ακούει στο παρασκήνιο."),14));
+        command=new EditText(this);command.setSingleLine(false);
+        command.setMinLines(2);command.setTextColor(Color.WHITE);
+        command.setHintTextColor(0xFFBBAACF);
+        command.setHint(t("e.g. open Camera / set timer 5 / Wi-Fi",
+            "π.χ. άνοιξε κάμερα / χρονόμετρο 5 / Wi-Fi"));
+        root.addView(command,new LinearLayout.LayoutParams(-1,dp(96)));
+        button(root,t("Run typed command","Εκτέλεση εντολής"),()->
+            execute(command.getText().toString()));
+        button(root,t("Tap to speak","Πάτησε για ομιλία"),this::requestVoice);
+        readAloud=new CheckBox(this);readAloud.setText(t("Speak FK's replies","Εκφώνηση απαντήσεων FK"));
+        readAloud.setTextColor(Color.WHITE);readAloud.setChecked(true);
+        root.addView(readAloud);
+        answer=text(t("Try: time, battery, open Chrome, settings, timer 5, alarm 7:30, transfer.",
+            "Δοκίμασε: ώρα, μπαταρία, άνοιξε Chrome, ρυθμίσεις, χρονόμετρο 5, ξυπνητήρι 7:30, μεταφορά."),16);
+        root.addView(answer);
+        button(root,t("Open DedSec Transfer","Άνοιγμα DedSec Transfer"),()->
+            startActivity(new Intent(this,DedSecTransferActivity.class)));
+        button(root,t("Android account & device transfer settings",
+            "Ρυθμίσεις μεταφοράς λογαριασμών / συσκευής"),this::openSystemBackup);
+        privacy=text(t("Microphone permission is requested only when you tap to speak. "
+           +"On-device speech recognition is preferred; if unavailable, the system recognizer "
+           +"may send speech to its provider. No hotword, background recording or automatic uploads. "
+           +"FK can open apps and system confirmation screens but cannot silently change protected settings.",
+           "Ζητείται πρόσβαση μικροφώνου μόνο όταν πατήσεις για ομιλία. "
+           +"Προτιμάται η αναγνώριση στη συσκευή· διαφορετικά η υπηρεσία του Android "
+           +"ενδέχεται να στείλει ήχο στον πάροχό της. Χωρίς συνεχή ακρόαση, "
+           +"καταγραφή στο παρασκήνιο ή αυτόματη αποστολή δεδομένων."),12);
+        root.addView(privacy);
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU){
+            // No permission is requested at startup.
+        }
+        speech=new TextToSpeech(this,this);
+    }
+    @Override public void onInit(int status){
+        if(status==TextToSpeech.SUCCESS && speech!=null){
+            speech.setLanguage(greek?new Locale("el","GR"):Locale.getDefault());
+        }
+    }
+    private void say(String message){
+        answer.setText(message);
+        if(speech!=null && readAloud!=null && readAloud.isChecked())
+            speech.speak(message,TextToSpeech.QUEUE_FLUSH,null,"fk-response");
+    }
+    private void requestVoice(){
+        if(Build.VERSION.SDK_INT>=23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            !=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MIC);
+            return;
+        }
+        beginSpeechConsent();
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==MIC){
+            if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)beginSpeechConsent();
+            else say(t("Microphone permission denied. Typed commands still work.",
+                "Δεν δόθηκε άδεια μικροφώνου. Οι γραπτές εντολές λειτουργούν."));
+        }
+    }
+    private void beginSpeechConsent(){
+        if(!SpeechRecognizer.isRecognitionAvailable(this)){
+            say(t("No speech recognizer installed. Type your commands.",
+                "Δεν υπάρχει υπηρεσία αναγνώρισης φωνής. Γράψε την εντολή."));return;
+        }
+        boolean onDevice=Build.VERSION.SDK_INT>=31 &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
+        if(onDevice){startListening(true);return;}
+        if(recognitionConsent){startListening(false);return;}
+        new AlertDialog.Builder(this)
+            .setTitle(t("System voice recognition","Αναγνώριση φωνής Android"))
+            .setMessage(t("This phone does not expose an on-device recognition service. "
+                +"The system speech provider may process your voice online. Continue?",
+                "Δεν υπάρχει διαθέσιμη τοπική αναγνώριση. Ο πάροχος αναγνώρισης "
+                +"μπορεί να επεξεργαστεί τη φωνή online. Συνέχεια;"))
+            .setPositiveButton(t("Allow for this session","Ναι, για αυτή τη χρήση"),
+                (d,w)->{recognitionConsent=true;startListening(false);})
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void startListening(boolean onDevice){
+        if(listening)return;
+        try{
+            if(recognizer!=null){recognizer.destroy();recognizer=null;}
+            recognizer=onDevice && Build.VERSION.SDK_INT>=31?
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this):
+                SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new RecognitionListener(){
+                @Override public void onReadyForSpeech(Bundle parameters){
+                    answer.setText(t("Listening...","Ακούω..."));
+                }
+                @Override public void onBeginningOfSpeech(){}
+                @Override public void onRmsChanged(float value){}
+                @Override public void onBufferReceived(byte[] bytes){}
+                @Override public void onEndOfSpeech(){}
+                @Override public void onError(int error){
+                    listening=false;answer.setText(t("Recognition unavailable ("+error+"). Try again or type.",
+                        "Η αναγνώριση δεν διατίθεται ("+error+"). Δοκίμασε ξανά ή γράψε."));
+                }
+                @Override public void onResults(Bundle results){
+                    listening=false;
+                    ArrayList<String> matches=results.getStringArrayList(
+                        SpeechRecognizer.RESULTS_RECOGNITION);
+                    if(matches!=null && !matches.isEmpty()){
+                        command.setText(matches.get(0));
+                        execute(matches.get(0));
+                    }else say(t("No speech detected.","Δεν αναγνωρίστηκε ομιλία."));
+                }
+                @Override public void onPartialResults(Bundle partial){}
+                @Override public void onEvent(int event,Bundle params){}
+            });
+            Intent request=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            request.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            request.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
+                greek?"el-GR":Locale.getDefault().toLanguageTag());
+            request.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
+            listening=true;recognizer.startListening(request);
+        }catch(Exception error){
+            listening=false;
+            say(t("Voice service could not start: ","Δεν ξεκίνησε η φωνή: ")+error.getMessage());
+        }
+    }
+    private void openSystemBackup(){
+        try{startActivity(new Intent(Settings.ACTION_SETTINGS));}
+        catch(Exception error){say(error.getMessage());}
+    }
+    private void launch(Intent intent){
+        try{startActivity(intent);}
+        catch(ActivityNotFoundException error){
+            say(t("No app supports that action.","Δεν βρέθηκε κατάλληλη εφαρμογή."));
+        }catch(SecurityException denied){
+            say(t("Permission or system confirmation required.",
+                "Απαιτείται άδεια ή επιβεβαίωση από το Android."));
+        }
+    }
+    private boolean openApp(String target){
+        String query=target.trim().toLowerCase(Locale.ROOT);
+        if(query.isEmpty())return false;
+        Intent lookup=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        PackageManager pm=getPackageManager();
+        for(ResolveInfo info:pm.queryIntentActivities(lookup,0)){
+            if(info.activityInfo==null)continue;
+            String name=String.valueOf(info.loadLabel(pm)).toLowerCase(Locale.ROOT);
+            if(name.equals(query) || name.contains(query)){
+                Intent open=new Intent(Intent.ACTION_MAIN);
+                open.addCategory(Intent.CATEGORY_LAUNCHER);
+                open.setClassName(info.activityInfo.packageName,info.activityInfo.name);
+                launch(open);return true;
+            }
+        }
+        for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+            if(item.name.toLowerCase(Locale.ROOT).contains(query)){
+                Intent home=new Intent(this,HomeActivity.class);
+                home.putExtra("fk_open_embedded",item.packageName);
+                launch(home);return true;
+            }
+        }
+        return false;
+    }
+    private void execute(String raw){
+        String input=raw==null?"":raw.trim();
+        if(input.isEmpty())return;
+        String v=input.toLowerCase(Locale.ROOT);
+        if(v.equals("time")||v.contains("what time")||v.equals("ώρα")||v.contains("τι ώρα")){
+            say(DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()));return;
+        }
+        if(v.equals("date")||v.contains("today")||v.equals("ημερομηνία")||v.contains("σήμερα")){
+            say(DateFormat.getDateInstance(DateFormat.FULL).format(new Date()));return;
+        }
+        if(v.contains("battery")||v.contains("μπαταρ")){
+            BatteryManager battery=(BatteryManager)getSystemService(BATTERY_SERVICE);
+            int percent=battery==null?-1:battery.getIntProperty(
+                BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            say(percent<0?t("Battery unavailable.","Δεν υπάρχουν στοιχεία μπαταρίας."):
+                t("Battery: ","Μπαταρία: ")+percent+"%");return;
+        }
+        if(v.equals("transfer")||v.contains("μεταφορά")||v.contains("μεταφερε")||
+                v.contains("transfer phone")){
+            launch(new Intent(this,DedSecTransferActivity.class));return;
+        }
+        if(v.contains("wi-fi")||v.contains("wifi")||v.contains("γουάι φάι")){
+            launch(new Intent(Settings.ACTION_WIFI_SETTINGS));return;
+        }
+        if(v.equals("settings")||v.equals("ρυθμίσεις")||v.contains("open settings")){
+            launch(new Intent(Settings.ACTION_SETTINGS));return;
+        }
+        if(v.contains("camera")||v.contains("κάμερα")){
+            launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));return;
+        }
+        if(v.startsWith("call ")||v.startsWith("dial ")||v.startsWith("κάλεσε ")){
+            String number=input.substring(input.indexOf(' ')+1).replaceAll("[^0-9+]","");
+            if(number.isEmpty()){say(t("Say a phone number.","Πες έναν αριθμό."));return;}
+            launch(new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"+number)));
+            say(t("Dialer opened; confirm the call yourself.","Άνοιξε ο τηλεφωνητής· επιβεβαίωσε την κλήση."));return;
+        }
+        if(v.startsWith("timer ")||v.startsWith("χρονόμετρο ")){
+            String number=v.replaceAll("[^0-9]","");
+            if(number.isEmpty()){say(t("Try timer 5 for five minutes.","Δοκίμασε χρονόμετρο 5."));return;}
+            try{
+                int minutes=Integer.parseInt(number);
+                if(minutes<1||minutes>1440)throw new NumberFormatException();
+                Intent timer=new Intent(AlarmClock.ACTION_SET_TIMER);
+                timer.putExtra(AlarmClock.EXTRA_LENGTH,minutes*60);
+                timer.putExtra(AlarmClock.EXTRA_MESSAGE,"FK timer");
+                timer.putExtra(AlarmClock.EXTRA_SKIP_UI,false);
+                launch(timer);return;
+            }catch(NumberFormatException bad){
+                say(t("Use a number from 1 to 1440.","Χρησιμοποίησε αριθμό 1–1440."));return;
+            }
+        }
+        if(v.startsWith("alarm ")||v.startsWith("ξυπνητήρι ")){
+            String tail=v.substring(v.indexOf(' ')+1).trim();
+            String[] parts=tail.split("[:.]");
+            try{
+                int h=Integer.parseInt(parts[0]),m=parts.length>1?Integer.parseInt(parts[1]):0;
+                if(h<0||h>23||m<0||m>59)throw new NumberFormatException();
+                Intent alarm=new Intent(AlarmClock.ACTION_SET_ALARM);
+                alarm.putExtra(AlarmClock.EXTRA_HOUR,h);
+                alarm.putExtra(AlarmClock.EXTRA_MINUTES,m);
+                alarm.putExtra(AlarmClock.EXTRA_SKIP_UI,false);
+                launch(alarm);return;
+            }catch(NumberFormatException bad){
+                say(t("Use alarm HH:MM, e.g. alarm 07:30.",
+                    "Δώσε ώρα ΩΩ:ΛΛ, π.χ. ξυπνητήρι 07:30."));return;
+            }
+        }
+        for(String prefix:new String[]{"open ","launch ","άνοιξε ","ανοιξε "})
+            if(v.startsWith(prefix)){
+                String target=input.substring(prefix.length());
+                if(!openApp(target))
+                    say(t("App not found. Check the app's name.",
+                        "Δεν βρέθηκε εφαρμογή. Έλεγξε την ονομασία."));
+                return;
+            }
+        for(String prefix:new String[]{"search ","αναζήτησε ","ψάξε "})
+            if(v.startsWith(prefix)){
+                String target=input.substring(prefix.length()).trim();
+                if(!target.isEmpty()){
+                    launch(new Intent(Intent.ACTION_VIEW,Uri.parse(
+                        "https://www.google.com/search?q="+URLEncoder.encode(
+                            target,StandardCharsets.UTF_8))));
+                    return;
+                }
+            }
+        for(String prefix:new String[]{"navigate ","directions ","πλοήγηση "})
+            if(v.startsWith(prefix)){
+                String target=input.substring(prefix.length()).trim();
+                if(!target.isEmpty()){
+                    launch(new Intent(Intent.ACTION_VIEW,Uri.parse(
+                        "geo:0,0?q="+Uri.encode(target))));
+                    return;
+                }
+            }
+        say(t("FK currently handles app launching, clock, date, battery, camera, "
+            +"Wi-Fi, Android settings, transfer, alarms, timers, dialer, search and navigation. "
+            +"Use a supported command; no hidden AI service is running.",
+            "Το FK υποστηρίζει εκκίνηση εφαρμογών, ώρα, ημερομηνία, μπαταρία, "
+            +"κάμερα, Wi-Fi, ρυθμίσεις, μεταφορά, ξυπνητήρι, χρονόμετρο, κλήσεις "
+            +"μέσω τηλεφωνητή, αναζήτηση και πλοήγηση. Δεν εκτελείται κρυφή υπηρεσία AI."));
+    }
+    @Override protected void onDestroy(){
+        if(recognizer!=null){recognizer.cancel();recognizer.destroy();recognizer=null;}
+        if(speech!=null){speech.stop();speech.shutdown();speech=null;}
+        super.onDestroy();
+    }
+}
