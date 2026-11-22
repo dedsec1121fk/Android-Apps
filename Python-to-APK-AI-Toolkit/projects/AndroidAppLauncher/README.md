@@ -1,4 +1,13 @@
-# DedSec Launcher v3.3.2 — external app themes and four-ABI native integration
+# DedSec Launcher v3.3.3 — broader icon packs for ordinary external apps · Android 8+
+
+## v3.3.3 / 22 November 2026
+
+**EN:** Keeps existing full activity-specific appfilter.xml mapping and iconback fallback for non-DedSec apps. Also discovers installed visible packs containing an appfilter XML/raw/asset, even without a standard theme-action declaration. The scan runs off the UI thread to prevent freezes on older devices. QA fixtures deliberately omit the theme intent to test this route. Icons are resolved when shown on the home screen, in the drawer and in the dock. Original app icons and user-selected overrides are still supported. Full coverage of proprietary pack formats, hidden Android packages or every OEM is not claimed.
+
+**ΕΛ:** Προστέθηκε αυτόματη αναγνώριση εγκατεστημένων icon packs που περιέχουν appfilter αλλά δεν δηλώνουν τυπικό action θέματος. Η αναζήτηση γίνεται σε ξεχωριστό νήμα ώστε να μη μπλοκάρει η αρχική οθόνη. Τα πακέτα εφαρμόζονται και σε εξωτερικές εφαρμογές, όχι μόνο στα ενσωματωμένα εργαλεία. Παραμένουν τα αρχικά εικονίδια και οι χειροκίνητες αλλαγές.
+
+**Testing:** Source change is not a certified release. Android 8/16 emulator tests, original-app QA, signing continuity and hardware/OEM checks remain separate acceptance gates.
+
 
 **English:** Retains the external-app icon-pack improvements from v3.3.1 and now attempts to integrate all original signed ButSystem Cloudflare tunnel binaries for ARM64, ARM32 (armeabi-v7a), x86 and x86_64 when the original universal APK contains them. The build compares included binaries against signed original APK entries, so a missing native dependency fails validation instead of silently shipping an incomplete app. Android 8 emulator and real ARM32 handset functional QA are separate acceptance criteria; inclusion alone does not guarantee a native tunnel will start on every OEM.
 

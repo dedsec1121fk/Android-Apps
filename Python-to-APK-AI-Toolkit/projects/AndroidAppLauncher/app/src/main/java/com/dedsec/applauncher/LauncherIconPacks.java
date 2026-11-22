@@ -63,6 +63,41 @@ final class LauncherIconPacks {
                 }
             }
         }
+        // Discover visible packs even when their developer did not declare
+        // a launcher-theme ACTION. This method is called from a worker thread.
+        HashSet<String> inspected=new HashSet<>();
+        Intent launcher=new Intent(Intent.ACTION_MAIN);
+        launcher.addCategory(Intent.CATEGORY_LAUNCHER);
+        try{
+            for(ResolveInfo info:pm.queryIntentActivities(launcher,0)){
+                if(info.activityInfo==null)continue;
+                String name=info.activityInfo.packageName;
+                if(name==null || name.equals(context.getPackageName()) ||
+                    seen.contains(name) || !inspected.add(name))continue;
+                try{
+                    Resources resources=pm.getResourcesForApplication(name);
+                    boolean hasFilter=resources.getIdentifier("appfilter","xml",name)!=0 ||
+                        resources.getIdentifier("appfilter","raw",name)!=0;
+                    if(!hasFilter){
+                        for(String filename:new String[]{"appfilter.xml","appfilter.xml.gz"}){
+                            try(InputStream stream=resources.getAssets().open(filename)){
+                                hasFilter=true;
+                                break;
+                            }catch(java.io.IOException ignored){}
+                        }
+                    }
+                    if(hasFilter){
+                        CharSequence label=info.loadLabel(pm);
+                        packs.add(new Pack(label==null?name:label.toString(),name));
+                        seen.add(name);
+                    }
+                }catch(Exception unavailable){
+                    // Most installed applications are not icon packs.
+                }
+            }
+        }catch(RuntimeException error){
+            Log.w(TAG,"Unable to inspect installed launcher apps for icon packs",error);
+        }
         Collections.sort(packs,(a,b)->a.label.compareToIgnoreCase(b.label));
         return packs;
     }

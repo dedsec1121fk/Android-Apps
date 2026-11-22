@@ -1818,7 +1818,27 @@ public final class HomeActivity extends Activity {
     }
 
     private void selectIconPack(){
-        List<LauncherIconPacks.Pack> installedPacks=LauncherIconPacks.installed(this);
+        final boolean[] cancelled={false};
+        final AlertDialog progress=new AlertDialog.Builder(this)
+            .setTitle(R.string.choose_icon_pack)
+            .setView(new android.widget.ProgressBar(this))
+            .setNegativeButton(android.R.string.cancel,
+                (dialog,button)->cancelled[0]=true)
+            .create();
+        progress.setOnCancelListener(dialog->cancelled[0]=true);
+        progress.show();
+        final Context application=getApplicationContext();
+        new Thread(()->{
+            List<LauncherIconPacks.Pack> packs=LauncherIconPacks.installed(application);
+            runOnUiThread(()->{
+                if(progress.isShowing())progress.dismiss();
+                if(cancelled[0] || isFinishing() || isDestroyed())return;
+                showIconPackChooser(packs);
+            });
+        },"dedsec-iconpack-discovery").start();
+    }
+
+    private void showIconPackChooser(List<LauncherIconPacks.Pack> installedPacks){
         String[] builtin=LauncherBuiltInIconStyles.names(this);
         String[] choices=new String[1+builtin.length+installedPacks.size()];
         choices[0]=getString(R.string.default_icons);

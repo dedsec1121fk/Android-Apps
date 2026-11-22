@@ -89,8 +89,8 @@ jobs:
             cp "APPS/$name/$name.apk" "$out/$name.apk"
           done
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          "$TOOLS/aapt" dump badging "$out/AndroidAppLauncher-debug.apk" | grep -F "versionName='3.3.2'" >/dev/null || {
-            echo "::error::Launcher APK version must be 3.3.2"; exit 1;
+          "$TOOLS/aapt" dump badging "$out/AndroidAppLauncher-debug.apk" | grep -F "versionName='3.3.3'" >/dev/null || {
+            echo "::error::Launcher APK version must be 3.3.3"; exit 1;
           }
           for file in "$out"/*.apk; do
             "$TOOLS/apksigner" verify "$file"
@@ -103,7 +103,7 @@ jobs:
           (cd "$out" && sha256sum ./*.apk > SHA256SUMS.txt)
           cat > "$out/README-TEST.txt" <<'TXT'
           TEST / PRIVATE PREVIEW — NOT A PRODUCTION SITE RELEASE
-          Launcher 3.3.2 is an Android APK only, with 12 built-in apps.
+          Launcher 3.3.3 is an Android APK only, with 12 built-in apps.
           Appearance: 27 color themes and 24 offline built-in icon styles plus compatible installed packs.
           External apps: supported installed packs match real launcher activity ComponentInfo; unmatched apps use their original icon.
           Standalone Phone Specs has no native Python and no runtime permissions.
@@ -123,7 +123,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="dedsec-launcher-v3.3.2-test"
+          tag="dedsec-launcher-v3.3.3-test"
           out="$RUNNER_TEMP/release-apks"
           head="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" --jq '.head_sha')"
           if gh release view "$tag" >/dev/null 2>&1; then
@@ -131,7 +131,7 @@ jobs:
             exit 1
           fi
           gh release create "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" "$out/README-TEST.txt" \
-            --prerelease --title "DedSec Android Apps TEST · Launcher 3.3.2" \
+            --prerelease --title "DedSec Android Apps TEST · Launcher 3.3.3" \
             --target "$head" \
             --notes "Private TEST prerelease; Android 8 and signed original APK smoke checks passed. Launcher remains APK-only, not an APK source or desktop/Termux release. The production DedSec website is unchanged."
           gh release view "$tag" --json assets --jq '.assets[].name'
