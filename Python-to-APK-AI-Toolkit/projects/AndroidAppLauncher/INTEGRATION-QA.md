@@ -1,8 +1,18 @@
 # DedSec Launcher — Source Integration Acceptance Tests / Έλεγχοι αποδοχής
 
-**Release candidate:** 3.3.4 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
+**Release candidate:** 3.3.5 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
 
-## Launcher 3.3.4 — 22 November 2026 (current TEST source candidate)
+## Launcher 3.3.5 — 22 November 2026 (current TEST source candidate)
+
+- Fixed user's screenshot findings: generated icons are now monochrome artwork, not simply framed original full-color squares. The 24 procedural styles use the same in-memory silhouette generator.
+- Replaced one large settings dialog with independent category screens inspired by the order in Nova Launcher; all controls remain DedSec original UI.
+- Added a toggle to hide the centered drawer button without losing gesture-based drawer access. Clock/date, quick home shortcuts and the existing search/dock visibility can be controlled separately.
+- Drawer Close moved to the header rather than covering last app row; new preferences are exported/imported in backward-compatible layout JSON.
+- **Compilation and emulator behavior must be confirmed against the new exact 3.3.5 build.** Prior v3.3.4 passes do not validate these changes.
+
+---
+
+## Launcher 3.3.4 — 22 November 2026 (previous TEST source candidate)
 
 - [Theme-icon renderer commit 7a1b53b](https://github.com/dedsec1121fk/Android-Apps/commit/7a1b53bb2d429b738159b1b6d12f1f5403f2b514): on-device procedural theme-color icon wrappers for **all visible installed apps** (external apps and integrated tools) on home, dock and drawer. The app's original icon is preserved as recognizable center art, with letter glyph fallback if no icon is available. There is no network download or persistent bitmap dump.
 - Icon precedence: user-picked single-app overrides > actual installed third-party pack artwork or fallback > selected DedSec procedural style > automatic generated theme icon > original launcher icon. **Selecting a color theme re-enables automatic icons**; selecting *Original application icons* explicitly disables it; the bilingual Appearance checkbox can toggle it. Full backup exports/imports that preference.
