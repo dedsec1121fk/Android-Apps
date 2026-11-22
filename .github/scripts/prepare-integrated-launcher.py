@@ -375,7 +375,9 @@ def stage_all()->None:
     extracted=0
     with zipfile.ZipFile(native_apk) as z:
         files=set(z.namelist())
-        for abi in ("arm64-v8a","x86_64"):
+        # Preserve all verified native architectures shipped by the original
+        # signed universal APK; do not silently drop 32-bit Android 8 devices.
+        for abi in ("arm64-v8a","armeabi-v7a","x86","x86_64"):
             entry=f"lib/{abi}/libcloudflared.so"
             if entry not in files:
                 print(f"[EMBED] Native Cloudflare tunnel unavailable for {abi}",flush=True)
