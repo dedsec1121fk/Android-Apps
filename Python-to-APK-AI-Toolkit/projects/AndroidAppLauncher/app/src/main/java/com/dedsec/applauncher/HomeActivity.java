@@ -104,7 +104,7 @@ public final class HomeActivity extends Activity {
     private float lastEmptyX=0f,lastEmptyY=0f;
     private float gesturePinchStart=0f,gestureTwoFingerY=0f;
     private boolean multiGestureTriggered=false;
-    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout;
+    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283;
     private String pendingIconPkg;
     private boolean notificationDots, dotReceiverRegistered=false;
@@ -180,6 +180,7 @@ public final class HomeActivity extends Activity {
         drawerButtonVisible=config.getBoolean("show_drawer_button",true);
         compactHome=config.getBoolean("compact_home",false);
         freeLayout=config.getBoolean("free_layout",false);
+        layoutLocked=config.getBoolean("lock_layout",false);
         drawerSort=clamp(config.getInt("drawer_sort",0),0,3);
         labelTint=clamp(config.getInt("label_tint",0),0,3);
         wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
@@ -494,7 +495,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void acceptHomeDrop(View target,int localSlot){
-        if(localSlot<0 || !freeLayout)return;
+        if(localSlot<0 || !freeLayout || layoutLocked)return;
         target.setOnDragListener((view,drag)->{
             switch(drag.getAction()){
                 case DragEvent.ACTION_DRAG_STARTED:
@@ -604,7 +605,7 @@ public final class HomeActivity extends Activity {
                     @Override public boolean onDown(MotionEvent e){return true;}
                     @Override public boolean onSingleTapConfirmed(MotionEvent e){open(entry);return true;}
                     @Override public void onLongPress(MotionEvent e){
-                        if(freeLayout && drawerMode && search!=null
+                        if(freeLayout && !layoutLocked && drawerMode && search!=null
                             && search.length()==0){
                             tile.startDragAndDrop(
                                 ClipData.newPlainText("dedsec-home",entry.pkg),
@@ -625,7 +626,7 @@ public final class HomeActivity extends Activity {
             tile.setClickable(true);
             tile.setOnTouchListener((v,event)->detector.onTouchEvent(event));
         }
-        if(!isDrawer && freeLayout && drawerMode
+        if(!isDrawer && freeLayout && !layoutLocked && drawerMode
             && search!=null && search.length()==0){
             acceptHomeDrop(tile,localSlot);
         }
@@ -1966,6 +1967,20 @@ public final class HomeActivity extends Activity {
         }
     }
 
+    private boolean settingsMatches(View view,String term){
+        if(view instanceof TextView){
+            CharSequence content=((TextView)view).getText();
+            if(content!=null && content.toString().toLowerCase(Locale.ROOT).contains(term))
+                return true;
+        }
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int n=0;n<group.getChildCount();n++)
+                if(settingsMatches(group.getChildAt(n),term))return true;
+        }
+        return false;
+    }
+
     private void showSettings(){
         if(settingsDialog!=null && settingsDialog.isShowing())settingsDialog.dismiss();
         ScrollView scroller=new ScrollView(this);
@@ -2155,6 +2170,11 @@ public final class HomeActivity extends Activity {
         });
         transferSettings(body,dockSection);
         body.addView(text(getString(R.string.free_workspace_note),12,false));
+        toggle(body,R.string.lock_layout,layoutLocked,on->{
+            layoutLocked=on;
+            config.edit().putBoolean("lock_layout",on).apply();
+            showHomeApps();
+        });
         toggle(body,R.string.free_workspace,freeLayout,on->{
             freeLayout=on;
             config.edit().putBoolean("free_layout",on).apply();
@@ -2292,6 +2312,17 @@ public final class HomeActivity extends Activity {
         final TextView settingsTitle=text(getString(R.string.launcher_settings),19,true);
         LinearLayout menu=newSettingsSection();
         menu.addView(text(getString(R.string.launcher_settings),23,true));
+        final ArrayList<View> settingCards=new ArrayList<>();
+        EditText settingsSearch=new EditText(this);
+        settingsSearch.setSingleLine(true);
+        settingsSearch.setTextColor(foregroundColor);
+        settingsSearch.setHintTextColor(hintTextColor);
+        settingsSearch.setTextSize(15);
+        settingsSearch.setHint(R.string.settings_search_hint);
+        settingsSearch.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        LinearLayout.LayoutParams searchParams=new LinearLayout.LayoutParams(-1,dp(53));
+        searchParams.bottomMargin=dp(10);
+        menu.addView(settingsSearch,searchParams);
         for(int i=0;i<sections.length;i++){
             final int destination=i;
             LinearLayout row=new LinearLayout(this);
@@ -2310,6 +2341,7 @@ public final class HomeActivity extends Activity {
             LinearLayout.LayoutParams card=new LinearLayout.LayoutParams(-1,-2);
             card.bottomMargin=dp(8);
             menu.addView(row,card);
+            settingCards.add(row);
             row.setContentDescription(getString(labels[i])+". "+getString(subtitles[i]));
             row.setOnClickListener(v->{
                 scroller.removeAllViews();
@@ -2319,6 +2351,20 @@ public final class HomeActivity extends Activity {
                 scroller.scrollTo(0,0);
             });
         }
+        settingsSearch.addTextChangedListener(new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence query,int start,int before,int count){
+                String term=query.toString().trim().toLowerCase(Locale.ROOT);
+                for(int n=0;n<settingCards.size();n++){
+                    boolean matches=term.isEmpty() ||
+                        getString(labels[n]).toLowerCase(Locale.ROOT).contains(term) ||
+                        getString(subtitles[n]).toLowerCase(Locale.ROOT).contains(term) ||
+                        settingsMatches(sections[n],term);
+                    settingCards.get(n).setVisibility(matches?View.VISIBLE:View.GONE);
+                }
+            }
+            @Override public void afterTextChanged(Editable s){}
+        });
         LinearLayout wrapper=new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setBackgroundColor(backgroundColor);
