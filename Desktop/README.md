@@ -61,3 +61,5 @@ The automated tests check native functions, subnet limits and permission acknowl
 The maintained Digital Footprint Finder source includes modern f-string expressions that require **Python 3.12+**; Python 3.11 cannot compile it unmodified.
 
 The Linux binary is assembled on Ubuntu 22.04 (older glibc baseline) and receives a real headless-display Tkinter startup test. GUI compatibility on other Linux distributions is not guaranteed.
+
+Service Stop/Exit now terminates the spawned process tree: Linux uses a dedicated process group and Windows uses `taskkill /T /F`. This prevents the original Connections child HTTP service from continuing after its launcher process is stopped. Normal OS shutdown is still recommended for graceful server data persistence.

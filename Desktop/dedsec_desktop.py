@@ -18,6 +18,7 @@ from pathlib import Path
 import platform
 import queue
 import runpy
+import signal
 import shutil
 import socket
 import subprocess
@@ -83,6 +84,45 @@ def subprocess_command(name: str) -> list[str]:
     if getattr(sys, "frozen", False):
         return [sys.executable, "--core-app", name]
     return [sys.executable, str(Path(__file__).resolve()), "--core-app", name]
+
+
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
+def engine_spawn_options() -> dict:
+    """Isolate a service's child processes from the desktop GUI process."""
+    if _is_windows():
+        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)}
+    return {"start_new_session": True}
+
+
+def stop_engine_tree(process) -> bool:
+    """Stop the launched service and descendants, not only its top-level CLI.
+
+    Connections starts a child HTTP process. Stopping its parent alone can
+    leave that child listening after the user presses Stop.
+    """
+    if process is None or process.poll() is not None:
+        return False
+    try:
+        if _is_windows():
+            result = subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=10, check=False,
+            )
+            if result.returncode != 0 and process.poll() is None:
+                process.terminate()
+        else:
+            # Popen(start_new_session=True) makes pid the private process group.
+            os.killpg(process.pid, signal.SIGTERM)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        try:
+            process.terminate()
+        except OSError:
+            pass
+    return True
 
 
 def network_lookup(target: str) -> str:
@@ -373,7 +413,8 @@ def launch_gui(initial: str | None = None) -> None:
                     subprocess_command(key), stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, encoding="utf-8", errors="replace",
-                    bufsize=1, env={**os.environ, "PYTHONUNBUFFERED":"1"})
+                    bufsize=1, env={**os.environ, "PYTHONUNBUFFERED":"1"},
+                    **engine_spawn_options())
             except (OSError, ValueError) as error:
                 messagebox.showerror("DedSec", str(error))
                 return
@@ -389,7 +430,7 @@ def launch_gui(initial: str | None = None) -> None:
 
         def stop_engine(self):
             if self.process and self.process.poll() is None:
-                self.process.terminate()
+                stop_engine_tree(self.process)
                 self.log("Stop requested / Ζητήθηκε διακοπή")
             else:
                 self.log("No active process / Δεν υπάρχει ενεργή διεργασία")
@@ -516,7 +557,7 @@ def launch_gui(initial: str | None = None) -> None:
 
         def close(self):
             if self.process and self.process.poll() is None:
-                self.process.terminate()
+                stop_engine_tree(self.process)
             self.destroy()
 
     root = Desktop()

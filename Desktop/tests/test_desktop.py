@@ -74,6 +74,40 @@ class NativeToolsTests(unittest.TestCase):
         self.assertEqual(cmd[-1], "connections")
 
 
+class ServiceShutdownTests(unittest.TestCase):
+    def test_process_groups_are_isolated_on_linux(self):
+        with mock.patch.object(desktop, "_is_windows", return_value=False):
+            self.assertEqual(desktop.engine_spawn_options(),
+                             {"start_new_session": True})
+
+    def test_posix_stop_terminates_entire_service_group(self):
+        process = mock.Mock(pid=4321)
+        process.poll.return_value = None
+        with mock.patch.object(desktop, "_is_windows", return_value=False), \
+             mock.patch.object(desktop.os, "killpg") as kill:
+            self.assertTrue(desktop.stop_engine_tree(process))
+            kill.assert_called_once_with(4321, desktop.signal.SIGTERM)
+            process.terminate.assert_not_called()
+
+    def test_windows_stop_terminates_child_process_tree(self):
+        process = mock.Mock(pid=7331)
+        process.poll.return_value = None
+        with mock.patch.object(desktop, "_is_windows", return_value=True), \
+             mock.patch.object(desktop.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertTrue(desktop.stop_engine_tree(process))
+            command = run.call_args.args[0]
+            self.assertEqual(command, ["taskkill", "/PID", "7331", "/T", "/F"])
+            process.terminate.assert_not_called()
+
+    def test_no_tree_kill_for_completed_process(self):
+        process = mock.Mock()
+        process.poll.return_value = 0
+        with mock.patch.object(desktop.os, "killpg") as kill:
+            self.assertFalse(desktop.stop_engine_tree(process))
+            kill.assert_not_called()
+
+
 class SourceStagingTests(unittest.TestCase):
     def test_stage_exact_original_engines_and_verify_checksums(self):
         with tempfile.TemporaryDirectory() as folder:
