@@ -125,6 +125,26 @@ def tap(needle: str = "", exact=False, classname=None):
     time.sleep(0.5)
     return match
 
+def dismiss_emulator_permission_dialog(root: ET.Element) -> bool:
+    """Accept only the disposable emulator's explicit OS permission dialog.
+
+    Real users still decide all Android permissions. A transient Android 16
+    POST_NOTIFICATIONS sheet can cover the app after an otherwise good launch.
+    """
+    labels = [display_text(node).strip() for node in elements(root)]
+    if any("Allow DedSec Launcher to send you notifications?" in x
+           for x in labels):
+        allowed = pick(root, "Allow", exact=True)
+        if allowed is None:
+            raise TestFailure("Android runtime permission prompt has no Allow control")
+        x, y, _ = node_bounds(allowed)
+        adb("shell", "input", "tap", str(x), str(y))
+        print("[EMULATOR PERMISSION] Dismissed launcher notification permission sheet",
+              flush=True)
+        time.sleep(0.7)
+        return True
+    return False
+
 def tap_settings_shortcut(name: str):
     """Select a top settings tab, including tabs outside the horizontal viewport."""
     for direction in (1, -1):
@@ -145,7 +165,11 @@ def tap_settings_shortcut(name: str):
                         and bounds is not None and 80 < bounds[1] < 280):
                     tabs.append(bounds)
             if not tabs:
-                raise TestFailure("Settings tab row not found for " + name)
+                # Android 16 sometimes captures the previous Activity for one
+                # accessibility snapshot while this dialog finishes opening.
+                # Retry instead of treating a transient overlay as a missing tab.
+                time.sleep(0.7)
+                continue
             # Screenshot width comes from the hierarchy's root viewport.
             width = max((node_bounds(node)[2][2] for node in elements(root)
                          if node_bounds(node) is not None), default=1080)
@@ -496,6 +520,8 @@ def main():
                   flush=True)
             key("KEYCODE_ENTER")
             root,_=device_snapshot()
+            if dismiss_emulator_permission_dialog(root):
+                root,_=device_snapshot()
             done_launched=not (pick(root,"Close",exact=True) is not None
                 and pick(root,"DedSec tools",exact=True) is not None)
             if done_launched:
@@ -505,6 +531,14 @@ def main():
                   flush=True)
             # Retry a tile/button tap lost while the input method is dismissing.
             for attempt in range(3):
+                root,_=device_snapshot()
+                if dismiss_emulator_permission_dialog(root):
+                    root,_=device_snapshot()
+                    if (pick(root,"Close",exact=True) is None or
+                        pick(root,"DedSec tools",exact=True) is None):
+                        print("[EVIDENCE] OS permission dismissed after "+label+" launched",
+                              flush=True)
+                        return
                 try:target=assert_visible(label,timeout=22,exact=True)
                 except Exception:
                     screenshot("missing-drawer-module-"+re.sub(r"[^a-z0-9]+","-",label.lower()))
@@ -1270,6 +1304,7 @@ def main():
         def drawer_and_gestures():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
+            assert_visible("Default home app",timeout=18)
             tap_settings_shortcut("Dock & drawer")
             time.sleep(1.2)
             scroll_to("App drawer scrolling")
