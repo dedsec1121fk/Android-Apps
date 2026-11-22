@@ -318,4 +318,8 @@
     <string name="drawer_icon_size">App drawer icon size</string>
     <string name="drawer_label_size">App drawer label size</string>
     <string name="drawer_labels">Show app drawer labels</string>
+    <string name="folder_icon_color">Folder icon color</string>
+    <string name="folder_icon_shape">Folder icon shape</string>
+    <string name="open_fk_assistant">Open FK Assistant</string>
+    <string name="open_phone_transfer">Open DedSec Transfer</string>
 </resources>
