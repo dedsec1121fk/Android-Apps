@@ -10,7 +10,7 @@ This is a feature-parity audit, not an endorsement or use of Nova source code, i
 | Default Android Home app | HOME intent + RoleManager setup | Implemented; Android 16 tested |
 | Home grid/pages | 3–7 columns, 3–8 rows, free-grid slots, 8 pages | Implemented |
 | Drag home icons | Long-press drag between existing grid slots | Implemented; limited compared with Nova |
-| Favorites, folders, shortcuts | Favorites, home folders, launcher shortcuts context menu | Implemented |
+| Favorites, folders, shortcuts | Favorites, home folders (now six icon colors/three shapes), launcher shortcuts context menu | Implemented; deeper folder layouts remain incomplete |
 | Dock | User-chosen shortcuts, multiple dock pages, centered drawer | Implemented |
 | Widgets | System AppWidgetHost picker, permission/configuration, corner radius; optional half-cell widget canvas with per-page position and size; legacy strip | Implemented in source; widget-canvas runtime QA pending |
 | Icon packs & individual icons | Original app icons, 24 original offline icon-frame styles, compatible appfilter.xml packs with mapped external activities and iconback/iconupon/scale fallback, per-app image override | Added in v3.3.0 source; Android 8/16 preference QA passed; not every third-party mask |
@@ -21,7 +21,7 @@ This is a feature-parity audit, not an endorsement or use of Nova source code, i
 | Notifications | Opt-in local NotificationListener-based dots or numeric counts | Implemented; requires user approval |
 | Layout backup | JSON via Android Storage Access Framework, preferences/favorites/groups/workspace/gestures | Implemented; **not an Android app-data backup** |
 | Bilingual | Greek/English UI for main launcher | Implemented |
-| Built-in DedSec apps | Eight original modules, public Website, Offline Survival, Ghost-Mode | Implemented; hardware-specific functionality not exhaustively verified |
+| Built-in DedSec apps | Eight original modules, public Website, Offline Survival, Ghost-Mode, Phone Specs, FK assistant and DedSec Transfer | Source-integrated; individual behavior/OEM compatibility not exhaustively verified |
 
 ## Remaining gaps — not yet Nova feature parity
 
