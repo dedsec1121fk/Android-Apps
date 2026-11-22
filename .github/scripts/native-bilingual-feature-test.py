@@ -458,7 +458,7 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs","standalone","performance") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs","standalone","performance","fk_transfer") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
@@ -1582,6 +1582,64 @@ def main():
                 raise TestFailure("Notification listener not declared in installed app")
             print("[EVIDENCE] Optional notification listener declared in installed APK",flush=True)
         case("Advanced: optional notification-dot listener is registered",notification_service)
+    elif scope == "fk_transfer":
+        def permissions_and_apps():
+            launch(APP_LAUNCHER)
+            # Non-exported Activity launched through the launcher home's
+            # explicit, catalog-validated FK navigation route.
+            out=adb("shell","am","start","-n",
+                APP_LAUNCHER+"/.HomeActivity",
+                "--es","fk_open_embedded","com.dedsec.fk",
+                timeout=25,check=False)
+            if "Error:" in out or "Exception" in out:
+                raise TestFailure("FK navigation failed: "+out[-350:])
+            assert_visible("FK · Personal Assistant",timeout=24)
+            assert_visible("Run typed command",timeout=18)
+            edit_text("time")
+            tap("Run typed command")
+            assert_visible("Tap to speak",timeout=16)
+            screenshot("fk-personal-assistant")
+            # A microphone interaction must trigger an Android permission
+            # decision; do not grant or silently record during test.
+            adb("shell","pm","revoke",APP_LAUNCHER,
+                "android.permission.RECORD_AUDIO",check=False)
+            tap("Tap to speak")
+            root,xml=device_snapshot()
+            if ("record audio" not in xml.lower() and
+                "microphone" not in xml.lower() and
+                "allow" not in xml.lower()):
+                raise TestFailure("FK did not expose a microphone permission prompt")
+            screenshot("fk-microphone-permission")
+            reject=pick(root,"Don't allow") or pick(root,"Deny")
+            if reject is not None:
+                x,y,_=node_bounds(reject)
+                adb("shell","input","tap",str(x),str(y))
+                time.sleep(0.6)
+            key("KEYCODE_BACK")
+            # Relaunch via Home to prove Transfer is a real embedded Activity,
+            # not an external web link or APK installer.
+            out=adb("shell","am","start","-n",
+                APP_LAUNCHER+"/.HomeActivity",
+                "--es","fk_open_embedded","com.dedsec.transfer",
+                timeout=25,check=False)
+            if "Error:" in out or "Exception" in out:
+                raise TestFailure("Transfer navigation failed: "+out[-350:])
+            assert_visible("DedSec Transfer · Phone migration",timeout=24)
+            assert_visible("Choose photos / videos",timeout=15)
+            assert_visible("Export selected files + app list",timeout=15)
+            assert_visible("Import ZIP into chosen folder on new phone",timeout=15)
+            assert_visible("Android account sync and official backup",timeout=15)
+            screenshot("dedsec-transfer-permissions")
+            tap("Choose photos / videos")
+            # Permission is scoped to the OS picker; never request
+            # MANAGE_EXTERNAL_STORAGE or silently access protected data.
+            root,xml=device_snapshot()
+            if ("Files" not in xml and "Recent" not in xml and
+                "Browse" not in xml and "Photos" not in xml):
+                raise TestFailure("System document picker did not open")
+            key("KEYCODE_BACK")
+        case("FK and Transfer: native UI, microphone consent and SAF photo picker",
+             permissions_and_apps)
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
@@ -1648,7 +1706,7 @@ def main():
         case("Network: bilingual UI, local IP/subnet, TXT picker, DNS and loopback TCP",
              network_tests)
     else:
-        raise SystemExit("Unknown test scope; choose 'all', 'home', 'advanced', 'personalization', 'widget_canvas', 'layout', 'updates', 'modules', 'butsystem', 'offline', 'specs' or 'focused'")
+        raise SystemExit("Unknown test scope; choose 'all', 'home', 'advanced', 'personalization', 'widget_canvas', 'layout', 'updates', 'modules', 'butsystem', 'offline', 'specs' or 'focused' or 'fk_transfer'")
     (OUT / "results.json").write_text(json.dumps(RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
     passes = sum(x["status"] == "PASS" for x in RESULTS)
     fails = sum(x["status"] == "FAIL" for x in RESULTS)
