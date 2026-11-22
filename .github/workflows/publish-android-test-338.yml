@@ -38,6 +38,13 @@ jobs:
           run-id: '45070319760'
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/source-apks
+      - name: Download combined build for Network and Phone Specs
+        uses: actions/download-artifact@v4
+        with:
+          name: dedsec-android-main-debug
+          run-id: '45073984936'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/standalone-apks
       - name: Stage 3 Launcher variants and 9 standalone APKs
         shell: bash
         run: |
@@ -49,8 +56,10 @@ jobs:
           cp "$src/AndroidAppLauncher-debug.apk" "$out/DedSec-Launcher-3.3.8-Universal-debug.apk"
           cp "$src/AndroidAppLauncher-arm64-v8a-debug.apk" "$out/DedSec-Launcher-3.3.8-ARM64-debug.apk"
           cp "$src/AndroidAppLauncher-armeabi-v7a-debug.apk" "$out/DedSec-Launcher-3.3.8-ARM32-debug.apk"
-          cp "$src/DedSecsNetwork-debug.apk" "$out/DedSecsNetwork-debug.apk"
-          cp "$src/PhoneSpecs-debug.apk" "$out/PhoneSpecs-debug.apk"
+          extra="$RUNNER_TEMP/standalone-apks"
+          (cd "$extra" && sha256sum -c SHA256SUMS.txt)
+          cp "$extra/DedSecsNetwork-debug.apk" "$out/DedSecsNetwork-debug.apk"
+          cp "$extra/PhoneSpecs-debug.apk" "$out/PhoneSpecs-debug.apk"
           for app in ButSystem Connections DeadMansSwitch DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
             test -s "APPS/$app/$app.apk"
             cp "APPS/$app/$app.apk" "$out/$app.apk"
