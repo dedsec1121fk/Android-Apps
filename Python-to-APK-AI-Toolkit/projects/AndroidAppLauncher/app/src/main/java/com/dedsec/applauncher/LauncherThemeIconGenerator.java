@@ -3,6 +3,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
@@ -70,6 +71,67 @@ final class LauncherThemeIconGenerator {
         int pad=Math.max(1,size/7);
         view.setPadding(pad,pad,pad,pad);
     }
+
+    /** Build a genuinely monochrome icon silhouette from any installed app drawable.
+     * Remove an opaque, nearly uniform launcher-icon plate (normally white or
+     * black) before tinting the recognizable logo. No bitmap is saved to disk. */
+    static Bitmap makeMonochrome(Drawable original,int ink){
+        if(original==null)return null;
+        final int side=96,count=side*side;
+        Bitmap raw=null;
+        try{
+            raw=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
+            Canvas work=new Canvas(raw);
+            Rect old=original.copyBounds();
+            try{
+                original.setBounds(0,0,side,side);
+                original.draw(work);
+            }finally{original.setBounds(old);}
+            int[] pixels=new int[count];
+            raw.getPixels(pixels,0,side,0,0,side,side);
+            int[] samples={
+                pixels[5*side+5],pixels[5*side+side-6],
+                pixels[(side-6)*side+5],pixels[(side-6)*side+side-6]};
+            int r=0,g=0,b=0,maxDelta=0;
+            for(int px:samples){r+=Color.red(px);g+=Color.green(px);b+=Color.blue(px);}
+            r/=4;g/=4;b/=4;
+            for(int px:samples)maxDelta=Math.max(maxDelta,
+                Math.max(Math.abs(Color.red(px)-r),
+                    Math.max(Math.abs(Color.green(px)-g),Math.abs(Color.blue(px)-b))));
+            boolean flat=maxDelta<24;
+            for(int px:samples)if(Color.alpha(px)<232)flat=false;
+            int visible=0;
+            int rgb=ink&0x00FFFFFF;
+            for(int i=0;i<count;i++){
+                int px=pixels[i],alpha=Color.alpha(px);
+                if(flat){
+                    int delta=Math.max(Math.abs(Color.red(px)-r),
+                        Math.max(Math.abs(Color.green(px)-g),Math.abs(Color.blue(px)-b)));
+                    alpha=alpha*Math.min(255,Math.max(0,(delta-12)*5))/255;
+                }
+                if(alpha>32)visible++;
+                pixels[i]=(alpha<<24)|rgb;
+            }
+            // Some adaptive icons have a complex background: keep their outline
+            // rather than creating an invisible icon after background removal.
+            if(visible<count/35){
+                for(int y=0;y<side;y++)for(int x=0;x<side;x++){
+                    int i=y*side+x;
+                    int px=raw.getPixel(x,y);
+                    pixels[i]=(Color.alpha(px)<<24)|rgb;
+                }
+            }
+            Bitmap result=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
+            result.setPixels(pixels,0,side,0,0,side,side);
+            return result;
+        }catch(RuntimeException | OutOfMemoryError failure){
+            Log.w(TAG,"Could not generate monochrome app artwork",failure);
+            return null;
+        }finally{
+            if(raw!=null && !raw.isRecycled())raw.recycle();
+        }
+    }
+
     private static final class ThemedIcon extends Drawable {
         private final Drawable source;
         private final String pkg,label;
@@ -78,6 +140,8 @@ final class LauncherThemeIconGenerator {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private int alpha=255;
         private boolean logged;
+        private Bitmap monochrome;
+        private boolean artworkAttempted;
         ThemedIcon(Drawable source,String pkg,String label,int theme,
                 int bg,int accent,int fg,boolean light,boolean debug){
             this.source=source;this.pkg=pkg;this.label=label;
@@ -116,10 +180,24 @@ final class LauncherThemeIconGenerator {
             int saved=canvas.save();
             canvas.clipPath(outline);
             if(source!=null){
+                if(!artworkAttempted){
+                    artworkAttempted=true;
+                    monochrome=makeMonochrome(source,light?
+                        mix(accent,0xFF191425,.42f):
+                        mix(fg,accent,.58f));
+                }
                 int inset=Math.round(size*.155f);
-                source.setBounds(bounds.left+inset,bounds.top+inset,
+                Rect destination=new Rect(bounds.left+inset,bounds.top+inset,
                     bounds.right-inset,bounds.bottom-inset);
-                source.draw(canvas);
+                if(monochrome!=null){
+                    paint.setColor(Color.WHITE);
+                    paint.setAlpha(alpha);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawBitmap(monochrome,null,destination,paint);
+                }else{
+                    source.setBounds(destination);
+                    source.draw(canvas);
+                }
             }else{
                 String name=label.isEmpty()?pkg:label;
                 if(name.isEmpty())name="?";
