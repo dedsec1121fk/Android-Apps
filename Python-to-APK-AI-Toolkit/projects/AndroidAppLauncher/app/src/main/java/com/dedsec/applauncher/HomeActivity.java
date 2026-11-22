@@ -220,11 +220,6 @@ public final class HomeActivity extends Activity {
         processFkNavigation(getIntent());
     }
 
-    @Override protected void onNewIntent(Intent intent){
-        super.onNewIntent(intent);
-        setIntent(intent);
-        processFkNavigation(intent);
-    }
     private void processFkNavigation(Intent intent){
         if(intent==null)return;
         String pkg=intent.getStringExtra("fk_open_embedded");
@@ -2741,6 +2736,7 @@ public final class HomeActivity extends Activity {
                 keyboard.hideSoftInputFromWindow(search.getWindowToken(),0);
         }
         if(homeGrid!=null)homeGrid.smoothScrollToPosition(0);
+        processFkNavigation(intent);
     }
     @Override public void onBackPressed(){
         // A HOME activity must not be finished by an ordinary Back press.
