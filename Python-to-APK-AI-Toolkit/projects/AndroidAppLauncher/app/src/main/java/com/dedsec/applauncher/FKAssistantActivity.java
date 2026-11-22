@@ -113,6 +113,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         });
         configureAI=button(root,t("Configure private AI key / privacy",
             "Ρύθμιση ιδιωτικού κλειδιού AI / απόρρητο"),this::showAISetup);
+        button(root,t("Choose AI intelligence / cost","Επιλογή AI: ευφυΐα / κόστος"),
+            this::showModelChooser);
         button(root,t("New AI conversation","Νέα συνομιλία AI"),()->{
             cloud.resetConversation();
             if(conversationView!=null)conversationView.removeAllViews();
@@ -192,6 +194,36 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         }
     }
 
+    private void showModelChooser(){
+        String[] labels=greek?
+            new String[]{
+                "Οικονομικό · GPT-4.1 mini",
+                "Ισορροπημένο · GPT-6.2 Sol",
+                "Πιο ισχυρό · GPT-6.2 Astra (υψηλότερη χρέωση)"
+            }:new String[]{
+                "Economy · GPT-4.1 mini",
+                "Balanced · GPT-6.2 Sol",
+                "More capable · GPT-6.2 Astra (higher usage cost)"
+            };
+        int selected=0;
+        for(int i=0;i<FKCloudAI.MODELS.length;i++)
+            if(FKCloudAI.MODELS[i].equals(cloud.model()))selected=i;
+        new AlertDialog.Builder(this)
+            .setTitle(t("AI model & API usage cost","Μοντέλο AI και κόστος API"))
+            .setMessage(t("Choose the model used only when you enable AI and "
+                +"submit a question. API usage is billed separately by the provider. "
+                +"You can switch models or turn AI off at any time.",
+                "Το μοντέλο χρησιμοποιείται μόνο όταν ενεργοποιείς το AI "
+                +"και στέλνεις ερώτηση. Η χρήση χρεώνεται χωριστά από τον πάροχο. "
+                +"Μπορείς να αλλάξεις μοντέλο ή να απενεργοποιήσεις το AI."))
+            .setSingleChoiceItems(labels,selected,(dialog,index)->{
+                cloud.setModel(FKCloudAI.MODELS[index]);
+                dialog.dismiss();
+                say(t("FK AI model: ","Μοντέλο FK AI: ")+labels[index]);
+            })
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+
     private void showAISetup(){
         LinearLayout body=new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -200,11 +232,13 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         info.setText(t("Use an OpenAI API key from your own billed developer account. "
             +"The key is never stored in source code or included in backup. "
             +"Only user-submitted text goes to the API, not microphone recordings. "
-            +"You can delete the key at any time.",
+            +"You can delete the key at any time. Select the model separately; "
+            +"stronger models cost more per request.",
             "Χρησιμοποίησε δικό σου κλειδί OpenAI API με ανεξάρτητη χρέωση. "
             +"Δεν μπαίνει στον πηγαίο κώδικα ή σε αντίγραφα. "
             +"Αποστέλλεται μόνο το κείμενο της εντολής, όχι ήχος. "
-            +"Μπορείς να διαγράψεις το κλειδί όποτε θέλεις."));
+            +"Μπορείς να διαγράψεις το κλειδί όποτε θέλεις. Τα ισχυρότερα "
+            +"μοντέλα ενδέχεται να κοστίζουν περισσότερο."));
         info.setTextColor(0xFFDDCFEE);info.setPadding(0,0,0,dp(12));
         body.addView(info);
         EditText key=new EditText(this);
