@@ -21,7 +21,7 @@ final class DedSecIconView extends View {
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
             "DedSec Project Website","Offline Survival Project","Ghost-Mode",
-            "Phone Specs"};
+            "Phone Specs","FK","DedSec Transfer"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
@@ -135,6 +135,27 @@ final class DedSecIconView extends View {
                     canvas.drawLine(20,z,27,z,p);
                     canvas.drawLine(73,z,80,z,p);
                 }
+                break;
+            case 12: // FK: personal assistant, orbital voice symbol
+                canvas.drawCircle(50,50,29,p);
+                canvas.drawArc(new RectF(35,27,65,59),0,180,false,p);
+                canvas.drawLine(50,59,50,72,p);
+                canvas.drawLine(38,72,62,72,p);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setStyle(Paint.Style.FILL);
+                p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                p.setTextSize(21);
+                canvas.drawText("FK",50,54,p);
+                break;
+            case 13: // Transfer: two devices exchanging files
+                canvas.drawRoundRect(new RectF(13,24,41,73),5,5,p);
+                canvas.drawRoundRect(new RectF(60,24,88,73),5,5,p);
+                canvas.drawLine(39,39,68,39,p);
+                canvas.drawLine(60,31,68,39,p);
+                canvas.drawLine(60,47,68,39,p);
+                canvas.drawLine(62,60,33,60,p);
+                canvas.drawLine(41,52,33,60,p);
+                canvas.drawLine(41,68,33,60,p);
                 break;
             default: canvas.drawCircle(50,50,25,p);
         }
