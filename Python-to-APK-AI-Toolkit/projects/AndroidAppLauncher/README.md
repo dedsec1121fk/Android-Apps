@@ -1,4 +1,16 @@
-# DedSec Launcher v3.3.4 — automatic theme icons for all installed apps
+# DedSec Launcher v3.3.5 — fully themed icons, removable home elements and organized settings
+
+## v3.3.5 · 22 November 2026
+
+**EN:** Fixes the reported icon-frame-only behavior: locally generated theme icons now convert recognizable installed-app artwork to an actual monochrome silhouette, removing a uniform original icon plate where possible. This works on third-party installed apps as well as DedSec built-ins, including the 24 original built-in styles; authored third-party icon-pack artwork and user overrides remain higher priority. A new independently scrollable, Nova-inspired Settings category menu lists Home screen, App drawer, Dock, Folders, Search, Look & feel, Gestures & inputs, Notification badges, Wallpapers, Backup & updates, and System & language. The clock/date can be hidden from Home screen settings or by long pressing the clock. The centered drawer button and home shortcuts can be disabled separately, without disabling the dock. Drawer Close moved to the top so it does not cover app rows. All new toggles persist and survive layout backups. These are independent DedSec visuals, not a copy of Nova's proprietary artwork.
+
+**ΕΛ:** Τα αυτόματα θεματικά εικονίδια δεν προσθέτουν μόνο πλαίσιο: αποδίδουν μονόχρωμη αναγνωρίσιμη μορφή της κάθε εγκατεστημένης εφαρμογής, ακόμη και των εξωτερικών εφαρμογών, και αφαιρούν όπου είναι εφικτό το παλιό συμπαγές υπόβαθρο του εικονιδίου. Οι προσωπικές επιλογές και τα αυθεντικά εικονίδια των εγκατεστημένων icon packs έχουν προτεραιότητα. Οι Ρυθμίσεις χωρίζονται σε 11 ξεχωριστές ενότητες σύμφωνα με τη λογική του Nova, με ανεξάρτητη κύλιση. Μπορείς να κρύψεις ρολόι/ημερομηνία, το κεντρικό κουμπί συρταριού και τις συντομεύσεις αρχικής ξεχωριστά. Το κουμπί κλεισίματος στο συρτάρι μεταφέρθηκε επάνω για να μην καλύπτει εφαρμογές. Όλες οι νέες επιλογές αποθηκεύονται στα αντίγραφα διάταξης.
+
+**TEST acceptance:** Android 8/16 emulator navigation, original app launching, generated icon appearance, low-end/OEM hardware and stable signing must be verified separately before production release.
+
+---
+
+## Previous release: v3.3.4 — automatic theme icons for all installed apps
 
 ## v3.3.4 · 22 November 2026
 
