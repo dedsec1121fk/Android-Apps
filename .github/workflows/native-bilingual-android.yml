@@ -80,6 +80,7 @@ jobs:
           fi
           if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "AndroidAppLauncher" ]]; then
             python3 .github/scripts/test-launcher-search.py
+            python3 .github/scripts/test-fk-local-intents.py
             python3 -m py_compile .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/audit-integrated-app-parity.py "$RUNNER_TEMP/native-apks/source-parity.json"
