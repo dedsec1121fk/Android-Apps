@@ -1595,10 +1595,16 @@ def main():
                 raise TestFailure("FK navigation failed: "+out[-350:])
             assert_visible("FK · Personal Assistant",timeout=24)
             assert_visible("Run typed command",timeout=18)
+            assert_visible("Use conversational AI for questions",timeout=18)
+            assert_visible("Configure private AI key / privacy",timeout=18)
             edit_text("time")
             tap("Run typed command")
             assert_visible("Tap to speak",timeout=16)
             screenshot("fk-personal-assistant")
+            tap("Configure private AI key / privacy")
+            assert_visible("FK AI settings",timeout=18)
+            assert_visible("Save encrypted key",timeout=18)
+            key("KEYCODE_BACK")
             # A microphone interaction must trigger an Android permission
             # decision; do not grant or silently record during test.
             adb("shell","pm","revoke",APP_LAUNCHER,
