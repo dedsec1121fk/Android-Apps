@@ -1463,8 +1463,16 @@ public final class HomeActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(14),dp(28),dp(14),dp(14));
         root.setBackgroundColor(backgroundColor);
+        LinearLayout drawerHeader=new LinearLayout(this);
+        drawerHeader.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=text(getString(R.string.apps_drawer),24,true);
-        root.addView(title,new LinearLayout.LayoutParams(-1,dp(52)));
+        drawerHeader.addView(title,new LinearLayout.LayoutParams(0,dp(52),1));
+        Button closeDrawer=button("×");
+        closeDrawer.setTextSize(24);
+        closeDrawer.setContentDescription(getString(R.string.close));
+        closeDrawer.setOnClickListener(v->dialog.dismiss());
+        drawerHeader.addView(closeDrawer,new LinearLayout.LayoutParams(dp(52),dp(52)));
+        root.addView(drawerHeader,new LinearLayout.LayoutParams(-1,dp(52)));
         Button drawerSettings=button(getString(R.string.launcher_settings));
         drawerSettings.setOnClickListener(v->{dialog.dismiss();showSettings();});
         root.addView(drawerSettings,new LinearLayout.LayoutParams(-1,dp(45)));
@@ -1705,9 +1713,6 @@ public final class HomeActivity extends Activity {
         root.addView(categoryScroll,new LinearLayout.LayoutParams(-1,dp(50)));
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(pageBar,new LinearLayout.LayoutParams(-1,dp(46)));
-        Button close=button(getString(R.string.close));
-        close.setOnClickListener(v->dialog.dismiss());
-        root.addView(close,new LinearLayout.LayoutParams(-1,dp(48)));
         find.addTextChangedListener(new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
             @Override public void onTextChanged(CharSequence s,int st,int before,int c){
