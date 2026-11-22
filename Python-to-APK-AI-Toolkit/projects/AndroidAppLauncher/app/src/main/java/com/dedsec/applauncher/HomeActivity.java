@@ -844,7 +844,8 @@ public final class HomeActivity extends Activity {
                         for(String pkg:new String[]{
                             "com.dedsec.projectwebsite","com.dedsec.offlinesurvival",
                             "com.dedsec.butsystem","com.dedsec.network",
-                            "com.dedsec.ghostmode","com.dedsec.webcreator"
+                            "com.dedsec.ghostmode","com.dedsec.webcreator",
+                            "com.dedsec.fk","com.dedsec.transfer"
                         })pinned.add("embedded:"+pkg);
                         savePins();
                     }
@@ -987,6 +988,14 @@ public final class HomeActivity extends Activity {
             }
             if("com.dedsec.phonespecs".equals(packageName)){
                 startActivity(new Intent(this,PhoneSpecsActivity.class));
+                return;
+            }
+            if("com.dedsec.fk".equals(packageName)){
+                startActivity(new Intent(this,FKAssistantActivity.class));
+                return;
+            }
+            if("com.dedsec.transfer".equals(packageName)){
+                startActivity(new Intent(this,DedSecTransferActivity.class));
                 return;
             }
             Class<?> main=Class.forName(packageName+".MainActivity");
