@@ -314,4 +314,5 @@
     <string name="settings_desc_system">Default Home app, language and DedSec tools</string>
     <string name="settings_search_hint">Search settings (clock, icons, folders, dock…)</string>
     <string name="lock_layout">Lock home icon positions (prevent dragging)</string>
+    <string name="layout_locked_tip">Home layout is locked. Unlock it in Settings &gt; Home screen.</string>
 </resources>
