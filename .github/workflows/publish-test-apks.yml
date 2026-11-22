@@ -89,8 +89,8 @@ jobs:
             cp "APPS/$name/$name.apk" "$out/$name.apk"
           done
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          "$TOOLS/aapt" dump badging "$out/AndroidAppLauncher-debug.apk" | grep -F "versionName='3.3.4'" >/dev/null || {
-            echo "::error::Launcher APK version must be 3.3.4"; exit 1;
+          "$TOOLS/aapt" dump badging "$out/AndroidAppLauncher-debug.apk" | grep -F "versionName='3.3.5'" >/dev/null || {
+            echo "::error::Launcher APK version must be 3.3.5"; exit 1;
           }
           for file in "$out"/*.apk; do
             "$TOOLS/apksigner" verify "$file"
