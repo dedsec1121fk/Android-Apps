@@ -34,6 +34,8 @@ Legend: **Automated** means a specific existing executable smoke/QA test is avai
 | APK or launcher module | Required real behavior to verify | Type |
 |---|---|---|
 | DedSec Launcher | Set/default HOME, installed *external* apps in drawer/home/dock, user-chosen icon override, 24 offline styles, installed third-party icon-pack res/xml mapping, launcher Activity component resolution, saved layout, settings/gestures/wallpaper, widget placement and OS notifications | Automated UI subset; Hardware for OEM behavior |
+| FK (built into Launcher) | Spoken Greek/English commands where a provider exists, voice-only RECORD_AUDIO runtime prompt, on-device speech preference, explicit consent before potential network speech recognition, typed fallback, app launching, alarm/timer/dialer, no background microphone | Focused emulator test; device/TTS/provider differences remain |
+| DedSec Transfer (built into Launcher) | User picks photos/videos/documents with SAF and destination ZIP, app inventory, share sheet, imported ZIP in chosen folder, anti-traversal and size checks, no private app-data/account-token extraction | Focused emulator picker test; actual two-phone transfer needs hardware |
 | DedSec's Network | DNS/TLS/IP diagnostics produce actual output, offline errors, copy/export, runtime permissions | Automated diagnostic subset; Hardware |
 | ButSystem | Auth/Creator approval, LAN server, upload/download, private chat/groups, local storage, backup, signed upgrade, permissions, biometric prompts, tunnel stop, optionally Cloudflare/Tor with test accounts | Automated HTTP integration subset; Hardware/network/cloud tests |
 | Connections | Trusted-LAN server starts, peer/access controls, permissions, transfer, export, response/error handling | Automated local service subset; Hardware/network |
@@ -65,3 +67,12 @@ Legend: **Automated** means a specific existing executable smoke/QA test is avai
 6. If signing keys differ, do not claim in-place upgrade continuity. Require a backup first.
 
 **Important:** No emulator result proves a guaranteed emergency notification or identical operation on every Android phone.
+
+## FK + Transfer 3.3.6 additional acceptance
+
+- Android APK source and native PC builds are separate components; no terminal, website or third-party APK is required to open FK or Transfer within DedSec Launcher.
+- On Android 8 and Android 16, verify tap-to-speak requests microphone only when invoked. Denying it must preserve keyboard commands. Confirm the on-device recognizer preference and the explicit warning when a cloud-backed provider may process audio.
+- Check photo/video picker and document picker, selected ZIP destination, app list import, safe destination export, canceled picker handling, no Android/data or external app sandbox access, no silent permissions and no silent APK installation.
+- Windows and Linux Transfer supports user-picked file/folder migration, duplicate-file refusal, explicit local software inventory, checksum verification, no remote transfer by default and exclusion of common credential directories. A ZIP is unencrypted; never market it as encrypted data migration.
+- **Accounts:** Only official Android/device and vendor account recovery, supported cloud backup and manual sign-in can restore arbitrary protected account/app state. No root, Accessibility scraping, cookies or password exports are part of this module.
+- The software's actual user-device functionality, supported voice recognizers, unusual file providers and OEM permission dialogs still require physical QA after compilation.
