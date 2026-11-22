@@ -63,7 +63,15 @@ final class DedSecCatalog {
         new Item("Phone Specs", "com.dedsec.phonespecs",
             "Offline device, CPU, RAM, screen and battery report",
             "Πληροφορίες συσκευής, CPU, RAM, οθόνης και μπαταρίας χωρίς διαδίκτυο",
-            "SPEC", 0xFF4DE2C8, 11)
+            "SPEC", 0xFF4DE2C8, 11),
+        new Item("FK", "com.dedsec.fk",
+            "Voice and text personal assistant with opt-in microphone",
+            "Προσωπικός βοηθός φωνής και κειμένου με άδεια μικροφώνου",
+            "FK", 0xFFBFA1FF, 12),
+        new Item("DedSec Transfer", "com.dedsec.transfer",
+            "Consent-based phone file transfer and app inventory",
+            "Μεταφορά αρχείων κινητού και λίστας εφαρμογών με συναίνεση",
+            "MOVE", 0xFF56DDBB, 13)
     ));
 
     static Item byPackage(String packageName) {
