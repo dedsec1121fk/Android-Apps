@@ -2265,6 +2265,8 @@ public final class HomeActivity extends Activity {
             R.string.settings_desc_wallpapers,R.string.settings_desc_backup,
             R.string.settings_desc_system
         };
+        final Button settingsBack=button("‹");
+        final TextView settingsTitle=text(getString(R.string.launcher_settings),19,true);
         LinearLayout menu=newSettingsSection();
         menu.addView(text(getString(R.string.launcher_settings),23,true));
         for(int i=0;i<sections.length;i++){
@@ -2299,11 +2301,9 @@ public final class HomeActivity extends Activity {
         wrapper.setBackgroundColor(backgroundColor);
         LinearLayout bar=new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        Button settingsBack=button("‹");
         settingsBack.setTextSize(25);
         settingsBack.setContentDescription(getString(R.string.settings_nav_back));
         settingsBack.setVisibility(View.GONE);
-        TextView settingsTitle=text(getString(R.string.launcher_settings),19,true);
         Button settingsClose=button("×");
         settingsClose.setTextSize(23);
         settingsClose.setContentDescription(getString(R.string.close));
