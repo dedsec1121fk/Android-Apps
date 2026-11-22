@@ -318,8 +318,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                 String target=input.substring(prefix.length()).trim();
                 if(!target.isEmpty()){
                     launch(new Intent(Intent.ACTION_VIEW,Uri.parse(
-                        "https://www.google.com/search?q="+URLEncoder.encode(
-                            target,StandardCharsets.UTF_8))));
+                        "https://www.google.com/search?q="+Uri.encode(target))));
                     return;
                 }
             }
