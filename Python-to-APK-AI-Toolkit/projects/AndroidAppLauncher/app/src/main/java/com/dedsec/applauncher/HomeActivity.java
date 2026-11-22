@@ -130,6 +130,7 @@ public final class HomeActivity extends Activity {
     private TextView defaultHomeStatus;
     private int refreshGeneration=0;
     private LauncherIconPacks iconPackManager;
+    private CheckBox automaticThemeIconsCheck;
 
     static final class LaunchEntry {
         final String label, pkg, launcherClass;
@@ -1777,7 +1778,7 @@ public final class HomeActivity extends Activity {
         content.addView(bar);
     }
 
-    private void toggle(LinearLayout content,int title,boolean initial,
+    private CheckBox toggle(LinearLayout content,int title,boolean initial,
                         java.util.function.Consumer<Boolean> apply){
         CheckBox box=new CheckBox(this);
         box.setText(title);
@@ -1786,6 +1787,7 @@ public final class HomeActivity extends Activity {
         box.setChecked(initial);
         box.setOnCheckedChangeListener((v,value)->apply.accept(value));
         content.addView(box,new LinearLayout.LayoutParams(-1,-2));
+        return box;
     }
 
     private boolean defaultHomeActive(){
@@ -1862,6 +1864,10 @@ public final class HomeActivity extends Activity {
                     installedPacks.get(index-1-builtin.length).pkg;
                 config.edit().putString("icon_pack",pkg)
                     .putBoolean(LauncherThemeIconGenerator.ENABLED,index!=0).apply();
+                if(settingsDialog!=null && settingsDialog.isShowing() &&
+                    automaticThemeIconsCheck!=null &&
+                    automaticThemeIconsCheck.isChecked()!=(index!=0))
+                    automaticThemeIconsCheck.setChecked(index!=0);
                 loadIconPack(pkg);
                 showHomeApps();
                 renderDock();
@@ -1976,7 +1982,7 @@ public final class HomeActivity extends Activity {
         Button iconPacks=button(getString(R.string.choose_icon_pack));
         iconPacks.setOnClickListener(v->selectIconPack());
         body.addView(iconPacks,new LinearLayout.LayoutParams(-1,dp(48)));
-        toggle(body,R.string.auto_theme_app_icons,
+        automaticThemeIconsCheck=toggle(body,R.string.auto_theme_app_icons,
             LauncherThemeIconGenerator.enabled(config),enabled->{
                 config.edit().putBoolean(LauncherThemeIconGenerator.ENABLED,enabled).apply();
                 showHomeApps();renderDock();
@@ -2215,7 +2221,10 @@ public final class HomeActivity extends Activity {
             .setView(wrapper).setPositiveButton(R.string.close,null).create();
         settingsDialog=currentSettings;
         currentSettings.setOnDismissListener(d->{
-            if(settingsDialog==currentSettings)settingsDialog=null;
+            if(settingsDialog==currentSettings){
+                settingsDialog=null;
+                automaticThemeIconsCheck=null;
+            }
         });
         currentSettings.show();
         scroller.post(()->scroller.scrollTo(0,0));
