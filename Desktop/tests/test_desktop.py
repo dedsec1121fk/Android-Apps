@@ -16,9 +16,11 @@ import prepare_desktop as prepare
 
 
 class NativeToolsTests(unittest.TestCase):
-    def test_nine_modules_including_original_eight(self):
+    def test_eleven_modules_including_original_eight_and_fk_transfer(self):
         names = [entry[0] for entry in desktop.APP_LIST]
-        self.assertEqual(len(names), 9)
+        self.assertEqual(len(names), 11)
+        self.assertIn("fk", names)
+        self.assertIn("transfer", names)
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(set(desktop.ENGINE_FILES),
                          {"butsystem", "connections", "server", "footprint",
