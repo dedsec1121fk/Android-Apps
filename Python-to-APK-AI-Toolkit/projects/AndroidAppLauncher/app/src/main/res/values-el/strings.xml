@@ -312,4 +312,6 @@
     <string name="settings_desc_backup">Εξαγωγή, εισαγωγή και νέες εκδόσεις</string>
     <string name="settings_nav_system">Σύστημα και γλώσσα</string>
     <string name="settings_desc_system">Προεπιλεγμένη αρχική, γλώσσα και εργαλεία</string>
+    <string name="settings_search_hint">Αναζήτηση ρυθμίσεων (ρολόι, εικονίδια, φάκελοι…)</string>
+    <string name="lock_layout">Κλείδωμα θέσεων εικονιδίων (όχι μετακίνηση)</string>
 </resources>
