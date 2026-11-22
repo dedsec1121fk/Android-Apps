@@ -60,7 +60,7 @@ jobs:
             test -s "/tmp/apk-audit/other/$name"
             ln -s "/tmp/apk-audit/other/$name" "/tmp/apk-audit/extra/$name"
           done
-          python3 QA/apk-credits-audit.py --report-dir /tmp/apk-credits-audit \
+          python3 QA/apk-credits-audit.py --report-dir /tmp/apk-credits-audit --fail-on-legacy-credit \
             /tmp/apk-audit/original /tmp/apk-audit/current /tmp/apk-audit/extra
           cat /tmp/apk-credits-audit/apk-credit-audit.md
 

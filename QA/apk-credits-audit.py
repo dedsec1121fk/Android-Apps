@@ -113,6 +113,8 @@ def audit_apk(path: Path, label: str) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--report-dir", default="/tmp/apk-credits-audit")
+    ap.add_argument("--fail-on-legacy-credit", action="store_true",
+                    help="Fail CI if Zyxen or Systems Engineered is found in a compiled APK")
     ap.add_argument("roots", nargs="+")
     args = ap.parse_args()
     roots = [Path(r) for r in args.roots]
@@ -168,6 +170,8 @@ def main() -> None:
     if any(x["counts"].get("zyxen") or x["counts"].get("systems_engineered")
            for x in reports):
         print("[RESULT] Legacy third-party attribution found in one or more APKs")
+        if args.fail_on_legacy_credit:
+            raise SystemExit("ERROR: APK still contains the obsolete Zyxen attribution")
     else:
         print("[RESULT] No literal Zyxen / Systems Engineered references in scanned APK entries")
     if any(not x["zip_integrity"] for x in reports):
