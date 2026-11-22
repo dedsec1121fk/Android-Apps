@@ -1363,7 +1363,13 @@ def main():
                     raise TestFailure("Missing independent icon-pack APK fixture: "+str(apk))
                 adb("install","-r",str(apk),timeout=90)
             launch(APP_LAUNCHER)
-            tap("Launcher settings")
+            # A cold HOME Activity can take longer after installing two packages.
+            # Wait for its actual settings control and use the captured coordinates
+            # instead of assuming a second UI dump will be identical.
+            anchor=assert_visible("Launcher settings",timeout=35)
+            px,py,_=node_bounds(anchor)
+            adb("shell","input","tap",str(px),str(py))
+            assert_visible("Default home app",timeout=20)
             tap_settings_shortcut("Appearance")
             time.sleep(1.0)
             scroll_to("Choose installed icon pack")
