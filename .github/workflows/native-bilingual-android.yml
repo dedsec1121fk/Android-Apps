@@ -100,7 +100,7 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'GhostAssistService'
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
             cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
-            # Same 12 original/built-in tools, but only the needed phone ABI.
+            # All integrated tools, including FK and Transfer; rebuild each phone ABI.
             # Chaquopy packages native Python under assets, so Gradle APK split
             # outputs do not reduce size enough: rebuild with ABI filters.
             for abi in arm64-v8a armeabi-v7a; do
