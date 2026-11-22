@@ -1646,6 +1646,29 @@ def main():
             key("KEYCODE_BACK")
         case("FK and Transfer: native UI, microphone consent and SAF photo picker",
              permissions_and_apps)
+        def folder_appearance():
+            launch(APP_LAUNCHER)
+            tap("Launcher settings")
+            tap_settings_shortcut("Folders")
+            assert_visible("Folder icon color",timeout=18)
+            assert_visible("Folder icon shape",timeout=18)
+            tap("Folder icon color")
+            assert_visible("Blue",timeout=12,exact=True)
+            tap("Blue",exact=True)
+            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
+                "shared_prefs/launcher.xml",timeout=18)
+            if '<int name="folder_icon_color" value="1"' not in prefs:
+                raise TestFailure("Folder palette selection was not persisted")
+            tap("Folder icon shape")
+            assert_visible("Circle",timeout=12,exact=True)
+            tap("Circle",exact=True)
+            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
+                "shared_prefs/launcher.xml",timeout=18)
+            if '<int name="folder_icon_shape" value="2"' not in prefs:
+                raise TestFailure("Folder shape selection was not persisted")
+            screenshot("launcher-folder-customization")
+        case("Launcher: folder icon color and shape persist on Android",
+             folder_appearance)
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
