@@ -23,6 +23,7 @@ on:
           - home
           - advanced
           - personalization
+          - fk_transfer
           - widget_canvas
           - layout
           - updates
