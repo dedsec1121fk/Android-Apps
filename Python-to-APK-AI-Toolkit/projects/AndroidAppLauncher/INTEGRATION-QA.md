@@ -2,6 +2,24 @@
 
 **Release candidate:** 2.2.1 (source integrated). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
 
+## Latest TEST evidence — 22 November 2026 (launcher 3.2.0)
+
+These results are **source/QA acceptance evidence**, not full OEM- or hardware-level certification.
+
+- **Build** [44950837577](https://github.com/dedsec1121fk/Android-Apps/actions/runs/44950837577): the integrated launcher and standalone Network/Phone Specs APK set compiled and passed signing/package checks. Eight original modules share source code inside the launcher; there are no nested APK installers.
+- **Android 8/API 26 integrated-module QA** [45021419045](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45021419045): **10 passed, 0 failed**. All eight original tools launched from the launcher UI without separate Network APK installation. ButSystem, Connections, and DedSec's Server remained available together on loopback ports 6970, 5000 and 8080, each responding with HTTP 200.
+- **Android 8/API 26 full compatibility QA** [45022102391](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45022102391): **19 passed, 0 failed**, across Phone Specs (2), integrated modules (10), offline website/survival/Ghost Mode (3), HOME role (1), widget canvas preferences (1), and personalization (2). Widget-canvas toggle persistence does **not** certify third-party widget drag/resizing or physical-device behavior.
+- **Original standalone APK smoke** [45023131548](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45023131548): **9 passed, 0 failed**. Signature, API 26 eligibility, install, foreground launch, and rendered UI verified for Network, ButSystem, Connections, Dead Man's Switch, Server, Devices Finder, Digital Footprint Finder, Simple Websites Creator, and Phone Specs.
+- **Android 16/API 36 full compatibility** [45023132415](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45023132415): **running at the time this report was written**; a prior Android 8 pass does not establish Android 16 acceptance.
+- **Windows/Linux Desktop v0.1.2 private TEST** [successful build 45022576146](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45022576146) and [private prerelease](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-desktop-v0.1.2-test): both native packages passed packaging/source-import checks and 13 desktop unit tests; Linux GUI startup passed. Linux process-tree shutdown was also exercised against a local child TCP listener. Desktop original-engine feature parity and real Windows GUI interaction are still **not** certified. The desktop switch remains a local archive tool, not an emergency monitor.
+- **TEST website only** [deployment 45022897214](https://github.com/dedsec1121fk/Test/actions/runs/45022897214) published the updated desktop prerelease links. The production website is unchanged.
+
+The failed Android 8 module tests before 22 November were caused in part by test-harness search entry duplicating the first letter (e.g. `bbutsystem` and `sserver`). The harness now validates the exact visible query instead of treating a misspelled search as module failure. The subsequently successful module and full-compatibility runs are the authoritative evidence for these checked behaviors.
+
+**Do not open the public Android APK release gate** until both API 26 and API 36 full suites, the standalone APK checks, signatures, and exact-build inventories are confirmed. Do not claim Nova 1:1 feature parity or emergency reliability without physical-device validation and the checklist below.
+
+---
+
 ## Verified evidence as of 9 November 2026
 
 - **Build 42568319625:** v2.2.1 launcher source compiled and signed; APK size 66,821,252 bytes; 8 source modules, 17 Java, 10 Python files, native ButSystem cloudflared code, and no nested APK binaries. [Build evidence](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42568319625).
