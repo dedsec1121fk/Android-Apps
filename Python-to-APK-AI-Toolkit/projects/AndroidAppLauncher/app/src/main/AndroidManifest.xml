@@ -64,6 +64,7 @@
         <package android:name="com.dedsec.digitalfootprint" />
         <package android:name="com.dedsec.webcreator" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.intent.action.RECOGNIZE_SPEECH" /></intent>
     </queries>
     <application android:allowBackup="false"
