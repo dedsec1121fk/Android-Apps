@@ -30,6 +30,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.text.InputType;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.net.URLEncoder;
@@ -48,7 +49,9 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     private TextToSpeech speech;
     private TextView answer, privacy;
     private EditText command;
-    private CheckBox readAloud;
+    private CheckBox readAloud, useAI;
+    private FKCloudAI cloud;
+    private Button configureAI;
     private boolean greek;
     private boolean listening;
     private boolean recognitionConsent=false;
@@ -70,6 +73,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        cloud=new FKCloudAI(this);
         greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
         getWindow().setStatusBarColor(0xFF0B0811);
         getWindow().setNavigationBarColor(0xFF0B0811);
@@ -92,6 +96,35 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         readAloud=new CheckBox(this);readAloud.setText(t("Speak FK's replies","Εκφώνηση απαντήσεων FK"));
         readAloud.setTextColor(Color.WHITE);readAloud.setChecked(true);
         root.addView(readAloud);
+        useAI=new CheckBox(this);
+        useAI.setText(t("Use conversational AI for questions (optional, online)",
+            "Συνομιλία με AI για ερωτήσεις (προαιρετικό, online)"));
+        useAI.setTextColor(Color.WHITE);
+        useAI.setChecked(false);
+        root.addView(useAI);
+        useAI.setOnCheckedChangeListener((v,enabled)->{
+            if(enabled && !cloud.configured()){
+                useAI.setChecked(false);
+                showAISetup();
+            }
+        });
+        configureAI=button(root,t("Configure private AI key / privacy",
+            "Ρύθμιση ιδιωτικού κλειδιού AI / απόρρητο"),this::showAISetup);
+        button(root,t("New AI conversation","Νέα συνομιλία AI"),()->{
+            cloud.resetConversation();
+            say(t("Conversation cleared on this device.",
+                "Η συνομιλία καθαρίστηκε από τη μνήμη της συσκευής."));
+        });
+        root.addView(text(t("Optional AI requires your own OpenAI API key, "
+            +"a separate billed API account and internet. Only the text you submit "
+            +"and up to four recent questions/replies are sent to OpenAI when AI is enabled. "
+            +"The key is encrypted by Android Keystore. AI can answer questions but "
+            +"never performs device actions. ChatGPT subscriptions do not include API usage.",
+            "Το AI απαιτεί προσωπικό κλειδί OpenAI API, ανεξάρτητη χρέωση "
+            +"και διαδίκτυο. Αποστέλλεται μόνο το κείμενο που υποβάλλεις "
+            +"και έως τέσσερα προηγούμενα ζεύγη ερωτήσεων/απαντήσεων, όταν ενεργοποιείται. "
+            +"Το κλειδί κρυπτογραφείται στο Android Keystore. Το AI δεν εκτελεί "
+            +"ενέργειες στη συσκευή. Η συνδρομή ChatGPT δεν περιλαμβάνει API."),12));
         answer=text(t("Try: time, battery, open Chrome, settings, timer 5, alarm 7:30, transfer.",
             "Δοκίμασε: ώρα, μπαταρία, άνοιξε Chrome, ρυθμίσεις, χρονόμετρο 5, ξυπνητήρι 7:30, μεταφορά."),16);
         root.addView(answer);
@@ -117,6 +150,71 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         if(status==TextToSpeech.SUCCESS && speech!=null){
             speech.setLanguage(greek?new Locale("el","GR"):Locale.getDefault());
         }
+    }
+
+    private void showAISetup(){
+        LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(20),dp(8),dp(20),dp(8));
+        TextView info=new TextView(this);
+        info.setText(t("Use an OpenAI API key from your own billed developer account. "
+            +"The key is never stored in source code or included in backup. "
+            +"Only user-submitted text goes to the API, not microphone recordings. "
+            +"You can delete the key at any time.",
+            "Χρησιμοποίησε δικό σου κλειδί OpenAI API με ανεξάρτητη χρέωση. "
+            +"Δεν μπαίνει στον πηγαίο κώδικα ή σε αντίγραφα. "
+            +"Αποστέλλεται μόνο το κείμενο της εντολής, όχι ήχος. "
+            +"Μπορείς να διαγράψεις το κλειδί όποτε θέλεις."));
+        info.setTextColor(0xFFDDCFEE);info.setPadding(0,0,0,dp(12));
+        body.addView(info);
+        EditText key=new EditText(this);
+        key.setHint(t("API key (hidden)","Κλειδί API (κρυφό)"));
+        key.setInputType(InputType.TYPE_CLASS_TEXT |
+            InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        body.addView(key);
+        AlertDialog dialog=new AlertDialog.Builder(this)
+            .setTitle(t("FK AI settings","Ρυθμίσεις FK AI"))
+            .setView(body)
+            .setPositiveButton(t("Save encrypted key","Κρυπτογραφημένη αποθήκευση"),
+                (d,w)->{
+                    try{
+                        cloud.saveKey(key.getText().toString());
+                        useAI.setChecked(true);
+                        say(t("AI is ready. You control when it is used.",
+                            "Το AI είναι έτοιμο. Εσύ επιλέγεις πότε θα χρησιμοποιείται."));
+                    }catch(Exception error){
+                        useAI.setChecked(false);
+                        say(t("Could not save the key. Check the value and try again.",
+                            "Δεν αποθηκεύτηκε το κλειδί. Έλεγξέ το και δοκίμασε ξανά."));
+                    }
+                })
+            .setNeutralButton(t("Delete key","Διαγραφή κλειδιού"),(d,w)->{
+                cloud.clear();
+                useAI.setChecked(false);
+                say(t("API key and AI conversation deleted from FK.",
+                    "Το κλειδί API και η συνομιλία διαγράφηκαν από το FK."));
+            })
+            .setNegativeButton(android.R.string.cancel,null)
+            .create();
+        dialog.show();
+    }
+    private void askConversationalAI(String input){
+        if(!cloud.configured()){
+            useAI.setChecked(false);
+            showAISetup();return;
+        }
+        if(cloud.busy()){
+            say(t("FK is already answering.","Το FK επεξεργάζεται άλλη ερώτηση."));
+            return;
+        }
+        answer.setText(t("FK is answering online...",
+            "Το FK απαντά μέσω διαδικτύου..."));
+        cloud.ask(input,greek,(result,error)->runOnUiThread(()->{
+            if(isFinishing() || isDestroyed())return;
+            if(error!=null){
+                say(t("AI connection error: ","Σφάλμα σύνδεσης AI: ")+error);
+            }else if(result!=null) say(result);
+        }));
     }
     private void say(String message){
         answer.setText(message);
@@ -331,6 +429,11 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                     return;
                 }
             }
+
+        if(useAI!=null && useAI.isChecked()){
+            askConversationalAI(input);
+            return;
+        }
         say(t("FK currently handles app launching, clock, date, battery, camera, "
             +"Wi-Fi, Android settings, transfer, alarms, timers, dialer, search and navigation. "
             +"Use a supported command; no hidden AI service is running.",
