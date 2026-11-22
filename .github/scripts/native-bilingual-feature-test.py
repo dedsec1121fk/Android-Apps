@@ -214,6 +214,55 @@ def edit_text(new_text: str, position=0):
     key("KEYCODE_BACK")
     time.sleep(0.3)
 
+def enter_search_exact(query: str) -> None:
+    """Verify emulator keyboard injection instead of treating mistyping as an app bug.
+
+    API 26 Google-APIs emulator can duplicate the first character after an
+    EditText tap; the former QA path silently searched 'bbutsystem'/'sserver'.
+    Never assert module unavailability until the visible filter is exact.
+    """
+    observed = None
+    for attempt in range(3):
+        root, _ = device_snapshot()
+        edits = [el for el in elements(root)
+                 if el.attrib.get("class") == "android.widget.EditText"
+                 and node_bounds(el)]
+        if len(edits) != 1:
+            raise TestFailure("Expected one drawer search field, got %d" % len(edits))
+        observed = edits[0].attrib.get("text", "")
+        if observed == query:
+            return
+        x, y, _ = node_bounds(edits[0])
+        adb("shell", "input", "tap", str(x), str(y))
+        time.sleep(0.7)
+        key("KEYCODE_MOVE_END")
+        adb("shell", "input", "keyevent", *(["KEYCODE_DEL"] * 72))
+        adb("shell", "input", "text", query, timeout=15)
+        time.sleep(0.6)
+        root, _ = device_snapshot()
+        edits = [el for el in elements(root)
+                 if el.attrib.get("class") == "android.widget.EditText"
+                 and node_bounds(el)]
+        observed = edits[0].attrib.get("text", "") if edits else None
+        if observed == query:
+            return
+        if query and observed == query[0] + query:
+            # Remove the *extra* first character, preserving the exact search.
+            adb("shell", "input", "keyevent", "KEYCODE_MOVE_HOME")
+            adb("shell", "input", "keyevent", "KEYCODE_FORWARD_DEL")
+            root, _ = device_snapshot()
+            edits = [el for el in elements(root)
+                     if el.attrib.get("class") == "android.widget.EditText"
+                     and node_bounds(el)]
+            observed = edits[0].attrib.get("text", "") if edits else None
+            if observed == query:
+                print("[EMULATOR] Corrected duplicated first search key", flush=True)
+                return
+        print("[EMULATOR] Drawer search injection mismatch, attempt %d: %r != %r"
+              % (attempt + 1, observed, query), flush=True)
+    screenshot("drawer-search-injection-mismatch")
+    raise TestFailure("Android emulator typed %r instead of %r" % (observed, query))
+
 def app_laucher_tests():
     launch(APP_LAUNCHER)
     assert_visible("Choose favorites")
@@ -434,8 +483,7 @@ def main():
                 "Simple Websites Creator":"websites"
             }
             query=words.get(label,re.sub(r"[^a-z]","",label.lower()))
-            tap("",classname="android.widget.EditText")
-            adb("shell","input","text",query,timeout=15)
+            enter_search_exact(query)
             # A single filtered match has a native Quick Open control. The
             # keyboard Done action should launch it without any GridView tap.
             root,_=device_snapshot()
