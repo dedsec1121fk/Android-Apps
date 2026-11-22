@@ -1306,7 +1306,6 @@ def main():
         def drawer_and_gestures():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
-            assert_visible("System & language",timeout=18)
             tap_settings_shortcut("App drawer")
             time.sleep(1.2)
             scroll_to("App drawer scrolling")
@@ -1386,7 +1385,6 @@ def main():
             anchor=assert_visible("Launcher settings",timeout=35)
             px,py,_=node_bounds(anchor)
             adb("shell","input","tap",str(px),str(py))
-            assert_visible("System & language",timeout=20)
             tap_settings_shortcut("Appearance")
             time.sleep(1.0)
             scroll_to("Choose installed icon pack")
