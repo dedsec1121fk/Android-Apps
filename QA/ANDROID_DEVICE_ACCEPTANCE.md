@@ -76,3 +76,22 @@ Legend: **Automated** means a specific existing executable smoke/QA test is avai
 - Windows and Linux Transfer supports user-picked file/folder migration, duplicate-file refusal, explicit local software inventory, checksum verification, no remote transfer by default and exclusion of common credential directories. A ZIP is unencrypted; never market it as encrypted data migration.
 - **Accounts:** Only official Android/device and vendor account recovery, supported cloud backup and manual sign-in can restore arbitrary protected account/app state. No root, Accessibility scraping, cookies or password exports are part of this module.
 - The software's actual user-device functionality, supported voice recognizers, unusual file providers and OEM permission dialogs still require physical QA after compilation.
+
+## Launcher 3.3.8 / standalone APK audit (22 November 2026)
+
+This is an inventory of **separately versioned artifacts**, not a claim that every feature has been tested on physical phones.
+
+| APK | Maintained version | Status and limitation |
+|---|---:|---|
+| DedSec Launcher | 3.3.8 source candidate | Includes source-integrated FK and Transfer, expanded local bilingual commands, AI model selector, folder colors/shapes and JSON layout backup; exact build/emulator gates must pass |
+| ButSystem | 1.0.0 | Independently signed; Cloudflare/tunnel and individual functions require device/network QA |
+| Connections | 1.0.3 | Independently signed; prior smoke tests cover selected UI/LAN operations, not complete feature parity |
+| DedSec's Server | 1.0.3 | Independently signed; authentication, LAN and service lifecycle require device QA |
+| Devices Finder | 1.0.3 | Independently signed; Wi-Fi/local-network permissions differ by Android version |
+| Digital Footprint Finder | 1.0.3 | Independently signed; test actual supported providers, WebView and offline errors |
+| Simple Websites Creator | 1.0.3 | Independently signed; document/SAF export, editor and preview require user-device tests |
+| Dead Man's Switch | 1.0.1 | Independently signed; emergency actions must not be represented as fully verified without consenting-device/recipient testing |
+| DedSec's Network | 1.0.1 in project Gradle | Independently built; DNS/TLS/IP feature QA separate |
+| Phone Specs | 1.0.0 in project Gradle | Independently built; low-end hardware verification still needed |
+
+**Important:** Updating or rebuilding the Launcher does not automatically update the original eight standalone program APK files in `APPS/`. Only increase their version codes after relevant source changes, with each original signing certificate preserved. Do not replace signed releases with ephemeral debug certificates. The user-requested full Nova-style parity and unattended account-data migration remain unsupported by ordinary Android permissions. FK online model usage needs a separately billed API key and is not validated without a consenting test account.
