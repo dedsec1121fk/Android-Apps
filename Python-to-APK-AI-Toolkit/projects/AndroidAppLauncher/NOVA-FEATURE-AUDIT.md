@@ -13,11 +13,11 @@ This is a feature-parity audit, not an endorsement or use of Nova source code, i
 | Favorites, folders, shortcuts | Favorites, home folders, launcher shortcuts context menu | Implemented |
 | Dock | User-chosen shortcuts, multiple dock pages, centered drawer | Implemented |
 | Widgets | System AppWidgetHost picker, permission/configuration, corner radius; optional half-cell widget canvas with per-page position and size; legacy strip | Implemented in source; widget-canvas runtime QA pending |
-| Icon packs & individual icons | Original app icons, 24 original offline icon-frame styles, compatible installed appfilter.xml packs, per-app image override | Added in v3.3.0 source; emulator preferences tested on Android 16; not every third-party mask |
+| Icon packs & individual icons | Original app icons, 24 original offline icon-frame styles, compatible installed appfilter.xml packs, per-app image override | Added in v3.3.0 source; Android 8/16 preference QA passed; not every third-party mask |
 | Hide/rename apps | Hide/restore, custom labels and icon swipe-up shortcut | Implemented |
 | Drawer | Search, categories, custom tabs, folders, sort modes, vertical list or paged horizontal layout | Implemented |
 | Gestures | Swipes, double tap in empty workspace, pinch in/out, two-finger down and limited icon swipe action | Implemented; optional Accessibility for system actions |
-| Color & night mode | 27 modes (dark/light/system + 24 original themed palettes), six fixed accents, Material You (Android 12+) and automatic selected-theme accent | Added in v3.3.0 source, Android 16 preference QA passed; no time-based theme scheduling |
+| Color & night mode | 27 modes (dark/light/system + 24 original themed palettes), six fixed accents, Material You (Android 12+) and automatic selected-theme accent | Added in v3.3.0 source, Android 8/16 preference QA passed; no time-based theme scheduling |
 | Notifications | Opt-in local NotificationListener-based dots or numeric counts | Implemented; requires user approval |
 | Layout backup | JSON via Android Storage Access Framework, preferences/favorites/groups/workspace/gestures | Implemented; **not an Android app-data backup** |
 | Bilingual | Greek/English UI for main launcher | Implemented |
