@@ -1,4 +1,20 @@
-# DedSec Launcher v3.3.5 — fully themed icons, removable home elements and organized settings
+# DedSec Launcher v3.3.6 — FK assistant and DedSec Transfer (TEST)
+
+## v3.3.6 · 22 November 2026
+
+**EN — FK:** Adds an entirely built-in native FK assistant with tap-to-talk system speech recognition (Android RECORD_AUDIO permission requested only when the user taps the microphone), on-device recognition where the OS provides it, an explicit consent dialog before using a potentially cloud-powered speech provider, optional TextToSpeech answers, and keyboard command fallback. Supported commands are installed-app launch, time/date, battery level, camera, Wi-Fi/system settings, transfer app, user-confirmed alarm/timer/dialer, navigation and browser search. FK is not a background or wake-word listener, and no undocumented AI model/cloud service is implied.
+
+**ΕΛ — FK:** Προστέθηκε ο ενσωματωμένος βοηθός FK με ελληνικά/αγγλικά, πληκτρολόγηση, ομιλία με πάτημα, φωνητική απάντηση και άδεια μικροφώνου μόνο όταν χρησιμοποιείται. Όπου υπάρχει τοπική αναγνώριση επιλέγεται αυτή. Αν η υπηρεσία αναγνώρισης ενδέχεται να χρησιμοποιεί δίκτυο, ζητείται ρητή συναίνεση. Υποστηρίζονται γνωστές εντολές για εφαρμογές, ώρα, ημερομηνία, μπαταρία, κάμερα, Wi-Fi, ρυθμίσεις, κλήσεις από τον τηλεφωνητή, ξυπνητήρι/χρονόμετρο, αναζήτηση και πλοήγηση.
+
+**EN — Transfer:** Adds DedSec Transfer in the built-in drawer/favorites. Users choose photos/videos/documents via Android's Storage Access Framework, select where to save a ZIP and can share it through Android's standard share sheet. The ZIP includes a visible-launcher-app inventory. Receiving Android selects a ZIP and destination folder explicitly. A safe streaming importer rejects traversal and limits size, while the app list offers manual Play Store reinstall links. No blanket storage permission, root, hidden account extraction, app-private data copying or silent installs. ZIP files are not encrypted; users should not include sensitive documents unless intentional. For full device app/account data, use Android's official backup/transfer flow and log in again where required.
+
+**ΕΛ — Transfer:** Επιλογή φωτογραφιών, βίντεο και εγγράφων από τον επίσημο επιλογέα Android, ZIP αρχείο με λίστα εφαρμογών, κοινοποίηση με έγκριση και εισαγωγή σε επιλεγμένο φάκελο στο νέο κινητό. Δεν απαιτείται γενική άδεια αποθηκευτικού χώρου ή root, δεν εξάγονται αυτόματα κωδικοί, δεδομένα άλλων εφαρμογών ή ενεργές συνδέσεις. Τα ZIP δεν είναι κρυπτογραφημένα. Για πλήρη μεταφορά λογαριασμών/δεδομένων χρησιμοποιήστε την επίσημη μεταφορά Android.
+
+**Desktop:** Windows/Linux includes two matching native sidebar apps. FK handles supported local typed commands and opt-in system speech output. DedSec Transfer exports only user-selected files plus a software-inventory manifest and restores them without overwriting existing data. Browser profiles, known credential stores and symlinks are excluded. Desktop binaries and Android emulator tests are distinct acceptance gates; source-only changes do not constitute a stable release.
+
+---
+
+## Previous release: v3.3.5 — fully themed icons, removable home elements and organized settings
 
 ## v3.3.5 · 22 November 2026
 
