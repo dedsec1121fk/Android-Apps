@@ -1,4 +1,13 @@
-# DedSec Launcher v3.3.3 — broader icon packs for ordinary external apps · Android 8+
+# DedSec Launcher v3.3.4 — automatic theme icons for all installed apps
+
+## v3.3.4 · 22 November 2026
+
+**EN:** Selecting any of the 27 color themes now generates matching icons locally for each **visible installed launcher app**, including unrelated third-party apps without an authored icon-pack mapping. The generated icon contains the recognizable original logo in a colored shape or an initial glyph if the source icon is unavailable. Rendering is on demand (no downloaded packs or thousands of bitmap files). Applies in home, drawer and dock; embedded DedSec tools use the same palette. The Appearance toggle, enabled by default, lets users disable automatic icon generation. Selecting **Original application icons** turns it off, while selecting a new color theme turns it on. User-specified per-app icons, installed third-party pack icons and selected DedSec procedural styles take priority. Unmapped icons from a third-party pack automatically fall back to the generated theme. Backup JSON preserves the toggle. A launcher cannot change icons on the Android system Settings screen, or for apps hidden by Android package visibility and work-profile permissions.
+
+**ΕΛ:** Η επιλογή οποιουδήποτε από τα 27 θέματα δημιουργεί αυτόματα εικονίδια για **όλες τις ορατές εγκατεστημένες εφαρμογές**, ακόμη κι αν δεν είναι εφαρμογές DedSec. Τα σήματα τους διατηρούνται αναγνωρίσιμα. Η παραγωγή γίνεται τοπικά, χωρίς λήψεις ή εκατοντάδες αποθηκευμένα bitmap, για την αρχική οθόνη, το συρτάρι και το dock. Υπάρχει διακόπτης εμφάνισης και η ρύθμιση συμπεριλαμβάνεται στα αντίγραφα ασφαλείας. Οι προσωπικές αλλαγές και τα ήδη εγκατεστημένα icon packs έχουν προτεραιότητα.
+
+**QA:** Compilation, emulator checks (Android 8 and 16), performance and OEM device testing remain separate release gates.
+
 
 ## v3.3.3 / 22 November 2026
 

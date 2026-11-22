@@ -80,6 +80,7 @@ final class LauncherLayoutTransfer {
                 j.put("wallpaper_dim",bounded(p.getInt("wallpaper_dim",52),0,85,"wallpaper dim"));
                 j.put("swipe_down_action",bounded(p.getInt("swipe_down_action",0),0,2,"swipe action"));
                 j.put("icon_pack",safeIconPack(p.getString("icon_pack","")));
+                j.put("theme_icons_enabled",p.getBoolean(LauncherThemeIconGenerator.ENABLED,true));
                 j.put("folders",safeFolders(p.getString("folders","{}")));
                 j.put("pinned",safePinned(p.getString("pinned","")));
                 j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
@@ -152,6 +153,7 @@ final class LauncherLayoutTransfer {
                 int dim=bounded(j.optInt("wallpaper_dim",52),0,85,"wallpaper dim");
                 int swipe=bounded(j.optInt("swipe_down_action",0),0,2,"swipe action");
                 String iconPack=safeIconPack(j.optString("icon_pack",""));
+                boolean autoThemeIcons=j.optBoolean("theme_icons_enabled",true);
                 String folders=safeFolders(j.optString("folders","{}"));
                 String pinned=safePinned(j.getString("pinned"));
                 int iconSize=bounded(j.optInt("icon_size",54),32,76,"icon size");
@@ -180,7 +182,9 @@ final class LauncherLayoutTransfer {
                     .putString("workspace_slots",workspaceSlots)
                     .putInt("drawer_sort",drawerSort).putInt("label_tint",tint)
                     .putInt("wallpaper_dim",dim).putInt("swipe_down_action",swipe)
-                    .putString("icon_pack",iconPack).putString("folders",folders)
+                    .putString("icon_pack",iconPack)
+                    .putBoolean(LauncherThemeIconGenerator.ENABLED,autoThemeIcons)
+                    .putString("folders",folders)
                     .putInt("icon_size",iconSize).putInt("grid_gap",gridGap)
                     .putBoolean("show_labels",labels).putBoolean("show_markers",markers)
                     .putBoolean("show_clock",clock).putBoolean("show_search",search)

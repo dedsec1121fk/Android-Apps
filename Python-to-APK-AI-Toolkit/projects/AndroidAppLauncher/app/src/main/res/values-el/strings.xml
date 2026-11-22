@@ -124,6 +124,8 @@
 <string name="swipe_down_action">Σύρσιμο κάτω (0 τίποτα, 1 αναζήτηση, 2 ρυθμίσεις)</string>
 <string name="icon_pack">Πακέτο εικονιδίων</string>
 <string name="choose_icon_pack">Επιλογή εγκατεστημένου πακέτου</string>
+<string name="auto_theme_app_icons">Αυτόματη δημιουργία εικονιδίων για όλες τις εφαρμογές</string>
+<string name="auto_theme_app_icons_note">Τα εικονίδια δημιουργούνται τοπικά σύμφωνα με το θέμα, και για εξωτερικές εφαρμογές. Διατηρούνται τα λογότυπα. Προηγούνται τα δικά σας εικονίδια και τα συμβατά icon packs.</string>
 <string name="default_icons">Αυθεντικά εικονίδια εφαρμογών</string>
 <string name="no_icon_packs">Δεν βρέθηκαν συμβατά πακέτα εικονιδίων</string>
 <string name="ghost_accessibility_label">Ghost-Mode: Βοήθεια Απορρήτου</string>

@@ -1,0 +1,155 @@
+package com.dedsec.applauncher;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.util.Log;
+import android.view.View;
+import java.util.Locale;
+
+/** Locally generates themed icons for any visible installed app, without
+ * altering its package. The app's own logo remains visible when present.
+ * Customized icons, selected packs, and built-in styles take precedence. */
+final class LauncherThemeIconGenerator {
+    static final String ENABLED="theme_icons_enabled";
+    private static final String TAG="DedSecThemeIcons";
+    private LauncherThemeIconGenerator(){}
+    static boolean enabled(SharedPreferences p){
+        return p!=null && p.getBoolean(ENABLED,true);
+    }
+    static int mix(int a,int b,float weight){
+        float w=Math.max(0f,Math.min(1f,weight)),u=1f-w;
+        return Color.rgb(Math.round(Color.red(a)*u+Color.red(b)*w),
+            Math.round(Color.green(a)*u+Color.green(b)*w),
+            Math.round(Color.blue(a)*u+Color.blue(b)*w));
+    }
+    private static int fill(int bg,int accent,String pkg,boolean light){
+        int hash=pkg==null?0:pkg.hashCode();
+        return mix(bg,accent,(light?0.21f:0.36f)+((hash>>>7)&7)*0.02f);
+    }
+    static Drawable generate(Context context,SharedPreferences p,String pkg,
+            String label,Drawable source){
+        if(!enabled(p))return null;
+        Drawable safe=null;
+        if(source!=null){
+            Drawable.ConstantState state=source.getConstantState();
+            safe=state==null?source.mutate():
+                state.newDrawable(context.getResources()).mutate();
+        }
+        boolean debugging=(context.getApplicationInfo().flags &
+            ApplicationInfo.FLAG_DEBUGGABLE)!=0;
+        return new ThemedIcon(safe,pkg==null?"":pkg,label==null?"":label,
+            p.getInt("theme_mode",0),LauncherPersonalization.background(context,p),
+            LauncherPersonalization.accent(context,p),
+            LauncherPersonalization.foreground(context,p),
+            LauncherPersonalization.isLight(context,p),debugging);
+    }
+    static void decorate(Context c,SharedPreferences p,View view,int size,String pkg){
+        if(!enabled(p) || view==null)return;
+        int theme=p.getInt("theme_mode",0),accent=LauncherPersonalization.accent(c,p);
+        int fg=LauncherPersonalization.foreground(c,p);
+        int bg=LauncherPersonalization.background(c,p);
+        GradientDrawable plate=new GradientDrawable();
+        if(Math.floorMod(theme,5)==1)plate.setShape(GradientDrawable.OVAL);
+        else{
+            plate.setShape(GradientDrawable.RECTANGLE);
+            plate.setCornerRadius(Math.floorMod(theme,5)==4?size*0.08f:size*0.26f);
+        }
+        plate.setColor(fill(bg,accent,pkg,LauncherPersonalization.isLight(c,p)));
+        plate.setStroke(Math.max(1,size/32),mix(accent,fg,0.29f));
+        view.setBackground(plate);
+        int pad=Math.max(1,size/7);
+        view.setPadding(pad,pad,pad,pad);
+    }
+    private static final class ThemedIcon extends Drawable {
+        private final Drawable source;
+        private final String pkg,label;
+        private final int theme,bg,accent,fg;
+        private final boolean light,debug;
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        private int alpha=255;
+        private boolean logged;
+        ThemedIcon(Drawable source,String pkg,String label,int theme,
+                int bg,int accent,int fg,boolean light,boolean debug){
+            this.source=source;this.pkg=pkg;this.label=label;
+            this.theme=theme;this.bg=bg;this.accent=accent;this.fg=fg;
+            this.light=light;this.debug=debug;
+        }
+        private void tint(int color,Paint.Style style){
+            paint.setColor(color);paint.setAlpha(alpha);paint.setStyle(style);
+        }
+        @Override public void draw(Canvas canvas){
+            Rect bounds=getBounds();if(bounds.isEmpty())return;
+            float size=Math.min(bounds.width(),bounds.height()),half=size*0.48f;
+            float cx=bounds.exactCenterX(),cy=bounds.exactCenterY();
+            int shape=Math.floorMod(theme,5);
+            Path outline=new Path();
+            if(shape==1)outline.addCircle(cx,cy,half,Path.Direction.CW);
+            else if(shape==2){
+                for(int n=0;n<8;n++){
+                    double angle=Math.PI*n/4-Math.PI/8;
+                    float x=cx+(float)Math.cos(angle)*half;
+                    float y=cy+(float)Math.sin(angle)*half;
+                    if(n==0)outline.moveTo(x,y);else outline.lineTo(x,y);
+                }
+                outline.close();
+            }else{
+                float radius=shape==4?size*.08f:shape==3?size*.25f:size*.18f;
+                outline.addRoundRect(cx-half,cy-half,cx+half,cy+half,
+                    radius,radius,Path.Direction.CW);
+            }
+            tint(fill(bg,accent,pkg,light),Paint.Style.FILL);
+            canvas.drawPath(outline,paint);
+            tint(mix(accent,fg,.29f),Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f,size*.027f));
+            canvas.drawPath(outline,paint);
+            paint.setStyle(Paint.Style.FILL);
+            int saved=canvas.save();
+            canvas.clipPath(outline);
+            if(source!=null){
+                int inset=Math.round(size*.155f);
+                source.setBounds(bounds.left+inset,bounds.top+inset,
+                    bounds.right-inset,bounds.bottom-inset);
+                source.draw(canvas);
+            }else{
+                String name=label.isEmpty()?pkg:label;
+                if(name.isEmpty())name="?";
+                String letter=name.substring(0,name.offsetByCodePoints(0,1))
+                    .toUpperCase(Locale.ROOT);
+                tint(fg,Paint.Style.FILL);
+                paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTextSize(size*.47f);
+                canvas.drawText(letter,cx,cy-(paint.ascent()+paint.descent())/2f,paint);
+            }
+            canvas.restoreToCount(saved);
+            if(debug&&!logged){logged=true;Log.i(TAG,
+                "THEMED_ICON_DRAW "+pkg+" theme="+theme);}
+        }
+        @Override public void setAlpha(int value){
+            alpha=Math.max(0,Math.min(255,value));
+            if(source!=null)source.setAlpha(alpha);
+            invalidateSelf();
+        }
+        @Override public void setColorFilter(ColorFilter filter){
+            if(source!=null)source.setColorFilter(filter);
+            invalidateSelf();
+        }
+        @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+        @Override public int getIntrinsicWidth(){
+            return source==null?96:Math.max(48,source.getIntrinsicWidth());
+        }
+        @Override public int getIntrinsicHeight(){
+            return source==null?96:Math.max(48,source.getIntrinsicHeight());
+        }
+    }
+}

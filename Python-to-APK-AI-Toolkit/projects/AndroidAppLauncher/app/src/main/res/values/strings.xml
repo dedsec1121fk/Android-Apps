@@ -124,6 +124,8 @@
 <string name="swipe_down_action">Swipe down (0 off, 1 search, 2 settings)</string>
 <string name="icon_pack">Icon pack</string>
 <string name="choose_icon_pack">Choose installed icon pack</string>
+<string name="auto_theme_app_icons">Automatically generate matching icons for all installed apps</string>
+<string name="auto_theme_app_icons_note">Themed icons are generated on this phone, even for third-party apps. Original logos remain visible. Custom icons and mapped icon packs take priority.</string>
 <string name="default_icons">Original application icons</string>
 <string name="no_icon_packs">No compatible icon packs detected</string>
 <string name="ghost_accessibility_label">Ghost-Mode: Privacy Assistance</string>

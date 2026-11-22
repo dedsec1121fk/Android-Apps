@@ -538,6 +538,8 @@ public final class HomeActivity extends Activity {
                 artwork=builtInIcon(companion,iconDp);
                 LauncherBuiltInIconStyles.decorate(artwork,iconDp,
                     config.getString("icon_pack",""),entry.pkg);
+                if(LauncherBuiltInIconStyles.style(config.getString("icon_pack",""))==0)
+                    LauncherThemeIconGenerator.decorate(this,config,artwork,iconDp,entry.pkg);
             }
         }else{
             ImageView icon=new ImageView(this);
@@ -545,6 +547,9 @@ public final class HomeActivity extends Activity {
                 config.getString("icon_pack",""),entry.pkg,entry.icon);
             if(themed==null && iconPackManager!=null)
                 themed=iconPackManager.get(this,entry.pkg,entry.launcherClass,entry.icon);
+            if(chosen==null && themed==null)
+                themed=LauncherThemeIconGenerator.generate(this,config,
+                    entry.pkg,entry.label,entry.icon);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:entry.icon!=null?entry.icon:
                 getDrawable(android.R.drawable.sym_def_app_icon));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -712,6 +717,8 @@ public final class HomeActivity extends Activity {
                 content=builtInIcon(item,size);
                 LauncherBuiltInIconStyles.decorate(content,size,
                     config.getString("icon_pack",""),app.pkg);
+                if(LauncherBuiltInIconStyles.style(config.getString("icon_pack",""))==0)
+                    LauncherThemeIconGenerator.decorate(this,config,content,size,app.pkg);
             }
         }else{
             ImageView icon=new ImageView(this);
@@ -719,6 +726,9 @@ public final class HomeActivity extends Activity {
                 config.getString("icon_pack",""),app.pkg,app.icon);
             if(themed==null && iconPackManager!=null)
                 themed=iconPackManager.get(this,app.pkg,app.launcherClass,app.icon);
+            if(chosen==null && themed==null)
+                themed=LauncherThemeIconGenerator.generate(this,config,
+                    app.pkg,app.label,app.icon);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:app.icon);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             content=icon;
@@ -1850,7 +1860,8 @@ public final class HomeActivity extends Activity {
                 String pkg=index==0?"":index<=builtin.length?
                     LauncherBuiltInIconStyles.key(index):
                     installedPacks.get(index-1-builtin.length).pkg;
-                config.edit().putString("icon_pack",pkg).apply();
+                config.edit().putString("icon_pack",pkg)
+                    .putBoolean(LauncherThemeIconGenerator.ENABLED,index!=0).apply();
                 loadIconPack(pkg);
                 showHomeApps();
                 renderDock();
@@ -1928,7 +1939,8 @@ public final class HomeActivity extends Activity {
             selected->{
                 themeMode=selected;
                 config.edit().putInt("theme_mode",selected)
-                    .putInt("accent_preset",7).apply();
+                    .putInt("accent_preset",7)
+                    .putBoolean(LauncherThemeIconGenerator.ENABLED,true).apply();
                 if(settingsDialog!=null)settingsDialog.dismiss();
                 settingsDialog=null;
                 recreate();
@@ -1964,6 +1976,13 @@ public final class HomeActivity extends Activity {
         Button iconPacks=button(getString(R.string.choose_icon_pack));
         iconPacks.setOnClickListener(v->selectIconPack());
         body.addView(iconPacks,new LinearLayout.LayoutParams(-1,dp(48)));
+        toggle(body,R.string.auto_theme_app_icons,
+            LauncherThemeIconGenerator.enabled(config),enabled->{
+                config.edit().putBoolean(LauncherThemeIconGenerator.ENABLED,enabled).apply();
+                showHomeApps();renderDock();
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            });
+        body.addView(text(getString(R.string.auto_theme_app_icons_note),12,false));
         // Display controls are first; update diagnostics appear at the bottom.
         slider(body,R.string.icon_size,32,76,iconSize,v->{
             iconSize=v;config.edit().putInt("icon_size",v).apply();showHomeApps();
