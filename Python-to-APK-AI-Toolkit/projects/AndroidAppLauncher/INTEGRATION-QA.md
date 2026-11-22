@@ -1,6 +1,17 @@
 # DedSec Launcher — Source Integration Acceptance Tests / Έλεγχοι αποδοχής
 
-**Release candidate:** 2.2.1 (source integrated). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
+**Release candidate:** 3.3.0 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
+
+## Launcher 3.3.0 — 22 November 2026 (current TEST candidate)
+
+- [Targeted build 45030379130](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45030379130): success. Launcher universal, ARM32 and ARM64 debug APK builds completed; source-parity, package and signature checks passed.
+- [Android 16/API 36 personalization QA 45030801875](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45030801875): **3 passed, 0 failed**. Validated light/accent preference persistence, horizontal-paged drawer and double-tap gesture persistence, and a 27-theme / 24-style selection roundtrip (AMOLED Violet and DedSec Neon Purple).
+- [Android 8/API 26 personalization QA 45031083902](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45031083902): launched against the same build; result pending at documentation update.
+- [TEST website deployment 45030864795](https://github.com/dedsec1121fk/Test/actions/runs/45030864795): passed. English and Greek Credits remove the Zyxen helper entry; launcher 3.3.0 source preview describes unverified APK acceptance and leaves downloads gated. Production was not changed.
+- 27 theme modes (original dark/light/system plus 24 color schemes), and 24 **original procedural icon-frame styles**. These frame application graphics; they are not 24 licensed full third-party icon collections. Installed compatible third-party appfilter.xml packs and per-app custom images remain supported.
+- **Still outstanding:** complete API26/API36 3.3.0 end-to-end acceptance, release-candidate signature continuity, OEM/Samsung and other physical-device checks, real widgets and emergency/network hardware checks, and approval for a permanent TEST APK release. Windows/Linux desktop v0.1.2 is separately distributed and not full mobile feature parity.
+
+---
 
 ## Latest TEST evidence — 22 November 2026 (launcher 3.2.0)
 
