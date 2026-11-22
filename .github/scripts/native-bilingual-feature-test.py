@@ -1400,7 +1400,7 @@ def main():
                 time.sleep(0.35)
             if selected is None:
                 raise TestFailure("Installed external icon pack missing after scrolling all chooser options")
-            adb("logcat","-c")
+            adb("logcat","-c",check=False)
             x,y,_=node_bounds(selected)
             adb("shell","input","tap",str(x),str(y))
             time.sleep(0.6)
@@ -1446,6 +1446,47 @@ def main():
             key("KEYCODE_BACK")
         case("Icon packs: map and launch a separately installed external app",
              third_party_external_app_icons)
+
+        def automatically_theme_external_apps():
+            # Fixture APKs were installed in the preceding test. Clear selected
+            # authored packs and verify automatic rendering independently.
+            launch(APP_LAUNCHER)
+            assert_visible("Launcher settings",timeout=35)
+            tap("Launcher settings")
+            tap_settings_shortcut("Appearance")
+            time.sleep(0.9)
+            scroll_to("Choose installed icon pack")
+            tap("Choose installed icon pack")
+            tap("Original application icons",exact=True)
+            prefs=preferences()
+            if 'name="theme_icons_enabled" value="false"' not in prefs:
+                raise TestFailure("Original-icons selection did not disable auto theme")
+            scroll_to("Automatically generate matching icons for all installed apps")
+            tap("Automatically generate matching icons for all installed apps")
+            prefs=preferences()
+            if 'name="theme_icons_enabled" value="true"' not in prefs:
+                raise TestFailure("Auto theme option did not persist")
+            key("KEYCODE_BACK")
+            assert_visible("Open app drawer",timeout=20)
+            adb("logcat","-c",check=False)
+            tap("Open app drawer")
+            assert_visible("DedSec Fixture External App",timeout=20)
+            expected="THEMED_ICON_DRAW com.dedsec.qafixture.external theme=3"
+            log=adb("logcat","-d","-s","DedSecThemeIcons:I","*:S",timeout=18)
+            if expected not in log:
+                for _ in range(7):
+                    adb("shell","input","swipe","540","1300","540","580","320")
+                    time.sleep(0.4)
+                    log=adb("logcat","-d","-s","DedSecThemeIcons:I","*:S",timeout=18)
+                    if expected in log:break
+            if expected not in log:
+                raise TestFailure("Selected color theme did not generate a drawable for the unrelated external app")
+            screenshot("automatic-theme-generated-external-icon")
+            tap("DedSec Fixture External App")
+            assert_visible("External app launched successfully",timeout=15)
+            key("KEYCODE_BACK")
+        case("Theme icons: generated artwork for external installed applications",
+             automatically_theme_external_apps)
     elif scope == "advanced":
         def advanced_settings():
             launch(APP_LAUNCHER)
