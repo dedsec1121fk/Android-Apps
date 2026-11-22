@@ -74,6 +74,7 @@ final class LauncherLayoutTransfer {
                 j.put("icon_swipes",safeMappings(exportMappings(p,"swipe_"),true));
                 j.put("compact_home",p.getBoolean("compact_home",false));
                 j.put("free_layout",p.getBoolean("free_layout",false));
+                j.put("lock_layout",p.getBoolean("lock_layout",false));
                 j.put("workspace_pages",bounded(p.getInt("workspace_pages",1),1,8,"workspace pages"));
                 j.put("workspace_slots",LauncherWorkspace.safeBackup(
                     p.getString("workspace_slots","{}")));
@@ -149,6 +150,7 @@ final class LauncherLayoutTransfer {
                 JSONObject swipes=safeMappings(j.optJSONObject("icon_swipes"),true);
                 boolean compactHome=j.optBoolean("compact_home",false);
                 boolean freeLayout=j.optBoolean("free_layout",false);
+                boolean layoutLocked=j.optBoolean("lock_layout",false);
                 int workspacePages=bounded(j.optInt("workspace_pages",1),1,8,"workspace pages");
                 String workspaceSlots=LauncherWorkspace.safeBackup(
                     j.optString("workspace_slots","{}"));
@@ -184,6 +186,7 @@ final class LauncherLayoutTransfer {
                     .putBoolean("show_quick_controls",showQuickControls)
                     .putBoolean("compact_home",compactHome)
                     .putBoolean("free_layout",freeLayout)
+                    .putBoolean("lock_layout",layoutLocked)
                     .putInt("workspace_pages",workspacePages)
                     .putString("workspace_slots",workspaceSlots)
                     .putInt("drawer_sort",drawerSort).putInt("label_tint",tint)
