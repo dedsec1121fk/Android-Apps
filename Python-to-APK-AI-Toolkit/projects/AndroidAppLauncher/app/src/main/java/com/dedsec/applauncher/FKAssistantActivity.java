@@ -49,6 +49,9 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     private TextToSpeech speech;
     private TextView answer, privacy;
     private EditText command;
+    private LinearLayout conversationView;
+    private ScrollView conversationScroll;
+    private int conversationEntries=0;
     private CheckBox readAloud, useAI;
     private FKCloudAI cloud;
     private Button configureAI;
@@ -112,6 +115,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             "Ρύθμιση ιδιωτικού κλειδιού AI / απόρρητο"),this::showAISetup);
         button(root,t("New AI conversation","Νέα συνομιλία AI"),()->{
             cloud.resetConversation();
+            if(conversationView!=null)conversationView.removeAllViews();
+            conversationEntries=0;
             say(t("Conversation cleared on this device.",
                 "Η συνομιλία καθαρίστηκε από τη μνήμη της συσκευής."));
         });
@@ -126,8 +131,43 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             +"Το κλειδί κρυπτογραφείται στο Android Keystore. Το AI δεν εκτελεί "
             +"ενέργειες στη συσκευή. Η συνδρομή ChatGPT δεν περιλαμβάνει API."),12));
         answer=text(t("Try: time, battery, open Chrome, settings, timer 5, alarm 7:30, transfer.",
-            "Δοκίμασε: ώρα, μπαταρία, άνοιξε Chrome, ρυθμίσεις, χρονόμετρο 5, ξυπνητήρι 7:30, μεταφορά."),16);
+            "Δοκίμασε: ώρα, μπαταρία, άνοιξε Chrome, ρυθμίσεις, χρονόμετρο 5, ξυπνητήρι 7:30, μεταφορά."),14);
         root.addView(answer);
+        root.addView(text(t("Conversation · saved only while FK is open",
+            "Συνομιλία · μόνο όσο είναι ανοιχτό το FK"),15));
+        conversationScroll=new ScrollView(this);
+        conversationView=new LinearLayout(this);
+        conversationView.setOrientation(LinearLayout.VERTICAL);
+        conversationView.setPadding(dp(4),dp(4),dp(4),dp(4));
+        conversationScroll.addView(conversationView);
+        root.addView(conversationScroll,new LinearLayout.LayoutParams(-1,dp(200)));
+        LinearLayout shortcuts=new LinearLayout(this);
+        shortcuts.setOrientation(LinearLayout.HORIZONTAL);
+        Button timeShortcut=new Button(this);
+        timeShortcut.setText(t("Time","Ώρα"));
+        timeShortcut.setAllCaps(false);
+        timeShortcut.setTextColor(Color.WHITE);
+        timeShortcut.setOnClickListener(v->execute("time"));
+        shortcuts.addView(timeShortcut,new LinearLayout.LayoutParams(0,dp(52),1));
+        Button batteryShortcut=new Button(this);
+        batteryShortcut.setText(t("Battery","Μπαταρία"));
+        batteryShortcut.setAllCaps(false);
+        batteryShortcut.setTextColor(Color.WHITE);
+        batteryShortcut.setOnClickListener(v->execute("battery"));
+        shortcuts.addView(batteryShortcut,new LinearLayout.LayoutParams(0,dp(52),1));
+        Button helpShortcut=new Button(this);
+        helpShortcut.setText(t("Help","Βοήθεια"));
+        helpShortcut.setAllCaps(false);
+        helpShortcut.setTextColor(Color.WHITE);
+        helpShortcut.setOnClickListener(v->execute("help"));
+        shortcuts.addView(helpShortcut,new LinearLayout.LayoutParams(0,dp(52),1));
+        root.addView(shortcuts);
+        button(root,t("Clear chat on this device","Καθαρισμός συνομιλίας"),()->{
+            if(conversationView!=null)conversationView.removeAllViews();
+            conversationEntries=0;
+            cloud.resetConversation();
+            answer.setText(t("Chat cleared.","Η συνομιλία καθαρίστηκε."));
+        });
         button(root,t("Open DedSec Transfer","Άνοιγμα DedSec Transfer"),()->
             startActivity(new Intent(this,DedSecTransferActivity.class)));
         button(root,t("Android account & device transfer settings",
@@ -216,8 +256,29 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             }else if(result!=null) say(result);
         }));
     }
+    private void addConversation(boolean user,String message){
+        if(conversationView==null || message==null || message.isEmpty())return;
+        TextView bubble=text(message,15);
+        bubble.setPadding(dp(13),dp(9),dp(13),dp(9));
+        bubble.setBackgroundColor(user?0xFF563391:0xFF261A38);
+        bubble.setTextColor(Color.WHITE);
+        LinearLayout wrapper=new LinearLayout(this);
+        wrapper.setGravity(user?Gravity.END:Gravity.START);
+        wrapper.addView(bubble,new LinearLayout.LayoutParams(-2,-2));
+        LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);
+        row.topMargin=dp(6);
+        conversationView.addView(wrapper,row);
+        conversationEntries++;
+        while(conversationEntries>24){
+            conversationView.removeViewAt(0);
+            conversationEntries--;
+        }
+        if(conversationScroll!=null)
+            conversationScroll.post(()->conversationScroll.fullScroll(View.FOCUS_DOWN));
+    }
     private void say(String message){
-        answer.setText(message);
+        if(answer!=null)answer.setText(message);
+        addConversation(false,message);
         if(speech!=null && readAloud!=null && readAloud.isChecked())
             speech.speak(message,TextToSpeech.QUEUE_FLUSH,null,"fk-response");
     }
@@ -313,13 +374,13 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         }
     }
     private boolean openApp(String target){
-        String query=target.trim().toLowerCase(Locale.ROOT);
+        String query=FKLocalIntents.normalize(target);
         if(query.isEmpty())return false;
         Intent lookup=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         PackageManager pm=getPackageManager();
         for(ResolveInfo info:pm.queryIntentActivities(lookup,0)){
             if(info.activityInfo==null)continue;
-            String name=String.valueOf(info.loadLabel(pm)).toLowerCase(Locale.ROOT);
+            String name=FKLocalIntents.normalize(String.valueOf(info.loadLabel(pm)));
             if(name.equals(query) || name.contains(query)){
                 Intent open=new Intent(Intent.ACTION_MAIN);
                 open.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -328,7 +389,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             }
         }
         for(DedSecCatalog.Item item:DedSecCatalog.APPS){
-            if(item.name.toLowerCase(Locale.ROOT).contains(query)){
+            if(FKLocalIntents.normalize(item.name).contains(query)){
                 Intent home=new Intent(this,HomeActivity.class);
                 home.putExtra("fk_open_embedded",item.packageName);
                 launch(home);return true;
@@ -336,9 +397,113 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         }
         return false;
     }
+    private boolean handleNaturalCommand(FKLocalIntents.Match match){
+        if(match==null)return false;
+        switch(match.action){
+            case "hello":
+                say(t("Hello! Ask me something or try a phone command.",
+                    "Γεια σου! Ρώτησέ με κάτι ή δώσε μια εντολή κινητού."));
+                return true;
+            case "thanks":
+                say(t("You're welcome.","Παρακαλώ!"));return true;
+            case "help":
+                say(t("I can open installed apps, set a timer or alarm through Android, "
+                    +"show the battery/time/date, open settings, camera or transfer, "
+                    +"search the web and start navigation. Enable optional AI with your "
+                    +"own API key for free-form conversations.",
+                    "Μπορώ να ανοίγω εφαρμογές, να ρυθμίζω χρονόμετρο ή ξυπνητήρι "
+                    +"μέσω Android, να λέω ώρα/ημερομηνία/μπαταρία, να ανοίγω "
+                    +"κάμερα/ρυθμίσεις/μεταφορά, αναζήτηση και πλοήγηση. "
+                    +"Με προαιρετικό κλειδί API μπορώ να κάνω κανονική συνομιλία."));
+                return true;
+            case "time":
+                say(DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()));
+                return true;
+            case "date":
+                say(DateFormat.getDateInstance(DateFormat.FULL).format(new Date()));
+                return true;
+            case "battery":{
+                BatteryManager battery=(BatteryManager)getSystemService(BATTERY_SERVICE);
+                int percent=battery==null?-1:battery.getIntProperty(
+                    BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                say(percent<0?t("Battery status unavailable.","Δεν υπάρχουν στοιχεία μπαταρίας."):
+                    t("Your battery is at ","Η μπαταρία είναι στο ")+percent+"%.");
+                return true;
+            }
+            case "transfer":
+                launch(new Intent(this,DedSecTransferActivity.class));return true;
+            case "wifi":
+                launch(new Intent(Settings.ACTION_WIFI_SETTINGS));return true;
+            case "bluetooth":
+                launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));return true;
+            case "airplane":
+                launch(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS));return true;
+            case "sound":
+                launch(new Intent(Settings.ACTION_SOUND_SETTINGS));return true;
+            case "settings":
+                launch(new Intent(Settings.ACTION_SETTINGS));return true;
+            case "camera":
+                launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));return true;
+            case "dial":
+                launch(new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"+match.value)));
+                say(t("Check the number and confirm the call in the Phone app.",
+                    "Έλεγξε τον αριθμό και επιβεβαίωσε την κλήση στην εφαρμογή Τηλέφωνο."));
+                return true;
+            case "dial_invalid":
+                say(t("Please give a phone number with 3–15 digits.",
+                    "Δώσε αριθμό τηλεφώνου 3–15 ψηφίων."));return true;
+            case "timer":
+                try {
+                    int minutes=Integer.parseInt(match.value);
+                    Intent timer=new Intent(AlarmClock.ACTION_SET_TIMER);
+                    timer.putExtra(AlarmClock.EXTRA_LENGTH,minutes*60);
+                    timer.putExtra(AlarmClock.EXTRA_MESSAGE,"FK timer");
+                    timer.putExtra(AlarmClock.EXTRA_SKIP_UI,false);
+                    launch(timer);
+                }catch(NumberFormatException err){
+                    say(t("Invalid timer length.","Μη έγκυρο χρονόμετρο."));
+                }
+                return true;
+            case "timer_invalid":
+                say(t("Specify a time between 1 and 1,440 minutes.",
+                    "Πες διάρκεια από 1 έως 1.440 λεπτά."));return true;
+            case "alarm":{
+                String[] parts=match.value.split(":");
+                try{
+                    Intent alarm=new Intent(AlarmClock.ACTION_SET_ALARM);
+                    alarm.putExtra(AlarmClock.EXTRA_HOUR,Integer.parseInt(parts[0]));
+                    alarm.putExtra(AlarmClock.EXTRA_MINUTES,Integer.parseInt(parts[1]));
+                    alarm.putExtra(AlarmClock.EXTRA_SKIP_UI,false);
+                    launch(alarm);
+                }catch(NumberFormatException err){
+                    say(t("Invalid alarm time.","Μη έγκυρη ώρα ξυπνητηριού."));
+                }
+                return true;
+            }
+            case "alarm_invalid":
+                say(t("Try: set an alarm for 07:30.",
+                    "Δοκίμασε: βάλε ξυπνητήρι στις 07:30."));return true;
+            case "open_app":
+                if(!openApp(match.value))
+                    say(t("I couldn't find that installed app.",
+                        "Δεν βρήκα αυτή την εγκατεστημένη εφαρμογή."));
+                return true;
+            case "search":
+                launch(new Intent(Intent.ACTION_VIEW,Uri.parse(
+                    "https://www.google.com/search?q="+Uri.encode(match.value))));
+                return true;
+            case "navigate":
+                launch(new Intent(Intent.ACTION_VIEW,Uri.parse(
+                    "geo:0,0?q="+Uri.encode(match.value))));
+                return true;
+            default:return false;
+        }
+    }
     private void execute(String raw){
         String input=raw==null?"":raw.trim();
         if(input.isEmpty())return;
+        addConversation(true,input);
+        if(handleNaturalCommand(FKLocalIntents.parse(input)))return;
         String v=input.toLowerCase(Locale.ROOT);
         if(v.equals("time")||v.contains("what time")||v.equals("ώρα")||v.contains("τι ώρα")){
             say(DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()));return;
