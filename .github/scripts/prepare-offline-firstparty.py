@@ -41,34 +41,70 @@ def fetch(name, directory):
                 shutil.copyfileobj(source, output)
     return directory
 
-# Remove only the Zyxen credit from the OFFLINE APK snapshot. The
-# production website repository and its deployed pages remain untouched.
-ZXY_CREDIT = re.compile(
+# Modify only the disposable OFFLINE APK source and output directories,
+# never the production website repository or deployed website.
+ZYXEN_CREDIT = re.compile(
     rb'<p\b[^>]*>\s*<strong\b[^>]*\bdata-en=["\']Help By:["\'][^>]*>'
     rb'[^<]*</strong>\s*zyxen\.gr\s+Systems\s+Engineered\s*</p>',
     re.IGNORECASE,
 )
+LEGACY_AUDIT_LINE = re.compile(
+    rb'(?m)^- Credits include .*?zyxen\.gr\s+Systems\s+Engineered.*(?:\r?\n|$)',
+    re.IGNORECASE,
+)
+ENGLISH_METADATA_CREDIT = re.compile(
+    rb'Help\s+By:?\s+zyxen\.gr\s+Systems\s+Engineered',
+    re.IGNORECASE,
+)
+GREEK_METADATA_CREDITS = (
+    "Βοήθεια zyxen.gr Systems Engineered".encode("utf-8"),
+    "Βοήθεια από: zyxen.gr Systems Engineered".encode("utf-8"),
+)
 
-def sanitize_offline_credits(publish: Path) -> None:
-    pages = sorted(publish.rglob("contact-credits.html"))
+def sanitize_offline_credits(root: Path) -> None:
+    """Remove the obsolete helper credit from pages AND generated search/LLM text.
+
+    Run on fetched website SOURCE before generators run, and on the portable
+    PUBLICATION afterwards. This ensures regenerated search indexes cannot
+    reintroduce a credit that was removed from the displayed HTML.
+    """
+    pages = sorted(root.rglob("contact-credits.html"))
     if len(pages) < 2:
         raise RuntimeError("Both English and Greek offline Credits pages must be present")
     removed = 0
+    touched = 0
     for page in pages:
-        html = page.read_bytes()
-        cleaned, count = ZXY_CREDIT.subn(b"", html)
-        if b"zyxen" in cleaned.lower():
-            raise RuntimeError(f"Unrecognized Zyxen reference in offline credits: {page}")
-        if count:
-            page.write_bytes(cleaned)
-            removed += count
-    # Fail closed if future production-site changes place the credit in
-    # another bundled HTML page: never silently reintroduce that attribution.
-    for html_file in publish.rglob("*.html"):
-        if b"zyxen" in html_file.read_bytes().lower():
-            raise RuntimeError(f"Zyxen still appears in packaged offline HTML: {html_file}")
-    print(f"[OFFLINE CREDITS] Removed {removed} legacy helper entries from "
-          f"{len(pages)} packaged credits pages; production source unchanged")
+        raw = page.read_bytes()
+        clean, count = ZYXEN_CREDIT.subn(b"", raw)
+        removed += count
+        if b"zyxen" in clean.lower():
+            raise RuntimeError(f"Unrecognized Zyxen reference in offline credit page: {page}")
+        if clean != raw:
+            page.write_bytes(clean)
+            touched += 1
+
+    # The production website publishes derived keyword indexes and LLM guides
+    # containing copies of the now-removed credit. Sanitize only the temporary
+    # APK snapshot, preserving the names and links of all other contributors.
+    for file in root.rglob("*"):
+        if not file.is_file() or file.suffix.lower() not in {
+            ".html", ".htm", ".json", ".js", ".md", ".txt"
+        }:
+            continue
+        raw = file.read_bytes()
+        if b"zyxen" not in raw.lower():
+            continue
+        clean = LEGACY_AUDIT_LINE.sub(b"", raw)
+        clean = ENGLISH_METADATA_CREDIT.sub(b"", clean)
+        for phrase in GREEK_METADATA_CREDITS:
+            clean = clean.replace(phrase, b"")
+        if b"zyxen" in clean.lower():
+            raise RuntimeError(f"Unrecognized Zyxen reference in offline APK content: {file}")
+        if clean != raw:
+            file.write_bytes(clean)
+            touched += 1
+    print(f"[OFFLINE CREDITS] {root.name}: removed {removed} visible helper entries, "
+          f"sanitized {touched} offline files; production source unchanged", flush=True)
 
 def pack(source, output):
     files = 0
@@ -88,6 +124,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="dedsec-android-content-") as temp:
         scratch = Path(temp)
         website = fetch(REPOSITORIES["website"], scratch / "website")
+        sanitize_offline_credits(website / "DedSec-Project-Website")
         publish = website / ".offline-publish"
         subprocess.run(["python3", "scripts/build_portable_site.py", "--target", "main",
                         "--output", str(publish)], cwd=website, check=True, timeout=300)
