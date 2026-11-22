@@ -315,4 +315,7 @@
     <string name="settings_search_hint">Αναζήτηση ρυθμίσεων (ρολόι, εικονίδια, φάκελοι…)</string>
     <string name="lock_layout">Κλείδωμα θέσεων εικονιδίων (όχι μετακίνηση)</string>
     <string name="layout_locked_tip">Η διάταξη είναι κλειδωμένη. Ξεκλείδωσέ την από Ρυθμίσεις &gt; Αρχική οθόνη.</string>
+    <string name="drawer_icon_size">Μέγεθος εικονιδίων συρταριού</string>
+    <string name="drawer_label_size">Μέγεθος κειμένου συρταριού</string>
+    <string name="drawer_labels">Εμφάνιση ονομάτων συρταριού</string>
 </resources>
