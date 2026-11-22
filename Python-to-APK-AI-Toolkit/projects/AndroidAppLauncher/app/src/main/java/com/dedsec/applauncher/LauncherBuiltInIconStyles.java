@@ -78,7 +78,9 @@ final class LauncherBuiltInIconStyles {
         private final Drawable original;
         private final int style;
         private final String pkg;
-        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        private android.graphics.Bitmap artwork;
+        private boolean artworkAttempted;
         StyledIcon(Drawable original,int style,String pkg){
             this.original=original;this.style=style;this.pkg=pkg;
         }
@@ -114,9 +116,25 @@ final class LauncherBuiltInIconStyles {
                 paint.setStyle(Paint.Style.FILL);
             }
             int pad=(int)(size*.16f);
-            original.setBounds(bounds.left+pad,bounds.top+pad,
+            Rect target=new Rect(bounds.left+pad,bounds.top+pad,
                 bounds.right-pad,bounds.bottom-pad);
-            original.draw(c);
+            if(!artworkAttempted){
+                artworkAttempted=true;
+                int background=shade(style,pkg);
+                int luminance=(android.graphics.Color.red(background)*299+
+                    android.graphics.Color.green(background)*587+
+                    android.graphics.Color.blue(background)*114)/1000;
+                artwork=LauncherThemeIconGenerator.makeMonochrome(original,
+                    luminance>150?0xFF18111F:0xFFF8F2FF);
+            }
+            if(artwork!=null){
+                paint.setColor(android.graphics.Color.WHITE);
+                paint.setStyle(Paint.Style.FILL);
+                c.drawBitmap(artwork,null,target,paint);
+            }else{
+                original.setBounds(target);
+                original.draw(c);
+            }
         }
         @Override public void setAlpha(int alpha){paint.setAlpha(alpha);original.setAlpha(alpha);}
         @Override public void setColorFilter(ColorFilter filter){original.setColorFilter(filter);}
