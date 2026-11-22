@@ -96,6 +96,8 @@ public final class HomeActivity extends Activity {
         @Override public void onReceive(Context c,Intent i){refreshUpdateSettings();}
     };
     private int columns, rows, labelSize, wallpaper, iconSize, gridGap, drawerColumns;
+    private int drawerIconSize,drawerLabelSize;
+    private boolean drawerLabelsVisible;
     private int drawerSort, labelTint, wallpaperDim, swipeDownAction;
     private int themeMode, accentColor, backgroundColor, foregroundColor, hintTextColor;
     private int badgeStyle, widgetCornerRadius, drawerScrollMode;
@@ -174,6 +176,9 @@ public final class HomeActivity extends Activity {
         iconSize=clamp(config.getInt("icon_size",54),32,76);
         gridGap=clamp(config.getInt("grid_gap",5),2,16);
         drawerColumns=clamp(config.getInt("drawer_columns",columns),3,7);
+        drawerIconSize=clamp(config.getInt("drawer_icon_size",54),32,76);
+        drawerLabelSize=clamp(config.getInt("drawer_label_size",12),10,20);
+        drawerLabelsVisible=config.getBoolean("drawer_labels",true);
         dockPage=Math.max(0,config.getInt("dock_page",0));
         dockIconSize=clamp(config.getInt("dock_icon_size",42),28,56);
         dockVisible=config.getBoolean("show_dock",true);
@@ -545,7 +550,8 @@ public final class HomeActivity extends Activity {
             entry.pkg.startsWith("embedded:")?entry.pkg.substring(9):entry.pkg);
         int cellWidth=(getResources().getDisplayMetrics().widthPixels-dp(28)
             -dp(gridGap)*(columns-1))/columns;
-        int iconDp=clamp(Math.min(dp(iconSize),Math.min(tileHeight-dp(22),
+        int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),
+            Math.min(tileHeight-dp(22),
             cellWidth-dp(6))),dp(20),dp(82));
         Drawable chosen=LauncherIconOverrides.load(this,entry.pkg);
         View artwork;
@@ -581,8 +587,9 @@ public final class HomeActivity extends Activity {
         tile.addView(iconWithBadge(artwork,entry.pkg,iconDp),
             new LinearLayout.LayoutParams(iconDp,iconDp));
         tile.setContentDescription(entry.label);
-        if(labelsVisible){
-            TextView title=text(LauncherAdvanced.customLabel(this,entry.pkg,entry.label),labelSize,true);
+        if(isDrawer?drawerLabelsVisible:labelsVisible){
+            TextView title=text(LauncherAdvanced.customLabel(this,entry.pkg,entry.label),
+                isDrawer?drawerLabelSize:labelSize,true);
             title.setGravity(Gravity.CENTER);
             title.setTextColor(labelColor());
             title.setMaxLines(2);
@@ -2136,6 +2143,16 @@ public final class HomeActivity extends Activity {
         body.addView(drawerGroups,new LinearLayout.LayoutParams(-1,dp(48)));
         slider(body,R.string.drawer_columns,3,7,drawerColumns,v->{
             drawerColumns=v;config.edit().putInt("drawer_columns",v).apply();
+        });
+        slider(body,R.string.drawer_icon_size,32,76,drawerIconSize,v->{
+            drawerIconSize=v;config.edit().putInt("drawer_icon_size",v).apply();
+        });
+        slider(body,R.string.drawer_label_size,10,20,drawerLabelSize,v->{
+            drawerLabelSize=v;config.edit().putInt("drawer_label_size",v).apply();
+        });
+        toggle(body,R.string.drawer_labels,drawerLabelsVisible,on->{
+            drawerLabelsVisible=on;
+            config.edit().putBoolean("drawer_labels",on).apply();
         });
         addChoice(body,R.string.drawer_scroll_mode,
             LauncherPersonalization.drawerScrollModes(this),drawerScrollMode,
