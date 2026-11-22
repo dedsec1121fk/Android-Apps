@@ -132,20 +132,18 @@ jobs:
           Τα υπόλοιπα APK διατηρούν την αρχική δική τους έκδοση.
           Για λήψη χρειάζεται πρόσβαση στο ιδιωτικό GitHub repository.
           TXT
-      - name: Publish immutable private TEST prerelease
+      - name: Attach verified APKs to the owner-created private TEST prerelease
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="dedsec-android-apps-v3.3.8-test"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "::error::TEST release tag already exists, not overwriting"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Owner-created TEST release missing; do not create it with restricted Actions token"
             exit 1
           fi
           out="$RUNNER_TEMP/release-apks"
-          gh release create "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" "$out/README-TEST.txt" \
-            --target "$TEST_SHA" --prerelease \
-            --title "DedSec Android Apps TEST · Launcher 3.3.8" \
-            --notes "Private TEST only, no production website change. Launcher build 45070319760 and Android 8/16 runs 45071034516 and 45071034615 passed. Standalone APKs are existing signed packages and were not rebuilt. See README-TEST.txt and SHA256SUMS.txt."
+          gh release upload "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" "$out/README-TEST.txt"
+          test "$(gh release view "$tag" --json assets --jq '.assets | length')" -eq 14
           gh release view "$tag" --json assets --jq '.assets[].name'
