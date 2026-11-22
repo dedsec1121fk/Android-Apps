@@ -4,6 +4,18 @@
 
 This is a **test plan**, not a claim that the suite works perfectly on every Android device. Android/OEM/CPU/permission differences are real. Record a failure even when the app starts. Keep the exact commit SHA, APK SHA-256, OS API, CPU ABI, model, RAM, permissions and run link with every result.
 
+## Actual emulator results — 22 November 2026
+
+| Test subject | API 26 / Android 8 | API 36 / Android 16 | Run |
+|---|---|---|---|
+| Original ButSystem standalone APK | PASS | PASS | [45033930675](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45033930675) |
+| Original Dead Man's Switch standalone APK | PASS startup/UI | PASS startup/UI | [45033929952](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45033929952) |
+| Original Connections, Server, Devices Finder, Digital Footprint Finder, Simple Websites Creator APKs | PASS smoke suite | PASS smoke suite | [45034447437](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45034447437) |
+| Launcher 3.3.1 source + independent external-app icon test fixture build | PASS build | PASS build | [45034134982](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45034134982); runtime results tracked separately |
+| Launcher 3.3.2 four-ABI tunnel integration | **Pending runtime evidence** | **Pending runtime evidence** | Requires exact-build test and real ARM32 handset |
+
+**Scope warning:** These standalone smoke passes establish the implemented assertions, not full real-device feature parity. Dead Man's Switch emergency dispatch, physical sensors and OEM background power remain deliberately untested. ButSystem's remote services can depend on internet provider and tunnel availability. The Android 16 standalone run [45033930455](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45033930455) initially failed when UiAutomator returned a null XML hierarchy during a Connections menu capture; [rerun 45034447437](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45034447437) passed after retry handling was added, with the same APKs.
+
 ## Android environment matrix
 
 | Platform | What must be checked | Automated evidence |
