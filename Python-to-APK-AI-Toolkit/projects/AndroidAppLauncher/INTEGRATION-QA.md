@@ -1,8 +1,22 @@
 # DedSec Launcher — Source Integration Acceptance Tests / Έλεγχοι αποδοχής
 
-**Release candidate:** 3.3.0 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
+**Release candidate:** 3.3.3 (TEST source). **This is a testing procedure, not a certification.** A signed, bootable emulator APK does not prove hardware safety or production readiness.
 
-## Launcher 3.3.2 — 22 November 2026 (current TEST source candidate)
+## Launcher 3.3.3 — 22 November 2026 (current TEST source candidate)
+
+- [Source commit 2323016](https://github.com/dedsec1121fk/Android-Apps/commit/23230168c49f4ee084998c342b4471ba439b7673): adds discovery of visible installed packs with appfilter XML/raw/assets but no advertised theme action. Discovery runs off the main/UI thread and preserves original icons, manually overridden icons and activity-specific mapping for unrelated applications.
+- [Build 45040835882](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45040835882): **PASS** for the integrated universal and ARM-specific Launcher, standalone Network and Phone Specs and the independent icon-pack test fixture. This is a debug-signing/build integrity check, not a universal functionality certificate.
+- [Android 8/API26 integrated QA 45041392759](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45041392759) and [Android 16/API36 QA 45041271006](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45041271006): triggered for the *same exact build* with full supported emulator suite; final results must be recorded before raising release gate. These runs include the external no-theme-action icon-pack fixture. If either fails, keep the gate closed.
+- [Android 16/API36 preceding 3.3.2 icon pack test 45040330608](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45040330608): **4 pass, 0 fail** including a real separately installed external app and third-party pack with an advertised action.
+- Earlier standalone smoke [ButSystem](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45033930675), [Dead Man's Switch](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45033929952), and [five other standalone apps](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45034447437): all **PASS** on Android API26 and API36. Each verifies defined installation/UI/local behaviors, not full production-grade reliability of every operation.
+- [Emulator workflow queue fix d7b5b33](https://github.com/dedsec1121fk/Android-Apps/commit/d7b5b338f42e5271b55ef2ebb86077e267cca9e2): separate Android API26/API36 concurrency groups and preserve queued tests.
+- **Outstanding release gates:** actual APK downloads and upgrades using a stable certificate; physical Samsung and other OEM testing on ARM32 and ARM64; cold startup, CPU/memory/battery measurements; widgets, overlay permissions and launchers with different OEM gesture systems; real network/Cloudflare features on owned LAN; app-specific file export/import and persistence; emergency app alert delivery under approved test conditions; full bilingual navigation and accessibility QA; third-party icon packs of multiple independent vendors (not only the included QA pack).
+
+Do not claim perfect compatibility with every Android device, third-party icon format or protected Android setting, or all standalone script features based on these emulators.
+
+---
+
+## Launcher 3.3.2 — 22 November 2026 (previous TEST source candidate)
 
 - [Build 45035218326](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45035218326) **PASS**. The launcher compiled universal, armeabi-v7a and arm64-v8a debug APKs and verified the original signed ButSystem tunnel code is byte-identical for ARM64, ARM32, x86 and x86_64 inside the universal launcher APK. QA fixture apps for installed third-party external app icon mapping also built successfully.
 - [Original source mapping commit d854389](https://github.com/dedsec1121fk/Android-Apps/commit/d8543890521ee26fdb0c40fcac8791437b997d99) adds external installed app icon rendering, res/xml and res/raw appfilter compatibility and full activity matching; test fixtures drive the real launcher UI.
