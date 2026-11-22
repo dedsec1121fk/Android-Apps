@@ -1,0 +1,156 @@
+package com.dedsec.applauncher;
+
+import java.text.Normalizer;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Privacy-first local natural-language router for FK.
+ * Pure Java: independent of Android permissions and cloud accounts.
+ * Only returns whitelisted, user-visible actions.
+ */
+final class FKLocalIntents {
+    static final class Match {
+        final String action;
+        final String value;
+        Match(String action,String value){this.action=action;this.value=value;}
+    }
+    private static final Pattern NUMBER=Pattern.compile("(?<!\\d)(\\d{1,4})(?!\\d)");
+    private static final Pattern CLOCK=Pattern.compile("(?<!\\d)([01]?\\d|2[0-3])[:.]([0-5]\\d)(?!\\d)");
+    private FKLocalIntents(){}
+
+    static String normalize(String input){
+        if(input==null)return "";
+        String folded=Normalizer.normalize(input.toLowerCase(Locale.ROOT),
+            Normalizer.Form.NFD).replaceAll("\\p{M}+","");
+        return folded.trim().replaceAll("\\s+"," ");
+    }
+
+    private static boolean has(String text,String... choices){
+        for(String item:choices)if(text.contains(item))return true;
+        return false;
+    }
+
+    private static String stripPrefix(String original,String normalized,String... prefixes){
+        for(String prefix:prefixes){
+            if(normalized.startsWith(prefix)){
+                // Normalization can remove accents, not characters, so indices
+                // generally align except decomposed original strings. Avoid
+                // slicing the original by normalized character offsets.
+                return normalized.substring(prefix.length()).trim();
+            }
+        }
+        return null;
+    }
+
+    static Match parse(String raw){
+        String v=normalize(raw);
+        if(v.startsWith("hey fk ")||v.startsWith("ok fk ")){
+            v=v.substring(v.indexOf(' ',v.indexOf(' ')+1)+1).trim();
+        }else if(v.startsWith("fk ")){
+            v=v.substring(3).trim();
+        }
+        if(v.isEmpty())return null;
+        if(has(v,"who are you","τι εισαι","ποιος εισαι","τι μπορεις να κανεις",
+            "what can you do","βοηθεια","help me","commands")){
+            return new Match("help","");
+        }
+        if(v.equals("hi")||v.equals("hello")||v.equals("γεια")||
+            v.equals("γεια σου")||v.equals("καλημερα")||v.equals("καλησπερα"))
+            return new Match("hello","");
+        if(v.equals("thank you")||v.equals("thanks")||v.equals("ευχαριστω"))
+            return new Match("thanks","");
+        if(v.equals("time")||v.equals("ωρα")||
+            has(v,"what time","tell me the time","τι ωρα","ποση ωρα ειναι"))
+            return new Match("time","");
+        if(v.equals("date")||v.equals("today")||v.equals("ημερομηνια")||
+            has(v,"what date","what day","τι ημερομηνια","τι μερα","σημερα ειναι"))
+            return new Match("date","");
+        if(has(v,"battery","μπαταρια","μπαταριας","ποσο φορτι","ποση φορτιση"))
+            return new Match("battery","");
+        if(has(v,"μεταφορα","μεταφερε","transfer my","transfer phone",
+            "transfer files","dedsec transfer","phone transfer"))
+            return new Match("transfer","");
+        if(has(v,"wifi","wi-fi","γουαι φαι","ασυρματο δικτυο"))
+            return new Match("wifi","");
+        if(has(v,"bluetooth","μπλουτουθ"))
+            return new Match("bluetooth","");
+        if(has(v,"airplane mode","flight mode","λειτουργια πτησης"))
+            return new Match("airplane","");
+        if(has(v,"sound settings","volume settings","ρυθμισεις ηχου"))
+            return new Match("sound","");
+        if(v.equals("settings")||v.equals("ρυθμισεις")||
+            has(v,"open settings","ανοιξε ρυθμισεις","πηγαινε στις ρυθμισεις"))
+            return new Match("settings","");
+        if(has(v,"camera","καμερα","φωτογραφικη μηχανη"))
+            return new Match("camera","");
+
+        String dial=stripPrefix(v,v,"call ","dial ","καλεσε ","τηλεφωνησε ");
+        if(dial!=null) {
+            String digits=dial.replaceAll("[^0-9+]","");
+            if(digits.matches("\\+?[0-9]{3,15}"))return new Match("dial",digits);
+            return new Match("dial_invalid","");
+        }
+
+        boolean timer=has(v,"timer","countdown","χρονομετρο","αντιστροφη μετρηση");
+        if(timer){
+            int minutes=numberMinutes(v);
+            return minutes>=1&&minutes<=1440?
+                new Match("timer",String.valueOf(minutes)):new Match("timer_invalid","");
+        }
+
+        boolean alarm=has(v,"alarm","ξυπνητηρι","ξυπνα με");
+        if(alarm){
+            Matcher time=CLOCK.matcher(v);
+            if(time.find())return new Match("alarm",
+                String.format(Locale.ROOT,"%02d:%02d",
+                    Integer.parseInt(time.group(1)),Integer.parseInt(time.group(2))));
+            Matcher hour=NUMBER.matcher(v);
+            if(hour.find()){
+                int h=Integer.parseInt(hour.group(1));
+                if(h>=0&&h<24)
+                    return new Match("alarm",String.format(Locale.ROOT,"%02d:00",h));
+            }
+            return new Match("alarm_invalid","");
+        }
+
+        String app=stripPrefix(v,v,"open ","launch ","start ","run ",
+            "ανοιξε ","ανοιξε την εφαρμογη ","ξεκινα ","τρεξε ");
+        if(app!=null){
+            app=app.replaceFirst("^(the app |app |την εφαρμογη |την |τη |το |τον )","");
+            if(!app.isEmpty())return new Match("open_app",app);
+        }
+
+        String search=stripPrefix(v,v,"search ","look up ","google ",
+            "ψαξε ","αναζητησε ","ψαξε στο ιντερνετ ","βρες πληροφοριες για ");
+        if(search!=null && !search.isEmpty())return new Match("search",search);
+
+        String navigate=stripPrefix(v,v,"navigate ","directions ","take me to ",
+            "οδηγιες για ","πηγαινε με ","πλοηγηση ","πως θα παω ");
+        if(navigate!=null && !navigate.isEmpty())return new Match("navigate",navigate);
+        return null;
+    }
+
+    private static int numberMinutes(String v){
+        Matcher numeric=NUMBER.matcher(v);
+        if(numeric.find()){
+            int count;
+            try{count=Integer.parseInt(numeric.group(1));}
+            catch(NumberFormatException error){return -1;}
+            if(has(v,"hour","hours","ωρα","ωρες") &&
+               !has(v,"minute","minutes","λεπτο","λεπτα"))return count*60;
+            return count;
+        }
+        String[] words={"one","two","three","four","five","six",
+            "seven","eight","nine","ten","fifteen","twenty","thirty",
+            "ενα","δυο","τρια","τεσσερα","πεντε","εξι","επτα","οκτω",
+            "εννεα","δεκα","δεκαπεντε","εικοσι","τριαντα"};
+        int[] values={1,2,3,4,5,6,7,8,9,10,15,20,30,1,2,3,4,5,6,7,8,9,10,15,20,30};
+        for(int i=0;i<words.length;i++){
+            if(Pattern.compile("(^|\\s)"+Pattern.quote(words[i])+"(\\s|$)").matcher(v).find())
+                return has(v,"hour","hours","ωρα","ωρες")?values[i]*60:values[i];
+        }
+        return -1;
+    }
+}
