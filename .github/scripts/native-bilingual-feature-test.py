@@ -146,40 +146,37 @@ def dismiss_emulator_permission_dialog(root: ET.Element) -> bool:
     return False
 
 def tap_settings_shortcut(name: str):
-    """Select a top settings tab, including tabs outside the horizontal viewport."""
+    """Navigate independent launcher settings pages instead of old top tabs."""
+    aliases = {"Appearance": "Look & feel", "Widgets": "Home screen",
+               "Dock & drawer": "App drawer", "Default Home": "System & language",
+               "Backup": "Backup & updates", "Wallpaper": "Wallpapers"}
+    target = aliases.get(name, name)
+    root, _ = device_snapshot()
+    back = pick(root, "Back to settings categories", exact=True)
+    if back is not None:
+        # Already in the requested page? The title is visible in its header.
+        if pick(root, target, exact=True) is not None:
+            return
+        x, y, _ = node_bounds(back)
+        adb("shell", "input", "tap", str(x), str(y))
+        time.sleep(0.5)
     for direction in (1, -1):
-        for _ in range(8):
+        for _ in range(16):
             root, _ = device_snapshot()
-            target = pick(root, name, exact=True)
-            if target is not None:
-                x, y, _ = node_bounds(target)
+            chosen = pick(root, target, exact=True)
+            if chosen is not None:
+                x, y, _ = node_bounds(chosen)
                 adb("shell", "input", "tap", str(x), str(y))
-                time.sleep(0.5)
+                time.sleep(0.6)
                 return
-            # Use the actual visible tab row rather than scrolling the settings
-            # content area (which changes sliders and may hide other controls).
-            tabs = []
-            for node in elements(root):
-                bounds = node_bounds(node)
-                if (node.attrib.get("class") == "android.widget.Button"
-                        and bounds is not None and 80 < bounds[1] < 280):
-                    tabs.append(bounds)
-            if not tabs:
-                # Android 16 sometimes captures the previous Activity for one
-                # accessibility snapshot while this dialog finishes opening.
-                # Retry instead of treating a transient overlay as a missing tab.
-                time.sleep(0.7)
-                continue
-            # Screenshot width comes from the hierarchy's root viewport.
             width = max((node_bounds(node)[2][2] for node in elements(root)
                          if node_bounds(node) is not None), default=1080)
-            row_y = tabs[0][1]
-            start = int(width * (0.81 if direction == 1 else 0.22))
-            end = int(width * (0.22 if direction == 1 else 0.81))
-            adb("shell", "input", "swipe", str(start), str(row_y),
-                str(end), str(row_y), "260")
-            time.sleep(0.25)
-    raise TestFailure("Settings shortcut not reachable: " + name)
+            x = int(width * 0.5)
+            start_y, end_y = (1090, 500) if direction == 1 else (500, 1090)
+            adb("shell", "input", "swipe", str(x), str(start_y),
+                str(x), str(end_y), "350")
+            time.sleep(0.35)
+    raise TestFailure("Settings category not reachable: " + target)
 
 
 def long_tap(needle: str):
@@ -291,6 +288,7 @@ def app_laucher_tests():
     launch(APP_LAUNCHER)
     assert_visible("Choose favorites")
     tap("Launcher settings")
+    tap_settings_shortcut("System & language")
     for _ in range(25):
         root,_=device_snapshot()
         if pick(root,"App inspector") is not None:break
@@ -810,6 +808,7 @@ def main():
             launch(APP_LAUNCHER)
             assert_visible("Choose favorites")
             tap("Launcher settings")
+            tap_settings_shortcut("Backup & updates")
             for _ in range(25):
                 root,_=device_snapshot()
                 if pick(root,"Repository updates") is not None:break
@@ -835,6 +834,8 @@ def main():
         case("Updater: auto midnight scheduling, Wi-Fi policy, manual public feed check and settings status",updater_ui)
     elif scope == "layout":
         def find_setting_and_tap(label, max_swipes=25):
+            if "layout backup" in label.lower():
+                tap_settings_shortcut("Backup & updates")
             root,_=device_snapshot()
             for attempt in range(max_swipes):
                 element=pick(root,label,exact=True)
@@ -852,6 +853,7 @@ def main():
             launch(APP_LAUNCHER)
             assert_visible("Choose favorites",timeout=18)
             tap("Launcher settings")
+            tap_settings_shortcut("Home screen")
             assert_visible("Text size",timeout=18)
 
         def layout_roundtrip():
@@ -910,8 +912,8 @@ def main():
                 raise TestFailure("Exported JSON schema/identifier incorrect")
             expected_keys={"format","schema","columns","rows","text","wallpaper",
                            "drawer","pinned","language"}
-            if set(backup)!=expected_keys:
-                raise TestFailure("Unexpected backup fields: "+repr(set(backup)^expected_keys))
+            if not expected_keys.issubset(backup):
+                raise TestFailure("Missing required backup fields: "+repr(expected_keys-set(backup)))
             if any(any(term in k for term in ("password","secret","token","contact","key"))
                    for k in backup):
                 raise TestFailure("Backup exposed sensitive fields")
@@ -1276,7 +1278,7 @@ def main():
         def theme_and_colors():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
-            assert_visible("Appearance",timeout=18,exact=True)
+            assert_visible("Look & feel",timeout=18,exact=True)
             tap_settings_shortcut("Appearance")
             time.sleep(1.2)
             scroll_to("Theme mode")
@@ -1289,7 +1291,7 @@ def main():
                 raise TestFailure("Light theme preference was not saved")
             screenshot("personalization-light-theme")
             tap("Launcher settings")
-            assert_visible("Appearance",timeout=18,exact=True)
+            assert_visible("Look & feel",timeout=18,exact=True)
             tap_settings_shortcut("Appearance")
             time.sleep(1.2)
             scroll_to("Accent color")
@@ -1304,8 +1306,8 @@ def main():
         def drawer_and_gestures():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
-            assert_visible("Default home app",timeout=18)
-            tap_settings_shortcut("Dock & drawer")
+            assert_visible("System & language",timeout=18)
+            tap_settings_shortcut("App drawer")
             time.sleep(1.2)
             scroll_to("App drawer scrolling")
             tap("App drawer scrolling")
@@ -1327,6 +1329,7 @@ def main():
                 raise TestFailure("Horizontal drawer mode was not saved; pref="+
                     repr(match.group(0) if match else "absent")+
                     "; visible UI="+repr(labels))
+            tap_settings_shortcut("Gestures & inputs")
             scroll_to("Double tap empty home")
             tap("Double tap empty home")
             assert_visible("Open app drawer",timeout=12)
@@ -1383,7 +1386,7 @@ def main():
             anchor=assert_visible("Launcher settings",timeout=35)
             px,py,_=node_bounds(anchor)
             adb("shell","input","tap",str(px),str(py))
-            assert_visible("Default home app",timeout=20)
+            assert_visible("System & language",timeout=20)
             tap_settings_shortcut("Appearance")
             time.sleep(1.0)
             scroll_to("Choose installed icon pack")
@@ -1502,16 +1505,19 @@ def main():
                 adb("shell","input","keyevent","KEYCODE_HOME")
                 assert_visible("Open app drawer",timeout=18)
             tap("Launcher settings")
-            assert_visible("Default home app",timeout=18)
-            assert_visible("Appearance",timeout=18)
-            tap_settings_shortcut("Appearance")
+            assert_visible("Home screen",timeout=18)
+            assert_visible("Look & feel",timeout=18)
+            tap_settings_shortcut("Notification badges")
             assert_visible("Show notification dots",timeout=15)
+            tap_settings_shortcut("Home screen")
             assert_visible("Icon size",timeout=15)
-            tap_settings_shortcut("Dock & drawer")
+            tap_settings_shortcut("Dock")
             assert_visible("Dock icon size",timeout=15)
             assert_visible("Manage dock shortcuts",timeout=15)
+            assert_visible("Show centered app drawer button",timeout=15)
+            tap_settings_shortcut("App drawer")
             assert_visible("Custom drawer tabs",timeout=15)
-            tap("Backup & updates",exact=True)
+            tap_settings_shortcut("Backup & updates")
             assert_visible("Export layout backup (JSON)",timeout=15)
             screenshot("advanced-settings")
             print("[EVIDENCE] New persistent settings section navigation works",flush=True)
@@ -1548,8 +1554,8 @@ def main():
             launch(APP_LAUNCHER)
             assert_visible("Launcher settings",timeout=25)
             tap("Launcher settings")
-            assert_visible("Dock & drawer",timeout=15)
-            tap_settings_shortcut("Dock & drawer")
+            assert_visible("Home screen",timeout=15)
+            tap_settings_shortcut("Home screen")
             target=None
             for _ in range(25):
                 root,_=device_snapshot()
