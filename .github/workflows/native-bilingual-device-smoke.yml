@@ -55,7 +55,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: bilingual-native-smoke-main
+  group: bilingual-native-smoke-${{ inputs.android_api }}-${{ github.ref }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
