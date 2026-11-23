@@ -108,6 +108,8 @@ final class LauncherLayoutTransfer {
                 j.put("pinned",safePinned(p.getString("pinned","")));
                 j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
                 j.put("grid_gap",bounded(p.getInt("grid_gap",5),2,16,"grid gap"));
+                j.put("home_side_padding",bounded(
+                    p.getInt("home_side_padding",6),0,24,"home side padding"));
                 j.put("show_labels",p.getBoolean("show_labels",true));
                 j.put("show_markers",p.getBoolean("show_markers",true));
                 j.put("show_clock",p.getBoolean("show_clock",true));
@@ -204,6 +206,8 @@ final class LauncherLayoutTransfer {
                 String pinned=safePinned(j.getString("pinned"));
                 int iconSize=bounded(j.optInt("icon_size",54),32,76,"icon size");
                 int gridGap=bounded(j.optInt("grid_gap",5),2,16,"grid gap");
+                int homeSidePadding=bounded(j.optInt("home_side_padding",6),
+                    0,24,"home side padding");
                 boolean labels=j.optBoolean("show_labels",true);
                 boolean markers=j.optBoolean("show_markers",true);
                 boolean clock=j.optBoolean("show_clock",true);
@@ -255,6 +259,7 @@ final class LauncherLayoutTransfer {
                     .putInt("home_label_lines",homeLabelLines)
                     .putInt("drawer_label_lines",drawerLabelLines)
                     .putInt("icon_size",iconSize).putInt("grid_gap",gridGap)
+                    .putInt("home_side_padding",homeSidePadding)
                     .putBoolean("show_labels",labels).putBoolean("show_markers",markers)
                     .putBoolean("show_clock",clock).putBoolean("show_search",search)
                     .putString("hidden",hidden).apply();
