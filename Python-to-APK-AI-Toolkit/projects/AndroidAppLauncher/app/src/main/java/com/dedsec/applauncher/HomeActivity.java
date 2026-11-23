@@ -1,6 +1,7 @@
 package com.dedsec.applauncher;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
 import android.app.AlertDialog;
@@ -106,6 +107,7 @@ public final class HomeActivity extends Activity {
     private float lastEmptyX=0f,lastEmptyY=0f;
     private float gesturePinchStart=0f,gestureTwoFingerY=0f;
     private boolean multiGestureTriggered=false;
+    private long lastAppRefreshAtMs=0L;
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283;
     private String pendingIconPkg;
@@ -853,6 +855,9 @@ public final class HomeActivity extends Activity {
     }
 
     private void refreshApps(){
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!firstLoad && now-lastAppRefreshAtMs<900L)return;
+        lastAppRefreshAtMs=now;
         final int generation=++refreshGeneration;
         // Do not drop all artwork caches on every onResume. Rebuilding
         // hundreds of monochrome masks on the UI thread caused visible jank.
@@ -1604,6 +1609,9 @@ public final class HomeActivity extends Activity {
         grid.setVerticalScrollBarEnabled(false);
         grid.setScrollingCacheEnabled(true);
         grid.setSmoothScrollbarEnabled(true);
+        // Last icon labels must scroll fully above gesture/navigation bars.
+        grid.setClipToPadding(false);
+        grid.setPadding(0,0,0,dp(64));
         final ArrayList<LaunchEntry> matches=new ArrayList<>();
         for(LaunchEntry entry:installed)if(!hidden.contains(entry.pkg))matches.add(entry);
         sortDrawer(matches);
@@ -1813,9 +1821,11 @@ public final class HomeActivity extends Activity {
         dialog.getWindow().setLayout(-1,-1);
         dialog.show();
         dialog.getWindow().setLayout(-1,-1);
-        if(config.getBoolean("drawer_animations",true)){
+        ActivityManager memory=(ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
+        boolean lowRam=memory!=null&&memory.isLowRamDevice();
+        if(!lowRam && config.getBoolean("drawer_animations",true)){
             root.setAlpha(0f);
-            root.animate().alpha(1f).setDuration(145L).start();
+            root.animate().alpha(1f).setDuration(115L).start();
         }
         drawer=dialog;
     }
