@@ -362,52 +362,42 @@ final class LauncherThemeIconGenerator {
             int saved=canvas.save();
             canvas.clipPath(outline);
             if(source!=null){
-                if(!artworkAttempted){
-                    artworkAttempted=true;
-                    // First frame displays the original recognizable artwork.
-                    // Spread image quantization across frames to avoid drawer jank.
-                    UI.postDelayed(()->{
-                        monochrome=makeMonochrome(source,light?
-                            mix(accent,0xFF191425,.42f):
-                            mix(fg,accent,.58f),pkg);
-                        usableArtwork=monochrome!=null &&
-                            hasRecognizableDetail(monochrome);
-                        artworkReady=true;
-                        invalidateSelf();
-                    },12L+Math.floorMod(pkg.hashCode(),8)*22L);
-                }
-                int inset=Math.round(size*.155f);
-                Rect destination=new Rect(bounds.left+inset,bounds.top+inset,
-                    bounds.right-inset,bounds.bottom-inset);
-                if(artworkReady && usableArtwork){
-                    paint.setColor(Color.WHITE);
-                    paint.setAlpha(alpha);
-                    paint.setStyle(Paint.Style.FILL);
-                    canvas.drawBitmap(monochrome,null,destination,paint);
-                }else{
+                // Keep the application's actual icon readable.  The older
+                // monochrome conversion could turn adaptive icons into a
+                // featureless square and scheduled dozens of bitmap scans on
+                // the main thread while the drawer was opening.
+                int inset=Math.round(size*.14f);
+                Rect previous=source.copyBounds();
+                try {
+                    Rect destination=new Rect(bounds.left+inset,bounds.top+inset,
+                        bounds.right-inset,bounds.bottom-inset);
                     source.setBounds(destination);
                     source.draw(canvas);
-                    if(artworkReady){
-                        // This source cannot be reduced without losing its
-                        // artwork: keep the original and draw a distinct
-                        // app-name marker, never a nameless solid square.
-                        drawIdentityMarker(canvas,bounds,size);
-                    }
+                }catch(RuntimeException badIcon){
+                    drawMonogram(canvas,cx,cy,size);
+                }finally{
+                    source.setBounds(previous);
                 }
+                // Package/name-specific badge gives a distinct identity even
+                // when an OEM supplies a generic icon for multiple packages.
+                drawIdentityMarker(canvas,bounds,size);
             }else{
-                String name=label.isEmpty()?pkg:label;
-                if(name.isEmpty())name="?";
-                String letter=name.substring(0,name.offsetByCodePoints(0,1))
-                    .toUpperCase(Locale.ROOT);
-                tint(fg,Paint.Style.FILL);
-                paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
-                paint.setTextAlign(Paint.Align.CENTER);
-                paint.setTextSize(size*.47f);
-                canvas.drawText(letter,cx,cy-(paint.ascent()+paint.descent())/2f,paint);
+                drawMonogram(canvas,cx,cy,size);
             }
             canvas.restoreToCount(saved);
             if(debug&&!logged){logged=true;Log.i(TAG,
                 "THEMED_ICON_DRAW "+pkg+" theme="+theme);}
+        }
+        private void drawMonogram(Canvas canvas,float cx,float cy,float size){
+            String name=label.isEmpty()?pkg:label;
+            if(name.isEmpty())name="?";
+            String letter=name.substring(0,name.offsetByCodePoints(0,1))
+                .toUpperCase(Locale.ROOT);
+            tint(fg,Paint.Style.FILL);
+            paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(size*.43f);
+            canvas.drawText(letter,cx,cy-(paint.ascent()+paint.descent())/2f,paint);
         }
         private void drawIdentityMarker(Canvas canvas,Rect bounds,float size){
             String name=label.isEmpty()?pkg:label;
