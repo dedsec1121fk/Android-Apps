@@ -118,22 +118,15 @@ final class LauncherBuiltInIconStyles {
             int pad=(int)(size*.16f);
             Rect target=new Rect(bounds.left+pad,bounds.top+pad,
                 bounds.right-pad,bounds.bottom-pad);
-            if(!artworkAttempted){
-                artworkAttempted=true;
-                int background=shade(style,pkg);
-                int luminance=(android.graphics.Color.red(background)*299+
-                    android.graphics.Color.green(background)*587+
-                    android.graphics.Color.blue(background)*114)/1000;
-                artwork=LauncherThemeIconGenerator.makeMonochrome(original,
-                    luminance>150?0xFF18111F:0xFFF8F2FF,pkg+"-style-"+style);
-            }
-            if(artwork!=null){
-                paint.setColor(android.graphics.Color.WHITE);
-                paint.setStyle(Paint.Style.FILL);
-                c.drawBitmap(artwork,null,target,paint);
-            }else{
+            // Draw original, recognizable artwork inside the chosen themed
+            // background.  Never quantize the source on GridView's UI thread:
+            // it caused both blank squares and dropped scroll frames.
+            Rect originalBounds=original.copyBounds();
+            try{
                 original.setBounds(target);
                 original.draw(c);
+            }finally{
+                original.setBounds(originalBounds);
             }
         }
         @Override public void setAlpha(int alpha){paint.setAlpha(alpha);original.setAlpha(alpha);}
