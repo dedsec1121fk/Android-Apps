@@ -125,7 +125,7 @@ final class LauncherBuiltInIconStyles {
                     android.graphics.Color.green(background)*587+
                     android.graphics.Color.blue(background)*114)/1000;
                 artwork=LauncherThemeIconGenerator.makeMonochrome(original,
-                    luminance>150?0xFF18111F:0xFFF8F2FF);
+                    luminance>150?0xFF18111F:0xFFF8F2FF,pkg+"-style-"+style);
             }
             if(artwork!=null){
                 paint.setColor(android.graphics.Color.WHITE);
