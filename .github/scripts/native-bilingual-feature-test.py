@@ -198,7 +198,13 @@ def launch(package: str):
     time.sleep(1.3)
     if package == APP_LAUNCHER:
         root, _ = device_snapshot()
-        if pick(root,"Set up DedSec Launcher permissions") is not None:
+        if pick(root,"DedSec permissions & setup") is not None:
+            # New installation opens the optional permissions dashboard directly.
+            # Do not grant sensitive access in a general launcher smoke test.
+            print("[EVIDENCE] First-run permission dashboard appeared",flush=True)
+            key("KEYCODE_BACK")
+            time.sleep(.3)
+        elif pick(root,"Set up DedSec Launcher permissions") is not None:
             later=pick(root,"Not now")
             if later is None:
                 raise TestFailure("First-run permission setup has no skip control")
@@ -1706,6 +1712,24 @@ def main():
             key("KEYCODE_BACK")
         case("Launcher: permissions center and Android restricted access guidance",
              onboarding_permissions)
+        def first_launch_permission_prompt():
+            # Check first-install behavior independently of the helper, without
+            # automatically granting CAMERA, RECORD_AUDIO, SMS or Accessibility.
+            adb("shell","pm","clear",APP_LAUNCHER,timeout=28)
+            out=adb("shell","am","start","-W","-n",
+                APP_LAUNCHER+"/.HomeActivity",timeout=30)
+            if "Status: ok" not in out:
+                raise TestFailure("New install failed to start")
+            assert_visible("DedSec permissions & setup",timeout=24)
+            assert_visible("Default Home launcher",timeout=14)
+            root,xml=device_snapshot()
+            if "Allow access to" in xml or "Allow DedSec to" in xml:
+                raise TestFailure("Launcher requested a dangerous grant without the user's tap")
+            screenshot("first-launch-permission-setup")
+            key("KEYCODE_BACK")
+            assert_visible("Launcher settings",timeout=15)
+        case("Launcher: first launch opens user-controlled permissions guide",
+             first_launch_permission_prompt)
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
