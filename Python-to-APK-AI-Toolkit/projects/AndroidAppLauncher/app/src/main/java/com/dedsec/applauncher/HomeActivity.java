@@ -224,12 +224,18 @@ public final class HomeActivity extends Activity {
         refreshApps();
         LauncherUpdateManager.bootstrap(this);
         processFkNavigation(getIntent());
-        // First launch: introduce user-approved permissions, without auto-
-        // granting microphone, SMS, camera or protected Accessibility access.
-        if(saved==null && !config.getBoolean("permissions_intro_seen",false) &&
+        // First run, including the first launch after upgrading: open the
+        // bilingual permission dashboard automatically. Android grants nothing
+        // until the owner explicitly taps an individual permission action.
+        // Sensitive SMS/Accessibility controls remain optional and protected.
+        if(saved==null && !config.getBoolean("permission_dashboard_2026_11_seen",false) &&
                 (getIntent()==null || !getIntent().hasExtra("fk_open_embedded"))){
-            config.edit().putBoolean("permissions_intro_seen",true).apply();
-            getWindow().getDecorView().post(this::showPermissionIntroduction);
+            config.edit().putBoolean("permission_dashboard_2026_11_seen",true)
+                .putBoolean("permissions_intro_seen",true).apply();
+            getWindow().getDecorView().postDelayed(()->{
+                if(!isFinishing() && !isDestroyed())
+                    startActivity(new Intent(this,LauncherPermissionsActivity.class));
+            },260);
         }
     }
 
