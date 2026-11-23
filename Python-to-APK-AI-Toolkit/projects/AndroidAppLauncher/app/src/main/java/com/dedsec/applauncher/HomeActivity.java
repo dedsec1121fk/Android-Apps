@@ -497,6 +497,15 @@ public final class HomeActivity extends Activity {
         dock.setGravity(Gravity.CENTER);
         dockContent=dock;
         dockView=dock;
+        int dockOpacity=clamp(config.getInt("dock_bg_opacity",0),0,95);
+        if(dockOpacity>0){
+            GradientDrawable dockPlate=new GradientDrawable();
+            dockPlate.setColor(Color.argb(Math.round(dockOpacity*255f/100f),
+                Color.red(backgroundColor),Color.green(backgroundColor),
+                Color.blue(backgroundColor)));
+            dockPlate.setCornerRadius(dp(17));
+            dock.setBackground(dockPlate);
+        }
         dock.setVisibility(dockVisible?View.VISIBLE:View.GONE);
         root.addView(dock,new LinearLayout.LayoutParams(-1,
             dp(clamp(config.getInt("dock_height",58),48,90))));
@@ -610,7 +619,8 @@ public final class HomeActivity extends Activity {
             title.setMaxLines(clamp(config.getInt(
                 isDrawer?"drawer_label_lines":"home_label_lines",2),1,3));
             title.setEllipsize(TextUtils.TruncateAt.END);
-            if(config.getBoolean("icon_label_shadows",false))
+            if(config.getBoolean("icon_label_shadows",false) &&
+                    !config.getBoolean("performance_mode",false))
                 title.setShadowLayer(lightTheme?0f:3f,0,1,0xFF000000);
             tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
         }
@@ -955,7 +965,9 @@ public final class HomeActivity extends Activity {
         homeGrid.setHorizontalSpacing(dp(gridGap));
         homeGrid.setVerticalSpacing(dp(gridGap));
         gridAdapter.notifyDataSetChanged();
-        renderDock();
+        // Search typing never changes the dock. Rebuilding all dock views on
+        // every character caused avoidable relayout/jank on low-end phones.
+        if(!searching)renderDock();
         if(widgetsOnHome && homeWorkspaceFrame!=null &&
             homeWorkspaceFrame.getWidth()>0)populateWidgets();
         count.setText(String.valueOf(allHome.size()));
@@ -1805,9 +1817,14 @@ public final class HomeActivity extends Activity {
         dialog.getWindow().setLayout(-1,-1);
         ActivityManager memory=(ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
         boolean lowRam=memory!=null&&memory.isLowRamDevice();
-        if(!lowRam && config.getBoolean("drawer_animations",true)){
-            root.setAlpha(0f);
-            root.animate().alpha(1f).setDuration(115L).start();
+        if(!lowRam && !config.getBoolean("performance_mode",false) &&
+                config.getBoolean("drawer_animations",true)){
+            int duration=clamp(config.getInt("drawer_animation_duration",115),
+                0,300);
+            if(duration>0){
+                root.setAlpha(0f);
+                root.animate().alpha(1f).setDuration(duration).start();
+            }
         }
         drawer=dialog;
     }
@@ -2162,6 +2179,12 @@ public final class HomeActivity extends Activity {
             labelTint=v;config.edit().putInt("label_tint",v).apply();
             showHomeApps();
         });
+        toggle(body,R.string.performance_mode,
+            config.getBoolean("performance_mode",false),on->{
+                config.edit().putBoolean("performance_mode",on).apply();
+                if(on && drawer!=null && drawer.isShowing())drawer.dismiss();
+                showHomeApps();
+            });
         toggle(body,R.string.icon_label_shadows,
             config.getBoolean("icon_label_shadows",false),on->{
                 config.edit().putBoolean("icon_label_shadows",on).apply();
@@ -2231,6 +2254,11 @@ public final class HomeActivity extends Activity {
                 config.edit().putInt("dock_height",value).apply();
                 buildHome();showHomeApps();
             });
+        slider(body,R.string.dock_background_opacity,0,95,
+            clamp(config.getInt("dock_bg_opacity",0),0,95),value->{
+                config.edit().putInt("dock_bg_opacity",value).apply();
+                buildHome();showHomeApps();
+            });
         transferSettings(body,dockSection);
         Button drawerGroups=button(getString(R.string.manage_drawer_groups));
         drawerGroups.setOnClickListener(v->LauncherAdvanced.manageGroups(this,installed,()->{
@@ -2282,6 +2310,10 @@ public final class HomeActivity extends Activity {
             config.getBoolean("drawer_animations",true),on->{
                 config.edit().putBoolean("drawer_animations",on).apply();
             });
+        slider(body,R.string.drawer_animation_duration,0,300,
+            clamp(config.getInt("drawer_animation_duration",115),0,300),value->{
+                config.edit().putInt("drawer_animation_duration",value).apply();
+            });
         transferSettings(body,drawerSection);
         addGestureSetting(body,R.string.gesture_up,"gesture_up",
             LauncherPersonalization.DRAWER);
@@ -2314,6 +2346,9 @@ public final class HomeActivity extends Activity {
             config.edit().putBoolean("lock_layout",on).apply();
             showHomeApps();
         });
+        toggle(body,R.string.infinite_home_scroll,
+            config.getBoolean("infinite_home_scroll",false),on->
+                config.edit().putBoolean("infinite_home_scroll",on).apply());
         toggle(body,R.string.free_workspace,freeLayout,on->{
             freeLayout=on;
             config.edit().putBoolean("free_layout",on).apply();
@@ -2791,15 +2826,25 @@ public final class HomeActivity extends Activity {
             case LauncherPersonalization.FIRST_PAGE:
                 homePage=0;showHomeApps();return true;
             case LauncherPersonalization.NEXT_PAGE:
-                if(homePage+1<homePageCount){homePage++;showHomeApps();}
-                return true;
+                moveHomePage(1);return true;
             case LauncherPersonalization.PREVIOUS_PAGE:
-                if(homePage>0){homePage--;showHomeApps();}
-                return true;
+                moveHomePage(-1);return true;
             case LauncherPersonalization.INSPECTOR:
                 startActivity(new Intent(this,MainActivity.class));return true;
             default:return false;
         }
+    }
+
+    private boolean moveHomePage(int movement){
+        if(homePageCount<2)return false;
+        int next=homePage+movement;
+        if(config.getBoolean("infinite_home_scroll",false))
+            next=Math.floorMod(next,homePageCount);
+        else next=clamp(next,0,homePageCount-1);
+        if(next==homePage)return false;
+        homePage=next;
+        showHomeApps();
+        return true;
     }
 
     private boolean insideHomeGrid(MotionEvent event){
@@ -2880,11 +2925,7 @@ public final class HomeActivity extends Activity {
             if(Math.abs(dx)>dp(110) && Math.abs(dy)<dp(85) &&
                 homePageCount>1 && gestureStartY>
                 getResources().getDisplayMetrics().heightPixels*0.28f){
-                int next=homePage+(dx>0?1:-1);
-                next=clamp(next,0,homePageCount-1);
-                if(next!=homePage){
-                    homePage=next;showHomeApps();return true;
-                }
+                if(moveHomePage(dx>0?1:-1))return true;
             }
             if(Math.abs(dx)<dp(100)){
                 if(gestureStartY>getResources().getDisplayMetrics().heightPixels*0.75f
