@@ -68,7 +68,12 @@ final class LauncherLayoutTransfer {
                 j.put("drawer_show_tabs",p.getBoolean("drawer_show_tabs",true));
                 j.put("drawer_show_search",p.getBoolean("drawer_show_search",true));
                 j.put("drawer_animations",p.getBoolean("drawer_animations",true));
+                j.put("drawer_animation_duration",bounded(p.getInt(
+                    "drawer_animation_duration",115),0,300,"drawer animation"));
                 j.put("dock_height",bounded(p.getInt("dock_height",58),48,90,"dock height"));
+                j.put("dock_bg_opacity",bounded(p.getInt("dock_bg_opacity",0),0,95,"dock opacity"));
+                j.put("infinite_home_scroll",p.getBoolean("infinite_home_scroll",false));
+                j.put("performance_mode",p.getBoolean("performance_mode",false));
                 j.put("show_page_indicator",p.getBoolean("show_page_indicator",true));
                 j.put("icon_label_shadows",p.getBoolean("icon_label_shadows",false));
                 for(String gesture:new String[]{"gesture_up","gesture_down","gesture_double_tap",
@@ -158,7 +163,12 @@ final class LauncherLayoutTransfer {
                 boolean drawerTabs=j.optBoolean("drawer_show_tabs",true);
                 boolean drawerSearch=j.optBoolean("drawer_show_search",true);
                 boolean drawerAnimations=j.optBoolean("drawer_animations",true);
+                int drawerAnimDuration=bounded(j.optInt("drawer_animation_duration",115),
+                    0,300,"drawer animation");
                 int dockHeight=bounded(j.optInt("dock_height",58),48,90,"dock height");
+                int dockBgOpacity=bounded(j.optInt("dock_bg_opacity",0),0,95,"dock opacity");
+                boolean infiniteHome=j.optBoolean("infinite_home_scroll",false);
+                boolean performanceMode=j.optBoolean("performance_mode",false);
                 boolean pageIndicator=j.optBoolean("show_page_indicator",true);
                 boolean labelShadows=j.optBoolean("icon_label_shadows",false);
                 java.util.LinkedHashMap<String,Integer> gestures=new java.util.LinkedHashMap<>();
@@ -213,7 +223,11 @@ final class LauncherLayoutTransfer {
                     .putBoolean("drawer_show_tabs",drawerTabs)
                     .putBoolean("drawer_show_search",drawerSearch)
                     .putBoolean("drawer_animations",drawerAnimations)
+                    .putInt("drawer_animation_duration",drawerAnimDuration)
                     .putInt("dock_height",dockHeight)
+                    .putInt("dock_bg_opacity",dockBgOpacity)
+                    .putBoolean("infinite_home_scroll",infiniteHome)
+                    .putBoolean("performance_mode",performanceMode)
                     .putBoolean("show_page_indicator",pageIndicator)
                     .putBoolean("icon_label_shadows",labelShadows)
                     .putString("dock_apps",dockApps).putInt("dock_icon_size",dockIcons)
