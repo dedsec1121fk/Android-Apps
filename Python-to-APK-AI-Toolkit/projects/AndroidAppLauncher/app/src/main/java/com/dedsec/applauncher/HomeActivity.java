@@ -224,6 +224,24 @@ public final class HomeActivity extends Activity {
         refreshApps();
         LauncherUpdateManager.bootstrap(this);
         processFkNavigation(getIntent());
+        // First launch: introduce user-approved permissions, without auto-
+        // granting microphone, SMS, camera or protected Accessibility access.
+        if(saved==null && !config.getBoolean("permissions_intro_seen",false) &&
+                (getIntent()==null || !getIntent().hasExtra("fk_open_embedded"))){
+            config.edit().putBoolean("permissions_intro_seen",true).apply();
+            getWindow().getDecorView().post(this::showPermissionIntroduction);
+        }
+    }
+
+    private void showPermissionIntroduction(){
+        if(isFinishing()||isDestroyed())return;
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.permissions_intro_title)
+            .setMessage(R.string.permissions_intro_description)
+            .setPositiveButton(R.string.permissions_intro_review,(dialog,which)->
+                startActivity(new Intent(this,LauncherPermissionsActivity.class)))
+            .setNegativeButton(R.string.permissions_intro_later,null)
+            .show();
     }
 
     private void processFkNavigation(Intent intent){
@@ -2032,6 +2050,10 @@ public final class HomeActivity extends Activity {
         Button systemHome=button(getString(R.string.open_home_settings));
         systemHome.setOnClickListener(v->startHomeSettings());
         body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button permissionSetup=button(getString(R.string.permissions_setup));
+        permissionSetup.setOnClickListener(v->
+            startActivity(new Intent(this,LauncherPermissionsActivity.class)));
+        body.addView(permissionSetup,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,systemSection);
         addChoice(body,R.string.appearance_theme,
             LauncherPersonalization.themes(this),themeMode,
