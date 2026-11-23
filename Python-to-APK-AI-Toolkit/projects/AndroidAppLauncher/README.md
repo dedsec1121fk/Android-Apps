@@ -1,4 +1,20 @@
-# DedSec Launcher v3.3.11 — preserve recognizable themed app artwork (TEST)
+# DedSec Launcher v3.3.12 — icon identity, permissions and smoother customization (TEST)
+
+## v3.3.12 · 23 November 2026
+
+**EN — Icons:** Updated the themed-icon pipeline to reject uniform-color bitmaps that would otherwise erase app identity. For legacy/adaptive icons it prefers the recognisable original/duotone; unsupported artwork retains the original with an app-name identity marker instead of showing the same blank purple tile. Conversion is spread across UI frames instead of blocking initial drawer rendering. Each original DedSec built-in uses its own unique glyph even when an installed external icon pack maps multiple old first-party names to a repeated asset; per-app user overrides still win.
+
+**EN — Setup and visuals:** First-run permission dashboard now has an explicit opt-in button for common Android runtime permissions and an optional battery settings card. SMS/Accessibility are excluded from bulk requests and need separate user and OS approval. Ghost-Mode restricted Accessibility from a sideloaded APK cannot be bypassed. The mascot becomes a flatter DedSec caterpillar, with an Android 13+ monochrome icon layer.
+
+**EN — Nova-style controls:** Added functional infinite home page scrolling, adjustable dock background opacity, adjustable drawer opening duration and a low-lag mode that disables expensive decorative animation/shadows. Home search no longer rebuilds the dock on each keystroke. All new preferences round-trip through layout backup/import. Existing searchable Settings, 27 color themes, icon packs, gestures, folders, widgets, dock and drawer controls remain.
+
+**ΕΛ — Διορθώσεις:** Η παραγωγή εικονιδίων δεν επιτρέπεται να κρύβει τα λογότυπα πίσω από ίδια μωβ τετράγωνα. Τα αναγνωρίσιμα σύμβολα και η ταυτότητα κάθε εφαρμογής διατηρούνται, η παραγωγή μοιράζεται σε διαδοχικά καρέ και κάθε ενσωματωμένο εργαλείο DedSec έχει το δικό του εικονίδιο. Προστέθηκαν προαιρετικό αίτημα βασικών αδειών, ρυθμίσεις μπαταρίας, απλούστερη μωβ κάμπια με μονόχρωμο επίπεδο Android, κυκλική εναλλαγή σελίδων αρχικής, αδιαφάνεια dock, διάρκεια κίνησης συρταριού και λειτουργία χαμηλής καθυστέρησης. Όλες οι νέες επιλογές περιλαμβάνονται στο αντίγραφο διάταξης. Οι άδειες SMS/Προσβασιμότητας απαιτούν χωριστή επιβεβαίωση.
+
+**TEST LIMITS:** No claim of identical 1:1 Nova Launcher behavior, support for all proprietary OEM icon packs or automatic granting of Android privileged access. FK's optional cloud AI needs an explicit user-supplied, separately billed API key. The APK requires compilation, Android 8/16 emulator checks and real-phone testing before production. Do not overwrite production website or original standalone signing identities.
+
+---
+
+## Previous release: v3.3.11 — preserve recognizable themed app artwork (TEST)
 
 ## v3.3.11 · 23 November 2026
 
