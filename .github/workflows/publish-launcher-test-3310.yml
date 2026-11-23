@@ -109,11 +109,11 @@ jobs:
         run: |
           set -euo pipefail
           tag="dedsec-launcher-v3.3.10-test"
-          gh release view "$tag" >/dev/null || {
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null || {
             echo "::error::Create private release tag with connected GitHub account first"
             exit 1
           }
           out="$RUNNER_TEMP/release-apks"
-          gh release upload "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" "$out/README-3310.txt"
-          test "$(gh release view "$tag" --json assets --jq '.assets | length')" -eq 5
-          gh release view "$tag" --json assets --jq '.assets[].name'
+          gh release upload "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" "$out/README-3310.txt" --repo "$GITHUB_REPOSITORY"
+          test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')" -eq 5
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
