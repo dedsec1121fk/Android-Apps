@@ -1721,6 +1721,30 @@ def main():
             screenshot("generated-icon-shape-and-label-controls")
         case("Launcher: generated icon shapes and label layout settings persist",
              generated_icon_and_labels)
+        def external_icon_rendering():
+            launch(APP_LAUNCHER)
+            adb("shell","logcat","-c",check=False)
+            tap("Open app drawer")
+            assert_visible("All apps",timeout=18)
+            time.sleep(2.5)
+            log=adb("shell","logcat","-d","-s","DedSecThemeIcons:I",
+                timeout=20,check=False)
+            packages=set(re.findall(r"THEMED_ICON_DRAW\s+([a-zA-Z0-9._]+)",log))
+            external={pkg for pkg in packages if not pkg.startswith("com.dedsec.")}
+            if len(external)<3:
+                raise TestFailure("Expected generated icon draw calls for at least three"
+                                  " installed non-DedSec apps, found: "+repr(packages))
+            root,_=device_snapshot()
+            gear=pick(root,"Launcher settings",exact=True)
+            if gear is None:
+                raise TestFailure("Missing compact drawer settings gear")
+            _,_,bounds=node_bounds(gear)
+            screen_width=int(adb("shell","wm","size").strip().split()[-1].split("x")[0])
+            if bounds[2]-bounds[0] > screen_width*.36:
+                raise TestFailure("Drawer settings is still an oversized full-width button")
+            screenshot("generated-external-icons-and-compact-settings")
+        case("Launcher: external themed icons draw and drawer settings is icon-sized",
+             external_icon_rendering)
         def onboarding_permissions():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
