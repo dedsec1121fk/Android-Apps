@@ -1,0 +1,161 @@
+name: Publish Android APKs TEST v3.3.12 (manual, private)
+on:
+  workflow_dispatch:
+    inputs:
+      android8_test_run_id:
+        description: Verified Android 8 emulator run for Launcher 3.3.12
+        required: true
+        type: string
+      android16_test_run_id:
+        description: Verified Android 16 emulator run for Launcher 3.3.12
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: dedsec-test-apk-publish-v3312
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Android Apps main only
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Gate against exact successful build and Android 8/16 tests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for id in 45165966758 ${{ inputs.android8_test_run_id }} ${{ inputs.android16_test_run_id }} 45073984936; do
+            result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .conclusion)"
+            test "$result" = "success" || { echo "::error::Run $id: $result"; exit 1; }
+          done
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/45165966758" --jq .head_sha)"
+          test -n "$sha"
+          echo "TEST_SHA=$sha" >> "$GITHUB_ENV"
+      - name: Download the exact verified Launcher 3.3.12 build
+        uses: actions/download-artifact@v4
+        with:
+          name: dedsec-android-main-debug
+          run-id: '45165966758'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/source-apks
+      - name: Download combined build for Network and Phone Specs
+        uses: actions/download-artifact@v4
+        with:
+          name: dedsec-android-main-debug
+          run-id: '45073984936'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/standalone-apks
+      - name: Stage 3 Launcher variants and 9 standalone APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/source-apks"
+          out="$RUNNER_TEMP/release-apks"
+          mkdir -p "$out"
+          (cd "$src" && sha256sum -c SHA256SUMS.txt)
+          cp "$src/AndroidAppLauncher-debug.apk" "$out/DedSec-Launcher-3.3.12-Universal-debug.apk"
+          cp "$src/AndroidAppLauncher-arm64-v8a-debug.apk" "$out/DedSec-Launcher-3.3.12-ARM64-debug.apk"
+          cp "$src/AndroidAppLauncher-armeabi-v7a-debug.apk" "$out/DedSec-Launcher-3.3.12-ARM32-debug.apk"
+          extra="$RUNNER_TEMP/standalone-apks"
+          (cd "$extra" && sha256sum -c SHA256SUMS.txt)
+          cp "$extra/DedSecsNetwork-debug.apk" "$out/DedSecsNetwork-debug.apk"
+          cp "$extra/PhoneSpecs-debug.apk" "$out/PhoneSpecs-debug.apk"
+          for app in ButSystem Connections DeadMansSwitch DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
+            test -s "APPS/$app/$app.apk"
+            cp "APPS/$app/$app.apk" "$out/$app.apk"
+          done
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import hashlib,json,sys,zipfile
+          out=Path(sys.argv[1])
+          files=sorted(out.glob("*.apk"))
+          assert len(files)==12,f"Expected 12 APKs, found {len(files)}"
+          for file in files:
+              with zipfile.ZipFile(file) as archive:
+                  assert archive.testzip() is None,file.name
+              meta=Path("APPS")/file.stem/"Maintenance/00-project.json"
+              if meta.exists():
+                  data=json.loads(meta.read_text(encoding="utf-8"))
+                  expected=data.get("apk_sha256")
+                  if expected:
+                      actual=hashlib.sha256(file.read_bytes()).hexdigest()
+                      assert actual==expected,f"Checksum mismatch: {file.name}"
+          print("All APK ZIPs and available standalone metadata verified")
+          PY
+          (cd "$out" && sha256sum ./*.apk > SHA256SUMS.txt)
+      - name: Verify Android 8 minSdk and signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$manager"
+          "$manager" --sdk_root="$ANDROID_HOME" 'build-tools;36.0.0' >/dev/null
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          out="$RUNNER_TEMP/release-apks"
+          "$bt/aapt" dump badging "$out/DedSec-Launcher-3.3.12-Universal-debug.apk" | grep -F "versionName='3.3.12'"
+          for apk in "$out"/*.apk; do
+            "$bt/apksigner" verify "$apk"
+            sdk="$("$bt/aapt" dump badging "$apk" | sed -n "s/^sdkVersion:'\([0-9][0-9]*\)'.*/\1/p" | head -1)"
+            test -n "$sdk" && test "$sdk" -le 26 || exit 1
+          done
+      - name: Write release descriptions in EN and GR
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/release-apks/README-TEST.txt" <<'TXT'
+          DedSec Android Apps — PRIVATE TEST / Android 8.0+
+          GitHub access is required to download these private assets.
+          Launcher 3.3.12 (Universal, ARM64, ARM32): Android HOME replacement with
+          visibly distinct themed icons, unique built-in app art, a flat
+          caterpillar mascot, explicit permissions wizard, infinite home page
+          scrolling, dock background opacity and adjustable drawer animations.
+          with Nova-inspired searchable settings, widgets, theme/icon styles,
+          dock/folders, gesture actions and integrated DedSec apps.
+          FK: Greek/English voice and text assistant; optional online AI via a
+          separately billed user API key. No continuous microphone recording.
+          Transfer: selected file ZIP export/import plus app inventory. It does
+          NOT copy protected app accounts, passwords, login sessions or private data.
+          Additional standalone APKs (not rebuilt for Launcher 3.3.12):
+          ButSystem 1.0.0 — local ButSystem workspace/server utilities
+          Connections 1.0.3 — local-network connection diagnostics
+          DeadMansSwitch 1.0.1 — user-configured emergency workflow (not certified)
+          DedSecsServer 1.0.3 — local server and network workspace
+          DevicesFinder 1.0.3 — discover compatible LAN devices
+          DigitalFootprintFinder 1.0.3 — public digital-footprint investigations
+          SimpleWebsitesCreator 1.0.3 — offline website design and editing
+          DedSecsNetwork 1.0.1 — DNS, TLS and network diagnostics
+          PhoneSpecs 1.0.0 — device hardware/battery/RAM information
+          Checksums: SHA256SUMS.txt. APKs are TEST and debug-signed where noted.
+          Focused Android 8/16 tests pass; full OEM and app parity is not certified.
+          
+          ΕΛ — ΔΟΚΙΜΑΣΤΙΚΑ Android APK, όχι έκδοση παραγωγής.
+          Launcher 3.3.12: αρχική οθόνη με παραμετροποίηση και εργαλεία.
+          FK: εντολές φωνής/κειμένου και προαιρετικό AI με χωριστή χρέωση API.
+          Transfer: μεταφορά επιλεγμένων αρχείων και λίστας εφαρμογών, όχι
+          κωδικών, λογαριασμών ή ιδιωτικών δεδομένων άλλων εφαρμογών.
+          Τα υπόλοιπα APK διατηρούν την αρχική δική τους έκδοση.
+          Για λήψη χρειάζεται πρόσβαση στο ιδιωτικό GitHub repository.
+          TXT
+      - name: Attach verified APKs to the owner-created private TEST prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="dedsec-android-apps-v3.3.12-test"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Owner-created TEST release missing; do not create it with restricted Actions token"
+            exit 1
+          fi
+          out="$RUNNER_TEMP/release-apks"
+          gh release upload "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" "$out/README-TEST.txt"
+          test "$(gh release view "$tag" --json assets --jq '.assets | length')" -eq 14
+          gh release view "$tag" --json assets --jq '.assets[].name'
