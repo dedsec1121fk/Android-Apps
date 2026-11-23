@@ -322,4 +322,16 @@
     <string name="folder_icon_shape">Σχήμα εικονιδίου φακέλου</string>
     <string name="open_fk_assistant">Άνοιγμα βοηθού FK</string>
     <string name="open_phone_transfer">Άνοιγμα DedSec Transfer</string>
+    <string name="permissions_intro_title">Ρύθμιση δικαιωμάτων DedSec Launcher</string>
+    <string name="permissions_intro_description">Ρύθμισε μόνο τα προαιρετικά δικαιώματα Android που χρειάζονται τα εργαλεία DedSec, όπως μικρόφωνο FK, ειδοποιήσεις και ανίχνευση δικτύου. Το Ghost-Mode και η ειδική πρόσβαση απαιτούν δική σου έγκριση στις ρυθμίσεις Android. Μπορείς να τα ρυθμίσεις αργότερα.</string>
+    <string name="permissions_intro_review">Έλεγχος δικαιωμάτων</string>
+    <string name="permissions_intro_later">Όχι τώρα</string>
+    <string name="permissions_setup">Δικαιώματα και αρχική ρύθμιση</string>
+    <string name="drawer_show_tabs">Εμφάνιση κατηγοριών συρταριού</string>
+    <string name="drawer_show_search">Εμφάνιση αναζήτησης στο συρτάρι</string>
+    <string name="drawer_item_spacing">Απόσταση εικονιδίων συρταριού</string>
+    <string name="show_page_indicator">Εμφάνιση ένδειξης σελίδων</string>
+    <string name="dock_height">Ύψος κάτω μπάρας Dock</string>
+    <string name="icon_label_shadows">Σκιές στα ονόματα εφαρμογών</string>
+    <string name="drawer_animations">Κίνηση κατά το άνοιγμα συρταριού</string>
 </resources>
