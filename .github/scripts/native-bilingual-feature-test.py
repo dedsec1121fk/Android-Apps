@@ -1667,8 +1667,8 @@ def main():
         def wait_saved_int(name,wanted,limit=18):
             # SharedPreferences.Editor.apply() persists asynchronously.
             # API 36 can render an updated label before disk has been written.
-            pattern1=rf'<int\\b[^>]*name="{re.escape(name)}"[^>]*value="{wanted}"'
-            pattern2=rf'<int\\b[^>]*value="{wanted}"[^>]*name="{re.escape(name)}"'
+            pattern1=rf'<int\b[^>]*name="{re.escape(name)}"[^>]*value="{wanted}"'
+            pattern2=rf'<int\b[^>]*value="{wanted}"[^>]*name="{re.escape(name)}"'
             seen=""
             for _ in range(limit):
                 seen=adb("shell","run-as",APP_LAUNCHER,"cat",
