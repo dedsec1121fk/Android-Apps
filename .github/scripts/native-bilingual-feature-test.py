@@ -196,6 +196,15 @@ def launch(package: str):
     if "Status: ok" not in output:
         raise TestFailure("Launch failed: " + output[-400:])
     time.sleep(1.3)
+    if package == APP_LAUNCHER:
+        root, _ = device_snapshot()
+        if pick(root,"Set up DedSec Launcher permissions") is not None:
+            later=pick(root,"Not now")
+            if later is None:
+                raise TestFailure("First-run permission setup has no skip control")
+            x,y,_=node_bounds(later)
+            adb("shell","input","tap",str(x),str(y))
+            time.sleep(.4)
 
 def screenshot(name: str):
     try:
@@ -1669,6 +1678,29 @@ def main():
             screenshot("launcher-folder-customization")
         case("Launcher: folder icon color and shape persist on Android",
              folder_appearance)
+        def onboarding_permissions():
+            launch(APP_LAUNCHER)
+            tap("Launcher settings")
+            tap_settings_shortcut("System & language")
+            assert_visible("Permissions & first-run setup",timeout=18)
+            tap("Permissions & first-run setup")
+            assert_visible("DedSec permissions & setup",timeout=20)
+            assert_visible("Default Home launcher",timeout=14)
+            assert_visible("Notification badges",timeout=14)
+            assert_visible("FK voice assistant",timeout=14)
+            screenshot("launcher-permission-center")
+            for _ in range(20):
+                root,xml=device_snapshot()
+                if pick(root,"Ghost-Mode Accessibility (optional)") is not None:break
+                adb("shell","input","swipe","455","1040","455","490","290")
+                time.sleep(.25)
+            assert_visible("Ghost-Mode Accessibility (optional)",timeout=14)
+            tap("Read steps / open settings")
+            assert_visible("Android restricted Accessibility settings",timeout=12)
+            screenshot("launcher-restricted-accessibility-guide")
+            key("KEYCODE_BACK")
+        case("Launcher: permissions center and Android restricted access guidance",
+             onboarding_permissions)
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
