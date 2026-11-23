@@ -73,6 +73,11 @@ jobs:
           ref: main
           persist-credentials: false
 
+      - name: Compile-check emulator QA script before costly Android boot
+        if: inputs.run_feature_tests
+        shell: bash
+        run: python3 -m py_compile .github/scripts/native-bilingual-feature-test.py
+
       - name: Download exact tested APKs
         uses: actions/download-artifact@v4
         with:
