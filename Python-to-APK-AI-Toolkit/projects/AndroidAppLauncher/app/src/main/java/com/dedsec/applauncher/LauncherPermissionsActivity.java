@@ -244,6 +244,24 @@ public final class LauncherPermissionsActivity extends Activity {
             GhostAssistService.isConnected(),
             t("Read steps / open settings","Οδηγίες / άνοιγμα ρυθμίσεων"),
             this::restrictedGuide);
+        if(Build.VERSION.SDK_INT>=26){
+            addCard(t("Installing verified APK updates","Εγκατάσταση ελεγμένων ενημερώσεων APK"),
+                t("Only needed when you choose to install a downloaded update. "
+                    +"Android must approve DedSec as an APK installation source. "
+                    +"You still confirm each installation.",
+                    "Μόνο όταν επιλέγεις εγκατάσταση ενημέρωσης. "
+                    +"Το Android πρέπει να εγκρίνει το DedSec ως πηγή APK "
+                    +"και επιβεβαιώνεις κάθε εγκατάσταση."),
+                getPackageManager().canRequestPackageInstalls(),
+                t("Open install source settings","Ρυθμίσεις εγκατάστασης APK"),
+                ()->{
+                    try{
+                        Intent source=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:"+getPackageName()));
+                        startActivity(source);
+                    }catch(Exception problem){appInfo();}
+                });
+        }
         addCard(t("Photos & files for Transfer","Φωτογραφίες και αρχεία Transfer"),
             t("No blanket storage permission. Android's file picker grants only "
                 +"the photos or documents you select.",
