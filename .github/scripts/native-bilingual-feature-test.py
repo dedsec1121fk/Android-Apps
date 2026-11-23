@@ -1684,6 +1684,35 @@ def main():
             screenshot("launcher-folder-customization")
         case("Launcher: folder icon color and shape persist on Android",
              folder_appearance)
+        def generated_icon_and_labels():
+            launch(APP_LAUNCHER)
+            tap("Launcher settings")
+            tap_settings_shortcut("Home screen")
+            assert_visible("Generated app icon shape",timeout=18)
+            tap("Generated app icon shape")
+            assert_visible("Circle",timeout=15,exact=True)
+            tap("Circle",exact=True)
+            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
+                "shared_prefs/launcher.xml",timeout=18)
+            if '<int name="generated_icon_shape" value="1"' not in prefs:
+                raise TestFailure("Generated icon shape selection not saved")
+            tap("Home label lines")
+            tap("3",exact=True)
+            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
+                "shared_prefs/launcher.xml",timeout=18)
+            if '<int name="home_label_lines" value="3"' not in prefs:
+                raise TestFailure("Home app label line count not saved")
+            tap_settings_shortcut("App drawer")
+            assert_visible("App drawer label lines",timeout=18)
+            tap("App drawer label lines")
+            tap("3",exact=True)
+            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
+                "shared_prefs/launcher.xml",timeout=18)
+            if '<int name="drawer_label_lines" value="3"' not in prefs:
+                raise TestFailure("Drawer app label line count not saved")
+            screenshot("generated-icon-shape-and-label-controls")
+        case("Launcher: generated icon shapes and label layout settings persist",
+             generated_icon_and_labels)
         def onboarding_permissions():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
