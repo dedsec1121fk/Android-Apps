@@ -75,57 +75,94 @@ final class LauncherThemeIconGenerator {
     /** Build a genuinely monochrome icon silhouette from any installed app drawable.
      * Remove an opaque, nearly uniform launcher-icon plate (normally white or
      * black) before tinting the recognizable logo. No bitmap is saved to disk. */
+    // Adaptive icons expose separate artwork and background on Android 8+.
+    // Never turn an opaque full-bleed app icon into a blank solid square.
+    private static final android.util.LruCache<String,Bitmap> silhouettes=
+        new android.util.LruCache<String,Bitmap>(4*1024*1024){
+            @Override protected int sizeOf(String key,Bitmap bmp){
+                return bmp.getByteCount();
+            }
+        };
+    static void clearArtworkCache(){silhouettes.evictAll();}
+
     static Bitmap makeMonochrome(Drawable original,int ink){
+        return makeMonochrome(original,ink,"");
+    }
+
+    static Bitmap makeMonochrome(Drawable original,int ink,String cacheKey){
         if(original==null)return null;
         final int side=96,count=side*side;
+        String id=(cacheKey==null?"":cacheKey)+":"+(ink&0xFFFFFF);
+        if(cacheKey!=null && !cacheKey.isEmpty()){
+            synchronized(silhouettes){
+                Bitmap previous=silhouettes.get(id);
+                if(previous!=null && !previous.isRecycled())return previous;
+            }
+        }
         Bitmap raw=null;
         try{
+            Drawable foreground=original;
+            boolean adaptive=original instanceof android.graphics.drawable.AdaptiveIconDrawable;
+            if(adaptive){
+                Drawable candidate=((android.graphics.drawable.AdaptiveIconDrawable)original)
+                    .getForeground();
+                if(candidate!=null)foreground=candidate;
+            }
             raw=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
             Canvas work=new Canvas(raw);
-            Rect old=original.copyBounds();
+            Rect old=foreground.copyBounds();
             try{
-                original.setBounds(0,0,side,side);
-                original.draw(work);
-            }finally{original.setBounds(old);}
+                foreground.setBounds(0,0,side,side);
+                foreground.draw(work);
+            }finally{foreground.setBounds(old);}
             int[] pixels=new int[count];
             raw.getPixels(pixels,0,side,0,0,side,side);
-            int[] samples={
-                pixels[5*side+5],pixels[5*side+side-6],
-                pixels[(side-6)*side+5],pixels[(side-6)*side+side-6]};
-            int r=0,g=0,b=0,maxDelta=0;
-            for(int px:samples){r+=Color.red(px);g+=Color.green(px);b+=Color.blue(px);}
-            r/=4;g/=4;b/=4;
-            for(int px:samples)maxDelta=Math.max(maxDelta,
-                Math.max(Math.abs(Color.red(px)-r),
-                    Math.max(Math.abs(Color.green(px)-g),Math.abs(Color.blue(px)-b))));
-            boolean flat=maxDelta<24;
-            for(int px:samples)if(Color.alpha(px)<232)flat=false;
-            int visible=0;
-            int rgb=ink&0x00FFFFFF;
+            int[] corners={
+                pixels[3*side+3],pixels[3*side+side-4],
+                pixels[(side-4)*side+3],pixels[(side-4)*side+side-4]
+            };
+            int red=0,green=0,blue=0,variation=0;
+            for(int pixel:corners){
+                red+=Color.red(pixel);green+=Color.green(pixel);
+                blue+=Color.blue(pixel);
+            }
+            red/=4;green/=4;blue/=4;
+            for(int pixel:corners){
+                int delta=Math.max(Math.abs(Color.red(pixel)-red),
+                    Math.max(Math.abs(Color.green(pixel)-green),
+                        Math.abs(Color.blue(pixel)-blue)));
+                variation=Math.max(variation,delta);
+            }
+            boolean matte=variation<19;
+            for(int pixel:corners)if(Color.alpha(pixel)<230)matte=false;
+            int visible=0,hardVisible=0;
             for(int i=0;i<count;i++){
-                int px=pixels[i],alpha=Color.alpha(px);
-                if(flat){
-                    int delta=Math.max(Math.abs(Color.red(px)-r),
-                        Math.max(Math.abs(Color.green(px)-g),Math.abs(Color.blue(px)-b)));
-                    alpha=alpha*Math.min(255,Math.max(0,(delta-12)*5))/255;
+                int pixel=pixels[i],alpha=Color.alpha(pixel);
+                if(matte){
+                    int d=Math.max(Math.abs(Color.red(pixel)-red),
+                        Math.max(Math.abs(Color.green(pixel)-green),
+                            Math.abs(Color.blue(pixel)-blue)));
+                    // Smoothly discard only the near-uniform plate/background.
+                    int contrast=Math.min(255,Math.max(0,(d-15)*7));
+                    alpha=alpha*contrast/255;
                 }
-                if(alpha>32)visible++;
-                pixels[i]=(alpha<<24)|rgb;
+                if(alpha>=24)visible++;
+                if(alpha>=110)hardVisible++;
+                pixels[i]=(alpha<<24)|(ink&0xFFFFFF);
             }
-            // Some adaptive icons have a complex background: keep their outline
-            // rather than creating an invisible icon after background removal.
-            if(visible<count/35){
-                for(int y=0;y<side;y++)for(int x=0;x<side;x++){
-                    int i=y*side+x;
-                    int px=raw.getPixel(x,y);
-                    pixels[i]=(Color.alpha(px)<<24)|rgb;
-                }
+            float coverage=hardVisible/(float)count;
+            // In particular, 100% opaque fallback logos are *not* a
+            // recognizable silhouette. Keep their original colored artwork.
+            if(coverage<.025f || coverage>.70f || visible<count/40)
+                return null;
+            Bitmap artwork=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
+            artwork.setPixels(pixels,0,side,0,0,side,side);
+            if(cacheKey!=null && !cacheKey.isEmpty()){
+                synchronized(silhouettes){silhouettes.put(id,artwork);}
             }
-            Bitmap result=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
-            result.setPixels(pixels,0,side,0,0,side,side);
-            return result;
-        }catch(RuntimeException | OutOfMemoryError failure){
-            Log.w(TAG,"Could not generate monochrome app artwork",failure);
+            return artwork;
+        }catch(RuntimeException | OutOfMemoryError error){
+            Log.w(TAG,"Icon mask rejected; preserving original app logo",error);
             return null;
         }finally{
             if(raw!=null && !raw.isRecycled())raw.recycle();
@@ -184,7 +221,7 @@ final class LauncherThemeIconGenerator {
                     artworkAttempted=true;
                     monochrome=makeMonochrome(source,light?
                         mix(accent,0xFF191425,.42f):
-                        mix(fg,accent,.58f));
+                        mix(fg,accent,.58f),pkg);
                 }
                 int inset=Math.round(size*.155f);
                 Rect destination=new Rect(bounds.left+inset,bounds.top+inset,
