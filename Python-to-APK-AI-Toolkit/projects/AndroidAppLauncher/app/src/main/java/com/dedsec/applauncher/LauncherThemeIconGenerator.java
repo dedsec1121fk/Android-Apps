@@ -105,11 +105,23 @@ final class LauncherThemeIconGenerator {
         Bitmap raw=null;
         try{
             Drawable foreground=original;
+            boolean nativeMonochrome=false;
             boolean adaptive=original instanceof android.graphics.drawable.AdaptiveIconDrawable;
             if(adaptive){
-                Drawable candidate=((android.graphics.drawable.AdaptiveIconDrawable)original)
-                    .getForeground();
-                if(candidate!=null)foreground=candidate;
+                android.graphics.drawable.AdaptiveIconDrawable icon=
+                    (android.graphics.drawable.AdaptiveIconDrawable)original;
+                // Android 13+ apps may provide a detailed monochrome layer.
+                if(android.os.Build.VERSION.SDK_INT>=33){
+                    Drawable nativeArt=icon.getMonochrome();
+                    if(nativeArt!=null){
+                        foreground=nativeArt;
+                        nativeMonochrome=true;
+                    }
+                }
+                if(!nativeMonochrome){
+                    Drawable candidate=icon.getForeground();
+                    if(candidate!=null)foreground=candidate;
+                }
             }
             raw=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
             Canvas work=new Canvas(raw);
@@ -120,6 +132,27 @@ final class LauncherThemeIconGenerator {
             }finally{foreground.setBounds(old);}
             int[] pixels=new int[count];
             raw.getPixels(pixels,0,side,0,0,side,side);
+            // Preserve internal Chrome/Calendar-style detail rather than
+            // tinting their entire multi-color foreground as a single shape.
+            int lowDetail=255,highDetail=0,detailPixels=0;
+            for(int pixel:pixels){
+                if(Color.alpha(pixel)<48)continue;
+                int gray=(Color.red(pixel)*299+Color.green(pixel)*587+
+                    Color.blue(pixel)*114)/1000;
+                lowDetail=Math.min(lowDetail,gray);
+                highDetail=Math.max(highDetail,gray);
+                detailPixels++;
+            }
+            if(!nativeMonochrome && detailPixels>count/75 &&
+                    highDetail-lowDetail>=38){
+                Bitmap detailed=makeDuotone(original,ink,side);
+                if(detailed!=null){
+                    if(cacheKey!=null&&!cacheKey.isEmpty()){
+                        synchronized(silhouettes){silhouettes.put(id,detailed);}
+                    }
+                    return detailed;
+                }
+            }
             int[] corners={
                 pixels[3*side+3],pixels[3*side+side-4],
                 pixels[(side-4)*side+3],pixels[(side-4)*side+side-4]
