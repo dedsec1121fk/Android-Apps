@@ -996,11 +996,9 @@ def main():
              layout_roundtrip)
     elif scope == "performance":
         def low_ram_launcher():
-            adb("shell","am","force-stop",APP_LAUNCHER,timeout=20,check=False)
             adb("shell","logcat","-c",timeout=20,check=False)
             started=time.monotonic()
-            adb("shell","am","start","-n",
-                APP_LAUNCHER+"/.HomeActivity",timeout=30,check=False)
+            launch(APP_LAUNCHER)  # Handles first-run consent dashboard safely.
             assert_visible("Open app drawer",timeout=40)
             elapsed=round(time.monotonic()-started,2)
             tap("Open app drawer")
