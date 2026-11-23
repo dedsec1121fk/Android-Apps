@@ -1595,7 +1595,65 @@ def main():
                 raise TestFailure("Notification listener not declared in installed app")
             print("[EVIDENCE] Optional notification listener declared in installed APK",flush=True)
         case("Advanced: optional notification-dot listener is registered",notification_service)
-    elif scope == "fk_transfer":
+    elif scope == "icon_visual":
+    def verify_rendered_icon_identity():
+        from io import BytesIO
+        from PIL import Image
+        launch(APP_LAUNCHER)
+        tap("Open app drawer")
+        assert_visible("All apps",timeout=20)
+        # Generation is deferred across frames for scrolling smoothness;
+        # test the final icons after the bounded scheduled draws complete.
+        time.sleep(2.7)
+        root,_=device_snapshot()
+        sought={"Assistant","Camera","Calculator","Calendar","Chrome",
+                "Clock","Contacts","ButSystem","Connections","Dead Man's Switch",
+                "DedSec's Server","DedSec Transfer"}
+        bounds={}
+        for node in elements(root):
+            name=node.attrib.get("content-desc","").strip()
+            if name not in sought:continue
+            coords=node_bounds(node)
+            if coords is None:continue
+            left,top,right,bottom=coords[2]
+            if right-left<80 or bottom-top<80:continue
+            bounds.setdefault(name,(left,top,right,bottom))
+        if len(bounds)<3:
+            raise TestFailure("Cannot sample three distinct visible app tiles: "+
+                              repr(sorted(bounds)))
+        png=subprocess.run(["adb","exec-out","screencap","-p"],
+            capture_output=True,check=True,timeout=22).stdout
+        image=Image.open(BytesIO(png)).convert("RGB")
+        samples={}
+        for name,(l,t,r,b) in bounds.items():
+            width,height=r-l,b-t
+            # Crop only the centered icon image, never the varying name below.
+            crop=image.crop((int(l+width*.22),int(t+height*.06),
+                             int(r-width*.22),int(t+height*.56)))
+            samples[name]=tuple(crop.resize((24,24),
+                Image.Resampling.BILINEAR).getdata())
+        pairs=[]
+        for i,(a,iconA) in enumerate(samples.items()):
+            for b,iconB in list(samples.items())[i+1:]:
+                distance=sum(abs(c1-c2) for x,y in zip(iconA,iconB)
+                    for c1,c2 in zip(x,y))/(len(iconA)*3)
+                pairs.append((a,b,round(distance,2)))
+        screenshot("v3312-rendered-external-icon-details")
+        if not pairs or max(p[2] for p in pairs)<9:
+            raise TestFailure("All rendered icons still look like identical flat tiles: "+
+                              repr(pairs))
+        external=[x for x in bounds if x in
+            {"Assistant","Camera","Calculator","Calendar","Chrome","Clock","Contacts"}]
+        externalPairs=[p for p in pairs if p[0] in external and p[1] in external]
+        if len(external)>=2 and externalPairs and max(p[2] for p in externalPairs)<8:
+            raise TestFailure("External app icons are almost indistinguishable: "+
+                              repr(externalPairs))
+        print("[EVIDENCE] Real screenshot verified different themed app icon artwork:",
+              sorted(pairs,key=lambda p:-p[2])[:9],flush=True)
+    case("Icon appearance: visible installed apps have distinct rendered artwork",
+         verify_rendered_icon_identity)
+
+elif scope == "fk_transfer":
         def permissions_and_apps():
             launch(APP_LAUNCHER)
             # Non-exported Activity launched through the launcher home's
