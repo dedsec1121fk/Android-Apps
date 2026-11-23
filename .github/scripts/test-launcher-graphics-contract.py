@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Static guardrails for the icon, permissions and settings regressions seen on-device.
+
+Runtime icon differentiation is verified separately with Android screenshots
+in native-bilingual-feature-test.py --scope icon_visual.
+"""
+from pathlib import Path
+import re
+
+ROOT=Path(__file__).resolve().parents[2]
+ANDROID=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main"
+CODE=ANDROID/"java/com/dedsec/applauncher"
+def read(name):
+    return (CODE/name).read_text(encoding="utf-8")
+
+catalog=read("DedSecCatalog.java")
+icons=read("DedSecIconView.java")
+themed=read("LauncherThemeIconGenerator.java")
+styles=read("LauncherBuiltInIconStyles.java")
+home=read("HomeActivity.java")
+perms=read("LauncherPermissionsActivity.java")
+
+# All built-ins have unique first-party icon IDs; never display a legacy
+# signed APK's duplicate bundled artwork instead.
+entries=re.findall(r'new Item\("([^"]+)",\s*"([^"]+)"[\s\S]*?0xFF[0-9A-Fa-f]{6},\s*(\d+)\)',catalog)
+assert len(entries)==14,f"Catalog unexpectedly contains {len(entries)} icon entries"
+ids=[int(entry[2]) for entry in entries]
+assert sorted(ids)==list(range(14)), f"Built-in icon IDs are duplicated: {ids}"
+cases=[int(number) for number in re.findall(r'case\s+(\d+)\s*:',icons)]
+assert sorted(cases)==list(range(14)),f"Missing original glyphs: {cases}"
+
+# The current frame must use original artwork and must not start bitmap
+# scans on the UI thread, which caused plain violet squares and stutter.
+draw=themed.split("private static final class ThemedIcon",1)[1]
+assert "source.draw(canvas)" in draw
+assert "drawIdentityMarker(canvas,bounds,size)" in draw
+assert "makeMonochrome(" not in draw and "postDelayed(" not in draw
+style=styles.split("private static final class StyledIcon",1)[1]
+assert "original.draw(c)" in style
+assert "makeMonochrome(" not in style
+
+# A compact gear (never an app-width action bar) + first-run opt-in setup.
+drawer=home.split("private void showDrawer()",1)[1].split("private void showCatalog()",1)[0]
+assert 'drawerSettings=button("⚙")' in drawer
+assert "dp(52),dp(52)" in drawer
+assert "permission_dashboard_3_3_13_seen" in home
+assert "startActivity(new Intent(this,LauncherPermissionsActivity.class))" in home
+assert "requestCommon()" in perms or "this::requestCommon" in perms
+assert "restrictedGuide()" in perms or "this::restrictedGuide" in perms
+assert "Settings.ACTION_APPLICATION_DETAILS_SETTINGS" in perms
+
+# The app icon must actually use our caterpillar vector on Android 8+.
+launcher=(ANDROID/"res/mipmap-anydpi-v26/ic_launcher.xml").read_text()
+foreground=(ANDROID/"res/drawable/ic_caterpillar_foreground.xml").read_text()
+assert "@drawable/ic_caterpillar_foreground" in launcher
+assert 'android:pathData=' in foreground
+assert len(re.findall(r'android:pathData=',foreground))>=9
+print("[PASS] 14 distinct DedSec glyphs; recognizable external icons; "
+      "no on-draw bitmap conversions; compact gear; opt-in permissions; caterpillar art")
