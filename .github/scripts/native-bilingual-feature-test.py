@@ -1687,6 +1687,11 @@ def main():
             assert_visible("DedSec permissions & setup",timeout=20)
             assert_visible("Default Home launcher",timeout=14)
             assert_visible("Notification badges",timeout=14)
+            for _ in range(8):
+                root, _ = device_snapshot()
+                if pick(root,"FK voice assistant") is not None:break
+                adb("shell","input","swipe","455","1060","455","620","260")
+                time.sleep(.25)
             assert_visible("FK voice assistant",timeout=14)
             screenshot("launcher-permission-center")
             for _ in range(20):
