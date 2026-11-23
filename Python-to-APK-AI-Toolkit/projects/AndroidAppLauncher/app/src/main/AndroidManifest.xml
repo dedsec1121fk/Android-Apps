@@ -87,6 +87,7 @@
         <activity android:name=".GhostModeActivity" android:exported="false" />
         <activity android:name=".PhoneSpecsActivity" android:exported="false" />
         <activity android:name=".FKAssistantActivity" android:exported="false" />
+        <activity android:name=".LauncherPermissionsActivity" android:exported="false" />
         <activity android:name=".DedSecTransferActivity" android:exported="false" />
         <service android:name=".LauncherNotificationDots"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
