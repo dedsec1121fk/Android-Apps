@@ -1,4 +1,16 @@
-# DedSec Launcher v3.3.10 — icon rescue, permissions onboarding and smoother customization (TEST)
+# DedSec Launcher v3.3.11 — preserve recognizable themed app artwork (TEST)
+
+## v3.3.11 · 23 November 2026
+
+**EN:** An Android 16 QA screenshot of v3.3.10 showed that some apps, especially Chrome and Calendar, had different monochrome tiles but still looked like dots or squares. This version preserves distinct internal artwork: where Android 13+ offers a native detailed monochrome adaptive icon, it uses that layer; otherwise, multicolor foregrounds with strong internal light/dark variation automatically use a two-tone rendering rather than being flattened into a solid alpha silhouette. If the original cannot be represented safely it is shown without a blank mask. This is an original DedSec theming algorithm, not copying third-party art.
+
+**ΕΛ:** Σε στιγμιότυπο δοκιμής Android 16 της έκδοσης 3.3.10 διαπιστώθηκε ότι εικονίδια όπως Chrome και Calendar είχαν γίνει πολύ απλά σχήματα. Η νέα απόδοση διατηρεί τις εσωτερικές λεπτομέρειες χρησιμοποιώντας το επίσημο μονόχρωμο επίπεδο του Android 13+, όπου υπάρχει, ή δίχρωμη απόδοση της αρχικής εφαρμογής. Αποφεύγεται το ενιαίο μωβ σχήμα.
+
+**Unchanged from 3.3.10:** minimalist caterpillar, distinct DedSec icons, compact settings gear, first-launch permission dashboard, icon shape controls, adjustable label lines and reduced expensive UI redraws. APK remains a TEST/debug-signed candidate; test on Android 8/16 and physical phone before production.
+
+---
+
+## Previous release: v3.3.10 — icon rescue, permissions onboarding and smoother customization (TEST)
 
 ## v3.3.10 · 23 November 2026
 
