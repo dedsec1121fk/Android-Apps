@@ -2158,10 +2158,10 @@ public final class HomeActivity extends Activity {
             iconSize=v;config.edit().putInt("icon_size",v).apply();showHomeApps();
         });
         addChoice(body,R.string.generated_icon_shape,
-            greek()?new String[]{"Ακολουθεί το θέμα","Κύκλος","Οκτάγωνο",
-                "Στρογγυλεμένο","Τετράγωνο","Μαλακές γωνίες"}:
-                new String[]{"Follow theme","Circle","Octagon",
-                    "Rounded","Square","Soft corners"},
+            greek()?new String[]{"Ακολουθεί το θέμα","Στρογγυλεμένο","Κύκλος",
+                "Οκτάγωνο","Μαλακές γωνίες","Τετράγωνο"}:
+                new String[]{"Follow theme","Rounded","Circle",
+                    "Octagon","Soft corners","Square"},
             clamp(config.getInt("generated_icon_shape",-1)+1,0,5),
             selected->{
                 config.edit().putInt("generated_icon_shape",selected-1).apply();
