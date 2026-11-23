@@ -341,4 +341,5 @@
     <string name="infinite_home_scroll">Κυκλική εναλλαγή σελίδων αρχικής</string>
     <string name="dock_background_opacity">Αδιαφάνεια φόντου dock (%)</string>
     <string name="drawer_animation_duration">Διάρκεια κίνησης συρταριού (χιλιοστά δευτερολέπτου)</string>
+    <string name="home_side_padding">Πλευρικά περιθώρια αρχικής οθόνης</string>
 </resources>
