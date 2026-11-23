@@ -478,13 +478,16 @@ public final class HomeActivity extends Activity {
         pageStatus.setTextColor(hintTextColor);
         pageStatus.setGravity(Gravity.CENTER);
         root.addView(pageStatus,new LinearLayout.LayoutParams(-1,dp(24)));
+        pageStatus.setVisibility(config.getBoolean("show_page_indicator",true)?
+            View.VISIBLE:View.GONE);
 
         LinearLayout dock=new LinearLayout(this);
         dock.setGravity(Gravity.CENTER);
         dockContent=dock;
         dockView=dock;
         dock.setVisibility(dockVisible?View.VISIBLE:View.GONE);
-        root.addView(dock,new LinearLayout.LayoutParams(-1,dp(58)));
+        root.addView(dock,new LinearLayout.LayoutParams(-1,
+            dp(clamp(config.getInt("dock_height",58),48,90))));
         renderDock();
         getWindow().setSoftInputMode(
             android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -600,7 +603,8 @@ public final class HomeActivity extends Activity {
             title.setTextColor(labelColor());
             title.setMaxLines(2);
             title.setEllipsize(TextUtils.TruncateAt.END);
-            title.setShadowLayer(lightTheme?0f:3f,0,1,0xFF000000);
+            if(config.getBoolean("icon_label_shadows",false))
+                title.setShadowLayer(lightTheme?0f:3f,0,1,0xFF000000);
             tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
         }
         if(markersVisible && entry.pkg.startsWith("embedded:")){
@@ -1542,6 +1546,8 @@ public final class HomeActivity extends Activity {
             return false;
         });
         root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
+        find.setVisibility(config.getBoolean("drawer_show_search",true)?
+            View.VISIBLE:View.GONE);
         // A direct native action stays reachable above the grid/keyboard when
         // a single result matches. AdapterView can swallow GridView tile taps
         // while the search EditText still owns the input method focus.
@@ -1578,8 +1584,11 @@ public final class HomeActivity extends Activity {
         final ArrayList<String> groupNames=new ArrayList<>(userGroups.keySet());
         GridView grid=new GridView(this);
         grid.setNumColumns(drawerColumns);
-        grid.setHorizontalSpacing(dp(gridGap));
-        grid.setVerticalSpacing(dp(gridGap));
+        grid.setHorizontalSpacing(dp(clamp(config.getInt("drawer_gap",5),0,24)));
+        grid.setVerticalSpacing(dp(clamp(config.getInt("drawer_gap",5),0,24)));
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setScrollingCacheEnabled(true);
+        grid.setSmoothScrollbarEnabled(true);
         final ArrayList<LaunchEntry> matches=new ArrayList<>();
         for(LaunchEntry entry:installed)if(!hidden.contains(entry.pkg))matches.add(entry);
         sortDrawer(matches);
@@ -1773,6 +1782,8 @@ public final class HomeActivity extends Activity {
         }
         categoryScroll.addView(categories);
         root.addView(categoryScroll,new LinearLayout.LayoutParams(-1,dp(50)));
+        categoryScroll.setVisibility(config.getBoolean("drawer_show_tabs",true)?
+            View.VISIBLE:View.GONE);
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(pageBar,new LinearLayout.LayoutParams(-1,dp(46)));
         find.addTextChangedListener(new TextWatcher(){
@@ -1787,6 +1798,10 @@ public final class HomeActivity extends Activity {
         dialog.getWindow().setLayout(-1,-1);
         dialog.show();
         dialog.getWindow().setLayout(-1,-1);
+        if(config.getBoolean("drawer_animations",true)){
+            root.setAlpha(0f);
+            root.animate().alpha(1f).setDuration(145L).start();
+        }
         drawer=dialog;
     }
 
@@ -2123,6 +2138,11 @@ public final class HomeActivity extends Activity {
             labelTint=v;config.edit().putInt("label_tint",v).apply();
             showHomeApps();
         });
+        toggle(body,R.string.icon_label_shadows,
+            config.getBoolean("icon_label_shadows",false),on->{
+                config.edit().putBoolean("icon_label_shadows",on).apply();
+                showHomeApps();
+            });
         transferSettings(body,lookSection);
         slider(body,R.string.text_size,10,20,labelSize,v->{
             labelSize=v;config.edit().putInt("text",v).apply();showHomeApps();
@@ -2151,6 +2171,11 @@ public final class HomeActivity extends Activity {
                 config.edit().putBoolean("show_quick_controls",on).apply();
                 buildHome();showHomeApps();
             });
+        toggle(body,R.string.show_page_indicator,
+            config.getBoolean("show_page_indicator",true),on->{
+                config.edit().putBoolean("show_page_indicator",on).apply();
+                if(pageStatus!=null)pageStatus.setVisibility(on?View.VISIBLE:View.GONE);
+            });
         transferSettings(body,homeSection);
         toggle(body,R.string.show_search,searchVisible,on->{
             searchVisible=on;config.edit().putBoolean("show_search",on).apply();
@@ -2171,6 +2196,11 @@ public final class HomeActivity extends Activity {
         Button orderDock=button(getString(R.string.reorder_dock));
         orderDock.setOnClickListener(v->LauncherAdvanced.reorderDock(this,this::renderDock));
         body.addView(orderDock,new LinearLayout.LayoutParams(-1,dp(48)));
+        slider(body,R.string.dock_height,48,90,
+            clamp(config.getInt("dock_height",58),48,90),value->{
+                config.edit().putInt("dock_height",value).apply();
+                buildHome();showHomeApps();
+            });
         transferSettings(body,dockSection);
         Button drawerGroups=button(getString(R.string.manage_drawer_groups));
         drawerGroups.setOnClickListener(v->LauncherAdvanced.manageGroups(this,installed,()->{
@@ -2200,6 +2230,22 @@ public final class HomeActivity extends Activity {
         slider(body,R.string.drawer_sort,0,3,drawerSort,v->{
             drawerSort=v;config.edit().putInt("drawer_sort",v).apply();
         });
+        slider(body,R.string.drawer_item_spacing,0,24,
+            clamp(config.getInt("drawer_gap",5),0,24),value->{
+                config.edit().putInt("drawer_gap",value).apply();
+            });
+        toggle(body,R.string.drawer_show_tabs,
+            config.getBoolean("drawer_show_tabs",true),on->{
+                config.edit().putBoolean("drawer_show_tabs",on).apply();
+            });
+        toggle(body,R.string.drawer_show_search,
+            config.getBoolean("drawer_show_search",true),on->{
+                config.edit().putBoolean("drawer_show_search",on).apply();
+            });
+        toggle(body,R.string.drawer_animations,
+            config.getBoolean("drawer_animations",true),on->{
+                config.edit().putBoolean("drawer_animations",on).apply();
+            });
         transferSettings(body,drawerSection);
         addGestureSetting(body,R.string.gesture_up,"gesture_up",
             LauncherPersonalization.DRAWER);
