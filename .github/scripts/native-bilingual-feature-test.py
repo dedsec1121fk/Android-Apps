@@ -1003,6 +1003,45 @@ def main():
             elapsed=round(time.monotonic()-started,2)
             tap("Open app drawer")
             assert_visible("DedSec tools",timeout=20)
+            adb("shell","dumpsys","gfxinfo",APP_LAUNCHER,"reset",
+                timeout=18,check=False)
+            for _ in range(5):
+                adb("shell","input","swipe","470","1050","470","460","280",
+                    timeout=15,check=False)
+                time.sleep(0.15)
+            frame_data=adb("shell","dumpsys","gfxinfo",APP_LAUNCHER,
+                "framestats",timeout=25,check=False)
+            frames=[]
+            inside=False
+            for line in frame_data.splitlines():
+                if line.startswith("---PROFILEDATA---"):
+                    inside=not inside
+                    continue
+                if not inside or not line[:1].isdigit() or line.count(",")<10:
+                    continue
+                values=line.split(",")
+                try:
+                    # Android's FrameCompleted minus IntendedVsync, in ms.
+                    duration=(int(values[-1])-int(values[1]))/1_000_000
+                    if 0<duration<2500:
+                        frames.append(duration)
+                except (ValueError,IndexError):
+                    continue
+            if len(frames)>=10:
+                frames.sort()
+                median=round(frames[len(frames)//2],1)
+                p95=round(frames[min(len(frames)-1,int(len(frames)*.95))],1)
+                jank=sum(1 for d in frames if d>16.7)
+                print("[EVIDENCE] Drawer scroll: %d frames, median=%sms, "
+                      "p95=%sms, over 16.7ms=%d (software-rendered emulator)" %
+                      (len(frames),median,p95,jank),flush=True)
+                if p95>450:
+                    raise TestFailure("Severe launcher scrolling latency: "
+                                      "p95 %s ms (software emulator)"%p95)
+            else:
+                print("[EVIDENCE] Device did not expose reliable gfxinfo "
+                      "framestats; ANR, startup and memory checks still apply",
+                      flush=True)
             tap("Close",exact=True)
             assert_visible("Open app drawer",timeout=20)
             info=adb("shell","dumpsys","meminfo",APP_LAUNCHER,timeout=25,check=False)
