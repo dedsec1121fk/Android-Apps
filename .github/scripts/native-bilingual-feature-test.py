@@ -1685,26 +1685,34 @@ def main():
         case("Launcher: folder icon color and shape persist on Android",
              folder_appearance)
         def generated_icon_and_labels():
+            def find_control(title):
+                for _ in range(14):
+                    root,_=device_snapshot()
+                    if pick(root,title) is not None:
+                        tap(title)
+                        return
+                    adb("shell","input","swipe","460","1050","460","480","275")
+                    time.sleep(.3)
+                raise TestFailure("Settings control not reachable: "+title)
             launch(APP_LAUNCHER)
             tap("Launcher settings")
             tap_settings_shortcut("Home screen")
             assert_visible("Generated app icon shape",timeout=18)
-            tap("Generated app icon shape")
+            find_control("Generated app icon shape")
             assert_visible("Circle",timeout=15,exact=True)
             tap("Circle",exact=True)
             prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
                 "shared_prefs/launcher.xml",timeout=18)
             if '<int name="generated_icon_shape" value="1"' not in prefs:
                 raise TestFailure("Generated icon shape selection not saved")
-            tap("Home label lines")
+            find_control("Home label lines")
             tap("3",exact=True)
             prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
                 "shared_prefs/launcher.xml",timeout=18)
             if '<int name="home_label_lines" value="3"' not in prefs:
                 raise TestFailure("Home app label line count not saved")
             tap_settings_shortcut("App drawer")
-            assert_visible("App drawer label lines",timeout=18)
-            tap("App drawer label lines")
+            find_control("App drawer label lines")
             tap("3",exact=True)
             prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
                 "shared_prefs/launcher.xml",timeout=18)
