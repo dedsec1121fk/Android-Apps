@@ -382,9 +382,13 @@ public final class HomeActivity extends Activity {
         LinearLayout.LayoutParams opt=new LinearLayout.LayoutParams(dp(54),dp(48));
         opt.leftMargin=dp(5);
         quick.addView(options,opt);
+        options.setTooltipText(getString(R.string.launcher_settings));
         root.addView(quick);
-        quick.setVisibility(config.getBoolean("show_quick_controls",true)?
-            View.VISIBLE:View.GONE);
+        // Settings must stay a single reachable gear even when home shortcuts
+        // are hidden. The quick-controls switch hides only Favorites/Widgets.
+        boolean shortcuts=config.getBoolean("show_quick_controls",true);
+        favorites.setVisibility(shortcuts && !compactHome?View.VISIBLE:View.GONE);
+        widgets.setVisibility(shortcuts && !compactHome?View.VISIBLE:View.GONE);
 
         widgetStrip=new HorizontalScrollView(this);
         widgetStrip.setHorizontalScrollBarEnabled(false);
@@ -564,7 +568,10 @@ public final class HomeActivity extends Activity {
         View artwork;
         if(chosen==null && entry.pkg.startsWith("folder:")){
             artwork=LauncherFolders.icon(this,entry.pkg.substring("folder:".length()));
-        }else if(chosen==null && entry.pkg.startsWith("embedded:") && companion!=null){
+        }else if(chosen==null && companion!=null){
+            // The standalone APK sometimes shipped the same placeholder icon
+            // as another DedSec app. Use the unique source-integrated glyph for
+            // ALL known first-party package names, installed or embedded.
             Drawable integrated=iconPackManager==null?null:
                 iconPackManager.get(this,companion.packageName,null,null);
             if(integrated!=null){
@@ -745,7 +752,7 @@ public final class HomeActivity extends Activity {
             app.pkg.startsWith("embedded:")?app.pkg.substring(9):app.pkg);
         View content;
         Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
-        if(chosen==null && item!=null && app.pkg.startsWith("embedded:")){
+        if(chosen==null && item!=null){
             Drawable integrated=iconPackManager==null?null:
                 iconPackManager.get(this,item.packageName,null,null);
             if(integrated!=null){
@@ -840,7 +847,8 @@ public final class HomeActivity extends Activity {
 
     private void refreshApps(){
         final int generation=++refreshGeneration;
-        LauncherThemeIconGenerator.clearArtworkCache();
+        // Do not drop all artwork caches on every onResume. Rebuilding
+        // hundreds of monochrome masks on the UI thread caused visible jank.
         new Thread(()->{
             ArrayList<LaunchEntry> found=new ArrayList<>();
             try {
