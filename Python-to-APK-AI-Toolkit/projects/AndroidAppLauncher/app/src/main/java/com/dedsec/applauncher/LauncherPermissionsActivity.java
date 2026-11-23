@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.Button;
@@ -21,6 +22,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.Locale;
+import java.util.ArrayList;
 
 /** First-run permissions setup for the Launcher and embedded apps.
  * Each Android grant is optional and requested only after an explicit tap.
@@ -30,7 +32,7 @@ public final class LauncherPermissionsActivity extends Activity {
     private LinearLayout body;
     private boolean greek;
     private static final int NOTIFY=7201,MIC=7202,LOCATION=7203,
-        CAMERA=7204,WIFI=7205,SMS=7206;
+        CAMERA=7204,WIFI=7205,SMS=7206,COMMON=7207;
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private String t(String en,String el){return greek?el:en;}
     private TextView text(String contents,int sp,int color){
@@ -126,6 +128,53 @@ public final class LauncherPermissionsActivity extends Activity {
     private void permission(int code,String... permissions){
         if(Build.VERSION.SDK_INT>=23)requestPermissions(permissions,code);
     }
+    /** Explicit opt-in for common features. Never batch sensitive SMS,
+     * Accessibility, background location, or silent install privileges. */
+    private void requestCommon(){
+        if(Build.VERSION.SDK_INT<23)return;
+        ArrayList<String> pending=new ArrayList<>();
+        if(Build.VERSION.SDK_INT>=33 &&
+            !granted(Manifest.permission.POST_NOTIFICATIONS))
+            pending.add(Manifest.permission.POST_NOTIFICATIONS);
+        if(!granted(Manifest.permission.RECORD_AUDIO))
+            pending.add(Manifest.permission.RECORD_AUDIO);
+        if(Build.VERSION.SDK_INT>=33 &&
+            !granted(Manifest.permission.NEARBY_WIFI_DEVICES))
+            pending.add(Manifest.permission.NEARBY_WIFI_DEVICES);
+        if(!granted(Manifest.permission.ACCESS_FINE_LOCATION)){
+            pending.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            pending.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if(!granted(Manifest.permission.CAMERA))
+            pending.add(Manifest.permission.CAMERA);
+        if(pending.isEmpty()){
+            Toast.makeText(this,t("All common grants are configured",
+                "Τα βασικά δικαιώματα έχουν ήδη ρυθμιστεί"),
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(t("Choose optional common permissions",
+                "Προαιρετικά βασικά δικαιώματα"))
+            .setMessage(t("Android may ask separately for microphone (FK), "
+                +"camera (emergency tools), location and nearby Wi-Fi "
+                +"(device discovery), and notifications. You may deny any of them. "
+                +"SMS and Ghost-Mode Accessibility are NOT included.",
+                "Το Android μπορεί να ζητήσει χωριστά μικρόφωνο (FK), "
+                +"κάμερα (εργαλεία ανάγκης), τοποθεσία και κοντινό Wi-Fi "
+                +"(συσκευές) και ειδοποιήσεις. Μπορείς να αρνηθείς "
+                +"οποιαδήποτε άδεια. SMS και Προσβασιμότητα Ghost-Mode "
+                +"ΔΕΝ περιλαμβάνονται."))
+            .setPositiveButton(t("Ask Android","Αίτημα στο Android"),
+                (dialog,which)->requestPermissions(
+                    pending.toArray(new String[0]),COMMON))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private boolean batteryUnrestricted(){
+        if(Build.VERSION.SDK_INT<23)return true;
+        PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);
+        return power!=null && power.isIgnoringBatteryOptimizations(getPackageName());
+    }
     private void appInfo(){
         Intent app=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.parse("package:"+getPackageName()));
@@ -175,6 +224,11 @@ public final class LauncherPermissionsActivity extends Activity {
             13,0xFFE2D5EF);
         intro.setPadding(0,dp(8),0,dp(16));
         body.addView(intro);
+        Button common=action(t("Review / request common permissions",
+            "Έλεγχος / αίτημα βασικών δικαιωμάτων"),this::requestCommon);
+        LinearLayout.LayoutParams commonParams=new LinearLayout.LayoutParams(-1,dp(52));
+        commonParams.bottomMargin=dp(17);
+        body.addView(common,commonParams);
         addCard(t("Default Home launcher","Προεπιλεγμένη αρχική οθόνη"),
             t("Allows DedSec to open when Home is pressed.",
               "Το DedSec ανοίγει με το κουμπί Αρχικής."),
@@ -261,6 +315,18 @@ public final class LauncherPermissionsActivity extends Activity {
                         startActivity(source);
                     }catch(Exception problem){appInfo();}
                 });
+        }
+        if(Build.VERSION.SDK_INT>=23){
+            addCard(t("Battery optimization (optional)","Βελτιστοποίηση μπαταρίας (προαιρετική)"),
+                t("Only useful for supported long-running DedSec operations. "
+                    +"Disabling optimization may increase battery drain. "
+                    +"Android must approve it through Settings.",
+                    "Χρήσιμο μόνο για παρατεταμένες εργασίες DedSec. "
+                    +"Η εξαίρεση μπορεί να αυξήσει την κατανάλωση μπαταρίας. "
+                    +"Η έγκριση γίνεται μόνο από τις Ρυθμίσεις Android."),
+                batteryUnrestricted(),
+                t("Open battery settings","Ρυθμίσεις μπαταρίας"),
+                ()->openSetting(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
         }
         addCard(t("Photos & files for Transfer","Φωτογραφίες και αρχεία Transfer"),
             t("No blanket storage permission. Android's file picker grants only "
