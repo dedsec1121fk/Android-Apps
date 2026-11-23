@@ -1650,15 +1650,33 @@ def main():
             assert_visible("Android account sync and official backup",timeout=15)
             screenshot("dedsec-transfer-permissions")
             tap("Choose photos / videos")
-            # Permission is scoped to the OS picker; never request
-            # MANAGE_EXTERNAL_STORAGE or silently access protected data.
-            root,xml=device_snapshot()
-            if ("Files" not in xml and "Recent" not in xml and
-                "Browse" not in xml and "Photos" not in xml):
+            # DocumentsUI may animate in AFTER the initial tap/snapshot on
+            # Android 16. Wait for actual picker nodes, not a fixed frame.
+            # No blanket storage access, MANAGE_EXTERNAL_STORAGE or root.
+            for _ in range(22):
+                root,xml=device_snapshot()
+                if any(pick(root,label) is not None for label in
+                       ("Recent","Recent files","Images","Videos","Browse","Files")):
+                    break
+                time.sleep(.5)
+            else:
                 raise TestFailure("System document picker did not open")
             key("KEYCODE_BACK")
         case("FK and Transfer: native UI, microphone consent and SAF photo picker",
              permissions_and_apps)
+        def wait_saved_int(name,wanted,limit=18):
+            # SharedPreferences.Editor.apply() persists asynchronously.
+            # API 36 can render an updated label before disk has been written.
+            pattern1=rf'<int\\b[^>]*name="{re.escape(name)}"[^>]*value="{wanted}"'
+            pattern2=rf'<int\\b[^>]*value="{wanted}"[^>]*name="{re.escape(name)}"'
+            seen=""
+            for _ in range(limit):
+                seen=adb("shell","run-as",APP_LAUNCHER,"cat",
+                    "shared_prefs/launcher.xml",timeout=18,check=False)
+                if re.search(pattern1,seen) or re.search(pattern2,seen):
+                    return
+                time.sleep(.4)
+            raise TestFailure("Preference did not persist: "+name+"="+str(wanted))
         def folder_appearance():
             launch(APP_LAUNCHER)
             tap("Launcher settings")
@@ -1668,17 +1686,11 @@ def main():
             tap("Folder icon color")
             assert_visible("Blue",timeout=12,exact=True)
             tap("Blue",exact=True)
-            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
-                "shared_prefs/launcher.xml",timeout=18)
-            if '<int name="folder_icon_color" value="1"' not in prefs:
-                raise TestFailure("Folder palette selection was not persisted")
+            wait_saved_int("folder_icon_color",1)
             tap("Folder icon shape")
             assert_visible("Circle",timeout=12,exact=True)
             tap("Circle",exact=True)
-            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
-                "shared_prefs/launcher.xml",timeout=18)
-            if '<int name="folder_icon_shape" value="2"' not in prefs:
-                raise TestFailure("Folder shape selection was not persisted")
+            wait_saved_int("folder_icon_shape",2)
             screenshot("launcher-folder-customization")
         case("Launcher: folder icon color and shape persist on Android",
              folder_appearance)
@@ -1699,23 +1711,14 @@ def main():
             find_control("Generated app icon shape")
             assert_visible("Circle",timeout=15,exact=True)
             tap("Circle",exact=True)
-            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
-                "shared_prefs/launcher.xml",timeout=18)
-            if '<int name="generated_icon_shape" value="1"' not in prefs:
-                raise TestFailure("Generated icon shape selection not saved")
+            wait_saved_int("generated_icon_shape",1)
             find_control("Home label lines")
             tap("3",exact=True)
-            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
-                "shared_prefs/launcher.xml",timeout=18)
-            if '<int name="home_label_lines" value="3"' not in prefs:
-                raise TestFailure("Home app label line count not saved")
+            wait_saved_int("home_label_lines",3)
             tap_settings_shortcut("App drawer")
             find_control("App drawer label lines")
             tap("3",exact=True)
-            prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
-                "shared_prefs/launcher.xml",timeout=18)
-            if '<int name="drawer_label_lines" value="3"' not in prefs:
-                raise TestFailure("Drawer app label line count not saved")
+            wait_saved_int("drawer_label_lines",3)
             screenshot("generated-icon-shape-and-label-controls")
         case("Launcher: generated icon shapes and label layout settings persist",
              generated_icon_and_labels)
@@ -1765,6 +1768,12 @@ def main():
                 adb("shell","input","swipe","455","1040","455","490","290")
                 time.sleep(.25)
             assert_visible("Ghost-Mode Accessibility (optional)",timeout=14)
+            # Header may be visible while its button is still below the fold.
+            for _ in range(15):
+                root,_=device_snapshot()
+                if pick(root,"Read steps / open settings") is not None:break
+                adb("shell","input","swipe","455","1060","455","540","270")
+                time.sleep(.3)
             tap("Read steps / open settings")
             assert_visible("Android restricted Accessibility settings",timeout=12)
             screenshot("launcher-restricted-accessibility-guide")
