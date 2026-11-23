@@ -97,6 +97,9 @@ final class LauncherLayoutTransfer {
                 j.put("folders",safeFolders(p.getString("folders","{}")));
                 j.put("folder_icon_color",bounded(p.getInt("folder_icon_color",0),0,5,"folder color"));
                 j.put("folder_icon_shape",bounded(p.getInt("folder_icon_shape",0),0,2,"folder shape"));
+                j.put("generated_icon_shape",bounded(p.getInt("generated_icon_shape",-1),-1,4,"generated icon shape"));
+                j.put("home_label_lines",bounded(p.getInt("home_label_lines",2),1,3,"home label lines"));
+                j.put("drawer_label_lines",bounded(p.getInt("drawer_label_lines",2),1,3,"drawer label lines"));
                 j.put("pinned",safePinned(p.getString("pinned","")));
                 j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
                 j.put("grid_gap",bounded(p.getInt("grid_gap",5),2,16,"grid gap"));
@@ -185,6 +188,9 @@ final class LauncherLayoutTransfer {
                 String folders=safeFolders(j.optString("folders","{}"));
                 int folderColor=bounded(j.optInt("folder_icon_color",0),0,5,"folder color");
                 int folderShape=bounded(j.optInt("folder_icon_shape",0),0,2,"folder shape");
+                int generatedShape=bounded(j.optInt("generated_icon_shape",-1),-1,4,"generated icon shape");
+                int homeLabelLines=bounded(j.optInt("home_label_lines",2),1,3,"home label lines");
+                int drawerLabelLines=bounded(j.optInt("drawer_label_lines",2),1,3,"drawer label lines");
                 String pinned=safePinned(j.getString("pinned"));
                 int iconSize=bounded(j.optInt("icon_size",54),32,76,"icon size");
                 int gridGap=bounded(j.optInt("grid_gap",5),2,16,"grid gap");
@@ -231,6 +237,9 @@ final class LauncherLayoutTransfer {
                     .putString("folders",folders)
                     .putInt("folder_icon_color",folderColor)
                     .putInt("folder_icon_shape",folderShape)
+                    .putInt("generated_icon_shape",generatedShape)
+                    .putInt("home_label_lines",homeLabelLines)
+                    .putInt("drawer_label_lines",drawerLabelLines)
                     .putInt("icon_size",iconSize).putInt("grid_gap",gridGap)
                     .putBoolean("show_labels",labels).putBoolean("show_markers",markers)
                     .putBoolean("show_clock",clock).putBoolean("show_search",search)
