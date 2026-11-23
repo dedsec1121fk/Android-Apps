@@ -1,4 +1,22 @@
-# DedSec Launcher v3.3.12 — icon identity, permissions and smoother customization (TEST)
+# DedSec Launcher v3.3.13 — recognizable themed icons, caterpillar and smoother drawer (TEST)
+
+## v3.3.13 · 23 November 2026
+
+**EN — Critical user-reported icon regression:** All installed applications now retain the actual Android/OEM icon artwork inside the DedSec-generated frame. Each generated external icon also shows a compact app-specific identity badge. Removed monochrome quantization from the active home/drawer drawing paths: this had produced uniform purple tiles for applications such as Camera, Chrome, ChatGPT and Calendar and repeatedly processed bitmap pixels on the main thread. The selected 24 original color/icon frame themes and compatible external icon packs still apply to third-party apps, but the recognisable app logo is no longer erased by a failed mask. This is a deliberate identity-first rendering strategy, not arbitrary generated vector logos for every application. Actual rendering must pass visual Android emulator tests and physical-phone review.
+
+**ΕΛ — Διόρθωση εικονιδίων:** Οι εγκατεστημένες εφαρμογές κρατούν το πραγματικό εικονίδιό τους μέσα σε πλαίσιο του επιλεγμένου DedSec θέματος, με μικρή διακριτή ταυτότητα. Καταργείται η βαριά μετατροπή bitmap από το κύριο νήμα σχεδίασης, η οποία μπορούσε να εμφανίζει ίδια μωβ τετράγωνα και να προκαλεί κολλήματα. Τα 24 στυλ πλαισίων και τα συμβατά εξωτερικά icon packs παραμένουν διαθέσιμα.
+
+**EN — Launcher appearance:** Refined the distinctive simple purple/cyan caterpillar adaptive launcher icon. Built-in DedSec module glyphs remain individually drawn from 14 separate icon IDs rather than recycling old APK icons. The drawer settings control stays a compact gear (52dp), not a full-width bar. Added a working home screen side-margin slider (0–24dp) and stored it with layout backup/restore.
+
+**ΕΛ — Εμφάνιση:** Ανανεωμένο απλό μωβ/κυανό εικονίδιο κάμπιας. Τα 14 ενσωματωμένα εργαλεία έχουν διαφορετικά πρωτότυπα εικονίδια. Οι ρυθμίσεις του συρταριού ανοίγουν από μικρό γρανάζι αντί για οριζόντια μπάρα. Προστέθηκε ρύθμιση πλευρικών περιθωρίων αρχικής οθόνης με υποστήριξη εξαγωγής/εισαγωγής διάταξης.
+
+**Permissions:** On upgrade to 3.3.13, the optional first-run permission dashboard is shown again once. Users can enable required features explicitly via Android dialogs (default Home, notification badges/notifications, microphone for FK, nearby-device permissions, optional emergency camera/SMS, Accessibility approval for Ghost-Mode and file picker for Transfer). The restricted-settings warning on sideloaded APKs is an Android security boundary; this update does not bypass it. Access remains optional and requires the device owner's informed confirmation.
+
+**Performance/testing:** Removed first-draw icon bitmap scans and cached icon outline/path metadata. Added automated regression guardrails for 14 unique glyphs, first-run permission setup, gear size, app-artwork preservation and caterpillar resources. Android 8/16 visual regression, integrated module behavior, OEM launcher gesture tests and complete Nova parity must be verified separately. Do not call this production-ready before those pass.
+
+---
+
+## Previous release: v3.3.12 — icon identity, permissions and smoother customization (TEST)
 
 ## v3.3.12 · 23 November 2026
 
