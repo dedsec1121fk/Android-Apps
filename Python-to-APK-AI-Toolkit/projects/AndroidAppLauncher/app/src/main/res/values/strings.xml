@@ -322,4 +322,16 @@
     <string name="folder_icon_shape">Folder icon shape</string>
     <string name="open_fk_assistant">Open FK Assistant</string>
     <string name="open_phone_transfer">Open DedSec Transfer</string>
+    <string name="permissions_intro_title">Set up DedSec Launcher permissions</string>
+    <string name="permissions_intro_description">Configure only the optional Android permissions needed for your DedSec tools, including FK microphone, notifications and network discovery. Ghost-Mode Accessibility and other special access require your approval in system settings. You can skip this and configure them later.</string>
+    <string name="permissions_intro_review">Review permissions</string>
+    <string name="permissions_intro_later">Not now</string>
+    <string name="permissions_setup">Permissions &amp; first-run setup</string>
+    <string name="drawer_show_tabs">Show app drawer category tabs</string>
+    <string name="drawer_show_search">Show search inside app drawer</string>
+    <string name="drawer_item_spacing">App drawer icon spacing</string>
+    <string name="show_page_indicator">Show home page indicator</string>
+    <string name="dock_height">Dock height</string>
+    <string name="icon_label_shadows">Icon label shadows</string>
+    <string name="drawer_animations">Animate app drawer opening</string>
 </resources>
