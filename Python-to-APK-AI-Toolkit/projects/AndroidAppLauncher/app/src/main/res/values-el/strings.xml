@@ -337,4 +337,8 @@
     <string name="generated_icon_shape">Σχήμα αυτόματων εικονιδίων εφαρμογών</string>
     <string name="home_label_lines">Γραμμές ονομάτων αρχικής οθόνης</string>
     <string name="drawer_label_lines">Γραμμές ονομάτων στο συρτάρι εφαρμογών</string>
+    <string name="performance_mode">Λειτουργία χαμηλής καθυστέρησης (λιγότερα εφέ και σκιές)</string>
+    <string name="infinite_home_scroll">Κυκλική εναλλαγή σελίδων αρχικής</string>
+    <string name="dock_background_opacity">Αδιαφάνεια φόντου dock (%)</string>
+    <string name="drawer_animation_duration">Διάρκεια κίνησης συρταριού (χιλιοστά δευτερολέπτου)</string>
 </resources>
