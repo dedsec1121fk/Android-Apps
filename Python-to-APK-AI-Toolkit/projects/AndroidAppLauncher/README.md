@@ -1,4 +1,27 @@
-# DedSec Launcher v3.3.9 — recognizable generated icons and guided permissions (TEST)
+# DedSec Launcher v3.3.10 — icon rescue, permissions onboarding and smoother customization (TEST)
+
+## v3.3.10 · 23 November 2026
+
+**EN: Screenshot-driven fixes, source candidate only until the exact APK passes QA.**
+- **Generated icons:** opaque adaptive app artwork (Assistant, Chrome, games, etc.) no longer becomes a generic solid-colored square: unsuitable monochrome masks now use a real two-tone image that retains recognizable app-specific detail. If the source cannot be stylized safely, FK preserves the original instead of showing a blank placeholder. The icon cache is reused across app refreshes and generated icon styles; there is no repeated redraw of every icon on each launcher resume.
+- **Unique DedSec icons:** installed standalone DedSec APKs, as well as source-integrated modules, use the distinctive 14-glyph DedSec icon family when no user override/selected external icon-pack icon is available.
+- **Settings and performance:** the app drawer contains a compact gear icon, **not** a full-width settings bar. Settings stays reachable from the home gear even if favorites/widget shortcuts are hidden. Sliders do not redraw every icon during dragging; low-RAM devices skip decorative drawer animation and the last app row can scroll above the Android navigation bar.
+- **More functional customization:** generated icon tile shapes (follow theme, rounded, circle, octagon, soft corners, square) and 1–3 lines of home/app-drawer labels, with bilingual labels and import/export support. Existing 11 Nova-inspired settings categories, 27 themes, app drawer sorting/tabs, gesture controls, icon packs, hidden clock/drawer button, wallpaper, widgets, folders, dock and backups remain.
+- **Permissions:** the first launch after installing/updating opens the built-in, bilingual permissions dashboard automatically. Every sensitive Android permission requires an intentional action and OS confirmation; SMS/Accessibility are not auto-enabled. Optional Ghost-Mode Accessibility may be restricted by Android for sideloaded apps; the dashboard explains the manual App Info → Allow restricted settings step. APK install-source permission is requested through system Settings only for the update-install feature.
+- **App icon:** replaced the detailed mascot vector with a clean flat line-art purple/black caterpillar with small cyan eyes, using Android adaptive-icon safe geometry.
+
+**ΕΛ — Διορθώσεις από τις πραγματικές φωτογραφίες:**
+- Τα εικονίδια Chrome, παιχνιδιών και άλλων εφαρμογών δεν πρέπει να μετατρέπονται σε άδεια μωβ τετράγωνα: το νέο δίχρωμο σχέδιο διατηρεί αναγνωρίσιμες λεπτομέρειες. Ο Launcher χρησιμοποιεί 14 ξεχωριστά εικονίδια και για αυτόνομα APK DedSec, όχι μόνο για τις ενσωματωμένες εφαρμογές.
+- Οι Ρυθμίσεις ανοίγουν με μικρό γρανάζι, όχι με τεράστια μπάρα. Οι αλλαγές πλέγματος με sliders εφαρμόζονται μετά την απελευθέρωση, ενώ σε συσκευές χαμηλής RAM παραλείπονται ακριβές κινήσεις.
+- Επιλογή σχήματος αυτόματων εικονιδίων και 1–3 γραμμών για τα ονόματα σε αρχική οθόνη/συρτάρι· αποθήκευση σε αντίγραφα διάταξης.
+- Στην πρώτη εκκίνηση μετά την εγκατάσταση ή αναβάθμιση εμφανίζεται ο οδηγός δικαιωμάτων. Ο χρήστης επιλέγει κάθε ευαίσθητη άδεια χωριστά· ο περιορισμός Προσβασιμότητας Android δεν παρακάμπτεται.
+- Νέο λιτό μωβ εικονίδιο κάμπιας, με κυανές λεπτομέρειες, στη σχεδιαστική γλώσσα DedSec.
+
+**Release boundary:** TEST/debug APK only until 3.3.10 compilation, Android 8/16 emulators and real-device inspection. Full 1:1 Nova Launcher parity, all third-party OEM icon quirks, unrestricted Accessibility and automatic account migration are not claimed. Do not update production website or change existing standalone APK signatures.
+
+---
+
+## Previous release: v3.3.9 — recognizable generated icons and guided permissions (TEST)
 
 ## v3.3.9 · 23 November 2026
 
