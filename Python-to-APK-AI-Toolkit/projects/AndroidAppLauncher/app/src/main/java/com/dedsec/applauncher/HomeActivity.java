@@ -441,6 +441,8 @@ public final class HomeActivity extends Activity {
         homeGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         homeGrid.setSelector(android.R.color.transparent);
         homeGrid.setClipToPadding(false);
+        int side=dp(clamp(config.getInt("home_side_padding",6),0,24));
+        homeGrid.setPadding(side,0,side,dp(3));
         gridAdapter=new BaseAdapter(){
             @Override public int getCount(){return visible.size();}
             @Override public Object getItem(int position){return visible.get(position);}
@@ -576,7 +578,8 @@ public final class HomeActivity extends Activity {
         // regardless of the icon embedded in older signed APKs.
         DedSecCatalog.Item companion=DedSecCatalog.byPackage(
             entry.pkg.startsWith("embedded:")?entry.pkg.substring(9):entry.pkg);
-        int cellWidth=(getResources().getDisplayMetrics().widthPixels-dp(28)
+        int cellWidth=(getResources().getDisplayMetrics().widthPixels-
+            dp(28+clamp(config.getInt("home_side_padding",6),0,24)*2)
             -dp(gridGap)*(columns-1))/columns;
         int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),
             Math.min(tileHeight-dp(22),
@@ -2170,6 +2173,15 @@ public final class HomeActivity extends Activity {
         slider(body,R.string.grid_gap,2,16,gridGap,v->{
             gridGap=v;config.edit().putInt("grid_gap",v).apply();showHomeApps();
         });
+        slider(body,R.string.home_side_padding,0,24,
+            clamp(config.getInt("home_side_padding",6),0,24),value->{
+                config.edit().putInt("home_side_padding",value).apply();
+                if(homeGrid!=null){
+                    int sidePadding=dp(value);
+                    homeGrid.setPadding(sidePadding,0,sidePadding,dp(3));
+                }
+                showHomeApps();
+            });
         transferSettings(body,homeSection);
         slider(body,R.string.wallpaper_dimming,0,85,wallpaperDim,v->{
             wallpaperDim=v;config.edit().putInt("wallpaper_dim",v).apply();
