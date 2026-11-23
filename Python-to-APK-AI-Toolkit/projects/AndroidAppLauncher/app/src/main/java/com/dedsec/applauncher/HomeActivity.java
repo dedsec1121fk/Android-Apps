@@ -475,23 +475,9 @@ public final class HomeActivity extends Activity {
     }
 
     private View builtInIcon(DedSecCatalog.Item item,int iconSizeDp){
-        // Render the exact original first-party application's icon when the
-        // standalone project's authored icon resource was bundled by CI.
-        String[] originals={"net","butsystem","connections","dead",
-            "server","devices","footprint","webcreator"};
-        if(item.iconId>=0 && item.iconId<originals.length){
-            int id=getResources().getIdentifier(
-                "original_"+originals[item.iconId]+"_icon","drawable",getPackageName());
-            if(id!=0){
-                try{
-                    ImageView icon=new ImageView(this);
-                    icon.setImageResource(id);
-                    icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    icon.setContentDescription(item.name);
-                    return icon;
-                }catch(Exception ignored){}
-            }
-        }
+        // Older standalone APKs reused identical bundled source icons.
+        // The 14 integrated apps have separate authored vector-style glyphs;
+        // external icon packs or explicit user overrides still take priority.
         return new DedSecIconView(this,item.iconId,item.accent);
     }
 
@@ -832,6 +818,7 @@ public final class HomeActivity extends Activity {
 
     private void refreshApps(){
         final int generation=++refreshGeneration;
+        LauncherThemeIconGenerator.clearArtworkCache();
         new Thread(()->{
             ArrayList<LaunchEntry> found=new ArrayList<>();
             try {
@@ -1493,8 +1480,15 @@ public final class HomeActivity extends Activity {
         dialog.getWindow();
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14),dp(28),dp(14),dp(14));
+        root.setPadding(dp(14),dp(18),dp(14),dp(14));
         root.setBackgroundColor(backgroundColor);
+        // Android 15/16 edge-to-edge navigation bars must not obscure the
+        // final drawer row, especially on small low-resolution OEM phones.
+        root.setOnApplyWindowInsetsListener((view,insets)->{
+            int bottom=Math.max(0,insets.getSystemWindowInsetBottom());
+            view.setPadding(dp(14),dp(18),dp(14),dp(14)+bottom);
+            return insets;
+        });
         LinearLayout drawerHeader=new LinearLayout(this);
         drawerHeader.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=text(getString(R.string.apps_drawer),24,true);
@@ -1503,11 +1497,13 @@ public final class HomeActivity extends Activity {
         closeDrawer.setTextSize(24);
         closeDrawer.setContentDescription(getString(R.string.close));
         closeDrawer.setOnClickListener(v->dialog.dismiss());
+        Button drawerSettings=button("⚙");
+        drawerSettings.setTextSize(24);
+        drawerSettings.setContentDescription(getString(R.string.launcher_settings));
+        drawerSettings.setOnClickListener(v->{dialog.dismiss();showSettings();});
+        drawerHeader.addView(drawerSettings,new LinearLayout.LayoutParams(dp(52),dp(52)));
         drawerHeader.addView(closeDrawer,new LinearLayout.LayoutParams(dp(52),dp(52)));
         root.addView(drawerHeader,new LinearLayout.LayoutParams(-1,dp(52)));
-        Button drawerSettings=button(getString(R.string.launcher_settings));
-        drawerSettings.setOnClickListener(v->{dialog.dismiss();showSettings();});
-        root.addView(drawerSettings,new LinearLayout.LayoutParams(-1,dp(45)));
         EditText find=new EditText(this);
         find.setHint(R.string.search);
         find.setTextColor(foregroundColor);
@@ -1569,12 +1565,28 @@ public final class HomeActivity extends Activity {
         final ArrayList<LaunchEntry> matches=new ArrayList<>();
         for(LaunchEntry entry:installed)if(!hidden.contains(entry.pkg))matches.add(entry);
         sortDrawer(matches);
+        // Keep a small bounded item-view cache. GridView rebinds existing
+        // rows when scrolling; recreated icons would otherwise redraw many
+        // expensive bitmap/vector resources on low-end devices.
+        final LinkedHashMap<String,View> viewCache=new LinkedHashMap<String,View>(
+                96,.75f,true){
+            @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){
+                return size()>72;
+            }
+        };
         BaseAdapter adapter=new BaseAdapter(){
             @Override public int getCount(){return matches.size();}
             @Override public Object getItem(int p){return matches.get(p);}
             @Override public long getItemId(int p){return p;}
             @Override public View getView(int p,View old,ViewGroup parent){
-                return tile(matches.get(p),true);
+                LaunchEntry app=matches.get(p);
+                if(old!=null && app.pkg.equals(old.getTag()))return old;
+                View cached=viewCache.get(app.pkg);
+                if(cached!=null && cached.getParent()==null)return cached;
+                View result=tile(app,true);
+                result.setTag(app.pkg);
+                viewCache.put(app.pkg,result);
+                return result;
             }
         };
         grid.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
