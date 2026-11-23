@@ -11,7 +11,25 @@
 
 > **Για να μεταβείτε στην πλήρη Ελληνική έκδοση, συνεχίστε [Πατώντας Εδώ](#greek-readme).**
 
-## Current TEST release: DedSec Launcher v3.3.8 + standalone Android APKs
+## Current Launcher TEST: v3.3.10 (screenshots/permissions fixes)
+
+**[Open the private Launcher 3.3.10 prerelease](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-launcher-v3.3.10-test)** · Android 8.0+ · TEST/debug signed · 23 November 2026.
+
+The new build fixes the blank purple icon masks (recognizable two-tone rendering and preservation of original artwork where necessary), maps each installed or built-in DedSec app to its distinct icon glyph, adds a minimalist purple/cyan caterpillar launcher icon, compact gear-only Settings and unclipped drawer rows, reduces repainting on sliders/low-RAM devices, and expands functional customization with generated icon shapes plus 1–3 lines of labels. First launch opens an optional permission guide: Android asks you to authorize each sensitive permission; Ghost-Mode Accessibility restrictions cannot be bypassed.
+
+| Launcher APK | Version | Download |
+| --- | --- | --- |
+| Universal (recommended) | 3.3.10 | [Download APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/DedSec-Launcher-3.3.10-Universal-debug.apk) |
+| ARM64 | 3.3.10 | [Download APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/DedSec-Launcher-3.3.10-ARM64-debug.apk) |
+| ARM32 | 3.3.10 | [Download APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/DedSec-Launcher-3.3.10-ARM32-debug.apk) |
+
+[SHA-256 checksums](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/SHA256SUMS.txt) · [Permissions, release notes and limitations](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/README-3310.txt) · [Build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45143855754) · [Android 8 runtime test (6 passed)](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45144747946) · [Android 16 runtime test](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45144748177).
+
+**Separate standalone APKs are unchanged** and available via the [previous combined release](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.8-test). These private release assets require your authorized GitHub login. Install only one launcher variant. Back up your current launcher settings before replacing a debug APK signed with a different key. Focused emulator checks do not certify visual fidelity on every real phone or complete Nova feature parity.
+
+---
+
+## Previous TEST release: DedSec Launcher v3.3.8 + standalone Android APKs
 
 **[Open the Android APK TEST prerelease](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.8-test)** · Android 8.0+ · 22 November 2026 · private GitHub downloads (repository access required). This is **not** a production, fully hardware-certified release.
 
@@ -211,7 +229,25 @@ The current compatibility baseline used by the Android projects in this reposito
 
 # Ελληνικά
 
-## Τρέχουσα έκδοση TEST: DedSec Launcher v3.3.8 και αυτόνομα Android APK
+## Τρέχουσα δοκιμαστική έκδοση Launcher: v3.3.10
+
+**[Άνοιγμα ιδιωτικής έκδοσης Launcher 3.3.10](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-launcher-v3.3.10-test)** · Android 8.0+ · ΔΟΚΙΜΑΣΤΙΚΗ · 23 Νοεμβρίου 2026.
+
+Διορθώθηκαν τα σκέτα μωβ τετράγωνα σε εξωτερικές εφαρμογές με δίχρωμη απόδοση που διατηρεί αναγνωρίσιμες λεπτομέρειες, τα πανομοιότυπα εικονίδια ορισμένων DedSec εφαρμογών, το μεγάλο κουμπί Ρυθμίσεων και η αποκοπή στο κάτω μέρος συρταριού. Νέο απλό εικονίδιο μωβ/κυανής κάμπιας. Περισσότερες επιλογές για σχήματα εικονιδίων και γραμμές ονομάτων, με πιο ομαλές κινήσεις και αποθήκευση στα αντίγραφα διάταξης. Στην πρώτη εκκίνηση εμφανίζεται ο οδηγός δικαιωμάτων· κάθε ευαίσθητη άδεια απαιτεί τη δική σου έγκριση από το Android, χωρίς παράκαμψη της Προσβασιμότητας.
+
+| Έκδοση Launcher | Αριθμός | Λήψη |
+| --- | --- | --- |
+| Universal (προτεινόμενο) | 3.3.10 | [Λήψη APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/DedSec-Launcher-3.3.10-Universal-debug.apk) |
+| ARM64 | 3.3.10 | [Λήψη APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/DedSec-Launcher-3.3.10-ARM64-debug.apk) |
+| ARM32 | 3.3.10 | [Λήψη APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/DedSec-Launcher-3.3.10-ARM32-debug.apk) |
+
+[Έλεγχοι SHA-256](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/SHA256SUMS.txt) · [Οδηγίες και δικαιώματα](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.10-test/README-3310.txt) · [Build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45143855754) · [Android 8: 6 επιτυχημένοι έλεγχοι](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45144747946) · [Έλεγχοι Android 16](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45144748177).
+
+Τα **εννέα ξεχωριστά APK** παραμένουν στην [προηγούμενη συλλογή](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.8-test) και δεν αναδημιουργήθηκαν. Απαιτείται σύνδεση στο ιδιωτικό GitHub. Εγκατάστησε μόνο μία έκδοση Launcher και κράτησε αντίγραφο πριν αλλάξεις APK με διαφορετική υπογραφή. Οι έλεγχοι δεν πιστοποιούν κάθε πραγματική συσκευή ή πλήρη ισοδυναμία με Nova.
+
+---
+
+## Προηγούμενη έκδοση TEST: DedSec Launcher v3.3.8 και αυτόνομα Android APK
 
 **[Άνοιγμα δοκιμαστικής έκδοσης Android APK](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.8-test)** · Android 8.0+ · 22 Νοεμβρίου 2026 · ιδιωτικές λήψεις GitHub (απαιτείται πρόσβαση). **Δεν αποτελεί τελική πιστοποιημένη έκδοση παραγωγής.**
 
