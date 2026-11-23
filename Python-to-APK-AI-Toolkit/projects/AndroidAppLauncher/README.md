@@ -1,4 +1,21 @@
-# DedSec Launcher v3.3.8 — improved FK and folder customization (TEST)
+# DedSec Launcher v3.3.9 — recognizable generated icons and guided permissions (TEST)
+
+## v3.3.9 · 23 November 2026
+
+**EN — UI fixes from physical-phone screenshots:**
+- Fixed the generated-icon renderer to avoid converting fully opaque third-party artwork into blank single-color squares. Android adaptive icon foregrounds are used when available; a low-memory image cache and a safe recognizable-artwork fallback preserve logos when a monochrome silhouette cannot be extracted. Theme colors and frames still apply.
+- All 14 source-integrated apps use distinct first-party scalable icon glyphs by default instead of relying on the identical bundled legacy icon assets. User-selected icon packs and explicit overrides still take precedence.
+- The drawer no longer puts a full-width Launcher settings button over app content. Its new ⚙ settings icon sits beside the drawer close control. Added bottom navigation-inset spacing, reused/cached drawer item views, and reduced icon redraws.
+- New functional Nova-inspired options: show/hide drawer tabs, drawer search, separate drawer icon spacing, dock height, home page indicator, optional label shadows, and optional opening animation. Layout exports/imports include all options.
+- On first launch, a bilingual user-initiated permission setup offers individual Android controls for default Home, notification badges and notification permission, FK microphone, location, nearby Wi-Fi, camera, explicit emergency SMS, and Ghost-Mode Accessibility. Permission grants always require user approval. Android may restrict sideloaded Accessibility; this is not bypassed. Transfer uses the system file picker instead of blanket storage access.
+
+**ΕΛ:** Διορθώθηκε η δημιουργία κενών μονόχρωμων εικονιδίων, προστέθηκαν 14 μοναδικά εικονίδια για τα ενσωματωμένα εργαλεία, μικρό ⚙ για ρυθμίσεις συρταριού, καλύτερα περιθώρια στη μπάρα Android και αποδοτικότερη μνήμη. Νέες πραγματικές επιλογές για κατηγορίες και αναζήτηση συρταριού, αποστάσεις εικονιδίων, ύψος dock, ένδειξη σελίδων, σκιές ονομάτων και κίνηση ανοίγματος. Η πρώτη εκκίνηση προσφέρει οθόνη δικαιωμάτων με μεμονωμένα αιτήματα και χειροκίνητη έγκριση για Προσβασιμότητα Ghost-Mode· δεν παρακάμπτει το Android.
+
+**TEST gates:** Exact-version build (Android 8+), launcher navigation and 8/16 runtime smoke test, visible icon sampling on physical phones, app-specific permission flows and performance tests remain separate requirements. Full 1:1 Nova feature parity is still not claimed.
+
+---
+
+## Previous release: v3.3.8 — improved FK and folder customization (TEST)
 
 ## v3.3.8 · 22 November 2026
 
