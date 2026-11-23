@@ -341,4 +341,5 @@
     <string name="infinite_home_scroll">Loop home pages (infinite scroll)</string>
     <string name="dock_background_opacity">Dock background opacity (%)</string>
     <string name="drawer_animation_duration">Drawer opening animation (milliseconds)</string>
+    <string name="home_side_padding">Home screen side padding</string>
 </resources>
