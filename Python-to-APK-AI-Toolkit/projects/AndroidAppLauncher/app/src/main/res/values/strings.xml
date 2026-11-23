@@ -337,4 +337,8 @@
     <string name="generated_icon_shape">Generated app icon shape</string>
     <string name="home_label_lines">Home label lines</string>
     <string name="drawer_label_lines">App drawer label lines</string>
+    <string name="performance_mode">Low-lag mode (reduce animation and text shadows)</string>
+    <string name="infinite_home_scroll">Loop home pages (infinite scroll)</string>
+    <string name="dock_background_opacity">Dock background opacity (%)</string>
+    <string name="drawer_animation_duration">Drawer opening animation (milliseconds)</string>
 </resources>
