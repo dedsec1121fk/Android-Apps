@@ -577,23 +577,14 @@ public final class HomeActivity extends Activity {
         if(chosen==null && entry.pkg.startsWith("folder:")){
             artwork=LauncherFolders.icon(this,entry.pkg.substring("folder:".length()));
         }else if(chosen==null && companion!=null){
-            // The standalone APK sometimes shipped the same placeholder icon
-            // as another DedSec app. Use the unique source-integrated glyph for
-            // ALL known first-party package names, installed or embedded.
-            Drawable integrated=iconPackManager==null?null:
-                iconPackManager.get(this,companion.packageName,null,null);
-            if(integrated!=null){
-                ImageView image=new ImageView(this);
-                image.setImageDrawable(integrated);
-                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                artwork=image;
-            }else{
-                artwork=builtInIcon(companion,iconDp);
-                LauncherBuiltInIconStyles.decorate(artwork,iconDp,
-                    config.getString("icon_pack",""),entry.pkg);
-                if(LauncherBuiltInIconStyles.style(config.getString("icon_pack",""))==0)
-                    LauncherThemeIconGenerator.decorate(this,config,artwork,iconDp,entry.pkg);
-            }
+            // Every first-party tool has its own source-drawn glyph, even when
+            // an external icon pack maps several legacy package names to the
+            // same bundled icon. An explicit user override still wins.
+            artwork=builtInIcon(companion,iconDp);
+            LauncherBuiltInIconStyles.decorate(artwork,iconDp,
+                config.getString("icon_pack",""),entry.pkg);
+            if(LauncherBuiltInIconStyles.style(config.getString("icon_pack",""))==0)
+                LauncherThemeIconGenerator.decorate(this,config,artwork,iconDp,entry.pkg);
         }else{
             ImageView icon=new ImageView(this);
             Drawable themed=LauncherBuiltInIconStyles.wrap(
@@ -762,20 +753,11 @@ public final class HomeActivity extends Activity {
         View content;
         Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
         if(chosen==null && item!=null){
-            Drawable integrated=iconPackManager==null?null:
-                iconPackManager.get(this,item.packageName,null,null);
-            if(integrated!=null){
-                ImageView image=new ImageView(this);
-                image.setImageDrawable(integrated);
-                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                content=image;
-            }else{
-                content=builtInIcon(item,size);
-                LauncherBuiltInIconStyles.decorate(content,size,
-                    config.getString("icon_pack",""),app.pkg);
-                if(LauncherBuiltInIconStyles.style(config.getString("icon_pack",""))==0)
-                    LauncherThemeIconGenerator.decorate(this,config,content,size,app.pkg);
-            }
+            content=builtInIcon(item,size);
+            LauncherBuiltInIconStyles.decorate(content,size,
+                config.getString("icon_pack",""),app.pkg);
+            if(LauncherBuiltInIconStyles.style(config.getString("icon_pack",""))==0)
+                LauncherThemeIconGenerator.decorate(this,config,content,size,app.pkg);
         }else{
             ImageView icon=new ImageView(this);
             Drawable themed=LauncherBuiltInIconStyles.wrap(
