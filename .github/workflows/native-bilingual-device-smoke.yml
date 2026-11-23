@@ -23,6 +23,7 @@ on:
           - home
           - advanced
           - personalization
+          - icon_visual
           - fk_transfer
           - widget_canvas
           - layout
@@ -99,6 +100,11 @@ jobs:
           MANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$MANAGER"
           "$MANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+
+      - name: Pillow for exact screenshot icon comparison
+        if: inputs.run_feature_tests && inputs.feature_scope == 'icon_visual'
+        shell: bash
+        run: python3 -m pip install --disable-pip-version-check 'Pillow>=11,<13'
 
       - name: Enable KVM acceleration
         shell: bash
