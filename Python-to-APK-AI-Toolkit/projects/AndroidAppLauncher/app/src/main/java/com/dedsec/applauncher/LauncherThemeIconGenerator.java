@@ -52,7 +52,8 @@ final class LauncherThemeIconGenerator {
             p.getInt("theme_mode",0),LauncherPersonalization.background(context,p),
             LauncherPersonalization.accent(context,p),
             LauncherPersonalization.foreground(context,p),
-            LauncherPersonalization.isLight(context,p),debugging);
+            LauncherPersonalization.isLight(context,p),debugging,
+            p.getInt("generated_icon_shape",-1));
     }
     static void decorate(Context c,SharedPreferences p,View view,int size,String pkg){
         if(!enabled(p) || view==null)return;
@@ -60,10 +61,12 @@ final class LauncherThemeIconGenerator {
         int fg=LauncherPersonalization.foreground(c,p);
         int bg=LauncherPersonalization.background(c,p);
         GradientDrawable plate=new GradientDrawable();
-        if(Math.floorMod(theme,5)==1)plate.setShape(GradientDrawable.OVAL);
+        int override=p.getInt("generated_icon_shape",-1);
+        int shape=override>=0?Math.floorMod(override,5):Math.floorMod(theme,5);
+        if(shape==1)plate.setShape(GradientDrawable.OVAL);
         else{
             plate.setShape(GradientDrawable.RECTANGLE);
-            plate.setCornerRadius(Math.floorMod(theme,5)==4?size*0.08f:size*0.26f);
+            plate.setCornerRadius(shape==4?size*0.08f:size*0.26f);
         }
         plate.setColor(fill(bg,accent,pkg,LauncherPersonalization.isLight(c,p)));
         plate.setStroke(Math.max(1,size/32),mix(accent,fg,0.29f));
@@ -246,7 +249,7 @@ final class LauncherThemeIconGenerator {
     private static final class ThemedIcon extends Drawable {
         private final Drawable source;
         private final String pkg,label;
-        private final int theme,bg,accent,fg;
+        private final int theme,bg,accent,fg,explicitShape;
         private final boolean light,debug;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private int alpha=255;
@@ -254,9 +257,10 @@ final class LauncherThemeIconGenerator {
         private Bitmap monochrome;
         private boolean artworkAttempted;
         ThemedIcon(Drawable source,String pkg,String label,int theme,
-                int bg,int accent,int fg,boolean light,boolean debug){
+                int bg,int accent,int fg,boolean light,boolean debug,int shape){
             this.source=source;this.pkg=pkg;this.label=label;
             this.theme=theme;this.bg=bg;this.accent=accent;this.fg=fg;
+            this.explicitShape=shape;
             this.light=light;this.debug=debug;
         }
         private void tint(int color,Paint.Style style){
@@ -266,7 +270,8 @@ final class LauncherThemeIconGenerator {
             Rect bounds=getBounds();if(bounds.isEmpty())return;
             float size=Math.min(bounds.width(),bounds.height()),half=size*0.48f;
             float cx=bounds.exactCenterX(),cy=bounds.exactCenterY();
-            int shape=Math.floorMod(theme,5);
+            int shape=explicitShape>=0?Math.floorMod(explicitShape,5):
+                Math.floorMod(theme,5);
             Path outline=new Path();
             if(shape==1)outline.addCircle(cx,cy,half,Path.Direction.CW);
             else if(shape==2){
