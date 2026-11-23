@@ -67,7 +67,11 @@ public final class LauncherPermissionsActivity extends Activity {
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        String configured=getSharedPreferences("ui",MODE_PRIVATE)
+            .getString("language","");
+        greek="el".equals(configured) ||
+            (!"en".equals(configured) && "el".equals(
+                getResources().getConfiguration().getLocales().get(0).getLanguage()));
         getWindow().setStatusBarColor(0xFF100A1D);
         getWindow().setNavigationBarColor(0xFF100A1D);
         ScrollView scroll=new ScrollView(this);
