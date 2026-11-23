@@ -334,4 +334,7 @@
     <string name="dock_height">Dock height</string>
     <string name="icon_label_shadows">Icon label shadows</string>
     <string name="drawer_animations">Animate app drawer opening</string>
+    <string name="generated_icon_shape">Generated app icon shape</string>
+    <string name="home_label_lines">Home label lines</string>
+    <string name="drawer_label_lines">App drawer label lines</string>
 </resources>
