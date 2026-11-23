@@ -614,7 +614,8 @@ public final class HomeActivity extends Activity {
                 isDrawer?drawerLabelSize:labelSize,true);
             title.setGravity(Gravity.CENTER);
             title.setTextColor(labelColor());
-            title.setMaxLines(2);
+            title.setMaxLines(clamp(config.getInt(
+                isDrawer?"drawer_label_lines":"home_label_lines",2),1,3));
             title.setEllipsize(TextUtils.TruncateAt.END);
             if(config.getBoolean("icon_label_shadows",false))
                 title.setShadowLayer(lightTheme?0f:3f,0,1,0xFF000000);
@@ -1875,13 +1876,19 @@ public final class HomeActivity extends Activity {
         bar.setMax(max-min);
         bar.setProgress(value-min);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            private boolean dragging;
             @Override public void onProgressChanged(SeekBar b,int progress,boolean fromUser){
                 int next=progress+min;
                 text.setText(getString(title)+": "+next);
-                change.accept(next);
+                // Updating GridView and all icon Drawables for each drag pixel
+                // made Settings and home gestures noticeably stutter.
+                if(fromUser&&!dragging)change.accept(next);
             }
-            @Override public void onStartTrackingTouch(SeekBar b){}
-            @Override public void onStopTrackingTouch(SeekBar b){}
+            @Override public void onStartTrackingTouch(SeekBar b){dragging=true;}
+            @Override public void onStopTrackingTouch(SeekBar b){
+                dragging=false;
+                change.accept(b.getProgress()+min);
+            }
         });
         content.addView(bar);
     }
@@ -2140,6 +2147,17 @@ public final class HomeActivity extends Activity {
         slider(body,R.string.icon_size,32,76,iconSize,v->{
             iconSize=v;config.edit().putInt("icon_size",v).apply();showHomeApps();
         });
+        addChoice(body,R.string.generated_icon_shape,
+            greek()?new String[]{"Ακολουθεί το θέμα","Κύκλος","Οκτάγωνο",
+                "Στρογγυλεμένο","Τετράγωνο","Μαλακές γωνίες"}:
+                new String[]{"Follow theme","Circle","Octagon",
+                    "Rounded","Square","Soft corners"},
+            clamp(config.getInt("generated_icon_shape",-1)+1,0,5),
+            selected->{
+                config.edit().putInt("generated_icon_shape",selected-1).apply();
+                showHomeApps();renderDock();
+                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            });
         slider(body,R.string.grid_gap,2,16,gridGap,v->{
             gridGap=v;config.edit().putInt("grid_gap",v).apply();showHomeApps();
         });
@@ -2171,6 +2189,12 @@ public final class HomeActivity extends Activity {
             labelsVisible=on;config.edit().putBoolean("show_labels",on).apply();
             showHomeApps();
         });
+        addChoice(body,R.string.home_label_lines,new String[]{"1","2","3"},
+            clamp(config.getInt("home_label_lines",2)-1,0,2),
+            selected->{
+                config.edit().putInt("home_label_lines",selected+1).apply();
+                showHomeApps();
+            });
         toggle(body,R.string.show_markers,markersVisible,on->{
             markersVisible=on;config.edit().putBoolean("show_markers",on).apply();
             showHomeApps();
@@ -2234,6 +2258,12 @@ public final class HomeActivity extends Activity {
             drawerLabelsVisible=on;
             config.edit().putBoolean("drawer_labels",on).apply();
         });
+        addChoice(body,R.string.drawer_label_lines,new String[]{"1","2","3"},
+            clamp(config.getInt("drawer_label_lines",2)-1,0,2),
+            selected->{
+                config.edit().putInt("drawer_label_lines",selected+1).apply();
+                if(drawer!=null&&drawer.isShowing())drawer.dismiss();
+            });
         addChoice(body,R.string.drawer_scroll_mode,
             LauncherPersonalization.drawerScrollModes(this),drawerScrollMode,
             selected->{
