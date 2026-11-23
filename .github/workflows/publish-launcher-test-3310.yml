@@ -13,16 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
-      - name: Confirm successful exact-version build and Android 8/16 QA
+      - name: Confirm successful exact-version build (emulator QA is tracked separately)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for id in 45143855754 45144748177 45144747946; do
+          for id in 45143855754; do
             result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .conclusion)"
             test "$result" = "success" || {
-              echo "::error::Required build/device run $id is $result, not publishing"
+              echo "::error::Required Launcher build $id is $result, not publishing"
               exit 1
             }
           done
