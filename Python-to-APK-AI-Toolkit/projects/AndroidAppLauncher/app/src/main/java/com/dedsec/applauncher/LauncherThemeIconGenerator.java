@@ -153,8 +153,21 @@ final class LauncherThemeIconGenerator {
             float coverage=hardVisible/(float)count;
             // In particular, 100% opaque fallback logos are *not* a
             // recognizable silhouette. Keep their original colored artwork.
-            if(coverage<.025f || coverage>.70f || visible<count/40)
-                return null;
+            // Reject masks that cover almost the entire icon: these become
+            // the blank purple squares reported on Chrome, Assistant, etc.
+            // Fall back to a genuinely *two-tone* copy of the source artwork,
+            // preserving internal light/dark details instead of painting a slab.
+            if(coverage<.035f || coverage>.56f || visible<count/35 ||
+                    edgeCoverage(pixels,side)>.32f){
+                Bitmap alternate=makeDuotone(original,ink,side);
+                if(alternate!=null){
+                    if(cacheKey!=null && !cacheKey.isEmpty()){
+                        synchronized(silhouettes){silhouettes.put(id,alternate);}
+                    }
+                    return alternate;
+                }
+                return null;  // Preserve the recognizable original if necessary.
+            }
             Bitmap artwork=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
             artwork.setPixels(pixels,0,side,0,0,side,side);
             if(cacheKey!=null && !cacheKey.isEmpty()){
@@ -166,6 +179,67 @@ final class LauncherThemeIconGenerator {
             return null;
         }finally{
             if(raw!=null && !raw.isRecycled())raw.recycle();
+        }
+    }
+
+    private static float edgeCoverage(int[] pixels,int side){
+        int opaque=0,total=0;
+        for(int y=0;y<side;y++){
+            for(int x=0;x<side;x++){
+                if(x>3&&x<side-4&&y>3&&y<side-4)continue;
+                if((pixels[y*side+x]>>>24)>100)opaque++;
+                total++;
+            }
+        }
+        return total==0?0f:opaque/(float)total;
+    }
+
+    /** Two-tone rendering preserves each external app's distinctive artwork.
+     * It never turns every opaque adaptive-icon plate into the same solid tile. */
+    private static Bitmap makeDuotone(Drawable original,int ink,int side){
+        Bitmap source=null;
+        try{
+            source=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(source);
+            Rect old=original.copyBounds();
+            try{
+                original.setBounds(0,0,side,side);
+                original.draw(canvas);
+            }finally{original.setBounds(old);}
+            int count=side*side;
+            int[] pixels=new int[count];
+            source.getPixels(pixels,0,side,0,0,side,side);
+            int low=255,high=0,opaque=0;
+            for(int px:pixels){
+                if(Color.alpha(px)<24)continue;
+                int gray=(Color.red(px)*299+Color.green(px)*587+
+                    Color.blue(px)*114)/1000;
+                low=Math.min(low,gray);high=Math.max(high,gray);
+                opaque++;
+            }
+            // A flat image has no recognizable detail: retain its original
+            // drawable rather than falsely claiming a generated icon.
+            if(opaque<count/50 || high-low<22)return null;
+            int dark=mix(ink,0xFF160B28,.72f);
+            int bright=mix(ink,0xFFF2E6FF,.28f);
+            for(int i=0;i<count;i++){
+                int px=pixels[i];
+                int gray=(Color.red(px)*299+Color.green(px)*587+
+                    Color.blue(px)*114)/1000;
+                float t=Math.max(0f,Math.min(1f,(gray-low)/(float)(high-low)));
+                // Distinctive midtone differences survive rather than disappearing
+                // into the single-alpha mask of an opaque adaptive foreground.
+                pixels[i]=(Color.alpha(px)<<24)|
+                    (mix(dark,bright,t)&0x00FFFFFF);
+            }
+            Bitmap out=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
+            out.setPixels(pixels,0,side,0,0,side,side);
+            return out;
+        }catch(RuntimeException | OutOfMemoryError failure){
+            Log.w(TAG,"Cannot generate duotone; keeping original",failure);
+            return null;
+        }finally{
+            if(source!=null&&!source.isRecycled())source.recycle();
         }
     }
 
