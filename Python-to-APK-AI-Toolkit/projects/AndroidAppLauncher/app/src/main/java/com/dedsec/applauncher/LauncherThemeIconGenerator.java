@@ -321,6 +321,7 @@ final class LauncherThemeIconGenerator {
         private Bitmap monochrome;
         private boolean artworkAttempted;
         private boolean artworkReady;
+        private boolean usableArtwork;
         ThemedIcon(Drawable source,String pkg,String label,int theme,
                 int bg,int accent,int fg,boolean light,boolean debug,int shape){
             this.source=source;this.pkg=pkg;this.label=label;
@@ -369,6 +370,8 @@ final class LauncherThemeIconGenerator {
                         monochrome=makeMonochrome(source,light?
                             mix(accent,0xFF191425,.42f):
                             mix(fg,accent,.58f),pkg);
+                        usableArtwork=monochrome!=null &&
+                            hasRecognizableDetail(monochrome);
                         artworkReady=true;
                         invalidateSelf();
                     },12L+Math.floorMod(pkg.hashCode(),8)*22L);
@@ -376,8 +379,7 @@ final class LauncherThemeIconGenerator {
                 int inset=Math.round(size*.155f);
                 Rect destination=new Rect(bounds.left+inset,bounds.top+inset,
                     bounds.right-inset,bounds.bottom-inset);
-                if(artworkReady && monochrome!=null &&
-                        hasRecognizableDetail(monochrome)){
+                if(artworkReady && usableArtwork){
                     paint.setColor(Color.WHITE);
                     paint.setAlpha(alpha);
                     paint.setStyle(Paint.Style.FILL);
