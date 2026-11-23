@@ -334,4 +334,7 @@
     <string name="dock_height">Ύψος κάτω μπάρας Dock</string>
     <string name="icon_label_shadows">Σκιές στα ονόματα εφαρμογών</string>
     <string name="drawer_animations">Κίνηση κατά το άνοιγμα συρταριού</string>
+    <string name="generated_icon_shape">Σχήμα αυτόματων εικονιδίων εφαρμογών</string>
+    <string name="home_label_lines">Γραμμές ονομάτων αρχικής οθόνης</string>
+    <string name="drawer_label_lines">Γραμμές ονομάτων στο συρτάρι εφαρμογών</string>
 </resources>
