@@ -64,6 +64,13 @@ final class LauncherLayoutTransfer {
                 j.put("widget_corner_radius",bounded(p.getInt("widget_corner_radius",12),0,28,"widget radius"));
                 j.put("widgets_on_home",p.getBoolean("widgets_on_home",false));
                 j.put("drawer_scroll_mode",bounded(p.getInt("drawer_scroll_mode",0),0,1,"drawer scroll"));
+                j.put("drawer_gap",bounded(p.getInt("drawer_gap",5),0,24,"drawer spacing"));
+                j.put("drawer_show_tabs",p.getBoolean("drawer_show_tabs",true));
+                j.put("drawer_show_search",p.getBoolean("drawer_show_search",true));
+                j.put("drawer_animations",p.getBoolean("drawer_animations",true));
+                j.put("dock_height",bounded(p.getInt("dock_height",58),48,90,"dock height"));
+                j.put("show_page_indicator",p.getBoolean("show_page_indicator",true));
+                j.put("icon_label_shadows",p.getBoolean("icon_label_shadows",false));
                 for(String gesture:new String[]{"gesture_up","gesture_down","gesture_double_tap",
                     "gesture_pinch_in","gesture_pinch_out","gesture_two_finger_down"}){
                     int fallback="gesture_up".equals(gesture)?LauncherPersonalization.DRAWER:0;
@@ -144,6 +151,13 @@ final class LauncherLayoutTransfer {
                 int widgetCornerRadius=bounded(j.optInt("widget_corner_radius",12),0,28,"widget radius");
                 boolean widgetsOnHome=j.optBoolean("widgets_on_home",false);
                 int drawerScrollMode=bounded(j.optInt("drawer_scroll_mode",0),0,1,"drawer scroll");
+                int drawerGap=bounded(j.optInt("drawer_gap",5),0,24,"drawer spacing");
+                boolean drawerTabs=j.optBoolean("drawer_show_tabs",true);
+                boolean drawerSearch=j.optBoolean("drawer_show_search",true);
+                boolean drawerAnimations=j.optBoolean("drawer_animations",true);
+                int dockHeight=bounded(j.optInt("dock_height",58),48,90,"dock height");
+                boolean pageIndicator=j.optBoolean("show_page_indicator",true);
+                boolean labelShadows=j.optBoolean("icon_label_shadows",false);
                 java.util.LinkedHashMap<String,Integer> gestures=new java.util.LinkedHashMap<>();
                 for(String gesture:new String[]{"gesture_up","gesture_down","gesture_double_tap",
                     "gesture_pinch_in","gesture_pinch_out","gesture_two_finger_down"}){
@@ -189,6 +203,13 @@ final class LauncherLayoutTransfer {
                     .putInt("badge_style",badgeStyle).putInt("widget_corner_radius",widgetCornerRadius)
                     .putBoolean("widgets_on_home",widgetsOnHome)
                     .putInt("drawer_scroll_mode",drawerScrollMode)
+                    .putInt("drawer_gap",drawerGap)
+                    .putBoolean("drawer_show_tabs",drawerTabs)
+                    .putBoolean("drawer_show_search",drawerSearch)
+                    .putBoolean("drawer_animations",drawerAnimations)
+                    .putInt("dock_height",dockHeight)
+                    .putBoolean("show_page_indicator",pageIndicator)
+                    .putBoolean("icon_label_shadows",labelShadows)
                     .putString("dock_apps",dockApps).putInt("dock_icon_size",dockIcons)
                     .putString("drawer_groups",drawerGroups)
                     .putInt("drawer_columns",drawerColumns)
