@@ -11,23 +11,25 @@
 
 > **Για να μεταβείτε στην πλήρη Ελληνική έκδοση, συνεχίστε [Πατώντας Εδώ](#greek-readme).**
 
-## Current Launcher TEST: v3.3.12 — icon, permission and customization repairs
+## Current Launcher TEST: v3.3.13 — recognizable icons, permissions and reduced drawer lag
 
-**[DedSec Launcher 3.3.12 and Android APK TEST release](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.12-test)** · Android 8.0+ · private GitHub downloads · 23 November 2026.
+**[DedSec Launcher 3.3.13 TEST release](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-launcher-v3.3.13-test)** · Android 8.0+ · private GitHub access required · 23 November 2026.
 
-**What changed:** better generated-icon recognition with checks against indistinguishable flat tiles and safe artwork fallback; distinct source-drawn icons for all 14 DedSec modules; simple purple/cyan caterpillar app icon with Android themed-icon layer; compact ⚙ Settings icon (not a full-width bar); first-run permissions dashboard, with opt-in common permissions and separate approval for highly sensitive SMS/Accessibility; infinite home scrolling, adjustable dock background and drawer animation, and low-lag mode. Existing 11 settings sections and original widgets, icon packs, folders, gestures, themes and FK/Transfer are retained.
+**Visual fix verified on both Android 8 and Android 16:** The Launcher no longer converts installed-app logos into opaque purple squares. All visible installed apps receive matching DedSec theme frames **around their recognizable original artwork**, plus a short identity badge. The 14 embedded DedSec tools use individually drawn glyphs. The Launcher’s adaptive app icon is a minimalist purple/cyan **caterpillar**.
 
-| Launcher APK | Version | Direct private GitHub download |
+**UI and performance:** Compact gear-only settings button in the app drawer (no full-width settings bar), 11 searchable Nova-inspired settings sections, adjustable home-screen side padding and backup support, removable clock and drawer button, configurable home/drawer/dock, themes, icon packs, widgets and gestures. Removed main-thread icon-mask conversion and cached icon geometry. Android 16's low-memory smoke test completed without an ANR/crash; sustained FPS on physical hardware remains unverified.
+
+**Permissions:** First install/upgrade presents a bilingual permission guide, offering explicit system approval for Home role, notifications, FK microphone, nearby-device tools, optional emergency functions and Ghost-Mode Accessibility. Android’s **restricted settings** for sideloaded Accessibility must still be approved by the phone owner. No silent grants or protected-account migration.
+
+| Launcher APK | Version | Private GitHub download |
 | --- | --- | --- |
-| Universal (recommended) | 3.3.12 | [Download Universal APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/DedSec-Launcher-3.3.12-Universal-debug.apk) |
-| ARM64 | 3.3.12 | [Download ARM64 APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/DedSec-Launcher-3.3.12-ARM64-debug.apk) |
-| ARM32 | 3.3.12 | [Download ARM32 APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/DedSec-Launcher-3.3.12-ARM32-debug.apk) |
+| Universal (recommended) | 3.3.13 | [Download Universal APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/DedSec-Launcher-3.3.13-Universal-debug.apk) |
+| ARM64 | 3.3.13 | [Download ARM64 APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/DedSec-Launcher-3.3.13-ARM64-debug.apk) |
+| ARM32 | 3.3.13 | [Download ARM32 APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/DedSec-Launcher-3.3.13-ARM32-debug.apk) |
 
-[SHA-256 checksums](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/SHA256SUMS.txt) · [Permission and release notes](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/README-TEST.txt) · [Launcher build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45165966758) · [Android 8 advanced QA: 4/4](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45167735824) · [Android 16 actual icon-pixel QA: 1/1](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45168638945).
+[SHA-256 manifest](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/SHA256SUMS.txt) · [Permissions and release notes](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/README-TEST.txt) · [Build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45269993245) · [Android 8 pixel icon test](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45271156527) · [Android 16 pixel icon test](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45271156976) · [Android 16 settings/permissions: 6/6](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45271157113) · [Android 16 performance smoke](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45271156406).
 
-**Nine unchanged standalone APKs** (ButSystem, Connections, Dead Man's Switch, DedSec's Server, Devices Finder, Digital Footprint Finder, Simple Websites Creator, DedSec's Network, Phone Specs) are bundled in the same private TEST prerelease using their original versions and signing identities. This is not a claim that their source or features have all been updated.
-
-**Limitations:** This is a debug-signed TEST candidate. Back up Launcher settings before replacing a differently signed APK. Android may require manual approval for sideloaded Ghost-Mode Accessibility; no permission is silently granted. Complete Nova parity, every third-party icon pack, physical-phone smoothness, all standalone tool features and optional paid FK cloud AI require additional verification. **Production DedSec website unchanged.**
+**Nine separate standalone APKs** keep their original versions/signatures at the [previous combined TEST release](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.12-test); updating Launcher 3.3.13 does not rebuild them. This remains a **debug-signed TEST release**, not full Nova feature parity or a physical-phone FPS guarantee. Back up your layout before changing signing certificates. Only Android-Apps and the **TEST website** are being updated; production remains untouched.
 
 ---
 
@@ -250,23 +252,25 @@ The current compatibility baseline used by the Android projects in this reposito
 
 # Ελληνικά
 
-## Τρέχουσα δοκιμαστική έκδοση Launcher: v3.3.12 — εικονίδια, δικαιώματα και παραμετροποίηση
+## Τρέχουσα δοκιμαστική έκδοση Launcher: v3.3.13 — ευδιάκριτα εικονίδια και ομαλότερη χρήση
 
-**[DedSec Launcher 3.3.12 και Android APK TEST](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.12-test)** · Android 8.0+ · ιδιωτικές λήψεις GitHub · 23 Νοεμβρίου 2026.
+**[DedSec Launcher 3.3.13 TEST](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-launcher-v3.3.13-test)** · Android 8.0+ · χρειάζεται πρόσβαση στο ιδιωτικό GitHub · 23 Νοεμβρίου 2026.
 
-**Διορθώσεις:** ευδιάκριτα εικονίδια εφαρμογών χωρίς ίδια σκέτα μωβ τετράγωνα, 14 διαφορετικά σχέδια για τα εργαλεία DedSec, λιτό εικονίδιο μωβ/κυανής κάμπιας, μικρό γρανάζι ⚙ ρυθμίσεων αντί μεγάλης μπάρας, αρχικός οδηγός δικαιωμάτων με ρητές επιλογές του χρήστη, κυκλικές σελίδες, χρώμα/διαφάνεια dock, διάρκεια κίνησης συρταριού και λειτουργία χαμηλής καθυστέρησης. Οι άδειες SMS και Προσβασιμότητας δεν ενεργοποιούνται χωρίς χωριστή έγκριση.
+**Εικονίδια:** Πέρασε πραγματικό έλεγχο οθόνης σε Android 8 και 16. Οι εξωτερικές εφαρμογές κρατούν το αναγνωρίσιμο αυθεντικό λογότυπό τους μέσα σε πλαίσιο DedSec, αντί για τα ίδια μωβ τετράγωνα. Τα 14 ενσωματωμένα εργαλεία έχουν ξεχωριστά σχέδια. Το εικονίδιο του Launcher είναι απλή μωβ/κυανή **κάμπια**.
 
-| Έκδοση Launcher | Αριθμός | Ιδιωτική λήψη GitHub |
+**Παραμετροποίηση και απόδοση:** Μικρό γρανάζι Ρυθμίσεων στο συρτάρι, 11 αναζητήσιμες κατηγορίες εμπνευσμένες από Nova, νέα ρύθμιση πλευρικών περιθωρίων και εξαγωγή διάταξης, προαιρετικό ρολόι/κουμπί συρταριού, εικονίδια, θέματα, widgets και χειρονομίες. Αφαιρέθηκε η βαριά μετατροπή εικόνων από το κύριο νήμα. Ο δοκιμαστικός έλεγχος Android 16 πέρασε χωρίς ANR· η απόδοση FPS σε πραγματικά κινητά δεν έχει πιστοποιηθεί.
+
+**Άδειες:** Εμφανίζεται οδηγός κατά την πρώτη εκκίνηση/αναβάθμιση και κάθε ευαίσθητη άδεια απαιτεί έγκριση Android. Η περιορισμένη Προσβασιμότητα Ghost-Mode ενεργοποιείται μόνο χειροκίνητα από τον χρήστη, χωρίς παράκαμψη.
+
+| APK Launcher | Έκδοση | Ιδιωτική λήψη GitHub |
 | --- | --- | --- |
-| Universal (προτεινόμενο) | 3.3.12 | [Λήψη Universal APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/DedSec-Launcher-3.3.12-Universal-debug.apk) |
-| ARM64 | 3.3.12 | [Λήψη ARM64 APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/DedSec-Launcher-3.3.12-ARM64-debug.apk) |
-| ARM32 | 3.3.12 | [Λήψη ARM32 APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/DedSec-Launcher-3.3.12-ARM32-debug.apk) |
+| Universal (προτεινόμενο) | 3.3.13 | [Λήψη Universal APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/DedSec-Launcher-3.3.13-Universal-debug.apk) |
+| ARM64 | 3.3.13 | [Λήψη ARM64 APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/DedSec-Launcher-3.3.13-ARM64-debug.apk) |
+| ARM32 | 3.3.13 | [Λήψη ARM32 APK](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/DedSec-Launcher-3.3.13-ARM32-debug.apk) |
 
-[Έλεγχοι SHA-256](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/SHA256SUMS.txt) · [Οδηγίες και δικαιώματα](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-android-apps-v3.3.12-test/README-TEST.txt) · [Build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45165966758) · [Android 8: 4/4](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45167735824) · [Android 16: έλεγχος πραγματικών pixels 1/1](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45168638945).
+[Έλεγχοι SHA-256](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/SHA256SUMS.txt) · [Οδηγίες/δικαιώματα](https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.13-test/README-TEST.txt) · [Build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45269993245) · [Android 8 εικονίδια](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45271156527) · [Android 16 εικονίδια](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45271156976) · [Android 16 δικαιώματα 6/6](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45271157113) · [Android 16 απόδοση](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45271156406).
 
-**Τα εννέα ξεχωριστά APK** διατίθενται στο ίδιο ιδιωτικό TEST Release με τις προηγούμενες δικές τους εκδόσεις και υπογραφές. Δεν ξαναγράφτηκαν όλα μαζί με τον Launcher.
-
-**Περιορισμοί:** Δοκιμαστική, debug-signed έκδοση. Κράτησε αντίγραφο πριν από αναβάθμιση διαφορετικής υπογραφής. Η προσβασιμότητα Ghost-Mode από APK εκτός Play Store απαιτεί χειροκίνητη έγκριση Android. Δεν έχει επαληθευτεί πλήρης ισοδυναμία Nova, κάθε εξωτερικό πακέτο εικονιδίων ή η απόδοση σε πραγματικά κινητά. Η ιστοσελίδα παραγωγής **δεν τροποποιήθηκε**.
+**Τα εννέα αυτόνομα APK** διατηρούν ξεχωριστές εκδόσεις/υπογραφές στο [προηγούμενο κοινό TEST release](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.12-test). Δεν αναβαθμίστηκαν αυτόματα μαζί με τον Launcher 3.3.13. Πρόκειται για **debug-signed δοκιμαστική έκδοση**, όχι πλήρη ισοδυναμία με Nova ή εγγυημένα FPS. Κράτησε αντίγραφα πριν από αλλαγή υπογραφής. Η ιστοσελίδα παραγωγής παραμένει αμετάβλητη.
 
 ---
 
