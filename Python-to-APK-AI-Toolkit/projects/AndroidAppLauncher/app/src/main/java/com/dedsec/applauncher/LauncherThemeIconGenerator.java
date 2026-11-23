@@ -318,16 +318,27 @@ final class LauncherThemeIconGenerator {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private int alpha=255;
         private boolean logged;
-        private Bitmap monochrome;
-        private boolean artworkAttempted;
-        private boolean artworkReady;
-        private boolean usableArtwork;
+        private final Path shapeCache=new Path();
+        private final Rect boundsCache=new Rect();
+        private int lastShape=-1;
+        private final String badgeText;
+        private static final Typeface BADGE_FONT=
+            Typeface.create("sans-serif-medium",Typeface.BOLD);
         ThemedIcon(Drawable source,String pkg,String label,int theme,
                 int bg,int accent,int fg,boolean light,boolean debug,int shape){
             this.source=source;this.pkg=pkg;this.label=label;
             this.theme=theme;this.bg=bg;this.accent=accent;this.fg=fg;
             this.explicitShape=shape;
             this.light=light;this.debug=debug;
+            String name=this.label.isEmpty()?this.pkg:this.label;
+            if(name.trim().isEmpty())name="?";
+            String[] words=name.trim().split("\\s+");
+            String letters=words.length>1?
+                words[0].substring(0,words[0].offsetByCodePoints(0,1))+
+                words[1].substring(0,words[1].offsetByCodePoints(0,1)):
+                name.substring(0,name.offsetByCodePoints(0,Math.min(2,
+                    name.codePointCount(0,name.length()))));
+            this.badgeText=letters.toUpperCase(Locale.ROOT);
         }
         private void tint(int color,Paint.Style style){
             paint.setColor(color);paint.setAlpha(alpha);paint.setStyle(style);
@@ -338,29 +349,33 @@ final class LauncherThemeIconGenerator {
             float cx=bounds.exactCenterX(),cy=bounds.exactCenterY();
             int shape=explicitShape>=0?Math.floorMod(explicitShape,5):
                 Math.floorMod(theme,5);
-            Path outline=new Path();
-            if(shape==1)outline.addCircle(cx,cy,half,Path.Direction.CW);
-            else if(shape==2){
-                for(int n=0;n<8;n++){
-                    double angle=Math.PI*n/4-Math.PI/8;
-                    float x=cx+(float)Math.cos(angle)*half;
-                    float y=cy+(float)Math.sin(angle)*half;
-                    if(n==0)outline.moveTo(x,y);else outline.lineTo(x,y);
+            if(!bounds.equals(boundsCache)||shape!=lastShape){
+                boundsCache.set(bounds);
+                lastShape=shape;
+                shapeCache.reset();
+                if(shape==1)shapeCache.addCircle(cx,cy,half,Path.Direction.CW);
+                else if(shape==2){
+                    for(int n=0;n<8;n++){
+                        double angle=Math.PI*n/4-Math.PI/8;
+                        float x=cx+(float)Math.cos(angle)*half;
+                        float y=cy+(float)Math.sin(angle)*half;
+                        if(n==0)shapeCache.moveTo(x,y);else shapeCache.lineTo(x,y);
+                    }
+                    shapeCache.close();
+                }else{
+                    float radius=shape==4?size*.08f:shape==3?size*.25f:size*.18f;
+                    shapeCache.addRoundRect(cx-half,cy-half,cx+half,cy+half,
+                        radius,radius,Path.Direction.CW);
                 }
-                outline.close();
-            }else{
-                float radius=shape==4?size*.08f:shape==3?size*.25f:size*.18f;
-                outline.addRoundRect(cx-half,cy-half,cx+half,cy+half,
-                    radius,radius,Path.Direction.CW);
             }
             tint(fill(bg,accent,pkg,light),Paint.Style.FILL);
-            canvas.drawPath(outline,paint);
+            canvas.drawPath(shapeCache,paint);
             tint(mix(accent,fg,.29f),Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f,size*.027f));
-            canvas.drawPath(outline,paint);
+            canvas.drawPath(shapeCache,paint);
             paint.setStyle(Paint.Style.FILL);
             int saved=canvas.save();
-            canvas.clipPath(outline);
+            canvas.clipPath(shapeCache);
             if(source!=null){
                 // Keep the application's actual icon readable.  The older
                 // monochrome conversion could turn adaptive icons into a
@@ -394,31 +409,22 @@ final class LauncherThemeIconGenerator {
             String letter=name.substring(0,name.offsetByCodePoints(0,1))
                 .toUpperCase(Locale.ROOT);
             tint(fg,Paint.Style.FILL);
-            paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+            paint.setTypeface(BADGE_FONT);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(size*.43f);
             canvas.drawText(letter,cx,cy-(paint.ascent()+paint.descent())/2f,paint);
         }
         private void drawIdentityMarker(Canvas canvas,Rect bounds,float size){
-            String name=label.isEmpty()?pkg:label;
-            String[] words=name.trim().split("\\s+");
-            String initials=words.length>1?
-                words[0].substring(0,words[0].offsetByCodePoints(0,1))+
-                words[1].substring(0,words[1].offsetByCodePoints(0,1)):
-                name.isEmpty()?"?":name.substring(0,
-                    name.offsetByCodePoints(0,Math.min(2,
-                        name.codePointCount(0,name.length()))));
-            initials=initials.toUpperCase(Locale.ROOT);
             float x=bounds.right-size*.19f,y=bounds.bottom-size*.16f;
             float radius=size*.15f;
             tint(light?0xFF21142F:0xFFEBE3FF,Paint.Style.FILL);
             canvas.drawRoundRect(x-radius,y-radius,x+radius,y+radius,
                 radius*.35f,radius*.35f,paint);
             tint(light?0xFFF0E3FF:0xFF21142F,Paint.Style.FILL);
-            paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+            paint.setTypeface(BADGE_FONT);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(size*.13f);
-            canvas.drawText(initials,x,y-(paint.ascent()+paint.descent())/2f,paint);
+            canvas.drawText(badgeText,x,y-(paint.ascent()+paint.descent())/2f,paint);
         }
         @Override public void setAlpha(int value){
             alpha=Math.max(0,Math.min(255,value));
