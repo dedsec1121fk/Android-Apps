@@ -13,6 +13,8 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import java.util.Locale;
@@ -23,6 +25,9 @@ import java.util.Locale;
 final class LauncherThemeIconGenerator {
     static final String ENABLED="theme_icons_enabled";
     private static final String TAG="DedSecThemeIcons";
+    // Stage expensive icon rendering over successive UI frames, never all
+    // synchronously in GridView's first layout/draw pass.
+    private static final Handler UI=new Handler(Looper.getMainLooper());
     private LauncherThemeIconGenerator(){}
     static boolean enabled(SharedPreferences p){
         return p!=null && p.getBoolean(ENABLED,true);
@@ -146,7 +151,7 @@ final class LauncherThemeIconGenerator {
             if(!nativeMonochrome && detailPixels>count/75 &&
                     highDetail-lowDetail>=38){
                 Bitmap detailed=makeDuotone(original,ink,side);
-                if(detailed!=null){
+                if(detailed!=null && hasRecognizableDetail(detailed)){
                     if(cacheKey!=null&&!cacheKey.isEmpty()){
                         synchronized(silhouettes){silhouettes.put(id,detailed);}
                     }
@@ -196,7 +201,7 @@ final class LauncherThemeIconGenerator {
             if(coverage<.035f || coverage>.56f || visible<count/35 ||
                     edgeCoverage(pixels,side)>.32f){
                 Bitmap alternate=makeDuotone(original,ink,side);
-                if(alternate!=null){
+                if(alternate!=null && hasRecognizableDetail(alternate)){
                     if(cacheKey!=null && !cacheKey.isEmpty()){
                         synchronized(silhouettes){silhouettes.put(id,alternate);}
                     }
@@ -206,6 +211,7 @@ final class LauncherThemeIconGenerator {
             }
             Bitmap artwork=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
             artwork.setPixels(pixels,0,side,0,0,side,side);
+            if(!hasRecognizableDetail(artwork))return null;
             if(cacheKey!=null && !cacheKey.isEmpty()){
                 synchronized(silhouettes){silhouettes.put(id,artwork);}
             }
@@ -216,6 +222,31 @@ final class LauncherThemeIconGenerator {
         }finally{
             if(raw!=null && !raw.isRecycled())raw.recycle();
         }
+    }
+
+    /** A mask may have a perfectly good alpha outline but still erase all
+     * identifying pixels, making every app look like the same purple square.
+     * Require visible internal contrast among opaque pixels, ignoring the
+     * transparent rounded mask corners. */
+    static boolean hasRecognizableDetail(Bitmap bitmap){
+        if(bitmap==null||bitmap.isRecycled())return false;
+        int[] histogram=new int[16];
+        int opaque=0;
+        int sample=Math.max(1,bitmap.getWidth()/48);
+        for(int y=0;y<bitmap.getHeight();y+=sample){
+            for(int x=0;x<bitmap.getWidth();x+=sample){
+                int pixel=bitmap.getPixel(x,y);
+                if(Color.alpha(pixel)<130)continue;
+                int lum=(Color.red(pixel)*299+Color.green(pixel)*587+
+                    Color.blue(pixel)*114)/1000;
+                histogram[Math.min(15,lum/16)]++;
+                opaque++;
+            }
+        }
+        if(opaque<16)return false;
+        int largest=0;
+        for(int count:histogram)largest=Math.max(largest,count);
+        return largest<opaque*0.975f;
     }
 
     private static float edgeCoverage(int[] pixels,int side){
@@ -289,6 +320,7 @@ final class LauncherThemeIconGenerator {
         private boolean logged;
         private Bitmap monochrome;
         private boolean artworkAttempted;
+        private boolean artworkReady;
         ThemedIcon(Drawable source,String pkg,String label,int theme,
                 int bg,int accent,int fg,boolean light,boolean debug,int shape){
             this.source=source;this.pkg=pkg;this.label=label;
@@ -331,14 +363,21 @@ final class LauncherThemeIconGenerator {
             if(source!=null){
                 if(!artworkAttempted){
                     artworkAttempted=true;
-                    monochrome=makeMonochrome(source,light?
-                        mix(accent,0xFF191425,.42f):
-                        mix(fg,accent,.58f),pkg);
+                    // First frame displays the original recognizable artwork.
+                    // Spread image quantization across frames to avoid drawer jank.
+                    UI.postDelayed(()->{
+                        monochrome=makeMonochrome(source,light?
+                            mix(accent,0xFF191425,.42f):
+                            mix(fg,accent,.58f),pkg);
+                        artworkReady=true;
+                        invalidateSelf();
+                    },12L+Math.floorMod(pkg.hashCode(),8)*22L);
                 }
                 int inset=Math.round(size*.155f);
                 Rect destination=new Rect(bounds.left+inset,bounds.top+inset,
                     bounds.right-inset,bounds.bottom-inset);
-                if(monochrome!=null){
+                if(artworkReady && monochrome!=null &&
+                        hasRecognizableDetail(monochrome)){
                     paint.setColor(Color.WHITE);
                     paint.setAlpha(alpha);
                     paint.setStyle(Paint.Style.FILL);
@@ -346,6 +385,12 @@ final class LauncherThemeIconGenerator {
                 }else{
                     source.setBounds(destination);
                     source.draw(canvas);
+                    if(artworkReady){
+                        // This source cannot be reduced without losing its
+                        // artwork: keep the original and draw a distinct
+                        // app-name marker, never a nameless solid square.
+                        drawIdentityMarker(canvas,bounds,size);
+                    }
                 }
             }else{
                 String name=label.isEmpty()?pkg:label;
@@ -361,6 +406,27 @@ final class LauncherThemeIconGenerator {
             canvas.restoreToCount(saved);
             if(debug&&!logged){logged=true;Log.i(TAG,
                 "THEMED_ICON_DRAW "+pkg+" theme="+theme);}
+        }
+        private void drawIdentityMarker(Canvas canvas,Rect bounds,float size){
+            String name=label.isEmpty()?pkg:label;
+            String[] words=name.trim().split("\\s+");
+            String initials=words.length>1?
+                words[0].substring(0,words[0].offsetByCodePoints(0,1))+
+                words[1].substring(0,words[1].offsetByCodePoints(0,1)):
+                name.isEmpty()?"?":name.substring(0,
+                    name.offsetByCodePoints(0,Math.min(2,
+                        name.codePointCount(0,name.length()))));
+            initials=initials.toUpperCase(Locale.ROOT);
+            float x=bounds.right-size*.19f,y=bounds.bottom-size*.16f;
+            float radius=size*.15f;
+            tint(light?0xFF21142F:0xFFEBE3FF,Paint.Style.FILL);
+            canvas.drawRoundRect(x-radius,y-radius,x+radius,y+radius,
+                radius*.35f,radius*.35f,paint);
+            tint(light?0xFFF0E3FF:0xFF21142F,Paint.Style.FILL);
+            paint.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(size*.13f);
+            canvas.drawText(initials,x,y-(paint.ascent()+paint.descent())/2f,paint);
         }
         @Override public void setAlpha(int value){
             alpha=Math.max(0,Math.min(255,value));
