@@ -1,0 +1,119 @@
+name: Publish DedSec Launcher 3.3.10 TEST APKs (manual)
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: dedsec-launcher-v3310-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - name: Confirm successful exact-version build and Android 8/16 QA
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for id in 45143855754 45144748177 45144747946; do
+            result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .conclusion)"
+            test "$result" = "success" || {
+              echo "::error::Required build/device run $id is $result, not publishing"
+              exit 1
+            }
+          done
+      - name: Download the exact 3.3.10 Launcher APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: dedsec-android-main-debug
+          run-id: '45143855754'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/source-apks
+      - name: Stage and verify only the 3 new Launcher variants
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/source-apks"
+          out="$RUNNER_TEMP/release-apks"
+          mkdir -p "$out"
+          (cd "$src" && sha256sum -c SHA256SUMS.txt)
+          cp "$src/AndroidAppLauncher-debug.apk" "$out/DedSec-Launcher-3.3.10-Universal-debug.apk"
+          cp "$src/AndroidAppLauncher-arm64-v8a-debug.apk" "$out/DedSec-Launcher-3.3.10-ARM64-debug.apk"
+          cp "$src/AndroidAppLauncher-armeabi-v7a-debug.apk" "$out/DedSec-Launcher-3.3.10-ARM32-debug.apk"
+          python3 - "$out" <<'PY'
+          from pathlib import Path
+          import sys,zipfile
+          apk=list(Path(sys.argv[1]).glob("*.apk"))
+          assert len(apk)==3
+          for file in apk:
+              with zipfile.ZipFile(file) as z:
+                  assert z.testzip() is None,file.name
+          print("Three APK ZIPs passed archive integrity checks")
+          PY
+          find "$ANDROID_HOME/build-tools" -name apksigner -type f -print -quit |
+            grep -q apksigner
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          "$aapt" dump badging "$out/DedSec-Launcher-3.3.10-Universal-debug.apk" |
+            grep -F "versionName='3.3.10'"
+          for apk in "$out"/*.apk; do
+            "$signer" verify "$apk"
+          done
+          (cd "$out" && sha256sum ./*.apk > SHA256SUMS.txt)
+      - name: Write permission and limitation notes
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/release-apks/README-3310.txt" <<'TXT'
+          DedSec Launcher 3.3.10 TEST (Android 8.0+)
+          Private GitHub download, debug-signed; not a production release.
+          Install exactly ONE APK variant: Universal, ARM64 or ARM32.
+          Source fixed the generated blank/solid-colored external app icons with
+          recognizable two-tone fallbacks. Known standalone DedSec apps get
+          distinct first-party glyphs when no icon override is selected.
+          The app has an original minimalist purple/cyan caterpillar icon.
+          Settings use compact gear buttons, an 11-category searchable menu,
+          icon shapes, theme and icon packs, grid/dock/drawer/gesture/widget
+          customization and flexible home/drawer text labels.
+          First launch automatically presents an optional permissions dashboard.
+          The user must approve each sensitive permission in Android's system UI;
+          Restricted Accessibility settings for sideloaded APKs cannot be bypassed.
+          Smoother sliders and retained icon caching reduce redraws, and low-RAM
+          devices skip optional drawer entrance animation.
+          All Nova Launcher features are NOT claimed to be implemented.
+          Full physical-device smoothness and third-party icon compatibility
+          still need verification after Android 8/16 focused emulator checks.
+          APK debug signing might differ from previous installs: BACK UP your
+          Launcher layout before uninstall/reinstall.
+          
+          ΕΛ — DedSec Launcher 3.3.10 ΔΟΚΙΜΑΣΤΙΚΗ ΕΚΔΟΣΗ για Android 8+.
+          Διόρθωση κενών μωβ εικονιδίων με δίχρωμη διατήρηση λεπτομερειών,
+          ξεχωριστά εικονίδια εφαρμογών, απλή μωβ/κυανή κάμπια.
+          Μικρό κουμπί ρυθμίσεων, κατηγορίες παραμετροποίησης Nova-inspired,
+          σχήματα εικονιδίων, πλήθος γραμμών ονομάτων και ομαλότερο UI.
+          Ο οδηγός δικαιωμάτων εμφανίζεται στην πρώτη εκκίνηση.
+          Κάθε ευαίσθητη άδεια εγκρίνεται χωριστά από τον χρήστη στο Android.
+          Η Προσβασιμότητα ενδέχεται να απαιτεί μη αυτόματη εξαίρεση στις
+          περιορισμένες ρυθμίσεις. Δεν γίνεται παράκαμψη.
+          Απαιτείται πρόσβαση στο ιδιωτικό repository για λήψη.
+          Οι εννέα ανεξάρτητες εφαρμογές παραμένουν στην παλιότερη συλλογή:
+          https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-android-apps-v3.3.8-test
+          TXT
+      - name: Upload to the existing owner-authorized private prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="dedsec-launcher-v3.3.10-test"
+          gh release view "$tag" >/dev/null || {
+            echo "::error::Create private release tag with connected GitHub account first"
+            exit 1
+          }
+          out="$RUNNER_TEMP/release-apks"
+          gh release upload "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" "$out/README-3310.txt"
+          test "$(gh release view "$tag" --json assets --jq '.assets | length')" -eq 5
+          gh release view "$tag" --json assets --jq '.assets[].name'
