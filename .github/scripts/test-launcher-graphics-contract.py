@@ -43,7 +43,7 @@ assert "makeMonochrome(" not in style
 drawer=home.split("private void showDrawer()",1)[1].split("private void showCatalog()",1)[0]
 assert 'drawerSettings=button("⚙")' in drawer
 assert "dp(52),dp(52)" in drawer
-assert "permission_dashboard_3_3_13_seen" in home
+assert "permission_dashboard_3_3_16_seen" in home
 assert "startActivity(new Intent(this,LauncherPermissionsActivity.class))" in home
 assert "requestCommon()" in perms or "this::requestCommon" in perms
 assert "restrictedGuide()" in perms or "this::restrictedGuide" in perms
