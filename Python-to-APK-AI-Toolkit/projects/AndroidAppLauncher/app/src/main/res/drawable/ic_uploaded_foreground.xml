@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inset preserves every part of the user's actual illustration when Android
+     crops adaptive icons to circles, squares and OEM shapes. No added art. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_dedsec_uploaded"
+    android:inset="18dp"/>
