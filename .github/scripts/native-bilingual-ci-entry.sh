@@ -10,7 +10,9 @@ export DEDSEC_LAUNCHER_EDITION="${4:-lite}"
 if [[ "$feature_mode" == "true" ]]; then
     if [[ "${3:-all}" == "compat_full" ]]; then
         failures=0
-        for scope in specs modules offline home widget_canvas personalization; do
+        # One emulator can exercise the highest-value native features together;
+        # this avoids repeated Android boot/download costs for separate runs.
+        for scope in specs modules offline home widget_canvas personalization advanced layout updates fk_transfer; do
             echo "[ANDROID COMPAT] Running scope $scope"
             python3 .github/scripts/native-bilingual-feature-test.py "$scope" || failures=$((failures + 1))
         done
