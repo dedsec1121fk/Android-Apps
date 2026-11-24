@@ -108,7 +108,10 @@ tasks.register("materializeOriginalLauncherIcon") {
 // Android resource compilation, without checking generated binaries into git.
 tasks.configureEach { task ->
     if (task.name != "materializeOriginalLauncherIcon" &&
-        task.name.endsWith("Resources")) {
+        task.name != "clean" && !task.name.startsWith("clean")) {
+        // Gradle 8 checks implicit dependencies for every consumer including
+        // map*SourceSetPaths, generate*Resources, navigation and packaging.
+        // Give all Android tasks the same explicit, deterministic icon input.
         task.dependsOn(tasks.named("materializeOriginalLauncherIcon"))
     }
 }
