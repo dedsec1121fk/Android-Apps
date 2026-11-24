@@ -1,0 +1,119 @@
+name: Publish DedSec Launcher 3.3.14 TEST APKs (main only)
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: "Successful v3.3.14 launcher build run ID"
+        required: true
+        type: string
+      android8_run:
+        description: "Successful API 26 icon/permission test run"
+        required: true
+        type: string
+      android16_run:
+        description: "Successful API 36 icon/permission test run"
+        required: true
+        type: string
+      performance_run:
+        description: "Successful low-RAM performance test run"
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: dedsec-launcher-3314-release
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Require successful versioned build and emulator runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_ID: ${{ inputs.build_run }}
+          ANDROID8_ID: ${{ inputs.android8_run }}
+          ANDROID16_ID: ${{ inputs.android16_run }}
+          PERFORMANCE_ID: ${{ inputs.performance_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for id in "$BUILD_ID" "$ANDROID8_ID" "$ANDROID16_ID" "$PERFORMANCE_ID"; do
+            [[ "$id" =~ ^[0-9]+$ ]] || exit 1
+            verdict="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .conclusion)"
+            [[ "$verdict" == success ]] || { echo "::error::QA run $id did not pass"; exit 1; }
+          done
+      - name: Download exact signed launcher artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dedsec-android-main-debug
+          path: ${{ runner.temp }}/build-apks
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: Stage, verify and checksum APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/build-apks"
+          out="$RUNNER_TEMP/launcher-3314-release"
+          mkdir -p "$out"
+          (cd "$src" && sha256sum -c SHA256SUMS.txt)
+          python3 .github/scripts/verify-original-launcher-icon.py "$src/AndroidAppLauncher-debug.apk"
+          cp "$src/AndroidAppLauncher-debug.apk" "$out/DedSec-Launcher-3.3.14-Universal-debug.apk"
+          cp "$src/AndroidAppLauncher-arm64-v8a-debug.apk" "$out/DedSec-Launcher-3.3.14-ARM64-debug.apk"
+          cp "$src/AndroidAppLauncher-armeabi-v7a-debug.apk" "$out/DedSec-Launcher-3.3.14-ARM32-debug.apk"
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          "$manager" --sdk_root="$ANDROID_HOME" 'build-tools;36.0.0' >/dev/null
+          for apk in "$out"/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+            badge="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk")"
+            grep -F "versionName='3.3.14'" <<< "$badge" >/dev/null
+            grep -F "sdkVersion:'26'" <<< "$badge" >/dev/null
+          done
+          (cd "$out" && sha256sum ./*.apk > SHA256SUMS.txt)
+          cat > "$out/README-TEST.txt" <<'NOTES'
+          DedSec Launcher 3.3.14 — private TEST preview / Android 8+
+          Universal, ARM64 and ARM32 variants: install only one.
+          App icon: EXACT artwork composition supplied by the user (grim reaper).
+          No generated AI art or caterpillar. Android-only icon downsampling,
+          SHA-256 source verification and adaptive safe-area inset.
+          User-reported blank icons: external apps preserve their recognizable
+          original logos inside a matching themed frame, with unique name badge.
+          14 built-in DedSec modules use 14 separate vector IDs.
+          Settings: compact gear, Nova-inspired categorized menu, new adjustable
+          home side padding; clock/drawer controls can be removed.
+          Permissions: opt-in first-run upgrade guide, device-controlled grants.
+          Sideloaded Accessibility remains restricted by Android until the
+          user manually approves it. No silent access or privileged bypass.
+          Performance: no active icon-mask bitmap quantization on UI draw thread.
+          Full Nova feature parity, every third-party icon pack, every OEM and
+          on-device sustained FPS are not certified.
+          Debug APK: back up your layout before replacing an older installation.
+          Download requires GitHub access to the private Android-Apps repository.
+
+          ΕΛ — Δοκιμαστική έκδοση, όχι παραγωγή: κάμπια DedSec, εικονίδια
+          εφαρμογών με ξεχωριστή ταυτότητα χωρίς κενά μωβ τετράγωνα,
+          μικρό γρανάζι ρυθμίσεων, προαιρετικός οδηγός δικαιωμάτων και
+          βελτιώσεις απόδοσης. Οι άδειες Προσβασιμότητας απαιτούν έγκριση Android.
+          Τα αυτόνομα APK διατηρούν την ανεξάρτητη προηγούμενη έκδοσή τους.
+          NOTES
+      - name: Attach APKs to authorized private prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="dedsec-launcher-v3.3.14-test"
+          gh release view "$tag" >/dev/null || {
+            echo "::error::Private TEST prerelease not yet created by owner"
+            exit 1
+          }
+          out="$RUNNER_TEMP/launcher-3314-release"
+          gh release upload "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" "$out/README-TEST.txt"
+          test "$(gh release view "$tag" --json assets --jq '.assets | length')" -eq 5
