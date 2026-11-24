@@ -181,6 +181,47 @@ public final class LauncherPermissionsActivity extends Activity {
         try{startActivity(app);}
         catch(Exception problem){openSetting(Settings.ACTION_APPLICATION_SETTINGS);}
     }
+    /**
+     * Android 13+ deliberately blocks special Notification Listener and
+     * Accessibility access for certain locally-installed APKs. No public
+     * permission request can override this system restriction.
+     */
+    private void notificationRestrictedGuide(){
+        new AlertDialog.Builder(this)
+            .setTitle(t("Notification access — Android restricted settings",
+                "Πρόσβαση ειδοποιήσεων — περιορισμένες ρυθμίσεις Android"))
+            .setMessage(t(
+                "If Android shows 'App was denied access', the normal notification "
+                +"permission is not enough. For a locally installed TEST APK, "
+                +"Android may require an additional manual approval. Only if you "
+                +"trust the APK and want notification dots:\n\n"
+                +"1. Open DedSec Launcher App info.\n"
+                +"2. On supported phones tap the top-right \\u22ee menu, then "
+                +"'Allow restricted settings' and confirm on the phone.\n"
+                +"3. Return here and open Notification access.\n"
+                +"4. Select DedSec Launcher and enable access yourself.\n\n"
+                +"Notification access can expose notification content. "
+                +"It is optional; the Launcher works without it. "
+                +"Some manufacturers omit the restricted-settings option.",
+                "Αν το Android γράφει «App was denied access», δεν αρκεί η "
+                +"συνηθισμένη άδεια ειδοποιήσεων. Σε APK εγκατεστημένο εκτός "
+                +"καταστήματος ίσως απαιτείται πρόσθετη χειροκίνητη έγκριση. "
+                +"Μόνο αν εμπιστεύεσαι το APK και θέλεις ενδείξεις ειδοποιήσεων:\n\n"
+                +"1. Άνοιξε Πληροφορίες εφαρμογής DedSec Launcher.\n"
+                +"2. Σε συμβατές συσκευές, μενού \\u22ee > «Να επιτρέπονται "
+                +"περιορισμένες ρυθμίσεις» και επιβεβαίωση.\n"
+                +"3. Επέστρεψε και άνοιξε Πρόσβαση στις ειδοποιήσεις.\n"
+                +"4. Επίλεξε DedSec Launcher και ενεργοποίησε εσύ την πρόσβαση.\n\n"
+                +"Η πρόσβαση μπορεί να εμφανίζει περιεχόμενο ειδοποιήσεων. "
+                +"Είναι προαιρετική και ο Launcher λειτουργεί χωρίς αυτή. "
+                +"Σε ορισμένες συσκευές η επιλογή δεν υπάρχει."))
+            .setPositiveButton(t("DedSec app info — step 1",
+                "Πληροφορίες DedSec — βήμα 1"),(d,w)->appInfo())
+            .setNeutralButton(t("Notification access — step 3",
+                "Πρόσβαση ειδοποιήσεων — βήμα 3"),
+                (d,w)->openSetting(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
     private void restrictedGuide(){
         new AlertDialog.Builder(this)
             .setTitle(t("Android restricted Accessibility settings",
@@ -234,11 +275,15 @@ public final class LauncherPermissionsActivity extends Activity {
               "Το DedSec ανοίγει με το κουμπί Αρχικής."),
             homeActive(),t("Choose default Home","Επιλογή προεπιλεγμένης"),
             ()->openSetting(Settings.ACTION_HOME_SETTINGS));
-        addCard(t("Notification badges","Ενδείξεις ειδοποιήσεων"),
-            t("Optional listener to count notifications; Android approves this special access.",
-              "Προαιρετική πρόσβαση μέτρησης ειδοποιήσεων, με έγκριση του Android."),
-            notificationAccess(),t("Notification access settings","Ρυθμίσεις πρόσβασης"),
-            ()->openSetting(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        addCard(t("Notification badges (restricted on some APKs)",
+                     "Ενδείξεις ειδοποιήσεων (πιθανός περιορισμός Android)"),
+            t("If Android denies access, use the manual App info guide first. "
+                +"Optional: the home screen still works without notification access.",
+              "Αν το Android αρνηθεί την πρόσβαση, ακολούθησε πρώτα τον "
+                +"οδηγό Πληροφοριών εφαρμογής. Η αρχική λειτουργεί και χωρίς αυτή."),
+            notificationAccess(),t("Instructions / notification settings",
+                "Οδηγίες / ρυθμίσεις ειδοποιήσεων"),
+            this::notificationRestrictedGuide);
         if(Build.VERSION.SDK_INT>=33)
             addCard(t("App notifications","Ειδοποιήσεις εφαρμογής"),
                 t("For reminders, background job status and supported integrated tools.",
