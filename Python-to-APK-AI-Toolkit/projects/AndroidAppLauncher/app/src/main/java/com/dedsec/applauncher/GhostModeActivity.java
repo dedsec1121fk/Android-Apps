@@ -79,13 +79,39 @@ public final class GhostModeActivity extends Activity {
             waitingForAccessibility=true;
             new AlertDialog.Builder(this)
                 .setTitle(R.string.ghost_accessibility_label)
-                .setMessage(R.string.ghost_assist_request)
-                .setPositiveButton(R.string.ghost_assist_enable,(dialog,which)->{
+                .setMessage(t(
+                    "Accessibility is optional. Android may show 'App was denied "
+                    +"access' for locally installed APKs. If you trust DedSec "
+                    +"Launcher and want Ghost-Mode's assistive controls, first "
+                    +"open DedSec Launcher App info > ⋮ > Allow restricted "
+                    +"settings (if available), then return to Accessibility "
+                    +"and enable Ghost-Mode yourself. This access can observe "
+                    +"the screen and act on other apps. Android cannot be bypassed.",
+                    "Η Προσβασιμότητα είναι προαιρετική. Σε APK εκτός καταστήματος "
+                    +"το Android μπορεί να εμφανίσει «App was denied access». "
+                    +"Μόνο αν εμπιστεύεσαι τον DedSec Launcher και χρειάζεσαι "
+                    +"τη λειτουργία: Πληροφορίες εφαρμογής DedSec Launcher > "
+                    +"⋮ > «Να επιτρέπονται περιορισμένες ρυθμίσεις» (αν υπάρχει). "
+                    +"Έπειτα ενεργοποίησε εσύ το Ghost-Mode στην Προσβασιμότητα. "
+                    +"Η πρόσβαση μπορεί να παρατηρεί την οθόνη και να χειρίζεται "
+                    +"άλλες εφαρμογές. Δεν γίνεται παράκαμψη των ελέγχων Android."))
+                .setPositiveButton(t("Open Launcher app info",
+                    "Πληροφορίες Launcher"),(dialog,which)->{
+                    try{
+                        Intent info=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:"+getPackageName()));
+                        startActivity(info);
+                    }catch(Exception error){
+                        Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();
+                        waitingForAccessibility=false;
+                    }
+                })
+                .setNeutralButton(t("Open Accessibility",
+                    "Άνοιγμα Προσβασιμότητας"),(dialog,which)->{
                     try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
                     catch(Exception error){
                         Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();
                         waitingForAccessibility=false;
-                        next();
                     }
                 })
                 .setNegativeButton(t("Continue manually","Χειροκίνητη συνέχεια"),(dialog,which)->{
