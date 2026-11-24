@@ -75,7 +75,7 @@ assert "@drawable/ic_dedsec_uploaded" in foreground
 assert "@drawable/ic_caterpillar" not in launcher+legacy+foreground
 assert "materializeOriginalLauncherIcon" in build
 assert "originalIconOutput.bytes = binary" in build
-assert "versionName \"3.3.14\"" in build
+assert "versionName \"3.3.15\"" in build
 print("[PASS] original uploaded icon checksum and Android icon wiring; "
       "14 distinct DedSec glyphs; external artwork; icon frame performance; "
       "compact settings gear; explicit permission onboarding")
