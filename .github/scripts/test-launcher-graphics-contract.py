@@ -75,7 +75,10 @@ assert "@drawable/ic_dedsec_uploaded" in foreground
 assert "@drawable/ic_caterpillar" not in launcher+legacy+foreground
 assert "materializeOriginalLauncherIcon" in build
 assert "originalIconOutput.bytes = binary" in build
-assert "versionName \"3.3.16\"" in build
+version=re.search(r'versionName\s+"(\d+)\.(\d+)\.(\d+)"',build)
+assert version and tuple(map(int,version.groups())) >= (3,3,17), "Launcher version must be 3.3.17 or newer"
+code=re.search(r"versionCode\s+(\d+)",build)
+assert code and int(code.group(1)) >= 37, "Launcher versionCode must be at least 37"
 print("[PASS] original uploaded icon checksum and Android icon wiring; "
       "14 distinct DedSec glyphs; external artwork; icon frame performance; "
       "compact settings gear; explicit permission onboarding")
