@@ -21,6 +21,10 @@ final class FKIntentSmoke {
     }
     public static void main(String[] args){
         expect("time","time","");
+        expect("Hi FK!","hello","");
+        expect("γεια FK","hello","");
+        expect("hi FK what time is it","time","");
+        if(!FKLocalIntents.isWakePhrase("Hey F K") || FKLocalIntents.isWakePhrase("I said hi FK yesterday"))throw new AssertionError("wake matching");
         expect("hey FK what time is it","time","");
         expect("τι ώρα είναι","time","");
         expect("What day is today?","date","");

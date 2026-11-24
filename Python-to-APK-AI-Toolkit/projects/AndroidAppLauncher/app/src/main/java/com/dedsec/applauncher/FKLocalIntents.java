@@ -44,9 +44,15 @@ final class FKLocalIntents {
         return null;
     }
 
+    static boolean isWakePhrase(String raw){
+        String v=normalize(raw).replaceAll("[\\p{P}\\p{S}]+"," ").trim().replaceAll("\\s+"," ");
+        return v.matches("(hi|hey|hello|γεια|γεια σου) (fk|f k|ef kay|εφ κει|εφ κεϊ|εφ κειι)");
+    }
+
     static Match parse(String raw){
         String v=normalize(raw);
-        if(v.startsWith("hey fk ")||v.startsWith("ok fk ")){
+        if(isWakePhrase(v))return new Match("hello","");
+        if(v.startsWith("hey fk ")||v.startsWith("ok fk ")||v.startsWith("hi fk ")||v.startsWith("γεια fk ")){
             v=v.substring(v.indexOf(' ',v.indexOf(' ')+1)+1).trim();
         }else if(v.startsWith("fk ")){
             v=v.substring(3).trim();

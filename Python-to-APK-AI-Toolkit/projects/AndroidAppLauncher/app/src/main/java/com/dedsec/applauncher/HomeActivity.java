@@ -83,6 +83,10 @@ public final class HomeActivity extends Activity {
     private TextView pageStatus;
     private final LinkedHashSet<String> pinned=new LinkedHashSet<>();
     private SharedPreferences config;
+    private FKWakeSession fkWake;
+    private Button fkWakeButton;
+    private String fkWakeLanguage="en-US";
+    private static final int FK_WAKE_MIC=6419;
     private GridView homeGrid;
     private BaseAdapter gridAdapter;
     private EditText search;
@@ -170,6 +174,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         config=getSharedPreferences(PREF, MODE_PRIVATE);
+        fkWake=new FKWakeSession(this,this::refreshFkWakeButton);
         columns=clamp(config.getInt("columns",4),3,7);
         rows=clamp(config.getInt("rows",5),3,8);
         labelSize=clamp(config.getInt("text",12),10,20);
@@ -390,6 +395,11 @@ public final class HomeActivity extends Activity {
         LinearLayout.LayoutParams opt=new LinearLayout.LayoutParams(dp(54),dp(48));
         opt.leftMargin=dp(5);
         quick.addView(options,opt);
+        fkWakeButton=button("FK");
+        fkWakeButton.setTextSize(13);
+        fkWakeButton.setOnClickListener(v->configureFkWake());
+        quick.addView(fkWakeButton,new LinearLayout.LayoutParams(dp(64),dp(48)));
+        refreshFkWakeButton();
         options.setTooltipText(getString(R.string.launcher_settings));
         root.addView(quick);
         // Settings must stay a single reachable gear even when home shortcuts
@@ -2980,7 +2990,51 @@ public final class HomeActivity extends Activity {
             defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
         if(config!=null && !firstLoad)refreshApps();
     }
+    private void refreshFkWakeButton(){
+        if(fkWakeButton==null)return;
+        boolean on=fkWake!=null && fkWake.active();
+        fkWakeButton.setText(on?"FK ●":"FK");
+        fkWakeButton.setContentDescription(on?
+            (greek()?"Διακοπή ακρόασης FK":"Stop FK listening"):
+            (greek()?"Ενεργοποίηση φωνής FK":"Enable FK wake phrase"));
+    }
+    private void configureFkWake(){
+        if(fkWake.active()){fkWake.stop();return;}
+        if(!FKWakeSession.available(this)){
+            new AlertDialog.Builder(this)
+                .setMessage(greek()?"Η τοπική ενεργοποίηση απαιτεί Android 12+ και συμβατή αναγνώριση στη συσκευή.":"Wake phrases require Android 12+ and a compatible on-device recognizer.")
+                .setPositiveButton(greek()?"Άνοιγμα FK":"Open FK",(d,w)->startActivity(new Intent(this,FKAssistantActivity.class)))
+                .setNegativeButton(android.R.string.cancel,null).show();return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(greek()?"Φωνητική ενεργοποίηση FK":"FK wake phrase")
+            .setMessage(greek()?"Το μικρόφωνο ακούει τοπικά έως 3 λεπτά όσο βλέπεις την αρχική οθόνη. Δεν αποθηκεύεται ή αποστέλλεται ήχος. Πάτησε FK για διακοπή.":"The microphone listens locally for up to 3 minutes while the home screen is visible. No audio is saved or uploaded. Tap FK again to stop.")
+            .setPositiveButton("Hi FK",(d,w)->enableFkWake("en-US"))
+            .setNeutralButton("Γεια FK",(d,w)->enableFkWake("el-GR"))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void enableFkWake(String language){
+        fkWakeLanguage=language;
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+            !=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},FK_WAKE_MIC);return;
+        }
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
+            if(hasWindowFocus() && !isFinishing())fkWake.start(fkWakeLanguage);
+        },350);
+    }
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(requestCode,permissions,grants);
+        if(requestCode==FK_WAKE_MIC && grants.length>0 &&
+            grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)
+            enableFkWake(fkWakeLanguage);
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(!hasFocus && fkWake!=null && fkWake.active())fkWake.stop();
+    }
     @Override protected void onPause(){
+        if(fkWake!=null)fkWake.stop();
         if(dotReceiverRegistered){
             unregisterReceiver(dotReceiver);
             dotReceiverRegistered=false;

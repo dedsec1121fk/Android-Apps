@@ -57,6 +57,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     private Button configureAI;
     private boolean greek;
     private boolean listening;
+    private String wakeLanguage;
     private boolean recognitionConsent=false;
 
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -184,17 +185,26 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             "Ρυθμίσεις μεταφοράς λογαριασμών / συσκευής"),this::openSystemBackup);
         privacy=text(t("Microphone permission is requested only when you tap to speak. "
            +"On-device speech recognition is preferred; if unavailable, the system recognizer "
-           +"may send speech to its provider. No hotword, background recording or automatic uploads. "
+           +"may send speech to its provider. Optional local wake sessions are available from the home screen; no background recording or automatic uploads. "
            +"FK can open apps and system confirmation screens but cannot silently change protected settings.",
            "Ζητείται πρόσβαση μικροφώνου μόνο όταν πατήσεις για ομιλία. "
            +"Προτιμάται η αναγνώριση στη συσκευή· διαφορετικά η υπηρεσία του Android "
-           +"ενδέχεται να στείλει ήχο στον πάροχό της. Χωρίς συνεχή ακρόαση, "
+           +"ενδέχεται να στείλει ήχο στον πάροχό της. Προαιρετική τοπική ενεργοποίηση από την αρχική οθόνη, χωρίς "
            +"καταγραφή στο παρασκήνιο ή αυτόματη αποστολή δεδομένων."),12);
         root.addView(privacy);
         if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU){
             // No permission is requested at startup.
         }
         speech=new TextToSpeech(this,this);
+        if(getIntent().getBooleanExtra("fk_wake_voice",false)){
+            getIntent().removeExtra("fk_wake_voice");
+            wakeLanguage=getIntent().getStringExtra("fk_wake_language");
+            if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
+                answer.setText(t("Wake phrase detected. Listening for your command...","Ενεργοποίηση FK. Ακούω την εντολή σου..."));
+                root.postDelayed(()->{if(!isFinishing() && hasWindowFocus())startListening(true);},650);
+            }
+        }
     }
     @Override public void onInit(int status){
         if(status==TextToSpeech.SUCCESS && speech!=null){
@@ -394,7 +404,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             request.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             request.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
-                greek?"el-GR":Locale.getDefault().toLanguageTag());
+                wakeLanguage!=null?wakeLanguage:(greek?"el-GR":Locale.getDefault().toLanguageTag()));
+            wakeLanguage=null;
             request.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
             listening=true;recognizer.startListening(request);
         }catch(Exception error){
@@ -647,6 +658,11 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             "Το FK υποστηρίζει εκκίνηση εφαρμογών, ώρα, ημερομηνία, μπαταρία, "
             +"κάμερα, Wi-Fi, ρυθμίσεις, μεταφορά, ξυπνητήρι, χρονόμετρο, κλήσεις "
             +"μέσω τηλεφωνητή, αναζήτηση και πλοήγηση. Δεν εκτελείται κρυφή υπηρεσία AI."));
+    }
+    @Override protected void onPause(){
+        if(recognizer!=null){recognizer.cancel();recognizer.destroy();recognizer=null;}
+        listening=false;
+        super.onPause();
     }
     @Override protected void onDestroy(){
         if(recognizer!=null){recognizer.cancel();recognizer.destroy();recognizer=null;}
