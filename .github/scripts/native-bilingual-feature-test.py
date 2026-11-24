@@ -1186,7 +1186,12 @@ def main():
             assert_visible("Refresh",timeout=15)
             screenshot("phone-specs-standalone")
             print("[EVIDENCE] Standalone no-Python Phone Specs started on emulator",flush=True)
-        case("Phone Specs: independent small APK installs and runs",standalone_phone_specs)
+        # The focused Launcher build deliberately contains only Launcher APKs.
+        # A missing independently distributed Phone Specs APK is not a bug in
+        # the built-in Launcher module; report SKIP instead of false PASS/FAIL.
+        case("Phone Specs: independent small APK installs and runs",
+             standalone_phone_specs,
+             optional=not Path("/tmp/dedsec-native-apks/PhoneSpecs-debug.apk").is_file())
     elif scope == "offline":
         def launch_builtin(label):
             # Isolate large first-run archives; the Android 8 HOME page may
