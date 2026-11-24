@@ -85,7 +85,7 @@ if (file("generated-embedded/dependencies.gradle").exists()) {
 // The checksum is compared against the local original-derived raster.
 def originalIconOutput = file("$buildDir/generated/original-icon/res/drawable-nodpi/ic_dedsec_uploaded.webp")
 def originalIconChunks = (0..4).collect { index ->
-    file("launcher-art/original-upload.part" + String.format("%02d", index))
+    file("../launcher-art/original-upload.part" + String.format("%02d", index))
 }
 tasks.register("materializeOriginalLauncherIcon") {
     inputs.files(originalIconChunks)
