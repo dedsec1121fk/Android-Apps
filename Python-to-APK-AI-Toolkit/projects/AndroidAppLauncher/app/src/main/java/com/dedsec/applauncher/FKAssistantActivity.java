@@ -83,7 +83,15 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         ScrollView scroll=new ScrollView(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18),dp(14),dp(18),dp(32));root.setBackgroundColor(0xFF100A1D);
-        scroll.addView(root);setContentView(scroll);
+        // The command editor must never steal initial focus: otherwise the
+        // soft keyboard covers FK's voice, AI and permissions controls on
+        // compact Android 8 phones.
+        root.setFocusableInTouchMode(true);
+        root.requestFocus();
+        scroll.addView(root);
+        setContentView(scroll);
+        getWindow().setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         root.addView(text("FK · "+t("Personal Assistant","Προσωπικός βοηθός"),26));
         root.addView(text(t("Speak or type a command. FK does not listen in the background.",
             "Μίλησε ή πληκτρολόγησε εντολή. Το FK δεν ακούει στο παρασκήνιο."),14));
