@@ -118,7 +118,6 @@ public final class GhostModeActivity extends Activity {
                     waitingForAccessibility=false;
                     next();
                 })
-                .setNeutralButton(android.R.string.cancel,(dialog,which)->waitingForAccessibility=false)
                 .show();
             return;
         }
