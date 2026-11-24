@@ -230,9 +230,9 @@ public final class HomeActivity extends Activity {
         // bilingual permission dashboard automatically. Android grants nothing
         // until the owner explicitly taps an individual permission action.
         // Sensitive SMS/Accessibility controls remain optional and protected.
-        if(saved==null && !config.getBoolean("permission_dashboard_3_3_13_seen",false) &&
+        if(saved==null && !config.getBoolean("permission_dashboard_3_3_16_seen",false) &&
                 (getIntent()==null || !getIntent().hasExtra("fk_open_embedded"))){
-            config.edit().putBoolean("permission_dashboard_3_3_13_seen",true)
+            config.edit().putBoolean("permission_dashboard_3_3_16_seen",true)
                 .putBoolean("permissions_intro_seen",true).apply();
             getWindow().getDecorView().postDelayed(()->{
                 if(!isFinishing() && !isDestroyed())
