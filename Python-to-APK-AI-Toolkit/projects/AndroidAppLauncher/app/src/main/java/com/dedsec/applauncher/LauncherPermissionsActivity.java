@@ -4,6 +4,8 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.role.RoleManager;
+import android.app.NotificationManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -47,10 +49,19 @@ public final class LauncherPermissionsActivity extends Activity {
             checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED;
     }
     private boolean notificationAccess(){
-        try {
+        try{
+            if(Build.VERSION.SDK_INT>=27){
+                NotificationManager notifications=(NotificationManager)
+                    getSystemService(NOTIFICATION_SERVICE);
+                if(notifications!=null){
+                    return notifications.isNotificationListenerAccessGranted(
+                        new ComponentName(this,LauncherNotificationDots.class));
+                }
+            }
             String listeners=Settings.Secure.getString(getContentResolver(),
                 "enabled_notification_listeners");
-            return listeners!=null && listeners.contains(getPackageName());
+            return listeners!=null &&
+                listeners.contains(getPackageName()+"/");
         }catch(Exception error){return false;}
     }
     private boolean homeActive(){
@@ -265,6 +276,42 @@ public final class LauncherPermissionsActivity extends Activity {
             13,0xFFE2D5EF);
         intro.setPadding(0,dp(8),0,dp(16));
         body.addView(intro);
+        // Sideloaded Android 13+ installs cannot directly enable
+        // Notification Listener or Accessibility. Put the *manual*
+        // app-information step before either sensitive setting, and let users
+        // explicitly opt out. Do not show a false permission-granted status.
+        if(Build.VERSION.SDK_INT>=33 &&
+            (!notificationAccess() || !GhostAssistService.isConnected())){
+            TextView restriction=text(t(
+                "Android 13+ restricted settings: notification access and " +
+                "Ghost-Mode Accessibility may show \"App was denied access\". " +
+                "These are optional. If you trust this APK and need either " +
+                "feature, review Android App info → ⋮ → Allow restricted " +
+                "settings (when available), then approve the individual " +
+                "service in Android Settings. The app cannot enable it for you.",
+                "Περιορισμένες ρυθμίσεις Android 13+: η πρόσβαση ειδοποιήσεων " +
+                "και η Προσβασιμότητα Ghost-Mode μπορεί να εμφανίζουν " +
+                "«App was denied access». Είναι προαιρετικές. Μόνο αν " +
+                "εμπιστεύεσαι το APK και χρειάζεσαι τη λειτουργία, άνοιξε " +
+                "Πληροφορίες εφαρμογής → ⋮ → Να επιτρέπονται περιορισμένες " +
+                "ρυθμίσεις (όπου υπάρχει) και μετά επίλεξε την αντίστοιχη " +
+                "υπηρεσία στο Android. Η εφαρμογή δεν μπορεί να τις εγκρίνει.",
+                ),13,0xFFFFDCB3);
+            restriction.setPadding(dp(12),dp(12),dp(12),dp(12));
+            GradientDrawable restrictedBackground=new GradientDrawable();
+            restrictedBackground.setColor(0xFF30223E);
+            restrictedBackground.setCornerRadius(dp(12));
+            restriction.setBackground(restrictedBackground);
+            body.addView(restriction);
+            Button appDetails=action(t("Open Android App info — review first",
+                "Πληροφορίες εφαρμογής Android — έλεγχος πρώτα"),
+                this::appInfo);
+            LinearLayout.LayoutParams detailsParams=
+                new LinearLayout.LayoutParams(-1,dp(50));
+            detailsParams.topMargin=dp(7);
+            detailsParams.bottomMargin=dp(16);
+            body.addView(appDetails,detailsParams);
+        }
         Button common=action(t("Review / request common permissions",
             "Έλεγχος / αίτημα βασικών δικαιωμάτων"),this::requestCommon);
         LinearLayout.LayoutParams commonParams=new LinearLayout.LayoutParams(-1,dp(52));
@@ -281,9 +328,15 @@ public final class LauncherPermissionsActivity extends Activity {
                 +"Optional: the home screen still works without notification access.",
               "Αν το Android αρνηθεί την πρόσβαση, ακολούθησε πρώτα τον "
                 +"οδηγό Πληροφοριών εφαρμογής. Η αρχική λειτουργεί και χωρίς αυτή."),
-            notificationAccess(),t("Instructions / notification settings",
-                "Οδηγίες / ρυθμίσεις ειδοποιήσεων"),
-            this::notificationRestrictedGuide);
+            notificationAccess(),t("Review safety steps / open settings",
+                "Έλεγχος ασφάλειας / άνοιγμα ρυθμίσεων"),
+            ()->{
+                if(notificationAccess()){
+                    Toast.makeText(this,t("Notification listener is already enabled",
+                        "Η πρόσβαση ειδοποιήσεων είναι ήδη ενεργή"),
+                        Toast.LENGTH_SHORT).show();
+                }else notificationRestrictedGuide();
+            });
         if(Build.VERSION.SDK_INT>=33)
             addCard(t("App notifications","Ειδοποιήσεις εφαρμογής"),
                 t("For reminders, background job status and supported integrated tools.",
@@ -341,8 +394,15 @@ public final class LauncherPermissionsActivity extends Activity {
                 "Δεν δίνεται αυτόματα. Στα APK εκτός καταστήματος το Android "
                 +"μπορεί να την περιορίζει και απαιτείται χειροκίνητη έγκριση."),
             GhostAssistService.isConnected(),
-            t("Read steps / open settings","Οδηγίες / άνοιγμα ρυθμίσεων"),
-            this::restrictedGuide);
+            t("Review safety steps / open settings",
+                "Έλεγχος ασφάλειας / άνοιγμα ρυθμίσεων"),
+            ()->{
+                if(GhostAssistService.isConnected()){
+                    Toast.makeText(this,t("Ghost-Mode Accessibility is enabled",
+                        "Η Προσβασιμότητα Ghost-Mode είναι ενεργή"),
+                        Toast.LENGTH_SHORT).show();
+                }else restrictedGuide();
+            });
         if(Build.VERSION.SDK_INT>=26){
             addCard(t("Installing verified APK updates","Εγκατάσταση ελεγμένων ενημερώσεων APK"),
                 t("Only needed when you choose to install a downloaded update. "
