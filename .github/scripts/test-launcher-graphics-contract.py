@@ -49,11 +49,33 @@ assert "requestCommon()" in perms or "this::requestCommon" in perms
 assert "restrictedGuide()" in perms or "this::restrictedGuide" in perms
 assert "Settings.ACTION_APPLICATION_DETAILS_SETTINGS" in perms
 
-# The app icon must actually use our caterpillar vector on Android 8+.
+# Validate the source illustration encoded from the user's uploaded picture.
+# A new AI-generated image or vector surrogate would not match its source hash.
+import hashlib
+import base64
+project=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
+original_chunks=[
+    project/"launcher-art"/f"original-upload.part{part:02d}"
+    for part in range(5)
+]
+assert all(part.is_file() for part in original_chunks)
+encoded="".join(part.read_text(encoding="utf-8").strip()
+                for part in original_chunks)
+picture=base64.b64decode(encoded,validate=True)
+assert picture.startswith(b"RIFF") and picture[8:12]==b"WEBP"
+assert hashlib.sha256(picture).hexdigest()==(
+    "9f49c251dc9a43e856b5cc7c6525928bb023c8993d42b86991ef2de97027db2f")
 launcher=(ANDROID/"res/mipmap-anydpi-v26/ic_launcher.xml").read_text()
-foreground=(ANDROID/"res/drawable/ic_caterpillar_foreground.xml").read_text()
-assert "@drawable/ic_caterpillar_foreground" in launcher
-assert 'android:pathData=' in foreground
-assert len(re.findall(r'android:pathData=',foreground))>=9
-print("[PASS] 14 distinct DedSec glyphs; recognizable external icons; "
-      "no on-draw bitmap conversions; compact gear; opt-in permissions; caterpillar art")
+legacy=(ANDROID/"res/drawable/ic_launcher.xml").read_text()
+foreground=(ANDROID/"res/drawable/ic_uploaded_foreground.xml").read_text()
+build=(project/"app/build.gradle").read_text()
+assert "@drawable/ic_uploaded_foreground" in launcher
+assert "@drawable/ic_uploaded_foreground" in legacy
+assert "@drawable/ic_dedsec_uploaded" in foreground
+assert "@drawable/ic_caterpillar" not in launcher+legacy+foreground
+assert "materializeOriginalLauncherIcon" in build
+assert "originalIconOutput.bytes = binary" in build
+assert "versionName \"3.3.14\"" in build
+print("[PASS] original uploaded icon checksum and Android icon wiring; "
+      "14 distinct DedSec glyphs; external artwork; icon frame performance; "
+      "compact settings gear; explicit permission onboarding")
