@@ -1768,7 +1768,8 @@ def main():
             for _ in range(22):
                 root,xml=device_snapshot()
                 if any(pick(root,label) is not None for label in
-                       ("Recent","Recent files","Images","Videos","Browse","Files")):
+                       ("Recent","Recent files","Images","Videos","Browse","Files",
+                        "Downloads","Show roots","List view")):
                     break
                 time.sleep(.5)
             else:
