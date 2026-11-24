@@ -114,7 +114,10 @@ def main():
               str(entry["resources"])+" strings; missing permissions "+
               str(len(entry["missing_permissions"]))+"; component gaps "+
               str(entry["missing_components"]),flush=True)
-    report["caterpillar_app_icon"]=(LAUNCHER/"src/main/res/drawable/ic_caterpillar_foreground.xml").is_file()
+    report["user_original_launcher_icon"]=(
+        (LAUNCHER/"src/main/res/drawable/ic_uploaded_foreground.xml").is_file()
+        and all((LAUNCHER/"launcher-art"/f"original-upload.part{i:02d}").is_file()
+                for i in range(5)))
     report["phone_specs_embedded"]=(LAUNCHER/"src/main/java/com/dedsec/applauncher/PhoneSpecsActivity.java").is_file()
     report["issues"]=issues
     out=Path(sys.argv[1] if len(sys.argv)>1 else "android-parity-audit.json")
