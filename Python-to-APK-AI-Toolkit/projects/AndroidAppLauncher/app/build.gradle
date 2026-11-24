@@ -10,8 +10,8 @@ android {
         applicationId "com.dedsec.applauncher"
         minSdk 26
         targetSdk 36
-        versionCode 35
-        versionName "3.3.15"
+        versionCode 36
+        versionName "3.3.16"
         ndk {
             // Build universal by default; TEST distribution builds small phone-specific APKs.
             def targetAbis = (project.findProperty("dedsecAbis") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
