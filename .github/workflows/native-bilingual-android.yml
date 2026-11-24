@@ -96,6 +96,7 @@ jobs:
             app_apk="$launcher/app/build/outputs/apk/debug/app-debug.apk"
             test -s "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$app_apk"
+            python3 .github/scripts/verify-original-launcher-icon.py "$app_apk"
             python3 .github/scripts/verify-butsystem-native-abis.py APPS/ButSystem/ButSystem.apk "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'android.intent.category.HOME'
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'GhostAssistService'
