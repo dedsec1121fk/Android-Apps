@@ -955,41 +955,26 @@ def main():
             screenshot("launcher-layout-exported")
 
             show_settings()
-            # Modify the text-size slider through the normal settings UI,
-            # then recover the exact original value via the JSON backup.
-            for direction in (1,-1):
-                found=False
-                for attempt in range(23):
-                    root,_=device_snapshot()
-                    heading=pick(root,"Text size")
-                    if heading and node_bounds(heading):
-                        y=node_bounds(heading)[1]
-                        choices=[n for n in elements(root)
-                                 if n.attrib.get("class")=="android.widget.SeekBar"
-                                 and node_bounds(n)]
-                        if choices:
-                            nearest=min(choices,key=lambda n:abs(node_bounds(n)[1]-y))
-                            x,sy,bounds=node_bounds(nearest)
-                            if abs(sy-y)<135:
-                                # Select end of the actual label-size slider,
-                                # never a distant unrelated option.
-                                adb("shell","input","tap",str(bounds[2]-20),str(sy))
-                                time.sleep(0.8)
-                                found=True
-                                break
-                    a,b=(1060,540) if direction==1 else (540,1060)
-                    adb("shell","input","swipe","475",str(a),"475",str(b),"290")
-                    time.sleep(0.3)
-                if found:break
-            else:
-                raise TestFailure("Text size SeekBar not reachable in Home screen settings")
+            # Change the actual, user-visible removable home clock through
+            # Home screen settings. Unlike a SeekBar, a checked checkbox has
+            # reliable, semantic Accessibility bounds on Android 8 and 16.
+            # This verifies a REAL UI edit and JSON restoration rather than
+            # modifying SharedPreferences directly.
+            clock=find_with_scroll("Show clock and date",max_swipes=18)
+            if clock.attrib.get("class")!="android.widget.CheckBox":
+                raise TestFailure("Show clock is not an operable Android checkbox")
+            original_clock=bool(backup.get("show_clock",True))
+            x,y,_=node_bounds(clock)
+            adb("shell","input","tap",str(x),str(y))
+            time.sleep(.7)
             prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
                       "shared_prefs/launcher.xml",timeout=18)
-            target=re.search(r'<int name="text" value="(\d+)"',prefs)
-            if not target or int(target.group(1))==backup["text"]:
-                raise TestFailure("Text size did not change via real UI; prefs="+prefs[-600:])
-            print("[EVIDENCE] Text size changed: "+
-                  str(backup["text"])+" -> "+target.group(1),flush=True)
+            match=re.search(r'<boolean name="show_clock" value="(true|false)"',prefs)
+            if not match or (match.group(1)=="true")==original_clock:
+                raise TestFailure("Clock visibility did not change through UI; "
+                                  +"prefs="+prefs[-450:])
+            print("[EVIDENCE] Clock visibility changed through real settings: "
+                  +str(original_clock)+" -> "+match.group(1),flush=True)
 
             show_settings()
             find_setting_and_tap("Import layout backup (JSON)")
@@ -1010,11 +995,11 @@ def main():
             assert_visible("Choose favorites",timeout=18)
             restored=adb("shell","run-as",APP_LAUNCHER,"cat",
                          "shared_prefs/launcher.xml",timeout=18)
-            actual=re.search(r'<int name="text" value="(\d+)"',restored)
-            if not actual or int(actual.group(1))!=backup["text"]:
-                raise TestFailure("Imported JSON did not restore original text size")
-            print("[EVIDENCE] SAF round-trip successfully restored text size "+
-                  str(backup["text"]),flush=True)
+            actual=re.search(r'<boolean name="show_clock" value="(true|false)"',restored)
+            if not actual or (actual.group(1)=="true")!=original_clock:
+                raise TestFailure("Imported JSON did not restore clock visibility")
+            print("[EVIDENCE] SAF round-trip restored original clock visibility "+
+                  str(original_clock),flush=True)
             screenshot("launcher-layout-imported")
         case("Launcher: actual Android SAF backup/export, change UI settings, import restores",
              layout_roundtrip)
