@@ -295,7 +295,7 @@ public final class LauncherPermissionsActivity extends Activity {
                 "εμπιστεύεσαι το APK και χρειάζεσαι τη λειτουργία, άνοιξε " +
                 "Πληροφορίες εφαρμογής → ⋮ → Να επιτρέπονται περιορισμένες " +
                 "ρυθμίσεις (όπου υπάρχει) και μετά επίλεξε την αντίστοιχη " +
-                "υπηρεσία στο Android. Η εφαρμογή δεν μπορεί να τις εγκρίνει.",
+                "υπηρεσία στο Android. Η εφαρμογή δεν μπορεί να τις εγκρίνει."
                 ),13,0xFFFFDCB3);
             restriction.setPadding(dp(12),dp(12),dp(12),dp(12));
             GradientDrawable restrictedBackground=new GradientDrawable();
