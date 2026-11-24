@@ -179,6 +179,24 @@ def tap_settings_shortcut(name: str):
     raise TestFailure("Settings category not reachable: " + target)
 
 
+
+def find_with_scroll(needle: str, max_swipes=18, exact=False):
+    """Locate a real visible Android control within a categorized scroll area.
+
+    UIAutomator exposes only what's in the viewport; old QA searched one frame
+    and reported 'feature missing' for settings moved to an off-screen card.
+    """
+    for direction in (1,-1):
+        for _ in range(max_swipes):
+            root,_=device_snapshot()
+            node=pick(root,needle,exact=exact)
+            if node is not None:
+                return node
+            a,b=(1090,515) if direction==1 else (515,1090)
+            adb("shell","input","swipe","485",str(a),"485",str(b),"310")
+            time.sleep(0.3)
+    raise TestFailure("Control not reachable by scrolling: "+needle)
+
 def long_tap(needle: str):
     e = assert_visible(needle)
     x, y, _ = node_bounds(e)
@@ -939,26 +957,32 @@ def main():
             show_settings()
             # Modify the text-size slider through the normal settings UI,
             # then recover the exact original value via the JSON backup.
-            for attempt in range(14):
-                root,_=device_snapshot()
-                heading=pick(root,"Text size")
-                if heading and node_bounds(heading):
-                    y=node_bounds(heading)[1]
-                    choices=[n for n in elements(root)
-                             if n.attrib.get("class")=="android.widget.SeekBar"
-                             and node_bounds(n)]
-                    if choices:
-                        nearest=min(choices,key=lambda n:abs(node_bounds(n)[1]-y))
-                        x,sy,bounds=node_bounds(nearest)
-                        # Slider end minus a small inset to stay inside bounds
-                        end_x=bounds[2]-20
-                        adb("shell","input","tap",str(end_x),str(sy))
-                        time.sleep(0.8)
-                        break
-                adb("shell","input","swipe","475","1110","475","730","290")
-                time.sleep(0.4)
+            for direction in (1,-1):
+                found=False
+                for attempt in range(23):
+                    root,_=device_snapshot()
+                    heading=pick(root,"Text size")
+                    if heading and node_bounds(heading):
+                        y=node_bounds(heading)[1]
+                        choices=[n for n in elements(root)
+                                 if n.attrib.get("class")=="android.widget.SeekBar"
+                                 and node_bounds(n)]
+                        if choices:
+                            nearest=min(choices,key=lambda n:abs(node_bounds(n)[1]-y))
+                            x,sy,bounds=node_bounds(nearest)
+                            if abs(sy-y)<135:
+                                # Select end of the actual label-size slider,
+                                # never a distant unrelated option.
+                                adb("shell","input","tap",str(bounds[2]-20),str(sy))
+                                time.sleep(0.8)
+                                found=True
+                                break
+                    a,b=(1060,540) if direction==1 else (540,1060)
+                    adb("shell","input","swipe","475",str(a),"475",str(b),"290")
+                    time.sleep(0.3)
+                if found:break
             else:
-                raise TestFailure("Text size SeekBar not found")
+                raise TestFailure("Text size SeekBar not reachable in Home screen settings")
             prefs=adb("shell","run-as",APP_LAUNCHER,"cat",
                       "shared_prefs/launcher.xml",timeout=18)
             target=re.search(r'<int name="text" value="(\d+)"',prefs)
@@ -1285,9 +1309,7 @@ def main():
             tap_settings_shortcut("Widgets")
             time.sleep(1.1)
             root,_=device_snapshot()
-            found=pick(root,"Place widgets on home workspace")
-            if found is None:
-                raise TestFailure("Widgets settings shortcut did not expose canvas toggle")
+            found=find_with_scroll("Place widgets on home workspace",max_swipes=16)
             x,y,_=node_bounds(found)
             adb("shell","input","tap",str(x),str(y))
             time.sleep(1.1)
@@ -1711,15 +1733,18 @@ def main():
             assert_visible("FK · Personal Assistant",timeout=24)
             assert_visible("Run typed command",timeout=18)
             assert_visible("Use conversational AI for questions",timeout=18)
-            assert_visible("Configure private AI key / privacy",timeout=18)
+            find_with_scroll("Configure private AI key / privacy",max_swipes=14)
+            find_with_scroll("Run typed command",max_swipes=14)
             edit_text("time")
             tap("Run typed command")
             assert_visible("Tap to speak",timeout=16)
             screenshot("fk-personal-assistant")
+            find_with_scroll("Configure private AI key / privacy",max_swipes=14)
             tap("Configure private AI key / privacy")
             assert_visible("FK AI settings",timeout=18)
             assert_visible("Save encrypted key",timeout=18)
             key("KEYCODE_BACK")
+            find_with_scroll("Tap to speak",max_swipes=14)
             # A microphone interaction must trigger an Android permission
             # decision; do not grant or silently record during test.
             adb("shell","pm","revoke",APP_LAUNCHER,
@@ -1935,8 +1960,9 @@ def main():
             tap("Launcher settings")
             # Accessibility-visible default-home controls demonstrate the real
             # system ROLE_HOME integration without relying on brittle flings.
-            assert_visible("Default home app",timeout=18)
-            assert_visible("Set as default launcher",timeout=18)
+            tap_settings_shortcut("System & language")
+            find_with_scroll("Default home app",max_swipes=14)
+            find_with_scroll("Set as default launcher",max_swipes=14)
             screenshot("home-customization")
             key("KEYCODE_BACK")
             tap("Open app drawer")
