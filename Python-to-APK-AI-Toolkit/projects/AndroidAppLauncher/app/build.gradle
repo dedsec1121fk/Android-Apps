@@ -107,8 +107,8 @@ tasks.register("materializeOriginalLauncherIcon") {
 // Ensure this exact user art is generated on every clean CI build and before
 // Android resource compilation, without checking generated binaries into git.
 tasks.configureEach { task ->
-    if ((task.name.startsWith("merge") && task.name.endsWith("Resources")) ||
-        (task.name.startsWith("package") && task.name.endsWith("Resources"))) {
+    if (task.name != "materializeOriginalLauncherIcon" &&
+        task.name.endsWith("Resources")) {
         task.dependsOn(tasks.named("materializeOriginalLauncherIcon"))
     }
 }
