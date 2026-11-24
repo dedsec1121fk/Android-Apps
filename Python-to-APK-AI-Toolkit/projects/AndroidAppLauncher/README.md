@@ -1,4 +1,18 @@
-# DedSec Launcher v3.3.13 — recognizable themed icons, caterpillar and smoother drawer (TEST)
+# DedSec Launcher v3.3.14 — original user-uploaded artwork icon (TEST)
+
+## v3.3.14 · 24 November 2026
+
+**EN — Launcher icon:** Uses the user's **original purple-robed grim reaper illustration** as supplied in the chat, not a regenerated or restyled graphic. The original artwork is only downsampled to Android icon resolution and inset into Android's adaptive-icon safe area to avoid hiding its edges when an OEM applies an icon mask. No added border, elements, or stylized remake; the earlier caterpillar is no longer referenced by the active icon resources. Original-derived WebP checksum is verified at build time. Android 13+ themed-icon monochrome recoloring is not explicitly requested, to retain original colors where supported.
+
+**ΕΛ — Εικονίδιο:** Χρησιμοποιείται αποκλειστικά η αρχική εικόνα του χρήστη με τον μωβ Χάρο, χωρίς παραγωγή νέου σχεδίου ή αλλαγή αισθητικής. Γίνεται μόνο προσαρμογή ανάλυσης για εικονίδιο Android και περιθώριο για την αυτόματη μάσκα συσκευής. Ελέγχεται το SHA-256 της εικόνας στο build.
+
+**Capabilities:** All existing 3.3.13 Launcher controls, 14 built-in tools, FK, Transfer, installed-app icons, original app icons/theme frames, notifications, home/dock/drawer personalization and first-run opt-in permissions are retained. Each OS permission still requires device-owner consent. This update is an icon replacement, not a new claim of Nova 1:1 feature parity or end-to-end validation of every OEM and integrated app. The source QA suite and Android 8/16 emulator acceptance tests must pass before any TEST release is promoted.
+
+**QA boundary:** The source image file is stored as five text-safe Base64 chunks because the connected GitHub source uploader accepts UTF-8 rather than binary. Gradle deterministically decodes the **same uploaded composition** at 192px WebP icon resolution, checks a fixed SHA-256, and injects it into Android resources before resource compilation. No external image download or runtime web request is used.
+
+---
+
+## Previous release: v3.3.13 — recognizable themed icons, caterpillar and smoother drawer (TEST)
 
 ## v3.3.13 · 23 November 2026
 
