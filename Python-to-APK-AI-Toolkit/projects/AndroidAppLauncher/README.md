@@ -1,4 +1,16 @@
-# DedSec Launcher v3.3.14 — original user-uploaded artwork icon (TEST)
+# DedSec Launcher v3.3.15 — original image and first-run FK controls (TEST)
+
+## v3.3.15 · 24 November 2026
+
+**EN:** Keeps the **same user-uploaded grim-reaper illustration** as v3.3.14, without a replacement graphic. Improves FK on compact Android devices by preventing the command text field from automatically opening the keyboard and obscuring voice or optional AI controls. The Android 8/16 acceptance script now navigates the actual settings categories, scrolls to controls, and verifies a real clock toggle is saved and restored through Android's SAF JSON backup/import. No permission is silently granted; existing source-integrated 14 modules and customization are retained.
+
+**ΕΛ:** Διατηρείται ακριβώς η αρχική εικόνα του Χάρου που έστειλε ο χρήστης, χωρίς νέα δημιουργία. Ο βοηθός FK δεν ανοίγει πλέον αυτόματα το πληκτρολόγιο που έκρυβε τα κουμπιά ομιλίας και AI. Οι έλεγχοι Android 8/16 χρησιμοποιούν τις πραγματικές κατηγορίες ρυθμίσεων, τα widgets και την εξαγωγή/εισαγωγή JSON ελέγχοντας ότι επανέρχεται η ορατότητα του ρολογιού.
+
+**Acceptance status:** This is a TEST source candidate. Build checks and device QA must pass before releasing new binaries. Live API conversation, privileged Ghost-Mode permissions, full account migration and every Nova feature/OEM remain separate limitations.
+
+---
+
+## Previous release: v3.3.14 — original user-uploaded artwork icon (TEST)
 
 ## v3.3.14 · 24 November 2026
 
