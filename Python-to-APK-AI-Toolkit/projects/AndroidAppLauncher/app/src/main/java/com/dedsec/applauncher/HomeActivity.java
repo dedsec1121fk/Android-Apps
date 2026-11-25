@@ -86,6 +86,8 @@ public final class HomeActivity extends Activity {
     private FKWakeSession fkWake;
     private Button fkWakeButton;
     private String fkWakeLanguage="en-US";
+    private boolean fkWakePending;
+    private boolean fkWakeResumed;
     private static final int FK_WAKE_MIC=6419;
     private GridView homeGrid;
     private BaseAdapter gridAdapter;
@@ -2970,6 +2972,8 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onResume(){
         super.onResume();
+        fkWakeResumed=true;
+        startPendingFkWake();
         LauncherUpdateManager.bootstrap(this);
         if(!updateReceiverRegistered){
             IntentFilter filter=new IntentFilter(LauncherUpdateManager.STATUS_ACTION);
@@ -3019,21 +3023,32 @@ public final class HomeActivity extends Activity {
             !=android.content.pm.PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},FK_WAKE_MIC);return;
         }
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
-            if(hasWindowFocus() && !isFinishing())fkWake.start(fkWakeLanguage);
-        },350);
+        fkWakePending=true;
+        startPendingFkWake();
+    }
+    private void startPendingFkWake(){
+        if(fkWakePending && fkWakeResumed && hasWindowFocus() && !isFinishing()){
+            fkWakePending=false;
+            fkWake.start(fkWakeLanguage);
+            if(!fkWake.active())Toast.makeText(this,greek()?"Δεν ξεκίνησε η τοπική ακρόαση.":"Local listening could not start.",Toast.LENGTH_SHORT).show();
+        }
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(requestCode,permissions,grants);
-        if(requestCode==FK_WAKE_MIC && grants.length>0 &&
-            grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)
-            enableFkWake(fkWakeLanguage);
+        if(requestCode==FK_WAKE_MIC){
+            if(grants.length>0 && grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)
+                enableFkWake(fkWakeLanguage);
+            else {fkWakePending=false;Toast.makeText(this,greek()?"Δεν δόθηκε άδεια μικροφώνου.":"Microphone permission denied.",Toast.LENGTH_SHORT).show();}
+        }
     }
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);
         if(!hasFocus && fkWake!=null && fkWake.active())fkWake.stop();
+        if(hasFocus)startPendingFkWake();
     }
     @Override protected void onPause(){
+        fkWakeResumed=false;
+        fkWakePending=false;
         if(fkWake!=null)fkWake.stop();
         if(dotReceiverRegistered){
             unregisterReceiver(dotReceiver);

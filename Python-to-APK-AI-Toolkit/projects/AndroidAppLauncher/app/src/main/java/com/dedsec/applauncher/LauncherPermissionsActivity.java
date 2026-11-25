@@ -277,6 +277,8 @@ public final class LauncherPermissionsActivity extends Activity {
             12,0xFFBBAACF);
         runtime.setPadding(0,dp(4),0,dp(4));
         body.addView(runtime);
+        Button skip=action(t("Done / return to Launcher","Τέλος / επιστροφή στον Launcher"),this::finish);
+        body.addView(skip,new LinearLayout.LayoutParams(-1,dp(48)));
         if(!is64 && Build.SUPPORTED_64_BIT_ABIS.length>0){
             TextView abiWarning=text(t("This is a 32-bit build on a 64-bit device. Install the arm64-v8a build on ARM64 phones (or x86_64 on compatible emulators).",
                 "Έχει εγκατασταθεί έκδοση 32-bit σε συσκευή 64-bit. Εγκατέστησε την έκδοση arm64-v8a για κινητά ARM64 (ή x86_64 για συμβατούς εξομοιωτές)."),13,0xFFFFDCB3);
@@ -343,8 +345,8 @@ public final class LauncherPermissionsActivity extends Activity {
                 +"Optional: the home screen still works without notification access.",
               "Αν το Android αρνηθεί την πρόσβαση, ακολούθησε πρώτα τον "
                 +"οδηγό Πληροφοριών εφαρμογής. Η αρχική λειτουργεί και χωρίς αυτή."),
-            notificationAccess(),t("Review safety steps / open settings",
-                "Έλεγχος ασφάλειας / άνοιγμα ρυθμίσεων"),
+            notificationAccess(),t("Notification access guide",
+                "Οδηγός πρόσβασης ειδοποιήσεων"),
             ()->{
                 if(notificationAccess()){
                     Toast.makeText(this,t("Notification listener is already enabled",
@@ -360,8 +362,8 @@ public final class LauncherPermissionsActivity extends Activity {
                 t("Ask notification permission","Αίτημα άδειας ειδοποιήσεων"),
                 ()->permission(NOTIFY,Manifest.permission.POST_NOTIFICATIONS));
         addCard(t("FK voice assistant","Φωνητικός βοηθός FK"),
-            t("Microphone access only when you tap FK's voice button.",
-              "Μικρόφωνο μόνο όταν πατήσεις τη φωνητική λειτουργία FK."),
+            t("Microphone for tap-to-speak or an explicitly enabled local wake session. FK stops listening when you leave the home screen.",
+              "Μικρόφωνο για ομιλία ή ενεργοποιημένη τοπική ακρόαση. Το FK σταματά όταν φύγεις από την αρχική οθόνη."),
             granted(Manifest.permission.RECORD_AUDIO),
             t("Ask microphone permission","Αίτημα άδειας μικροφώνου"),
             ()->permission(MIC,Manifest.permission.RECORD_AUDIO));
@@ -409,8 +411,8 @@ public final class LauncherPermissionsActivity extends Activity {
                 "Δεν δίνεται αυτόματα. Στα APK εκτός καταστήματος το Android "
                 +"μπορεί να την περιορίζει και απαιτείται χειροκίνητη έγκριση."),
             GhostAssistService.isConnected(),
-            t("Review safety steps / open settings",
-                "Έλεγχος ασφάλειας / άνοιγμα ρυθμίσεων"),
+            t("Ghost-Mode Accessibility guide",
+                "Οδηγός Προσβασιμότητας Ghost-Mode"),
             ()->{
                 if(GhostAssistService.isConnected()){
                     Toast.makeText(this,t("Ghost-Mode Accessibility is enabled",

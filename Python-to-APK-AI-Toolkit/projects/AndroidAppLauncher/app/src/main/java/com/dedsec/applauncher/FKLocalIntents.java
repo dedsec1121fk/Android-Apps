@@ -49,6 +49,18 @@ final class FKLocalIntents {
         return v.matches("(hi|hey|hello|γεια|γεια σου) (fk|f k|ef kay|εφ κει|εφ κεϊ|εφ κειι)");
     }
 
+    // Preserve the original command (case, Greek accents, punctuation).
+    private static final Pattern WAKE_PREFIX=Pattern.compile(
+        "^(?:hi|hey|hello|γεια(?:\\s+σου)?)\\s+(?:fk|f\\s+k|ef\\s+kay|εφ\\s+κ[εέ][ιίϊΐ])(?=$|[\\s\\p{P}])",
+        Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
+    static String wakeCommand(String raw){
+        if(raw==null)return null;
+        String trimmed=raw.trim();
+        Matcher match=WAKE_PREFIX.matcher(trimmed);
+        if(!match.find())return isWakePhrase(trimmed)?"":null;
+        return trimmed.substring(match.end()).replaceFirst("^[\\s,.:;!?–—-]+","").trim();
+    }
+
     static Match parse(String raw){
         String v=normalize(raw);
         if(isWakePhrase(v))return new Match("hello","");

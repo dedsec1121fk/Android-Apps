@@ -58,6 +58,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     private boolean greek;
     private boolean listening;
     private String wakeLanguage;
+    private boolean pendingWakeVoice;
+    private String pendingWakeCommand;
     private boolean recognitionConsent=false;
 
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -200,12 +202,23 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         if(getIntent().getBooleanExtra("fk_wake_voice",false)){
             getIntent().removeExtra("fk_wake_voice");
             wakeLanguage=getIntent().getStringExtra("fk_wake_language");
-            if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-                && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
-                answer.setText(t("Wake phrase detected. Listening for your command...","Ενεργοποίηση FK. Ακούω την εντολή σου..."));
-                root.postDelayed(()->{if(!isFinishing() && hasWindowFocus())startListening(true);},650);
-            }
+            pendingWakeCommand=getIntent().getStringExtra("fk_wake_command");
+            getIntent().removeExtra("fk_wake_command");
+            pendingWakeVoice=true;
         }
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(!hasFocus || !pendingWakeVoice || isFinishing())return;
+        pendingWakeVoice=false;
+        if(pendingWakeCommand!=null && !pendingWakeCommand.isEmpty()){
+            String input=pendingWakeCommand;pendingWakeCommand=null;
+            command.setText(input);execute(input);return;
+        }
+        if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+            && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
+            startListening(true);
+        }else answer.setText(t("Local voice recognition unavailable. Type or tap to speak.","Η τοπική αναγνώριση δεν είναι διαθέσιμη. Γράψε ή πάτησε για ομιλία."));
     }
     @Override public void onInit(int status){
         if(status==TextToSpeech.SUCCESS && speech!=null){

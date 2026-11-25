@@ -70,11 +70,13 @@ final class FKWakeSession {
                 public void onResults(Bundle b){
                     if(!active||recognizer!=current)return;
                     ArrayList<String> matches=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if(matches!=null && !matches.isEmpty() && FKLocalIntents.isWakePhrase(matches.get(0))){
+                    String command=matches==null||matches.isEmpty()?null:FKLocalIntents.wakeCommand(matches.get(0));
+                    if(command!=null){
                         stop();
                         Intent i=new Intent(activity,FKAssistantActivity.class);
                         i.putExtra("fk_wake_voice",true);
                         i.putExtra("fk_wake_language",language);
+                        if(!command.isEmpty())i.putExtra("fk_wake_command",command);
                         activity.startActivity(i);return;
                     }
                     failures=0;retry(current,900);

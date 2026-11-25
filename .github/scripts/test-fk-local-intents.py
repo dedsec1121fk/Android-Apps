@@ -24,6 +24,9 @@ final class FKIntentSmoke {
         expect("Hi FK!","hello","");
         expect("γεια FK","hello","");
         expect("hi FK what time is it","time","");
+        if(!"άνοιξε Chrome".equals(FKLocalIntents.wakeCommand("Γεια FK, άνοιξε Chrome")))throw new AssertionError("Greek wake command");
+        if(!"Open Chrome".equals(FKLocalIntents.wakeCommand("Hi FK: Open Chrome")))throw new AssertionError("English wake command");
+        if(!"".equals(FKLocalIntents.wakeCommand("Hi FK!")) || FKLocalIntents.wakeCommand("hi fking")!=null || FKLocalIntents.wakeCommand("I said hi FK")!=null)throw new AssertionError("wake boundaries");
         if(!FKLocalIntents.isWakePhrase("Hey F K") || FKLocalIntents.isWakePhrase("I said hi FK yesterday"))throw new AssertionError("wake matching");
         expect("hey FK what time is it","time","");
         expect("τι ώρα είναι","time","");

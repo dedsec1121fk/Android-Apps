@@ -1903,8 +1903,8 @@ def main():
             assert_visible("Permissions & first-run setup",timeout=18)
             tap("Permissions & first-run setup")
             assert_visible("DedSec permissions & setup",timeout=20)
-            assert_visible("Default Home launcher",timeout=14)
-            assert_visible("Notification badges",timeout=14)
+            find_with_scroll("Default Home launcher",max_swipes=12)
+            find_with_scroll("Notification badges",max_swipes=12)
             for _ in range(8):
                 root, _ = device_snapshot()
                 if pick(root,"FK voice assistant") is not None:break
@@ -1921,10 +1921,10 @@ def main():
             # Header may be visible while its button is still below the fold.
             for _ in range(15):
                 root,_=device_snapshot()
-                if pick(root,"Read steps / open settings") is not None:break
+                if pick(root,"Ghost-Mode Accessibility guide") is not None:break
                 adb("shell","input","swipe","455","1060","455","540","270")
                 time.sleep(.3)
-            tap("Read steps / open settings")
+            tap("Ghost-Mode Accessibility guide")
             assert_visible("Android restricted Accessibility settings",timeout=12)
             screenshot("launcher-restricted-accessibility-guide")
             key("KEYCODE_BACK")
@@ -1939,7 +1939,7 @@ def main():
             if "Status: ok" not in out:
                 raise TestFailure("New install failed to start")
             assert_visible("DedSec permissions & setup",timeout=24)
-            assert_visible("Default Home launcher",timeout=14)
+            find_with_scroll("Default Home launcher",max_swipes=12)
             root,xml=device_snapshot()
             if "Allow access to" in xml or "Allow DedSec to" in xml:
                 raise TestFailure("Launcher requested a dangerous grant without the user's tap")
