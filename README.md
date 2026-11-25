@@ -11,7 +11,17 @@
 
 > **Για να μεταβείτε στην πλήρη Ελληνική έκδοση, συνεχίστε [Πατώντας Εδώ](#greek-readme).**
 
-## Current Launcher TEST: v3.3.13 — recognizable icons, permissions and reduced drawer lag
+## Latest Launcher TEST: v3.3.23 — DedSec hardware theme
+
+Black, white and lavender UI across the HOME launcher, drawer and embedded DedSec OS. The drawer separates pre-installed and user-installed apps. The integrated desktop is based on Settings.py; the Android Linux environment and companion setup are separate from the desktop itself.
+
+- [ARM64 ZIP (extract APK)](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45700615794/artifacts/15064060561)
+- [All build variants](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45700615794/artifacts/15064030635)
+- [Successful signed build](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45700615794)
+
+Private GitHub access required. Workflow artifacts expire on 2 December 2026. Physical-device FPS and complete Nova parity are not certified. The previous permanent release below remains available.
+
+## Previous permanent Launcher TEST: v3.3.13 — recognizable icons, permissions and reduced drawer lag
 
 **[DedSec Launcher 3.3.13 TEST release](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-launcher-v3.3.13-test)** · Android 8.0+ · private GitHub access required · 23 November 2026.
 
@@ -252,7 +262,17 @@ The current compatibility baseline used by the Android projects in this reposito
 
 # Ελληνικά
 
-## Τρέχουσα δοκιμαστική έκδοση Launcher: v3.3.13 — ευδιάκριτα εικονίδια και ομαλότερη χρήση
+## Νεότερη δοκιμαστική έκδοση Launcher: v3.3.23 — DedSec hardware
+
+Κοινή σχεδίαση σε μαύρο, λευκό και λεβάντα για αρχική οθόνη, συρτάρι και ενσωματωμένο DedSec OS. Ξεχωριστές κατηγορίες προεγκατεστημένων εφαρμογών και εφαρμογών χρήστη. Το γραφικό περιβάλλον βασίζεται στο Settings.py· το περιβάλλον Linux Android και η εγκατάσταση βοηθητικών εφαρμογών είναι ξεχωριστά.
+
+- [Λήψη ARM64 ZIP (εξαγωγή APK)](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45700615794/artifacts/15064060561)
+- [Όλες οι εκδόσεις](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45700615794/artifacts/15064030635)
+- [Επιτυχής υπογεγραμμένη μεταγλώττιση](https://github.com/dedsec1121fk/Android-Apps/actions/runs/45700615794)
+
+Απαιτείται πρόσβαση στο ιδιωτικό GitHub. Τα προσωρινά αρχεία λήγουν στις 2 Δεκεμβρίου 2026. Δεν έχουν πιστοποιηθεί FPS σε πραγματικά κινητά ούτε πλήρης ισοδυναμία με Nova. Η προηγούμενη μόνιμη έκδοση παραμένει διαθέσιμη παρακάτω.
+
+## Προηγούμενη μόνιμη δοκιμαστική έκδοση Launcher: v3.3.13 — ευδιάκριτα εικονίδια και ομαλότερη χρήση
 
 **[DedSec Launcher 3.3.13 TEST](https://github.com/dedsec1121fk/Android-Apps/releases/tag/dedsec-launcher-v3.3.13-test)** · Android 8.0+ · χρειάζεται πρόσβαση στο ιδιωτικό GitHub · 23 Νοεμβρίου 2026.
 
