@@ -46,6 +46,9 @@ final class FKIntentSmoke {
         expect("αναζήτησε Αθήνα","search","αθηνα");
         expect("take me to Athens","navigate","athens");
         expect("DedSec Transfer","transfer","");
+        expect("open DedSec OS","desktop","");
+        expect("άνοιξε περιβάλλον Linux","linux","");
+        expect("how does bluetooth work",null,null);
         expect("help me","help","");
         expect("delete all files",null,null);
         expect("open arbitrary://unsupported","open_app","arbitrary://unsupported");

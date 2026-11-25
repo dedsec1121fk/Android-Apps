@@ -229,11 +229,11 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     private void showModelChooser(){
         String[] labels=greek?
             new String[]{
-                "Οικονομικό · GPT-4.1 mini",
+                "Οικονομικό · GPT-6 Luna",
                 "Ισορροπημένο · GPT-6.2 Sol",
                 "Πιο ισχυρό · GPT-6.2 Astra (υψηλότερη χρέωση)"
             }:new String[]{
-                "Economy · GPT-4.1 mini",
+                "Economy · GPT-6 Luna",
                 "Balanced · GPT-6.2 Sol",
                 "More capable · GPT-6.2 Astra (higher usage cost)"
             };
@@ -497,6 +497,10 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                     t("Your battery is at ","Η μπαταρία είναι στο ")+percent+"%.");
                 return true;
             }
+            case "linux":
+                launch(new Intent(this,LinuxEnvironmentActivity.class));return true;
+            case "desktop":
+                launch(new Intent(this,DedSecOSActivity.class));return true;
             case "transfer":
                 launch(new Intent(this,DedSecTransferActivity.class));return true;
             case "wifi":
@@ -571,6 +575,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         if(input.isEmpty())return;
         addConversation(true,input);
         if(handleNaturalCommand(FKLocalIntents.parse(input)))return;
+        if(useAI!=null && useAI.isChecked()){askConversationalAI(input);return;}
         String v=input.toLowerCase(Locale.ROOT);
         if(v.equals("time")||v.contains("what time")||v.equals("ώρα")||v.contains("τι ώρα")){
             say(DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()));return;

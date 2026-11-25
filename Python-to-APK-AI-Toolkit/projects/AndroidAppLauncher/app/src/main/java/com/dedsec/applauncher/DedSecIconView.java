@@ -21,7 +21,7 @@ final class DedSecIconView extends View {
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
             "DedSec Project Website","Offline Survival Project","Ghost-Mode",
-            "Phone Specs","FK","DedSec Transfer","DedSec OS"};
+            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
@@ -163,6 +163,9 @@ final class DedSecIconView extends View {
                 canvas.drawLine(50,73,50,83,p);canvas.drawLine(34,83,66,83,p);
                 canvas.drawRect(new RectF(22,40,44,63),p);canvas.drawRect(new RectF(52,40,78,63),p);
                 break;
+            case 15:
+                canvas.drawRoundRect(new RectF(13,20,87,80),6,6,p);
+                canvas.drawLine(13,34,87,34,p);canvas.drawLine(25,44,39,55,p);canvas.drawLine(39,55,25,66,p);canvas.drawLine(47,66,73,66,p);break;
             default: canvas.drawCircle(50,50,25,p);
         }
         canvas.restoreToCount(save);

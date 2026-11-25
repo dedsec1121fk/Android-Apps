@@ -74,7 +74,8 @@ final class DedSecCatalog {
             "MOVE", 0xFF56DDBB, 13),
         new Item("DedSec OS", "com.dedsec.os",
             "Original browser desktop, private Android workspace", "Αρχικό γραφικό περιβάλλον και ιδιωτικός χώρος Android",
-            "OS", 0xFF76E0C1, 14)
+            "OS", 0xFF76E0C1, 14),
+        new Item("Linux Environment", "com.dedsec.linuxenvironment", "Termux Linux desktop and companion setup", "Ρύθμιση Linux και Termux", "LINUX", 0xFFF5BB63, 15)
     ));
 
     static Item byPackage(String packageName) {

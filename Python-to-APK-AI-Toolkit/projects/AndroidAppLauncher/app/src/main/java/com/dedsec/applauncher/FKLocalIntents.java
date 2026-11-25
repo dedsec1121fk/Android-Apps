@@ -70,6 +70,9 @@ final class FKLocalIntents {
             v=v.substring(3).trim();
         }
         if(v.isEmpty())return null;
+        if(v.matches("(open |launch |start |ανοιξε |ξεκινα )?(dedsec os|dedsec desktop|desktop mode|γραφικο περιβαλλον)"))return new Match("desktop","");
+        if(v.matches("(open |launch |start |ανοιξε |ξεκινα )?(linux environment|linux mode|termux setup|linux setup|περιβαλλον linux)"))return new Match("linux","");
+        if(v.matches("(explain|describe|why|how do i|how does|what is|what are|εξηγησε|γιατι|πως λειτουργει) .+"))return null;
         if(has(v,"who are you","τι εισαι","ποιος εισαι","τι μπορεις να κανεις",
             "what can you do","βοηθεια","help me","commands")){
             return new Match("help","");

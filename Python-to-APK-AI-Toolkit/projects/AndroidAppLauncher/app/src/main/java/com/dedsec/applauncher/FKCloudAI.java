@@ -31,8 +31,8 @@ final class FKCloudAI {
     private static final String PREFS="fk_ai_private";
     private static final String ALIAS="dedsec_fk_ai_aes_v1";
     private static final String ENDPOINT="https://api.openai.com/v1/responses";
-    private static final int MAX_REPLY_BYTES=128*1024;
-    static final String MODEL_ECONOMY="gpt-4.1-mini";
+    private static final int MAX_REPLY_BYTES=256*1024;
+    static final String MODEL_ECONOMY="gpt-6-luna";
     static final String MODEL_BALANCED="gpt-6.2-sol";
     static final String MODEL_SMART="gpt-6.2-astra";
     static final String[] MODELS={MODEL_ECONOMY,MODEL_BALANCED,MODEL_SMART};
@@ -112,8 +112,8 @@ final class FKCloudAI {
 
     void ask(String query,boolean greek,Callback cb){
         String prompt=query==null?"":query.trim();
-        if(prompt.isEmpty()||prompt.length()>2000){
-            cb.result(null,"Please keep the question under 2,000 characters.");
+        if(prompt.isEmpty()||prompt.length()>8000){
+            cb.result(null,"Please keep the question under 8,000 characters.");
             return;
         }
         synchronized(this){
@@ -129,10 +129,10 @@ final class FKCloudAI {
                 String selected=model();
                 body.put("model",selected);
                 body.put("store",false);
-                body.put("max_output_tokens",selected.equals(MODEL_ECONOMY)?700:1800);
+                body.put("max_output_tokens",selected.equals(MODEL_ECONOMY)?1800:selected.equals(MODEL_SMART)?10000:5000);
                 if(!selected.equals(MODEL_ECONOMY)){
                     body.put("reasoning",new JSONObject().put("effort",
-                        selected.equals(MODEL_SMART)?"medium":"low"));
+                        selected.equals(MODEL_SMART)?"high":"medium"));
                 }
                 body.put("instructions",greek?
                     "Είσαι ο FK, βοηθός του DedSec Launcher. Απάντησε φιλικά, ακριβώς και σύντομα στα Ελληνικά. "+
@@ -157,7 +157,7 @@ final class FKCloudAI {
                 try {
                     conn.setInstanceFollowRedirects(false);
                     conn.setConnectTimeout(12000);
-                    conn.setReadTimeout(30000);
+                    conn.setReadTimeout(120000);
                     conn.setRequestMethod("POST");
                     conn.setDoOutput(true);
                     conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
@@ -198,10 +198,10 @@ final class FKCloudAI {
                     answer=text.toString().trim();
                     if(answer.isEmpty())throw new IllegalStateException(
                         "AI service returned no text");
-                    if(answer.length()>4500)answer=answer.substring(0,4500);
+                    if(answer.length()>24000)answer=answer.substring(0,24000);
                     synchronized(exchanges){
                         exchanges.addLast(new String[]{prompt,answer});
-                        while(exchanges.size()>4)exchanges.removeFirst();
+                        while(exchanges.size()>10)exchanges.removeFirst();
                     }
                 } finally {conn.disconnect();}
             }catch(Exception ex){

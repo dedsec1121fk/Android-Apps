@@ -1060,6 +1060,9 @@ public final class HomeActivity extends Activity {
                 startActivity(new Intent(this,FKAssistantActivity.class));
                 return;
             }
+            if("com.dedsec.linuxenvironment".equals(packageName)){
+                startActivity(new Intent(this,LinuxEnvironmentActivity.class));return;
+            }
             if("com.dedsec.os".equals(packageName)){
                 startActivity(new Intent(this,DedSecOSActivity.class));
                 return;
@@ -1539,7 +1542,7 @@ public final class HomeActivity extends Activity {
     }
 
     private boolean preInstalled(LaunchEntry entry){
-        if(entry.pkg.startsWith("embedded:"))return true;
+        if(entry.pkg.startsWith("embedded:")||LinuxEnvironmentActivity.isCompanion(entry.pkg))return true;
         if(entry.pkg.startsWith("folder:")||entry.pkg.startsWith("result:"))return false;
         try{
             int flags=getPackageManager().getApplicationInfo(entry.pkg,0).flags;

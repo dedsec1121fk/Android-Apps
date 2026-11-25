@@ -19,6 +19,10 @@ def main():
             data=r.read(4*1024*1024)
     actual=hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
     if actual!=BLOB: raise ValueError("Settings.py Git blob mismatch: "+actual)
+    original=OUT.parent.parent/"assets/dedsec_os/Settings.py"
+    original.parent.mkdir(parents=True,exist_ok=True)
+    original.write_bytes(data)
+    assert original.read_bytes()==data
     tree=ast.parse(data)
     fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="dedsec_os_server_source")
     assignment=next(n for n in fn.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="server_template" for t in n.targets))
