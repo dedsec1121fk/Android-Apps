@@ -91,6 +91,11 @@ final class LauncherThemeIconGenerator {
                 return bmp.getByteCount();
             }
         };
+    private static final java.util.concurrent.ThreadPoolExecutor ARTWORK_WORKER=
+        new java.util.concurrent.ThreadPoolExecutor(1,1,15,java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<Runnable>(48),r->{
+                Thread t=new Thread(r,"dedsec-icon-artwork");t.setDaemon(true);return t;
+            },new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
     static void clearArtworkCache(){silhouettes.evictAll();}
 
     static Bitmap makeMonochrome(Drawable original,int ink){
@@ -316,6 +321,8 @@ final class LauncherThemeIconGenerator {
         private final int theme,bg,accent,fg,explicitShape;
         private final boolean light,debug;
         private final ColorFilter artworkFilter;
+        private Bitmap preparedArtwork;
+        private final Paint bitmapPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private int alpha=255;
         private boolean logged;
@@ -330,7 +337,21 @@ final class LauncherThemeIconGenerator {
             this.source=source;this.pkg=pkg;this.label=label;
             this.theme=theme;this.bg=bg;this.accent=accent;this.fg=fg;
             this.explicitShape=shape;
-            this.artworkFilter=LauncherIconArtwork.filter(LauncherIconArtwork.mode(artworkStyle,theme),accent,fg);
+            int artMode=LauncherIconArtwork.mode(artworkStyle,theme);
+            this.artworkFilter=LauncherIconArtwork.filter(artMode,accent,fg);
+            // Generate a new glyph from a private drawable copy away from the
+            // UI thread. Bounded work/cache; fall back to filtered original.
+            if(source!=null && artMode==1 && source.getConstantState()!=null){
+                final Drawable.ConstantState state=source.getConstantState();
+                final String cacheKey=pkg+":"+source.getClass().getName();
+                final int ink=light?0xFF22152F:0xFFF4EEFF;
+                ARTWORK_WORKER.execute(()->{
+                    try{
+                        Bitmap result=LauncherThemeIconGenerator.makeMonochrome(state.newDrawable().mutate(),ink,cacheKey);
+                        if(result!=null)UI.post(()->{preparedArtwork=result;invalidateSelf();});
+                    }catch(RuntimeException ignored){}
+                });
+            }
             this.light=light;this.debug=debug;
             String name=this.label.isEmpty()?this.pkg:this.label;
             if(name.trim().isEmpty())name="?";
@@ -389,8 +410,12 @@ final class LauncherThemeIconGenerator {
                     Rect destination=new Rect(bounds.left+inset,bounds.top+inset,
                         bounds.right-inset,bounds.bottom-inset);
                     source.setBounds(destination);
-                    source.setColorFilter(artworkFilter);
-                    source.draw(canvas);
+                    if(preparedArtwork!=null && !preparedArtwork.isRecycled()){
+                        bitmapPaint.setAlpha(alpha);canvas.drawBitmap(preparedArtwork,null,destination,bitmapPaint);
+                    }else{
+                        source.setColorFilter(artworkFilter);
+                        source.draw(canvas);
+                    }
                 }catch(RuntimeException badIcon){
                     drawMonogram(canvas,cx,cy,size);
                 }finally{

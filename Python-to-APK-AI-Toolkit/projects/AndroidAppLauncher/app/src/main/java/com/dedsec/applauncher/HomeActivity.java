@@ -448,7 +448,7 @@ public final class HomeActivity extends Activity {
         });
         homeGrid.setOnItemLongClickListener((p,v,index,id)->{
             if(!visible.get(index).placeholder)contextMenu(visible.get(index));
-            else showHomeEditMenu();
+            else if(!emptyHoldTriggered){homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;showHomeEditMenu();}
             return true;
         });
         homeWorkspaceFrame=new FrameLayout(this);
@@ -2825,8 +2825,9 @@ public final class HomeActivity extends Activity {
                     case 0:showSettings();break;
                     case 1:addWidget();break;
                     case 2:showFavoritePicker();break;
-                    case 3:showSettings();break;
-                    case 4:showSettings();break;
+                    case 3:selectIconPack();break;
+                    case 4:new AlertDialog.Builder(this).setTitle(greek()?"Ταπετσαρία":"Wallpaper")
+                        .setItems(new String[]{getString(R.string.wallpaper_dark),getString(R.string.wallpaper_light)},(wall,choice)->applyWallpaper(choice)).show();break;
                     case 5:LauncherAdvanced.manageDock(this,installed,this::renderDock);break;
                     case 6:configureFkWake();break;
                     case 7:startActivity(new Intent(this,FKAssistantActivity.class));break;
@@ -2894,6 +2895,11 @@ public final class HomeActivity extends Activity {
 
     private boolean onEmptyWorkspace(MotionEvent event){
         if(!insideHomeGrid(event))return false;
+        if(homeWidgetLayer!=null)for(int i=0;i<homeWidgetLayer.getChildCount();i++){
+            View widget=homeWidgetLayer.getChildAt(i);
+            android.graphics.Rect r=new android.graphics.Rect();
+            if(widget.getVisibility()==View.VISIBLE && widget.getGlobalVisibleRect(r) && r.contains((int)event.getRawX(),(int)event.getRawY()))return false;
+        }
         int[] position=new int[2];
         homeGrid.getLocationOnScreen(position);
         int slot=homeGrid.pointToPosition(

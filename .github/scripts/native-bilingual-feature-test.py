@@ -1338,7 +1338,7 @@ def main():
                 raise TestFailure("Ghost Accessibility service absent from installed manifest")
             screenshot("ghost-mode-controls")
             tap("ON",exact=True)
-            assert_visible("Enable accessibility assistance",timeout=18)
+            assert_visible("Open Accessibility",timeout=18)
             assert_visible("Continue manually",timeout=12)
             screenshot("ghost-accessibility-consent")
         case("Ghost-Mode exposes user-controlled ON/OFF and opt-in Accessibility",ghost_controls)

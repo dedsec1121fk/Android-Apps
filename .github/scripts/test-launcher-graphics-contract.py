@@ -34,7 +34,9 @@ assert sorted(cases)==list(range(14)),f"Missing original glyphs: {cases}"
 draw=themed.split("private static final class ThemedIcon",1)[1]
 assert "source.draw(canvas)" in draw
 assert "drawIdentityMarker(canvas,bounds,size)" in draw
-assert "makeMonochrome(" not in draw and "postDelayed(" not in draw
+draw_body=draw.split("public void draw(Canvas canvas)",1)[1]
+assert "makeMonochrome(" not in draw_body and "postDelayed(" not in draw_body
+assert "ARTWORK_WORKER.execute" in draw
 style=styles.split("private static final class StyledIcon",1)[1]
 assert "original.draw(c)" in style
 assert "makeMonochrome(" not in style

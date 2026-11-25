@@ -69,6 +69,7 @@ public final class GhostModeActivity extends Activity {
         off.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF48315E));
         off.setOnClickListener(v->begin(false));
         layout.addView(off,new LinearLayout.LayoutParams(-1,66));
+        LauncherSafeInsets.apply(layout);
         setContentView(layout);
     }
     private void begin(boolean turnOn){
