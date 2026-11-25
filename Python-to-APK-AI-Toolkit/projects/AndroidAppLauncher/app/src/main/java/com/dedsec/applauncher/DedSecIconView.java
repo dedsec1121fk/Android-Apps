@@ -13,10 +13,12 @@ import android.view.View;
 /** Distinct original scalable icons for every source-integrated module. */
 final class DedSecIconView extends View {
     private final int iconId, accent;
+    private final boolean hardware,light;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    DedSecIconView(Context context, int id, int color) {
+    DedSecIconView(Context context, int id, int color) {this(context,id,color,false,false);}
+    DedSecIconView(Context context, int id, int color,boolean hardware,boolean light) {
         super(context);
-        iconId=id; accent=color;
+        iconId=id; accent=color;this.hardware=hardware;this.light=light;
         String[] names={"DedSec's Network","ButSystem","Connections",
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
@@ -32,10 +34,14 @@ final class DedSecIconView extends View {
         canvas.translate((getWidth()-side)/2f,(getHeight()-side)/2f);
         canvas.scale(side/100f,side/100f);
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new LinearGradient(8,10,94,95,
-            new int[]{0xFF271C38, 0xFF0C0E19}, null, Shader.TileMode.CLAMP));
-        canvas.drawRoundRect(new RectF(3,3,97,97),21,21,p);
-        p.setShader(null);
+        if(hardware){
+            p.setShader(null);p.setColor(LauncherHardwareSkin.panel(light));
+            Path plate=new Path();plate.moveTo(13,3);plate.lineTo(97,3);plate.lineTo(97,87);plate.lineTo(87,97);plate.lineTo(3,97);plate.lineTo(3,13);plate.close();
+            canvas.drawPath(plate,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent);canvas.drawPath(plate,p);
+        }else{
+            p.setShader(new LinearGradient(8,10,94,95,new int[]{0xFF271C38,0xFF0C0E19},null,Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(3,3,97,97),21,21,p);p.setShader(null);
+        }
         p.setColor(accent);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(5);

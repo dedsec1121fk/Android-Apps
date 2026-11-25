@@ -279,8 +279,8 @@ public final class HomeActivity extends Activity {
     }
     private void updateWallpaperDim(){
         if(wallpaperScrim!=null)
-            wallpaperScrim.setBackgroundColor(Color.argb(
-                (255*wallpaperDim)/100,0,0,12));
+            wallpaperScrim.setBackgroundColor(hardware()&&!config.getBoolean("hardware_show_logo",false)?Color.TRANSPARENT:Color.argb(
+                (255*wallpaperDim)/100,0,0,0));
     }
     private int labelColor(){
         switch(labelTint){
@@ -319,13 +319,17 @@ public final class HomeActivity extends Activity {
         if(strong)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         return v;
     }
+    private boolean hardware(){return config!=null&&LauncherHardwareSkin.enabled(config);}
     private Button button(String value){
         Button b=new Button(this);
         b.setText(value);
         b.setTextColor(Color.luminance(accentColor)>0.48f?Color.BLACK:Color.WHITE);
         b.setTextSize(13);
         b.setAllCaps(false);
-        b.setBackgroundTintList(ColorStateList.valueOf(accentColor));
+        if(hardware()){
+            b.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.panel(lightTheme),LauncherHardwareSkin.line(lightTheme),false));
+            b.setBackgroundTintList(null);b.setTextColor(foregroundColor);
+        }else b.setBackgroundTintList(ColorStateList.valueOf(accentColor));
         return b;
     }
 
@@ -335,6 +339,7 @@ public final class HomeActivity extends Activity {
         wallpaperPreview=new ImageView(this);
         wallpaperPreview.setImageResource(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
         wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if(hardware()&&!config.getBoolean("hardware_show_logo",false))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
         View scrim=new View(this);
         wallpaperScrim=scrim;
@@ -370,9 +375,12 @@ public final class HomeActivity extends Activity {
             GradientDrawable plate=new GradientDrawable();
             plate.setColor(Color.argb(clamp(config.getInt("dashboard_opacity",85),30,100)*255/100,10,17,23));
             plate.setCornerRadius(dp(dashboardStyle==2?4:12));plate.setStroke(dp(1),ink);
-            clockPanel.setBackground(plate);
+            if(hardware()){
+                ink=LauncherHardwareSkin.line(lightTheme);
+                clockPanel.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.frame(lightTheme),ink,true));
+            }else clockPanel.setBackground(plate);
             clock.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
-            clock.setTextColor(ink);
+            clock.setTextColor(hardware()?foregroundColor:ink);
             if(config.getBoolean("dashboard_status",true)){
                 TextView brand=text(dashboardStyle==2?"DEDSEC / FLIPCTL":dashboardStyle==3?"DEDSEC / FIELD UNIT":"DEDSEC / CTOS",11,true);
                 brand.setTypeface(Typeface.MONOSPACE);brand.setTextColor(ink);
@@ -397,7 +405,7 @@ public final class HomeActivity extends Activity {
         date.setFormat12Hour("EEEE, d MMMM");
         date.setTextColor(hintTextColor);
         date.setTextSize(15);
-        if(dashboardStyle!=0){date.setTypeface(Typeface.MONOSPACE);date.setTextColor(0xFFCDDCE4);}
+        if(dashboardStyle!=0){date.setTypeface(Typeface.MONOSPACE);date.setTextColor(hardware()?hintTextColor:0xFFCDDCE4);}
         clockPanel.addView(date,new LinearLayout.LayoutParams(-1,dp(compactHome?24:27)));
         dateView=date;
         dateView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
@@ -537,7 +545,7 @@ public final class HomeActivity extends Activity {
         // Older standalone APKs reused identical bundled source icons.
         // The 14 integrated apps have separate authored vector-style glyphs;
         // external icon packs or explicit user overrides still take priority.
-        return new DedSecIconView(this,item.iconId,item.accent);
+        return new DedSecIconView(this,item.iconId,hardware()?LauncherHardwareSkin.line(lightTheme):item.accent,hardware(),lightTheme);
     }
 
     private View tile(LaunchEntry entry,boolean isDrawer){
@@ -857,7 +865,10 @@ public final class HomeActivity extends Activity {
                 GradientDrawable icon=new GradientDrawable();
                 icon.setColor(accentColor);icon.setCornerRadius(dp(26));
                 icon.setStroke(dp(2),0xFFCDA5FF);
-                drawerButton.setBackground(icon);
+                if(hardware()){
+                    drawerButton.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.LAVENDER,LauncherHardwareSkin.line(lightTheme),false));
+                    drawerButton.setTextColor(Color.BLACK);
+                }else drawerButton.setBackground(icon);
                 dockContent.addView(drawerButton,new LinearLayout.LayoutParams(dp(60),dp(54)));
             }
         }
@@ -2213,6 +2224,12 @@ public final class HomeActivity extends Activity {
                 settingsDialog=null;
                 recreate();
             },true);
+        toggle(body,R.string.hardware_skin,config.getBoolean("hardware_skin",true),enabled->{
+            config.edit().putBoolean("hardware_skin",enabled).apply();recreate();
+        });
+        toggle(body,R.string.hardware_logo,config.getBoolean("hardware_show_logo",false),enabled->{
+            config.edit().putBoolean("hardware_show_logo",enabled).apply();buildHome();showHomeApps();
+        });
         transferSettings(body,lookSection);
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
             notificationDots=enabled;
@@ -2653,7 +2670,7 @@ public final class HomeActivity extends Activity {
             background.setColor(lightTheme?0xFFF1EDF7:0xFF191422);
             background.setCornerRadius(dp(12));
             background.setStroke(dp(1),lightTheme?0xFFD8C7EA:0xFF45335A);
-            row.setBackground(background);
+            row.setBackground(hardware()?LauncherHardwareSkin.plate(LauncherHardwareSkin.panel(lightTheme),LauncherHardwareSkin.line(lightTheme),false):background);
             TextView label=text(getString(labels[i]),17,true);
             TextView description=text(getString(subtitles[i]),12,false);
             description.setTextColor(hintTextColor);
@@ -2815,6 +2832,10 @@ public final class HomeActivity extends Activity {
         config.edit().putInt("wallpaper",choice).apply();
         wallpaperPreview.setImageResource(choice==1?
             R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
+        if(hardware()){
+            config.edit().putBoolean("hardware_show_logo",true).apply();
+            wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
+        }
         FrameLayout background=(FrameLayout)wallpaperPreview.getParent();
         background.setBackgroundColor(choice==1?0xFFF4F1F9:BG);
         final int id=choice==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark;

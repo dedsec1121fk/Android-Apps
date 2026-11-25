@@ -58,10 +58,10 @@ final class LauncherThemeIconGenerator {
             LauncherPersonalization.accent(context,p),
             LauncherPersonalization.foreground(context,p),
             LauncherPersonalization.isLight(context,p),debugging,
-            p.getInt("generated_icon_shape",-1),p.getInt("icon_artwork_style",0));
+            p.getInt("generated_icon_shape",LauncherHardwareSkin.enabled(p)?4:-1),p.getInt("icon_artwork_style",LauncherHardwareSkin.enabled(p)?2:0));
     }
     static void decorate(Context c,SharedPreferences p,View view,int size,String pkg){
-        if(!enabled(p) || view==null)return;
+        if(!enabled(p) || view==null || LauncherHardwareSkin.enabled(p)&&view instanceof DedSecIconView)return;
         int theme=p.getInt("theme_mode",0),accent=LauncherPersonalization.accent(c,p);
         int fg=LauncherPersonalization.foreground(c,p);
         int bg=LauncherPersonalization.background(c,p);

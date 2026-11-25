@@ -348,4 +348,6 @@
     <string name="dashboard_opacity">Dashboard opacity</string>
     <string name="dashboard_status">Show battery and network dashboard</string>
     <string name="drawer_sections">Separate pre-installed and user apps in scrolling drawer</string>
+    <string name="hardware_skin">DedSec hardware styling</string>
+    <string name="hardware_logo">Show original logo wallpaper</string>
 </resources>

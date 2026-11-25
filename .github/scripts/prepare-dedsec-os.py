@@ -29,7 +29,10 @@ def main():
     source=ast.literal_eval(assignment.value)
     # Keep the user's previously requested private TEST credits cleanup.
     source=source.replace("        'help_by': 'zyxen.gr Systems Engineered',\n","").replace("Help By: zyxen.gr Systems Engineered","")
+    from dedsec_hardware_skin import apply
+    source=apply(source)
     assert len(source)>1000000 and "INDEX_HTML" in source
+    assert 'dedsec-hardware' in source and '#c99ef1' in source
     compile(source,"dedsec_os_original.py","exec")
     OUT.parent.mkdir(parents=True,exist_ok=True)
     OUT.write_text("SOURCE_BLOB = "+repr(BLOB)+"\nTEMPLATE = "+repr(source)+"\n",encoding="utf-8")

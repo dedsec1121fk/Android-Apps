@@ -30,7 +30,7 @@ public final class DedSecOSActivity extends Activity {
         super.onCreate(state);
         greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF101721);LauncherSafeInsets.apply(root);
+        root.setBackgroundColor(0xFF060606);LauncherSafeInsets.apply(root);
         LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         Button exit=new Button(this);exit.setText(t("Back","Πίσω"));exit.setOnClickListener(v->finish());
         header.addView(exit);
@@ -38,7 +38,7 @@ public final class DedSecOSActivity extends Activity {
         header.addView(status,new LinearLayout.LayoutParams(0,-2,1));
         Button linux=new Button(this);linux.setText("Linux");linux.setOnClickListener(v->startActivity(new android.content.Intent(this,LinuxEnvironmentActivity.class)));header.addView(linux);root.addView(header);
         web=new WebView(this);
-        web.setBackgroundColor(0xFF101721);
+        web.setBackgroundColor(0xFF060606);
         web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
         web.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);

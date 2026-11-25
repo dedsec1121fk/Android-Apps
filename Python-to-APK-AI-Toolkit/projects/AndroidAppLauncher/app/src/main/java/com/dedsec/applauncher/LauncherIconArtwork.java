@@ -13,8 +13,8 @@ final class LauncherIconArtwork {
     }
     static ColorFilter filter(int mode,int accent,int foreground){
         if(mode==4)return null;
-        int lo=mode==3?foreground:mode==1?0xFF080910:LauncherThemeIconGenerator.mix(0xFF080910,accent,.28f);
-        int hi=mode==3?LauncherThemeIconGenerator.mix(0xFF090910,accent,.28f):
+        int lo=mode==3?foreground:mode==1?0xFF060606:LauncherThemeIconGenerator.mix(0xFF060606,accent,.28f);
+        int hi=mode==3?LauncherThemeIconGenerator.mix(0xFF060606,accent,.28f):
             mode==1?foreground:LauncherThemeIconGenerator.mix(accent,foreground,.48f);
         float[] m=new float[20];
         for(int row=0;row<3;row++){
