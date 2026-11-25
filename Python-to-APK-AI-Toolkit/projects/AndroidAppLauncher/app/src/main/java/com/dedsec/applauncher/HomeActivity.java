@@ -382,7 +382,7 @@ public final class HomeActivity extends Activity {
             clock.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
             clock.setTextColor(hardware()?foregroundColor:ink);
             if(config.getBoolean("dashboard_status",true)){
-                TextView brand=text(dashboardStyle==2?"DEDSEC / FLIPCTL":dashboardStyle==3?"DEDSEC / FIELD UNIT":"DEDSEC / CTOS",11,true);
+                TextView brand=text(hardware()?"DedSec Project   ///":dashboardStyle==2?"DEDSEC / FLIPCTL":dashboardStyle==3?"DEDSEC / FIELD UNIT":"DEDSEC / CTOS",hardware()?15:11,true);
                 brand.setTypeface(Typeface.MONOSPACE);brand.setTextColor(ink);
                 clockPanel.addView(brand,new LinearLayout.LayoutParams(-1,dp(22)));
                 clockPanel.addView(new LauncherStatusStrip(this,ink),new LinearLayout.LayoutParams(-1,dp(30)));
@@ -529,7 +529,7 @@ public final class HomeActivity extends Activity {
                 Color.red(backgroundColor),Color.green(backgroundColor),
                 Color.blue(backgroundColor)));
             dockPlate.setCornerRadius(dp(17));
-            dock.setBackground(dockPlate);
+            dock.setBackground(hardware()?LauncherHardwareSkin.plate(LauncherHardwareSkin.panel(lightTheme),LauncherHardwareSkin.line(lightTheme),false):dockPlate);
         }
         dock.setVisibility(dockVisible?View.VISIBLE:View.GONE);
         root.addView(dock,new LinearLayout.LayoutParams(-1,
@@ -605,6 +605,7 @@ public final class HomeActivity extends Activity {
             acceptHomeDrop(tile,localSlot);
             return tile;
         }
+        if(hardware()&&config.getBoolean("hardware_tile_frames",true))tile.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.panel(lightTheme),LauncherHardwareSkin.line(lightTheme),false));
         // DedSec companions always keep their own clearly distinct launcher icon,
         // regardless of the icon embedded in older signed APKs.
         DedSecCatalog.Item companion=DedSecCatalog.byPackage(
@@ -1595,6 +1596,7 @@ public final class HomeActivity extends Activity {
         gear.rightMargin=dp(52);
         drawerHeader.addView(drawerSettings,gear);
         drawerHeader.addView(closeDrawer,new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.END|Gravity.CENTER_VERTICAL));
+        if(hardware())drawerHeader.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.frame(lightTheme),LauncherHardwareSkin.line(lightTheme),true));
         root.addView(drawerHeader,new LinearLayout.LayoutParams(-1,dp(52)));
         EditText find=new EditText(this);
         find.setHint(R.string.search);

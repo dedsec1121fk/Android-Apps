@@ -18,6 +18,16 @@ body.dedsec-hardware :is(.desktop-shortcut,.xp-desktop-icon,.desktop-app,.dock-i
 body.dedsec-hardware :is(.xp-taskbar,.screen-header,.topbar) svg{color:var(--ds-accent)}
 body.dedsec-hardware :is(.pro-office-window .screen-header,.pro-statusbar,.pro-ribbon-tabs){background:var(--ds-frame)!important;color:var(--ds-ink)!important;border-color:var(--ds-line)!important}
 body.dedsec-hardware :is(button,input,select,textarea,a):focus-visible{outline:2px solid var(--ds-line)!important;outline-offset:2px}
+/* Reference hardware plate geometry; no expensive backdrop filters. */
+body.dedsec-hardware{--ds-cut:polygon(9px 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px),0 9px);--ds-rail:linear-gradient(165deg,#77777b,#353539 12%,#18181a 35%,#414145 75%,#77777b)}
+body.dedsec-hardware.appearance-light{--ds-rail:linear-gradient(165deg,#999,#e6e6e6 15%,#c7c7c7 75%,#999)}
+body.dedsec-hardware :is(.screen-header,.xp-start-user,.topbar,.xp-taskbar,.dock){background-image:var(--ds-rail)!important;border:1px solid var(--ds-line)!important;box-shadow:inset 0 0 0 3px var(--ds-frame)!important}
+body.dedsec-hardware :is(.screen-title,.xp-start-user,.sidebar-brand){font-weight:900!important;letter-spacing:-.025em!important}
+body.dedsec-hardware :is(.btn,.xp-shell-btn,.xp-start-btn,.xp-task-btn,.nav-btn,.dock-btn,.window-btn,.xp-window-btn){clip-path:var(--ds-cut)!important;background-image:linear-gradient(135deg,var(--ds-accent) 0 7px,transparent 7px),linear-gradient(315deg,var(--ds-accent) 0 7px,transparent 7px)!important;border:1px solid var(--ds-line)!important}
+body.dedsec-hardware :is(.btn,.xp-shell-btn,.xp-start-btn,.xp-task-btn,.nav-btn,.dock-btn):is(:hover,:focus-visible,.active,.primary){background:var(--ds-accent)!important;color:#080808!important}
+body.dedsec-hardware :is(.screen,.xp-start-menu,.xp-quick-panel,.desktop-widget,.modal,.dialog){border:1px solid var(--ds-line)!important;box-shadow:inset 0 0 0 3px var(--ds-frame)!important}
+body.dedsec-hardware :is(.desktop-shortcut,.xp-desktop-icon,.desktop-app){padding:5px!important;border:1px solid var(--ds-line)!important;background:linear-gradient(135deg,var(--ds-accent) 0 7px,transparent 7px),linear-gradient(315deg,var(--ds-accent) 0 7px,transparent 7px),var(--ds-panel)!important;clip-path:var(--ds-cut)!important}
+
 """
 def apply(source):
     def replace(old,new,count=1):
