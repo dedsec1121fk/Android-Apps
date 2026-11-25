@@ -19,7 +19,7 @@ if [[ "$feature_mode" == "true" ]]; then
         failures=0
         # One emulator can exercise the highest-value native features together;
         # this avoids repeated Android boot/download costs for separate runs.
-        for scope in setup_wake specs modules offline home widget_canvas personalization advanced layout updates fk_transfer icon_visual performance; do
+        for scope in desktop_dashboard setup_wake specs modules offline home widget_canvas personalization advanced layout updates fk_transfer icon_visual performance; do
             echo "[ANDROID COMPAT] Running scope $scope"
             python3 .github/scripts/native-bilingual-feature-test.py "$scope" || failures=$((failures + 1))
         done

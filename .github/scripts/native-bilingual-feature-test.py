@@ -515,12 +515,31 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs","standalone","performance","fk_transfer","icon_visual","setup_wake") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs","standalone","performance","fk_transfer","icon_visual","setup_wake","desktop_dashboard") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
 
-    if scope == "setup_wake":
+    if scope == "desktop_dashboard":
+        def dashboard_and_desktop():
+            launch(APP_LAUNCHER)
+            assert_visible("DEDSEC / CTOS",timeout=24)
+            assert_visible("Open app drawer",timeout=20)
+            screenshot("ctos-dashboard")
+            tap("Open app drawer")
+            assert_visible("Pre-Installed Apps",timeout=20)
+            find_with_scroll("User Installed Apps",max_swipes=30)
+            screenshot("drawer-user-installed-section")
+            key("KEYCODE_BACK")
+            out=adb("shell","am","start","-n",APP_LAUNCHER+"/.HomeActivity",
+                "--es","fk_open_embedded","com.dedsec.os",timeout=25,check=False)
+            if "Error:" in out or "Exception" in out:raise TestFailure("DedSec OS routing failed")
+            assert_visible("DedSec OS",timeout=30)
+            assert_visible("Private workspace",timeout=60)
+            screenshot("dedsec-os-private-workspace")
+            key("KEYCODE_BACK")
+        case("ctOS home dashboard, classified drawer and original OS WebView",dashboard_and_desktop)
+    elif scope == "setup_wake":
         def setup_wake():
             launch(APP_LAUNCHER)
             tap("Launcher settings")

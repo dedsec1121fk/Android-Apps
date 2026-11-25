@@ -1699,6 +1699,7 @@ public final class HomeActivity extends Activity {
         });
         final android.widget.ListView sectionList=new android.widget.ListView(this);
         sectionList.setDivider(null);sectionList.setDividerHeight(0);
+        sectionList.setItemsCanFocus(true);
         sectionList.setSelector(android.R.color.transparent);
         sectionList.setClipToPadding(false);
         sectionList.setPadding(0,0,0,dp(24));
@@ -1707,7 +1708,10 @@ public final class HomeActivity extends Activity {
             @Override public int getCount(){return sectionRows.size();}
             @Override public Object getItem(int pos){return sectionRows.get(pos);}
             @Override public long getItemId(int pos){return pos;}
-            @Override public boolean isEnabled(int pos){return false;}
+            @Override public boolean areAllItemsEnabled(){return false;}
+            @Override public boolean isEnabled(int pos){return !(sectionRows.get(pos) instanceof String);}
+            @Override public int getViewTypeCount(){return 2;}
+            @Override public int getItemViewType(int pos){return sectionRows.get(pos) instanceof String?0:1;}
             @Override public View getView(int pos,View old,ViewGroup parent){
                 Object item=sectionRows.get(pos);
                 if(item instanceof String){

@@ -71,6 +71,12 @@ def _module(root, language):
     mod.list_directory=list_dir
     mod.collect_battery_status=lambda:{"ok":False,"percentage":None,"status":"See Android launcher"}
     mod.get_program_catalog=lambda:[]
+    orig_info=mod.collect_info
+    def collect_info():
+        info=orig_info()
+        info["username"]="DedSec";info["termux_prefix"]="Unavailable in Android workspace"
+        return info
+    mod.collect_info=collect_info
     mod.INDEX_HTML=mod.INDEX_HTML.replace("state.filesPath='/storage/emulated/0';","state.filesPath=state.info.home_dir;").replace("state.filesHistory=['/storage/emulated/0'];","state.filesHistory=[state.info.home_dir];")
     note=('<div id="androidPortNote" style="position:fixed;top:0;left:0;right:0;z-index:999999;'
           'background:#10222b;color:#c1f6df;font:12px sans-serif;padding:5px 12px;text-align:center">'
@@ -87,6 +93,9 @@ def start(root,language="en"):
         mod=_module(root,language)
         token=secrets.token_urlsafe(32)
         class PrivateHandler(mod.Handler):
+            def end_headers(self):
+                self.send_header("Content-Security-Policy","connect-src 'self'; frame-src 'self' blob: data:; img-src 'self' blob: data:; object-src 'none'")
+                super().end_headers()
             def _authorized(self):
                 try:
                     cookie=SimpleCookie(self.headers.get("Cookie",""))
