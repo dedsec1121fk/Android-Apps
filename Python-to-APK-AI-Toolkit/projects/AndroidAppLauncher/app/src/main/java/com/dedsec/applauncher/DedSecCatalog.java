@@ -71,7 +71,10 @@ final class DedSecCatalog {
         new Item("DedSec Transfer", "com.dedsec.transfer",
             "Consent-based phone file transfer and app inventory",
             "Μεταφορά αρχείων κινητού και λίστας εφαρμογών με συναίνεση",
-            "MOVE", 0xFF56DDBB, 13)
+            "MOVE", 0xFF56DDBB, 13),
+        new Item("DedSec OS", "com.dedsec.os",
+            "Original browser desktop, private Android workspace", "Αρχικό γραφικό περιβάλλον και ιδιωτικός χώρος Android",
+            "OS", 0xFF76E0C1, 14)
     ));
 
     static Item byPackage(String packageName) {

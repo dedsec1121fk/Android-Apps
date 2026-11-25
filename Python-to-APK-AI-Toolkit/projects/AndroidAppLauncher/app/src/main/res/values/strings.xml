@@ -344,4 +344,8 @@
     <string name="home_side_padding">Home screen side padding</string>
     <string name="icon_label_gap">Icon to label spacing</string>
     <string name="icon_artwork_style">Icon artwork style</string>
+    <string name="dashboard_style">Home dashboard style</string>
+    <string name="dashboard_opacity">Dashboard opacity</string>
+    <string name="dashboard_status">Show battery and network dashboard</string>
+    <string name="drawer_sections">Separate pre-installed and user apps in scrolling drawer</string>
 </resources>

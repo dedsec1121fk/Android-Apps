@@ -361,7 +361,27 @@ public final class HomeActivity extends Activity {
         clock.setTextColor(foregroundColor);
         clock.setTextSize(compactHome?34:44);
         clock.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        root.addView(clock,new LinearLayout.LayoutParams(-1,dp(compactHome?49:61)));
+        int dashboardStyle=clamp(config.getInt("dashboard_style",1),0,3);
+        LinearLayout clockPanel=new LinearLayout(this);
+        clockPanel.setOrientation(LinearLayout.VERTICAL);
+        if(dashboardStyle!=0){
+            clockPanel.setPadding(dp(14),dp(6),dp(14),dp(8));
+            int ink=dashboardStyle==2?0xFF80E8B4:dashboardStyle==3?0xFFFFBC67:accentColor;
+            GradientDrawable plate=new GradientDrawable();
+            plate.setColor(Color.argb(clamp(config.getInt("dashboard_opacity",85),30,100)*255/100,10,17,23));
+            plate.setCornerRadius(dp(dashboardStyle==2?4:12));plate.setStroke(dp(1),ink);
+            clockPanel.setBackground(plate);
+            clock.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
+            clock.setTextColor(ink);
+            if(config.getBoolean("dashboard_status",true)){
+                TextView brand=text(dashboardStyle==2?"DEDSEC / FLIPCTL":dashboardStyle==3?"DEDSEC / FIELD UNIT":"DEDSEC / CTOS",11,true);
+                brand.setTypeface(Typeface.MONOSPACE);brand.setTextColor(ink);
+                clockPanel.addView(brand,new LinearLayout.LayoutParams(-1,dp(22)));
+                clockPanel.addView(new LauncherStatusStrip(this,ink),new LinearLayout.LayoutParams(-1,dp(30)));
+            }
+        }
+        root.addView(clockPanel,new LinearLayout.LayoutParams(-1,-2));
+        clockPanel.addView(clock,new LinearLayout.LayoutParams(-1,dp(compactHome?46:57)));
         clockView=clock;
         clockView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
         clock.setOnLongClickListener(v->{
@@ -377,7 +397,8 @@ public final class HomeActivity extends Activity {
         date.setFormat12Hour("EEEE, d MMMM");
         date.setTextColor(hintTextColor);
         date.setTextSize(15);
-        root.addView(date,new LinearLayout.LayoutParams(-1,dp(compactHome?26:31)));
+        if(dashboardStyle!=0){date.setTypeface(Typeface.MONOSPACE);date.setTextColor(0xFFCDDCE4);}
+        clockPanel.addView(date,new LinearLayout.LayoutParams(-1,dp(compactHome?24:27)));
         dateView=date;
         dateView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
         date.setOnLongClickListener(v->clock.performLongClick());
@@ -424,6 +445,7 @@ public final class HomeActivity extends Activity {
         head.addView(count);
         head.setVisibility(compactHome?View.GONE:View.VISIBLE);
         root.addView(head);
+        if(dashboardStyle!=0){modeText.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);modeText.setTextSize(13);}
 
         homeGrid=new GridView(this);
         homeGrid.setNumColumns(columns);
@@ -492,6 +514,7 @@ public final class HomeActivity extends Activity {
         dockContent=dock;
         dockView=dock;
         int dockOpacity=clamp(config.getInt("dock_bg_opacity",0),0,95);
+        if(dashboardStyle!=0 && dockOpacity==0)dockOpacity=65;
         if(dockOpacity>0){
             GradientDrawable dockPlate=new GradientDrawable();
             dockPlate.setColor(Color.argb(Math.round(dockOpacity*255f/100f),
@@ -1037,6 +1060,10 @@ public final class HomeActivity extends Activity {
                 startActivity(new Intent(this,FKAssistantActivity.class));
                 return;
             }
+            if("com.dedsec.os".equals(packageName)){
+                startActivity(new Intent(this,DedSecOSActivity.class));
+                return;
+            }
             if("com.dedsec.transfer".equals(packageName)){
                 startActivity(new Intent(this,DedSecTransferActivity.class));
                 return;
@@ -1511,6 +1538,20 @@ public final class HomeActivity extends Activity {
         }).show();
     }
 
+    private boolean preInstalled(LaunchEntry entry){
+        if(entry.pkg.startsWith("embedded:"))return true;
+        if(entry.pkg.startsWith("folder:")||entry.pkg.startsWith("result:"))return false;
+        try{
+            int flags=getPackageManager().getApplicationInfo(entry.pkg,0).flags;
+            return (flags&(android.content.pm.ApplicationInfo.FLAG_SYSTEM|android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
+        }catch(Exception unavailable){return false;}
+    }
+    private void addDrawerSection(ArrayList<Object> rows,String label,ArrayList<LaunchEntry> entries){
+        rows.add(label+" · "+entries.size());
+        if(entries.isEmpty())return;
+        for(int i=0;i<entries.size();i+=drawerColumns)
+            rows.add(new ArrayList<>(entries.subList(i,Math.min(entries.size(),i+drawerColumns))));
+    }
     private void showDrawer(){
         if(drawer!=null && drawer.isShowing())return;
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
@@ -1656,6 +1697,37 @@ public final class HomeActivity extends Activity {
             LaunchEntry e=matches.get(i);
             dialog.dismiss();contextMenu(e);return true;
         });
+        final android.widget.ListView sectionList=new android.widget.ListView(this);
+        sectionList.setDivider(null);sectionList.setDividerHeight(0);
+        sectionList.setSelector(android.R.color.transparent);
+        sectionList.setClipToPadding(false);
+        sectionList.setPadding(0,0,0,dp(24));
+        final ArrayList<Object> sectionRows=new ArrayList<>();
+        final BaseAdapter sectionAdapter=new BaseAdapter(){
+            @Override public int getCount(){return sectionRows.size();}
+            @Override public Object getItem(int pos){return sectionRows.get(pos);}
+            @Override public long getItemId(int pos){return pos;}
+            @Override public boolean isEnabled(int pos){return false;}
+            @Override public View getView(int pos,View old,ViewGroup parent){
+                Object item=sectionRows.get(pos);
+                if(item instanceof String){
+                    TextView header=text((String)item,15,true);
+                    header.setTextColor(accentColor);header.setPadding(dp(6),dp(10),dp(6),dp(6));
+                    header.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(42)));
+                    return header;
+                }
+                @SuppressWarnings("unchecked") java.util.List<LaunchEntry> row=(java.util.List<LaunchEntry>)item;
+                LinearLayout line=new LinearLayout(HomeActivity.this);line.setOrientation(LinearLayout.HORIZONTAL);
+                for(LaunchEntry entry:row){
+                    View v=tile(entry,true);
+                    int height=v.getLayoutParams().height;
+                    line.addView(v,new LinearLayout.LayoutParams(0,height,1));
+                }
+                for(int n=row.size();n<drawerColumns;n++)line.addView(new View(HomeActivity.this),new LinearLayout.LayoutParams(0,1,1));
+                return line;
+            }
+        };
+        sectionList.setAdapter(sectionAdapter);
         final ArrayList<LaunchEntry> allMatches=new ArrayList<>();
         final int[] drawerPage={0};
         LinearLayout pageBar=new LinearLayout(this);
@@ -1672,6 +1744,18 @@ public final class HomeActivity extends Activity {
         final Runnable displayPage=()->{
             matches.clear();
             int count=allMatches.size();
+            boolean sections=drawerTab[0]==0 && drawerScrollMode!=1 &&
+                config.getBoolean("drawer_sections",true);
+            sectionList.setVisibility(sections?View.VISIBLE:View.GONE);
+            grid.setVisibility(sections?View.GONE:View.VISIBLE);
+            if(sections){
+                sectionRows.clear();
+                ArrayList<LaunchEntry> pre=new ArrayList<>(),user=new ArrayList<>();
+                for(LaunchEntry entry:allMatches)(preInstalled(entry)?pre:user).add(entry);
+                addDrawerSection(sectionRows,greek()?"Προεγκατεστημένες εφαρμογές":"Pre-Installed Apps",pre);
+                addDrawerSection(sectionRows,greek()?"Εφαρμογές χρήστη":"User Installed Apps",user);
+                sectionAdapter.notifyDataSetChanged();sectionList.setSelection(0);
+            }
             if(drawerScrollMode==1){
                 int perPage=Math.max(drawerColumns*3,drawerColumns*4);
                 int total=Math.max(1,(count+perPage-1)/perPage);
@@ -1803,6 +1887,7 @@ public final class HomeActivity extends Activity {
         categoryScroll.setVisibility(config.getBoolean("drawer_show_tabs",true)?
             View.VISIBLE:View.GONE);
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
+        root.addView(sectionList,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(pageBar,new LinearLayout.LayoutParams(-1,dp(46)));
         find.addTextChangedListener(new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
@@ -2159,6 +2244,17 @@ public final class HomeActivity extends Activity {
                 config.edit().putInt("icon_artwork_style",selected).apply();
                 showHomeApps();renderDock();
             });
+        addChoice(body,R.string.dashboard_style,greek()?new String[]{"Κλασικό","ctOS / Δίκτυο","FlipCTL / Τερματικό","Field / Κεχριμπάρι"}:
+            new String[]{"Classic","ctOS / Network","FlipCTL / Terminal","Field / Amber"},
+            clamp(config.getInt("dashboard_style",1),0,3),v->{
+                config.edit().putInt("dashboard_style",v).apply();buildHome();showHomeApps();
+            });
+        slider(body,R.string.dashboard_opacity,30,100,clamp(config.getInt("dashboard_opacity",85),30,100),v->{
+            config.edit().putInt("dashboard_opacity",v).apply();buildHome();showHomeApps();
+        });
+        toggle(body,R.string.dashboard_status,config.getBoolean("dashboard_status",true),v->{
+            config.edit().putBoolean("dashboard_status",v).apply();buildHome();showHomeApps();
+        });
         transferSettings(body,lookSection);
         // Home presentation controls remain together instead of a long mixed dialog.
         slider(body,R.string.icon_size,32,76,iconSize,v->{
@@ -2469,6 +2565,9 @@ public final class HomeActivity extends Activity {
         Button hiddenApps=button(getString(R.string.manage_hidden_apps));
         hiddenApps.setOnClickListener(v->manageHiddenApps());
         body.addView(hiddenApps,new LinearLayout.LayoutParams(-1,dp(49)));
+        toggle(body,R.string.drawer_sections,config.getBoolean("drawer_sections",true),v->{
+            config.edit().putBoolean("drawer_sections",v).apply();
+        });
         transferSettings(body,drawerSection);
         Button dark=button(getString(R.string.wallpaper_dark));
         dark.setOnClickListener(v->applyWallpaper(0));
