@@ -508,11 +508,11 @@ def main():
             if "64-bit" not in display_text(runtime):
                 raise TestFailure("Expected x86_64 emulator to run a 64-bit launcher")
             root,_=device_snapshot()
-            bars=[e for e in elements(root) if e.attrib.get("resource-id","").endswith("/status_bar")]
+            bars=[e for e in elements(root) if e.attrib.get("resource-id","").endswith("/status_bar") and node_bounds(e)]
             if bars and node_bounds(heading)[2][1]<max(node_bounds(e)[2][3] for e in bars if node_bounds(e)):
                 raise TestFailure("Permission heading overlaps status bar")
-            assert_visible("Choose default Home",timeout=12)
             screenshot("setup-runtime-and-insets")
+            find_with_scroll("Choose default Home",max_swipes=10)
             done=find_with_scroll("Done / return to Launcher",max_swipes=30)
             x,y,_=node_bounds(done)
             adb("shell","input","tap",str(x),str(y))
