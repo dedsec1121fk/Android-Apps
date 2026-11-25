@@ -342,4 +342,6 @@
     <string name="dock_background_opacity">Αδιαφάνεια φόντου dock (%)</string>
     <string name="drawer_animation_duration">Διάρκεια κίνησης συρταριού (χιλιοστά δευτερολέπτου)</string>
     <string name="home_side_padding">Πλευρικά περιθώρια αρχικής οθόνης</string>
+    <string name="icon_label_gap">Απόσταση εικονιδίου και ονόματος</string>
+    <string name="icon_artwork_style">Στυλ σχεδίου εικονιδίου</string>
 </resources>

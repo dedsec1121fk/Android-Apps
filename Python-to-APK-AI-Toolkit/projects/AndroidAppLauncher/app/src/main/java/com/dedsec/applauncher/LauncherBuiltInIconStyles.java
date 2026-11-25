@@ -81,8 +81,10 @@ final class LauncherBuiltInIconStyles {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private android.graphics.Bitmap artwork;
         private boolean artworkAttempted;
+        private final ColorFilter artworkFilter;
         StyledIcon(Drawable original,int style,String pkg){
             this.original=original;this.style=style;this.pkg=pkg;
+            artworkFilter=LauncherIconArtwork.filter(LauncherIconArtwork.mode(0,style),shade(style,pkg),0xFFF5F0FF);
         }
         @Override public void draw(Canvas c){
             Rect bounds=getBounds();
@@ -124,8 +126,10 @@ final class LauncherBuiltInIconStyles {
             Rect originalBounds=original.copyBounds();
             try{
                 original.setBounds(target);
+                original.setColorFilter(artworkFilter);
                 original.draw(c);
             }finally{
+                original.clearColorFilter();
                 original.setBounds(originalBounds);
             }
         }

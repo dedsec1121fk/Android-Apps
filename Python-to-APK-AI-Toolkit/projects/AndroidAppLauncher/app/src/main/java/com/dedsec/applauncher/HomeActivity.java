@@ -85,6 +85,13 @@ public final class HomeActivity extends Activity {
     private SharedPreferences config;
     private FKWakeSession fkWake;
     private Button fkWakeButton;
+    private final android.os.Handler homeEditHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean emptyHold,emptyHoldTriggered;
+    private final Runnable homeEditHold=()->{
+        if(emptyHold && hasWindowFocus()){
+            emptyHold=false;emptyHoldTriggered=true;showHomeEditMenu();
+        }
+    };
     private String fkWakeLanguage="en-US";
     private boolean fkWakePending;
     private boolean fkWakeResumed;
@@ -375,40 +382,12 @@ public final class HomeActivity extends Activity {
         dateView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
         date.setOnLongClickListener(v->clock.performLongClick());
 
-        LinearLayout quick=new LinearLayout(this);
-        quick.setGravity(Gravity.CENTER_VERTICAL);
-        Button favorites=button(getString(R.string.manage_favorites));
-        favorites.setOnClickListener(v->showFavoritePicker());
-        quick.addView(favorites,new LinearLayout.LayoutParams(0,dp(48),1));
-        Button widgets=button(getString(R.string.add_widget));
-        widgets.setOnClickListener(v->addWidget());
-        LinearLayout.LayoutParams widgetButtonParams=new LinearLayout.LayoutParams(0,dp(48),1);
-        widgetButtonParams.leftMargin=dp(5);
-        quick.addView(widgets,widgetButtonParams);
-        if(compactHome){
-            favorites.setVisibility(View.GONE);
-            widgets.setVisibility(View.GONE);
-            quick.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        }
-        Button options=button("⚙");
-        options.setContentDescription(getString(R.string.launcher_settings));
-        options.setTextSize(24);
-        options.setOnClickListener(v->showSettings());
-        LinearLayout.LayoutParams opt=new LinearLayout.LayoutParams(dp(54),dp(48));
-        opt.leftMargin=dp(5);
-        quick.addView(options,opt);
-        fkWakeButton=button("FK");
-        fkWakeButton.setTextSize(13);
-        fkWakeButton.setOnClickListener(v->configureFkWake());
-        quick.addView(fkWakeButton,new LinearLayout.LayoutParams(dp(64),dp(48)));
+        // No persistent shortcuts bar: empty-space long press opens the edit menu.
+        fkWakeButton=button("FK ●");
+        fkWakeButton.setTextSize(12);
+        fkWakeButton.setOnClickListener(v->{if(fkWake!=null)fkWake.stop();});
+        root.addView(fkWakeButton,new LinearLayout.LayoutParams(-1,dp(36)));
         refreshFkWakeButton();
-        options.setTooltipText(getString(R.string.launcher_settings));
-        root.addView(quick);
-        // Settings must stay a single reachable gear even when home shortcuts
-        // are hidden. The quick-controls switch hides only Favorites/Widgets.
-        boolean shortcuts=config.getBoolean("show_quick_controls",true);
-        favorites.setVisibility(shortcuts && !compactHome?View.VISIBLE:View.GONE);
-        widgets.setVisibility(shortcuts && !compactHome?View.VISIBLE:View.GONE);
 
         widgetStrip=new HorizontalScrollView(this);
         widgetStrip.setHorizontalScrollBarEnabled(false);
@@ -469,6 +448,7 @@ public final class HomeActivity extends Activity {
         });
         homeGrid.setOnItemLongClickListener((p,v,index,id)->{
             if(!visible.get(index).placeholder)contextMenu(visible.get(index));
+            else showHomeEditMenu();
             return true;
         });
         homeWorkspaceFrame=new FrameLayout(this);
@@ -572,10 +552,18 @@ public final class HomeActivity extends Activity {
     private View tile(LaunchEntry entry,boolean isDrawer,int localSlot){
         LinearLayout tile=new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setGravity(Gravity.CENTER);
-        int available=getResources().getDisplayMetrics().heightPixels-dp(270);
-        int tileHeight=clamp(available/rows,dp(65),dp(136));
-        tile.setMinimumHeight(tileHeight);
+        tile.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        int labelLines=clamp(config.getInt(isDrawer?"drawer_label_lines":"home_label_lines",2),1,3);
+        int labelSp=isDrawer?drawerLabelSize:labelSize;
+        boolean showLabels=isDrawer?drawerLabelsVisible:labelsVisible;
+        int cellColumns=isDrawer?drawerColumns:columns;
+        int cellWidth=(getResources().getDisplayMetrics().widthPixels-dp(28+clamp(config.getInt("home_side_padding",6),0,24)*2)-dp(gridGap)*(cellColumns-1))/cellColumns;
+        int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),cellWidth-dp(8)),dp(20),dp(82));
+        int labelHeight=showLabels?(int)Math.ceil(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,labelSp,getResources().getDisplayMetrics())*1.5f*labelLines)+dp(4):0;
+        int markerHeight=markersVisible?(int)Math.ceil(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,10,getResources().getDisplayMetrics())*1.5f)+dp(4):0;
+        int cellGap=dp(clamp(config.getInt("icon_label_gap",3),0,12));
+        int tileHeight=iconDp+labelHeight+markerHeight+cellGap+dp(12);
+        tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,tileHeight));
         tile.setPadding(dp(3),dp(3),dp(3),dp(6));
         if(entry.placeholder){
             TextView empty=text("＋",22,false);
@@ -590,12 +578,6 @@ public final class HomeActivity extends Activity {
         // regardless of the icon embedded in older signed APKs.
         DedSecCatalog.Item companion=DedSecCatalog.byPackage(
             entry.pkg.startsWith("embedded:")?entry.pkg.substring(9):entry.pkg);
-        int cellWidth=(getResources().getDisplayMetrics().widthPixels-
-            dp(28+clamp(config.getInt("home_side_padding",6),0,24)*2)
-            -dp(gridGap)*(columns-1))/columns;
-        int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),
-            Math.min(tileHeight-dp(22),
-            cellWidth-dp(6))),dp(20),dp(82));
         Drawable chosen=LauncherIconOverrides.load(this,entry.pkg);
         View artwork;
         if(chosen==null && entry.pkg.startsWith("folder:")){
@@ -626,24 +608,27 @@ public final class HomeActivity extends Activity {
         tile.addView(iconWithBadge(artwork,entry.pkg,iconDp),
             new LinearLayout.LayoutParams(iconDp,iconDp));
         tile.setContentDescription(entry.label);
-        if(isDrawer?drawerLabelsVisible:labelsVisible){
+        if(showLabels){
             TextView title=text(LauncherAdvanced.customLabel(this,entry.pkg,entry.label),
                 isDrawer?drawerLabelSize:labelSize,true);
-            title.setGravity(Gravity.CENTER);
+            title.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
             title.setTextColor(labelColor());
-            title.setMaxLines(clamp(config.getInt(
-                isDrawer?"drawer_label_lines":"home_label_lines",2),1,3));
+            title.setMaxLines(labelLines);
+            title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
             title.setEllipsize(TextUtils.TruncateAt.END);
             if(config.getBoolean("icon_label_shadows",false) &&
                     !config.getBoolean("performance_mode",false))
                 title.setShadowLayer(lightTheme?0f:3f,0,1,0xFF000000);
-            tile.addView(title,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(-1,labelHeight);
+            labelParams.topMargin=cellGap;
+            tile.addView(title,labelParams);
         }
-        if(markersVisible && entry.pkg.startsWith("embedded:")){
+        if(markersVisible){
             TextView marker=text(getString(R.string.built_in_marker),10,false);
             marker.setTextColor(lightTheme?0xFF603A8C:0xFFD9BBFF);
             marker.setGravity(Gravity.CENTER);
-            tile.addView(marker,new LinearLayout.LayoutParams(-1,-2));
+            if(!entry.pkg.startsWith("embedded:"))marker.setVisibility(View.INVISIBLE);
+            tile.addView(marker,new LinearLayout.LayoutParams(-1,markerHeight));
         }
         // Drawer tiles must NOT consume GridView's click/long-click events.
         // Clickable adapter children made some first-row items unresponsive
@@ -685,7 +670,8 @@ public final class HomeActivity extends Activity {
             // the decorated tile owns its touch/accessibility target instead
             // of competing with AdapterView selection.
             FrameLayout hitTarget=new FrameLayout(this);
-            hitTarget.addView(tile,new FrameLayout.LayoutParams(-1,-2));
+            hitTarget.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,tileHeight));
+            hitTarget.addView(tile,new FrameLayout.LayoutParams(-1,-1));
             tile.setImportantForAccessibility(
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             Button openTile=new Button(this);
@@ -844,7 +830,7 @@ public final class HomeActivity extends Activity {
                 drawerButton.setContentDescription(getString(R.string.open_drawer));
                 drawerButton.setOnClickListener(v->showDrawer());
                 drawerButton.setOnLongClickListener(v->{
-                    LauncherAdvanced.manageDock(this,installed,this::renderDock);return true;});
+                    showHomeEditMenu();return true;});
                 GradientDrawable icon=new GradientDrawable();
                 icon.setColor(accentColor);icon.setCornerRadius(dp(26));
                 icon.setStroke(dp(2),0xFFCDA5FF);
@@ -1533,17 +1519,15 @@ public final class HomeActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(14),dp(18),dp(14),dp(14));
         root.setBackgroundColor(backgroundColor);
-        // Android 15/16 edge-to-edge navigation bars must not obscure the
-        // final drawer row, especially on small low-resolution OEM phones.
-        root.setOnApplyWindowInsetsListener((view,insets)->{
-            int bottom=Math.max(0,insets.getSystemWindowInsetBottom());
-            view.setPadding(dp(14),dp(18),dp(14),dp(14)+bottom);
-            return insets;
-        });
-        LinearLayout drawerHeader=new LinearLayout(this);
-        drawerHeader.setGravity(Gravity.CENTER_VERTICAL);
+        LauncherSafeInsets.apply(root);
+        FrameLayout drawerHeader=new FrameLayout(this);
         TextView title=text(getString(R.string.apps_drawer),24,true);
-        drawerHeader.addView(title,new LinearLayout.LayoutParams(0,dp(52),1));
+        title.setGravity(Gravity.CENTER);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(-1,dp(52),Gravity.CENTER);
+        centered.leftMargin=dp(104);centered.rightMargin=dp(104);
+        drawerHeader.addView(title,centered);
         Button closeDrawer=button("×");
         closeDrawer.setTextSize(24);
         closeDrawer.setContentDescription(getString(R.string.close));
@@ -1552,8 +1536,10 @@ public final class HomeActivity extends Activity {
         drawerSettings.setTextSize(24);
         drawerSettings.setContentDescription(getString(R.string.launcher_settings));
         drawerSettings.setOnClickListener(v->{dialog.dismiss();showSettings();});
-        drawerHeader.addView(drawerSettings,new LinearLayout.LayoutParams(dp(52),dp(52)));
-        drawerHeader.addView(closeDrawer,new LinearLayout.LayoutParams(dp(52),dp(52)));
+        FrameLayout.LayoutParams gear=new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.END|Gravity.CENTER_VERTICAL);
+        gear.rightMargin=dp(52);
+        drawerHeader.addView(drawerSettings,gear);
+        drawerHeader.addView(closeDrawer,new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.END|Gravity.CENTER_VERTICAL));
         root.addView(drawerHeader,new LinearLayout.LayoutParams(-1,dp(52)));
         EditText find=new EditText(this);
         find.setHint(R.string.search);
@@ -2166,6 +2152,13 @@ public final class HomeActivity extends Activity {
                 if(drawer!=null && drawer.isShowing())drawer.dismiss();
             });
         body.addView(text(getString(R.string.auto_theme_app_icons_note),12,false));
+        addChoice(body,R.string.icon_artwork_style,
+            greek()?new String[]{"Στυλ θέματος","Μονόχρωμο","Δίχρωμο","Αντίστροφο νέον","Αρχικά χρώματα"}:
+                new String[]{"Follow theme","Monochrome","Duotone","Inverted neon","Original colors"},
+            clamp(config.getInt("icon_artwork_style",0),0,4),selected->{
+                config.edit().putInt("icon_artwork_style",selected).apply();
+                showHomeApps();renderDock();
+            });
         transferSettings(body,lookSection);
         // Home presentation controls remain together instead of a long mixed dialog.
         slider(body,R.string.icon_size,32,76,iconSize,v->{
@@ -2243,11 +2236,9 @@ public final class HomeActivity extends Activity {
             if(clockView!=null)clockView.setVisibility(on?View.VISIBLE:View.GONE);
             if(dateView!=null)dateView.setVisibility(on?View.VISIBLE:View.GONE);
         });
-        toggle(body,R.string.show_quick_controls,
-            config.getBoolean("show_quick_controls",true),on->{
-                config.edit().putBoolean("show_quick_controls",on).apply();
-                buildHome();showHomeApps();
-            });
+        slider(body,R.string.icon_label_gap,0,12,clamp(config.getInt("icon_label_gap",3),0,12),v->{
+            config.edit().putInt("icon_label_gap",v).apply();showHomeApps();
+        });
         toggle(body,R.string.show_page_indicator,
             config.getBoolean("show_page_indicator",true),on->{
                 config.edit().putBoolean("show_page_indicator",on).apply();
@@ -2822,6 +2813,27 @@ public final class HomeActivity extends Activity {
             .show();
     }
 
+    private void showHomeEditMenu(){
+        String[] items={getString(R.string.launcher_settings),getString(R.string.add_widget),
+            getString(R.string.manage_favorites),getString(R.string.choose_icon_pack),
+            greek()?"Ταπετσαρία":"Wallpaper",greek()?"Ρύθμιση dock":"Dock customization",
+            greek()?"Ενεργοποίηση φωνής FK":"Enable FK wake phrase",
+            greek()?"Άνοιγμα FK":"Open FK"};
+        new AlertDialog.Builder(this).setTitle(greek()?"Επεξεργασία αρχικής":"Home screen edit")
+            .setItems(items,(d,i)->{
+                switch(i){
+                    case 0:showSettings();break;
+                    case 1:addWidget();break;
+                    case 2:showFavoritePicker();break;
+                    case 3:showSettings();break;
+                    case 4:showSettings();break;
+                    case 5:LauncherAdvanced.manageDock(this,installed,this::renderDock);break;
+                    case 6:configureFkWake();break;
+                    case 7:startActivity(new Intent(this,FKAssistantActivity.class));break;
+                }
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
     private boolean performHomeGesture(int action){
         switch(action){
             case LauncherPersonalization.DRAWER:
@@ -2901,6 +2913,18 @@ public final class HomeActivity extends Activity {
         if(type==MotionEvent.ACTION_DOWN){
             gestureStartY=event.getY();gestureStartX=event.getX();
             multiGestureTriggered=false;
+            emptyHoldTriggered=false;
+            emptyHold=onEmptyWorkspace(event);
+            homeEditHandler.removeCallbacks(homeEditHold);
+            if(emptyHold)homeEditHandler.postDelayed(homeEditHold,android.view.ViewConfiguration.getLongPressTimeout());
+        }
+        if(type==MotionEvent.ACTION_MOVE && (Math.abs(gestureStartX-event.getX())>dp(12)||Math.abs(gestureStartY-event.getY())>dp(12)) ||
+            type==MotionEvent.ACTION_POINTER_DOWN || type==MotionEvent.ACTION_UP || type==MotionEvent.ACTION_CANCEL){
+            emptyHold=false;homeEditHandler.removeCallbacks(homeEditHold);
+        }
+        if(emptyHoldTriggered && type!=MotionEvent.ACTION_DOWN){
+            if(type==MotionEvent.ACTION_UP || type==MotionEvent.ACTION_CANCEL)emptyHoldTriggered=false;
+            return true;
         }
         if(type==MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount()==2
             && insideHomeGrid(event)){
@@ -2997,6 +3021,7 @@ public final class HomeActivity extends Activity {
     private void refreshFkWakeButton(){
         if(fkWakeButton==null)return;
         boolean on=fkWake!=null && fkWake.active();
+        fkWakeButton.setVisibility(on?View.VISIBLE:View.GONE);
         fkWakeButton.setText(on?"FK ●":"FK");
         fkWakeButton.setContentDescription(on?
             (greek()?"Διακοπή ακρόασης FK":"Stop FK listening"):
@@ -3047,6 +3072,7 @@ public final class HomeActivity extends Activity {
         if(hasFocus)startPendingFkWake();
     }
     @Override protected void onPause(){
+        homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
         fkWakeResumed=false;
         fkWakePending=false;
         if(fkWake!=null)fkWake.stop();

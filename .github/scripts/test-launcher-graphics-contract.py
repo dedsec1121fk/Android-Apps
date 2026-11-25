@@ -38,6 +38,13 @@ assert "makeMonochrome(" not in draw and "postDelayed(" not in draw
 style=styles.split("private static final class StyledIcon",1)[1]
 assert "original.draw(c)" in style
 assert "makeMonochrome(" not in style
+assert "source.setColorFilter(artworkFilter)" in draw
+assert "original.setColorFilter(artworkFilter)" in style
+assert "LauncherIconArtwork.filter" in draw and "LauncherIconArtwork.filter" in style
+assert "homeEditHandler.postDelayed(homeEditHold" in home
+assert "root.addView(quick)" not in home
+assert "new android.widget.AbsListView.LayoutParams(-1,tileHeight)" in home
+assert "labelParams" in home
 
 # A compact gear (never an app-width action bar) + first-run opt-in setup.
 drawer=home.split("private void showDrawer()",1)[1].split("private void showCatalog()",1)[0]

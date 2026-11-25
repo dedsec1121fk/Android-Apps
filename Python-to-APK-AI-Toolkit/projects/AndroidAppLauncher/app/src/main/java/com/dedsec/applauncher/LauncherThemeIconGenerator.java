@@ -58,7 +58,7 @@ final class LauncherThemeIconGenerator {
             LauncherPersonalization.accent(context,p),
             LauncherPersonalization.foreground(context,p),
             LauncherPersonalization.isLight(context,p),debugging,
-            p.getInt("generated_icon_shape",-1));
+            p.getInt("generated_icon_shape",-1),p.getInt("icon_artwork_style",0));
     }
     static void decorate(Context c,SharedPreferences p,View view,int size,String pkg){
         if(!enabled(p) || view==null)return;
@@ -315,6 +315,7 @@ final class LauncherThemeIconGenerator {
         private final String pkg,label;
         private final int theme,bg,accent,fg,explicitShape;
         private final boolean light,debug;
+        private final ColorFilter artworkFilter;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private int alpha=255;
         private boolean logged;
@@ -325,10 +326,11 @@ final class LauncherThemeIconGenerator {
         private static final Typeface BADGE_FONT=
             Typeface.create("sans-serif-medium",Typeface.BOLD);
         ThemedIcon(Drawable source,String pkg,String label,int theme,
-                int bg,int accent,int fg,boolean light,boolean debug,int shape){
+                int bg,int accent,int fg,boolean light,boolean debug,int shape,int artworkStyle){
             this.source=source;this.pkg=pkg;this.label=label;
             this.theme=theme;this.bg=bg;this.accent=accent;this.fg=fg;
             this.explicitShape=shape;
+            this.artworkFilter=LauncherIconArtwork.filter(LauncherIconArtwork.mode(artworkStyle,theme),accent,fg);
             this.light=light;this.debug=debug;
             String name=this.label.isEmpty()?this.pkg:this.label;
             if(name.trim().isEmpty())name="?";
@@ -387,10 +389,12 @@ final class LauncherThemeIconGenerator {
                     Rect destination=new Rect(bounds.left+inset,bounds.top+inset,
                         bounds.right-inset,bounds.bottom-inset);
                     source.setBounds(destination);
+                    source.setColorFilter(artworkFilter);
                     source.draw(canvas);
                 }catch(RuntimeException badIcon){
                     drawMonogram(canvas,cx,cy,size);
                 }finally{
+                    source.clearColorFilter();
                     source.setBounds(previous);
                 }
                 // Package/name-specific badge gives a distinct identity even

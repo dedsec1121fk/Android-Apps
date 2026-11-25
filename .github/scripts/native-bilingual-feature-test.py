@@ -115,9 +115,33 @@ def assert_visible(needle: str, timeout=CHECK_TIMEOUT, exact=False):
         time.sleep(0.5)
     raise TestFailure("Text not visible %r. Screen: %s" % (needle, observed))
 
+def open_home_edit():
+    root,_=device_snapshot()
+    if pick(root,"Home screen edit") is not None:return
+    grid=next((e for e in elements(root) if e.attrib.get("class")=="android.widget.GridView" and node_bounds(e)),None)
+    if grid is None:raise TestFailure("Home grid not visible for empty-space gesture")
+    _,_,bounds=node_bounds(grid)
+    x=(bounds[0]+bounds[2])//2
+    y=bounds[3]-8
+    # Prefer a real unoccupied workspace region; dock long press is fallback.
+    children=[node_bounds(e)[2] for e in grid if node_bounds(e)]
+    candidates=[(x,y),(bounds[0]+5,y),(bounds[2]-5,y)]
+    chosen=next(((cx,cy) for cx,cy in candidates if not any(l<=cx<r and t<=cy<b for l,t,r,b in children)),None)
+    if chosen is None:
+        dock=pick(root,"Open app drawer")
+        if dock is None:raise TestFailure("No empty workspace or dock gesture target")
+        chosen=node_bounds(dock)[:2]
+    x,y=chosen
+    adb("shell","input","swipe",str(x),str(y),str(x),str(y),"900")
+    assert_visible("Home screen edit",timeout=12)
+
 def tap(needle: str = "", exact=False, classname=None):
     root, _ = device_snapshot()
     match = pick(root, needle, exact=exact, classname=classname)
+    if match is None and needle in ("Launcher settings","Enable FK wake phrase","Choose favorites","Add widget") and pick(root,"Open app drawer") is not None:
+        open_home_edit()
+        root,_=device_snapshot()
+        match=pick(root,needle,exact=exact,classname=classname)
     if match is None:
         raise TestFailure("No clickable coordinates for %r / %r" % (needle, classname))
     x, y, _ = node_bounds(match)
@@ -319,7 +343,7 @@ def enter_search_exact(query: str) -> None:
 
 def app_laucher_tests():
     launch(APP_LAUNCHER)
-    assert_visible("Choose favorites")
+    assert_visible("Open app drawer")
     tap("Launcher settings")
     tap_settings_shortcut("System & language")
     for _ in range(25):
@@ -872,7 +896,7 @@ def main():
     elif scope == "updates":
         def updater_ui():
             launch(APP_LAUNCHER)
-            assert_visible("Choose favorites")
+            assert_visible("Open app drawer")
             tap("Launcher settings")
             tap_settings_shortcut("Backup & updates")
             for _ in range(25):
@@ -917,7 +941,7 @@ def main():
 
         def show_settings():
             launch(APP_LAUNCHER)
-            assert_visible("Choose favorites",timeout=18)
+            assert_visible("Open app drawer",timeout=18)
             tap("Launcher settings")
             tap_settings_shortcut("Home screen")
             assert_visible("Text size",timeout=18)
@@ -1029,7 +1053,7 @@ def main():
             x,y,_=node_bounds(chosen)
             adb("shell","input","tap",str(x),str(y))
             time.sleep(2.5)
-            assert_visible("Choose favorites",timeout=18)
+            assert_visible("Open app drawer",timeout=18)
             restored=adb("shell","run-as",APP_LAUNCHER,"cat",
                          "shared_prefs/launcher.xml",timeout=18)
             actual=re.search(r'<boolean name="show_clock" value="(true|false)"',restored)
@@ -1483,9 +1507,8 @@ def main():
             # A cold HOME Activity can take longer after installing two packages.
             # Wait for its actual settings control and use the captured coordinates
             # instead of assuming a second UI dump will be identical.
-            anchor=assert_visible("Launcher settings",timeout=35)
-            px,py,_=node_bounds(anchor)
-            adb("shell","input","tap",str(px),str(py))
+            assert_visible("Open app drawer",timeout=35)
+            tap("Launcher settings")
             tap_settings_shortcut("Appearance")
             time.sleep(1.0)
             scroll_to("Choose installed icon pack")
@@ -1553,7 +1576,7 @@ def main():
             # Fixture APKs were installed in the preceding test. Clear selected
             # authored packs and verify automatic rendering independently.
             launch(APP_LAUNCHER)
-            assert_visible("Launcher settings",timeout=35)
+            assert_visible("Open app drawer",timeout=35)
             tap("Launcher settings")
             tap_settings_shortcut("Appearance")
             time.sleep(0.9)
@@ -1651,7 +1674,7 @@ def main():
         def free_workspace_mode():
             adb("shell","am","force-stop",APP_LAUNCHER,timeout=20,check=False)
             launch(APP_LAUNCHER)
-            assert_visible("Launcher settings",timeout=25)
+            assert_visible("Open app drawer",timeout=25)
             tap("Launcher settings")
             assert_visible("Home screen",timeout=15)
             tap_settings_shortcut("Home screen")
@@ -1945,13 +1968,13 @@ def main():
                 raise TestFailure("Launcher requested a dangerous grant without the user's tap")
             screenshot("first-launch-permission-setup")
             key("KEYCODE_BACK")
-            assert_visible("Launcher settings",timeout=15)
+            assert_visible("Open app drawer",timeout=15)
         case("Launcher: first launch opens user-controlled permissions guide",
              first_launch_permission_prompt)
     elif scope == "home":
         def home_checks():
             launch(APP_LAUNCHER)
-            assert_visible("Choose favorites")
+            assert_visible("Open app drawer")
             # Validate real default-HOME behavior on disposable Android 16
             # emulator using Android's system role manager; no third-party
             # launcher settings are changed on an actual user device.
@@ -1966,12 +1989,14 @@ def main():
                     raise TestFailure("Android rejected launcher as default HOME role: "+out+" / "+holders)
                 adb("shell","input","keyevent","KEYCODE_HOME")
                 time.sleep(1.1)
-                assert_visible("Choose favorites",timeout=15)
+                assert_visible("Open app drawer",timeout=15)
                 print("[EVIDENCE] Android system HOME role assigned; Home key opens DedSec Launcher",
                       flush=True)
-            assert_visible("Launcher settings")
             assert_visible("Open app drawer")
+            open_home_edit()
+            assert_visible("Launcher settings")
             assert_visible("Add widget")
+            key("KEYCODE_BACK")
             screenshot("home-launcher")
             # Back must not finish the user's selected Android HOME activity.
             key("KEYCODE_BACK")
