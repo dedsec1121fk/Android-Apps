@@ -110,6 +110,22 @@ jobs:
               test -s "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "targetSdkVersion:'36'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.18'"
+              python3 - "$app_apk" "$abi" <<'PY'
+          import sys, zipfile, struct
+          apk, abi = sys.argv[1:]
+          expected_class = 2 if abi == "arm64-v8a" else 1
+          with zipfile.ZipFile(apk) as z:
+              libs = [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
+              assert libs, "APK has no native libraries"
+              for n in libs:
+                  assert n.split("/")[1] == abi, "Unexpected ABI: " + n
+                  head = z.read(n)[:20]
+                  assert head[:4] == b"\x7fELF" and head[4] == expected_class, "Wrong ELF class: " + n
+                  assert struct.unpack_from("<H", head, 18)[0] == (183 if expected_class == 2 else 40), "Wrong architecture: " + n
+              print("Verified native ABI:", abi, len(libs), "libraries")
+          PY
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-$abi-debug.apk"
             done
           fi
@@ -141,6 +157,16 @@ jobs:
         with:
           name: dedsec-android-main-debug
           path: ${{ runner.temp }}/native-apks/
-          retention-days: 1
+          retention-days: 7
           compression-level: 6
+          if-no-files-found: error
+
+      - name: Upload recommended ARM64 launcher separately
+        if: inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DedSec-Launcher-3.3.18-ARM64
+          path: ${{ runner.temp }}/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk
+          retention-days: 7
+          compression-level: 0
           if-no-files-found: error

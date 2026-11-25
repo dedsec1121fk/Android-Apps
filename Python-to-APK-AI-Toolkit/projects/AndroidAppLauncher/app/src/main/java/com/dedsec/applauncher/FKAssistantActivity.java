@@ -90,6 +90,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         root.setFocusableInTouchMode(true);
         root.requestFocus();
         scroll.addView(root);
+        LauncherSafeInsets.apply(scroll);
         setContentView(scroll);
         getWindow().setSoftInputMode(
             android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
