@@ -36,6 +36,7 @@ on:
           - performance
           - compat_full
           - regression
+          - setup_wake
       android_api:
         description: Android version for manual compatibility test
         required: true
@@ -66,7 +67,7 @@ jobs:
   smoke:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 85
     steps:
       - name: Read main branch
         uses: actions/checkout@v4
@@ -78,6 +79,16 @@ jobs:
         if: inputs.run_feature_tests
         shell: bash
         run: python3 -m py_compile .github/scripts/native-bilingual-feature-test.py
+
+      - name: Wait for the selected build to complete successfully
+        shell: bash
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          gh run watch "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
 
       - name: Download exact tested APKs
         uses: actions/download-artifact@v4
@@ -108,7 +119,7 @@ jobs:
           "$MANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
 
       - name: Pillow for exact screenshot icon comparison
-        if: inputs.run_feature_tests && inputs.feature_scope == 'icon_visual'
+        if: inputs.run_feature_tests && (inputs.feature_scope == 'icon_visual' || inputs.feature_scope == 'compat_full' || inputs.feature_scope == 'regression')
         shell: bash
         run: python3 -m pip install --disable-pip-version-check 'Pillow>=11,<13'
 

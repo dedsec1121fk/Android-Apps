@@ -491,12 +491,45 @@ def main():
     # standalone Network tests still require the separate original APK.
     scope = sys.argv[1] if len(sys.argv) > 1 else "all"
     packages = adb("shell", "pm", "list", "packages")
-    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs","standalone","performance","fk_transfer","icon_visual") else [APP_LAUNCHER, APP_NETWORK]
+    required = [APP_LAUNCHER] if scope in ("modules","butsystem","layout","home","advanced","personalization","widget_canvas","updates","offline","specs","standalone","performance","fk_transfer","icon_visual","setup_wake") else [APP_LAUNCHER, APP_NETWORK]
     for package in required:
         if "package:" + package not in packages:
             raise TestFailure("Missing preinstalled APK: " + package)
 
-    if scope in ("modules","butsystem"):
+    if scope == "setup_wake":
+        def setup_wake():
+            launch(APP_LAUNCHER)
+            tap("Launcher settings")
+            tap_settings_shortcut("System & language")
+            find_with_scroll("Permissions & first-run setup",max_swipes=18)
+            tap("Permissions & first-run setup",exact=True)
+            heading=assert_visible("DedSec permissions & setup",timeout=20)
+            runtime=assert_visible("SDK 36",timeout=15)
+            if "64-bit" not in display_text(runtime):
+                raise TestFailure("Expected x86_64 emulator to run a 64-bit launcher")
+            root,_=device_snapshot()
+            bars=[e for e in elements(root) if e.attrib.get("resource-id","").endswith("/status_bar")]
+            if bars and node_bounds(heading)[2][1]<max(node_bounds(e)[2][3] for e in bars if node_bounds(e)):
+                raise TestFailure("Permission heading overlaps status bar")
+            assert_visible("Choose default Home",timeout=12)
+            screenshot("setup-runtime-and-insets")
+            done=find_with_scroll("Done / return to Launcher",max_swipes=30)
+            x,y,_=node_bounds(done)
+            adb("shell","input","tap",str(x),str(y))
+            launch(APP_LAUNCHER)
+            tap("Enable FK wake phrase")
+            sdk=int(adb("shell","getprop","ro.build.version.sdk").strip())
+            root,_=device_snapshot()
+            if sdk<31 or pick(root,"Open FK",exact=True) is not None:
+                assert_visible("Open FK",timeout=10,exact=True)
+                screenshot("wake-unavailable-fallback")
+            else:
+                assert_visible("Hi FK",timeout=15,exact=True)
+                assert_visible("Γεια FK",timeout=15,exact=True)
+                screenshot("wake-language-consent")
+            key("KEYCODE_BACK")
+        case("Permissions dashboard, runtime ABI and wake-word consent or supported fallback",setup_wake)
+    elif scope in ("modules","butsystem"):
         def open_module(label: str) -> None:
             # Never force-stop: all background services must coexist.
             # Android 8 low-RAM devices can exceed adb 'am start -W' waiting
@@ -984,7 +1017,11 @@ def main():
             chosen=None
             for attempt in range(9):
                 root,_=device_snapshot()
-                chosen=pick(root,"DedSecLauncher-Layout")
+                # DocumentsUI exposes a separate preview icon whose description
+                # contains the filename. Only select the actual filename row.
+                chosen=next((e for e in elements(root)
+                    if e.attrib.get("text","").startswith("DedSecLauncher-Layout")
+                    and e.attrib.get("text","").endswith(".json") and node_bounds(e)),None)
                 if chosen is not None:break
                 adb("shell","input","swipe","480","1360","480","480","330")
             if chosen is None:

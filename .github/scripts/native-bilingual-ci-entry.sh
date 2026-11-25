@@ -10,7 +10,7 @@ export DEDSEC_LAUNCHER_EDITION="${4:-lite}"
 if [[ "$feature_mode" == "true" ]]; then
     if [[ "${3:-all}" == "regression" ]]; then
         failures=0
-        for scope in home widget_canvas layout fk_transfer; do
+        for scope in setup_wake home widget_canvas layout fk_transfer icon_visual; do
             echo "[ANDROID REGRESSION] Running $scope"
             python3 .github/scripts/native-bilingual-feature-test.py "$scope" || failures=$((failures + 1))
         done
@@ -19,7 +19,7 @@ if [[ "$feature_mode" == "true" ]]; then
         failures=0
         # One emulator can exercise the highest-value native features together;
         # this avoids repeated Android boot/download costs for separate runs.
-        for scope in specs modules offline home widget_canvas personalization advanced layout updates fk_transfer; do
+        for scope in setup_wake specs modules offline home widget_canvas personalization advanced layout updates fk_transfer icon_visual performance; do
             echo "[ANDROID COMPAT] Running scope $scope"
             python3 .github/scripts/native-bilingual-feature-test.py "$scope" || failures=$((failures + 1))
         done
