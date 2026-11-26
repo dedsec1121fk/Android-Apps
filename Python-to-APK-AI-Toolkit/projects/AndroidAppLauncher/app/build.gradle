@@ -120,3 +120,15 @@ tasks.configureEach { task ->
 dependencies {
     implementation 'com.google.mediapipe:tasks-genai:0.10.27'
 }
+
+// Preservation ZIP is generated before asset merging, never extracted at runtime.
+// One immutable copy inside the APK. CI fails rather than publishing a partial archive.
+def preservationScript = rootProject.file('../../../.github/scripts/prepare-preservation-archive.py')
+def preservationOutput = file('src/main/assets/save_dedsec_project.zip')
+tasks.register('preparePreservationArchive', Exec) {
+    inputs.file(preservationScript)
+    outputs.file(preservationOutput)
+    commandLine 'python3', preservationScript.absolutePath
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(tasks.named('preparePreservationArchive')) }
+android.androidResources.noCompress += ['zip']

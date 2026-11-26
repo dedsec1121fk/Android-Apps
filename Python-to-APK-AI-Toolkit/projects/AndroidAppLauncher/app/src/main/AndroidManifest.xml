@@ -92,6 +92,8 @@
         <activity android:name=".GhostModeActivity" android:exported="false" />
         <activity android:name=".PhoneSpecsActivity" android:exported="false" />
         <activity android:name=".FKAssistantActivity" android:exported="false" />
+        <activity android:name=".PreservationArchiveActivity" android:exported="false" />
+        <service android:name=".FKBackgroundWakeService" android:exported="false" android:foregroundServiceType="microphone" />
         <activity android:name=".LauncherPermissionsActivity" android:exported="false" />
         <activity android:name=".DedSecTransferActivity" android:exported="false" />
         <activity android:name=".LinuxEnvironmentActivity" android:exported="false" />

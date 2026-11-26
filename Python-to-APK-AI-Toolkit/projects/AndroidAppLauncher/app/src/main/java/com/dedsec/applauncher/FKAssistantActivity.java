@@ -104,8 +104,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         getWindow().setSoftInputMode(
             android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         root.addView(text("FK · "+t("Personal Assistant","Προσωπικός βοηθός"),26));
-        root.addView(text(t("Say or type Hey FK followed by your request. FK never listens continuously.",
-            "Πες ή γράψε Γεια FK και την εντολή σου. Το FK δεν ακούει συνεχώς."),14));
+        root.addView(text(t("Say or type Hey FK followed by your request. Background wake listening is optional and visible.",
+            "Πες ή γράψε Γεια FK και την εντολή σου. Η ακρόαση στο παρασκήνιο είναι προαιρετική και εμφανής."),14));
         command=new EditText(this);command.setSingleLine(false);
         command.setMinLines(2);command.setTextColor(Color.WHITE);
         command.setHintTextColor(0xFFBBAACF);
@@ -221,7 +221,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             "Ρυθμίσεις μεταφοράς λογαριασμών / συσκευής"),this::openSystemBackup);
         privacy=text(t("Microphone permission is requested only when you tap to speak. "
            +"On-device speech recognition is preferred; if unavailable, the system recognizer "
-           +"may send speech to its provider. Optional local wake sessions are available from the home screen; no background recording or automatic uploads. "
+           +"may send speech to its provider. Optional local background wake listening can be enabled from home; an ongoing notification allows stopping it. No audio is stored or automatically uploaded. "
            +"FK can open apps and system confirmation screens but cannot silently change protected settings.",
            "Ζητείται πρόσβαση μικροφώνου μόνο όταν πατήσεις για ομιλία. "
            +"Προτιμάται η αναγνώριση στη συσκευή· διαφορετικά η υπηρεσία του Android "
@@ -762,9 +762,11 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             +"κάμερα, Wi-Fi, ρυθμίσεις, μεταφορά, ξυπνητήρι, χρονόμετρο, κλήσεις "
             +"μέσω τηλεφωνητή, αναζήτηση και πλοήγηση. Δεν εκτελείται κρυφή υπηρεσία AI."));
     }
+    @Override protected void onResume(){super.onResume();FKBackgroundWakeService.suspendForAssistant(this,true);}
     @Override protected void onPause(){
         if(recognizer!=null){recognizer.cancel();recognizer.destroy();recognizer=null;}
         listening=false;
+        FKBackgroundWakeService.suspendForAssistant(this,false);
         super.onPause();
     }
     @Override protected void onDestroy(){

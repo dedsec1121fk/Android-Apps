@@ -75,7 +75,8 @@ final class DedSecCatalog {
         new Item("DedSec OS", "com.dedsec.os",
             "Original browser desktop, private Android workspace", "Αρχικό γραφικό περιβάλλον και ιδιωτικός χώρος Android",
             "OS", 0xFF76E0C1, 14),
-        new Item("Linux Environment", "com.dedsec.linuxenvironment", "Termux Linux desktop and companion setup", "Ρύθμιση Linux και Termux", "LINUX", 0xFFF5BB63, 15)
+        new Item("Linux Environment", "com.dedsec.linuxenvironment", "Termux Linux desktop and companion setup", "Ρύθμιση Linux και Termux", "LINUX", 0xFFF5BB63, 15),
+        new Item("Save DedSec Project", "com.dedsec.archive", "Permanent offline preservation ZIP; export a copy", "Μόνιμο ενσωματωμένο ZIP διατήρησης· εξαγωγή αντιγράφου", "ZIP", 0xFFC99EF1, 16)
     ));
 
     static Item byPackage(String packageName) {

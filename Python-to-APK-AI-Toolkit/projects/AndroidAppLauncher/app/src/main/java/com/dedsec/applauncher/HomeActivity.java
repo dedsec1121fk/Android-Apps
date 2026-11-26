@@ -96,7 +96,7 @@ public final class HomeActivity extends Activity {
     private String fkWakeLanguage="en-US";
     private boolean fkWakePending;
     private boolean fkWakeResumed;
-    private static final int FK_WAKE_MIC=6419;
+    private static final int FK_WAKE_MIC=6419, FK_WAKE_NOTIFY=6420;
     private GridView homeGrid;
     private BaseAdapter gridAdapter;
     private EditText search;
@@ -460,7 +460,7 @@ public final class HomeActivity extends Activity {
         search.setVisibility(searchVisible?View.VISIBLE:View.GONE);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
-            @Override public void onTextChanged(CharSequence s,int st,int before,int count){showHomeApps();}
+            @Override public void onTextChanged(CharSequence s,int st,int before,int count){searchRenderHandler.removeCallbacks(renderSearchResults);searchRenderHandler.postDelayed(renderSearchResults,100); }
             @Override public void afterTextChanged(Editable e){}
         });
 
@@ -1016,6 +1016,7 @@ public final class HomeActivity extends Activity {
                         for(LaunchEntry entry:found)if(preInstalled(entry)&&!hidden.contains(entry.pkg))pinned.add(entry.pkg);
                         savePins();config.edit().putBoolean("preinstalled_favorites_3_3_28",true).apply();
                     }
+                    if(!config.getBoolean("preservation_favorite_seeded",false)){pinned.add("embedded:com.dedsec.archive");savePins();config.edit().putBoolean("preservation_favorite_seeded",true).apply();}
                     firstLoad=false;
                     showHomeApps();
                 });
@@ -1037,6 +1038,8 @@ public final class HomeActivity extends Activity {
         return clamp(pages,1,LauncherWorkspace.MAX_PAGES);
     }
 
+    private final android.os.Handler searchRenderHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable renderSearchResults=this::showHomeApps;
     private void showHomeApps(){
         if(search==null || homeGrid==null)return;
         String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
@@ -1151,6 +1154,7 @@ public final class HomeActivity extends Activity {
                 startActivity(content);
                 return;
             }
+            if("com.dedsec.archive".equals(packageName)){startActivity(new Intent(this,PreservationArchiveActivity.class));return;}
             if("com.dedsec.ghostmode".equals(packageName)){
                 startActivity(new Intent(this,GhostModeActivity.class));
                 return;
@@ -3234,7 +3238,8 @@ public final class HomeActivity extends Activity {
         super.onResume();
         if(languageRequired)return;
         fkWakeResumed=true;
-        startPendingFkWake();
+        FKWakeSession.setHomeVisible(hasWindowFocus());
+        refreshFkWakeButton();startPendingFkWake();
         LauncherUpdateManager.bootstrap(this);
         if(!updateReceiverRegistered){
             IntentFilter filter=new IntentFilter(LauncherUpdateManager.STATUS_ACTION);
@@ -3275,7 +3280,7 @@ public final class HomeActivity extends Activity {
         }
         new AlertDialog.Builder(this)
             .setTitle(greek()?"Φωνητική ενεργοποίηση FK":"FK wake phrase")
-            .setMessage(greek()?"Το μικρόφωνο ανοίγει μία φορά για έως 15 δευτερόλεπτα. Πες Γεια FK και την εντολή σου. Δεν επανεκκινεί αυτόματα.":"The microphone opens once for up to 15 seconds. Say Hey FK and your command. Listening never restarts automatically.")
+            .setMessage(greek()?"Το μικρόφωνο ακούει τοπικά και στο παρασκήνιο με μόνιμη ειδοποίηση. Μπορείς να το σταματήσεις ανά πάσα στιγμή. Δεν αποθηκεύεται ή αποστέλλεται ήχος.":"Opt-in local background listening with an ongoing notification. Stop any time. Audio is not stored or uploaded by FK. Only a matching wake phrase is acted on. Android may suspend listening; battery use may increase.")
             .setPositiveButton("Hey FK",(d,w)->enableFkWake("en-US"))
             .setNeutralButton("Γεια FK",(d,w)->enableFkWake("el-GR"))
             .setNegativeButton(android.R.string.cancel,null).show();
@@ -3286,7 +3291,9 @@ public final class HomeActivity extends Activity {
             !=android.content.pm.PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},FK_WAKE_MIC);return;
         }
-        // One-shot request only; do not persist or re-arm on resume.
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},FK_WAKE_NOTIFY);return;}
+        if(!((android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled()){Toast.makeText(this,greek()?"Ενεργοποίησε τις ειδοποιήσεις FK.":"Enable launcher notifications before background listening.",Toast.LENGTH_LONG).show();return;}
+        // Explicit opt-in; never silently start at boot.
         fkWakePending=true;
         startPendingFkWake();
     }
@@ -3294,12 +3301,12 @@ public final class HomeActivity extends Activity {
         if(fkWakePending && fkWakeResumed && hasWindowFocus() && !isFinishing()){
             fkWakePending=false;
             fkWake.start(fkWakeLanguage);
-            if(!fkWake.active())Toast.makeText(this,greek()?"Δεν ξεκίνησε η τοπική ακρόαση.":"Local listening could not start.",Toast.LENGTH_SHORT).show();
+            getWindow().getDecorView().postDelayed(this::refreshFkWakeButton,500);
         }
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(requestCode,permissions,grants);
-        if(requestCode==FK_WAKE_MIC){
+        if(requestCode==FK_WAKE_MIC||requestCode==FK_WAKE_NOTIFY){
             if(grants.length>0 && grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)
                 enableFkWake(fkWakeLanguage);
             else {fkWakePending=false;Toast.makeText(this,greek()?"Δεν δόθηκε άδεια μικροφώνου.":"Microphone permission denied.",Toast.LENGTH_SHORT).show();}
@@ -3307,15 +3314,16 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);
-        if(!hasFocus && fkWake!=null && fkWake.active())fkWake.stop();
-        if(hasFocus&&!languageRequired)startPendingFkWake();
+        FKWakeSession.setHomeVisible(hasFocus&&fkWakeResumed&&!languageRequired);
+        if(hasFocus&&!languageRequired){refreshFkWakeButton();startPendingFkWake();}
     }
     @Override protected void onPause(){
         if(languageRequired){super.onPause();return;}
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
+        searchRenderHandler.removeCallbacks(renderSearchResults);
         fkWakeResumed=false;
         fkWakePending=false;
-        if(fkWake!=null)fkWake.stop();
+        FKWakeSession.setHomeVisible(false);
         if(dotReceiverRegistered){
             unregisterReceiver(dotReceiver);
             dotReceiverRegistered=false;
