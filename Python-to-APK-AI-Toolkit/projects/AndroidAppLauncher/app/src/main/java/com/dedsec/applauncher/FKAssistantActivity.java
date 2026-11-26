@@ -511,6 +511,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             }
             case "launcher_settings":{
                 Intent home=new Intent(this,HomeActivity.class);home.putExtra("fk_launcher_settings",true);launch(home);return true;}
+            case "linux_vm":launch(new Intent(this,LinuxVirtualMachineActivity.class));return true;
             case "terminal":launch(new Intent(this,LocalTerminalActivity.class));return true;
             case "display":launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS));return true;
             case "permissions":launch(new Intent(this,LauncherPermissionsActivity.class));return true;

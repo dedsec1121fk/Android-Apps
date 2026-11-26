@@ -54,6 +54,12 @@ jobs:
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
 
+      - name: Node 24 for Linux guest boot verification
+        if: inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -81,6 +87,7 @@ jobs:
           if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "AndroidAppLauncher" ]]; then
             python3 .github/scripts/test-launcher-search.py
             python3 .github/scripts/test-fk-local-intents.py
+            python3 .github/scripts/prepare-linux-vm.py
             python3 .github/scripts/test-launcher-graphics-contract.py
             python3 -m py_compile .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/prepare-integrated-launcher.py
@@ -99,6 +106,7 @@ jobs:
             test -s "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$app_apk"
             python3 .github/scripts/verify-original-launcher-icon.py "$app_apk"
+            python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert all("assets/linux-vm/"+n in z.namelist() for n in ("index.html","vm.js","libv86.js","v86.wasm","v86-fallback.wasm","LICENSE.txt"))' "$app_apk"
             python3 .github/scripts/verify-butsystem-native-abis.py APPS/ButSystem/ButSystem.apk "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'android.intent.category.HOME'
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'GhostAssistService'
@@ -113,7 +121,7 @@ jobs:
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "targetSdkVersion:'36'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.28'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.29'"
               python3 - "$app_apk" "$abi" <<'PY'
           import sys, zipfile, struct
           apk, abi = sys.argv[1:]
@@ -174,7 +182,7 @@ jobs:
         if: inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         uses: actions/upload-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.28-ARM64
+          name: DedSec-Launcher-3.3.29-ARM64
           path: ${{ runner.temp }}/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk
           retention-days: 7
           compression-level: 0

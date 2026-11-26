@@ -52,6 +52,7 @@ final class FKIntentSmoke {
         expect("help me","help","");
         expect("open launcher settings","launcher_settings","");
         expect("open terminal","terminal","");
+        expect("open Linux VM","linux_vm","");
         expect("list apps","app_inventory","");
         expect("phone model","phone_model","");
         expect("open display settings","display","");

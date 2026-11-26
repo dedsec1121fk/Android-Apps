@@ -96,6 +96,7 @@
         <activity android:name=".DedSecTransferActivity" android:exported="false" />
         <activity android:name=".LinuxEnvironmentActivity" android:exported="false" />
         <activity android:name=".LocalTerminalActivity" android:exported="false" />
+        <activity android:name=".LinuxVirtualMachineActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".DedSecOSActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".LauncherNotificationDots"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"

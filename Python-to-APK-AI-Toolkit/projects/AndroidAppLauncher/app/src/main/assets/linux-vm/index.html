@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DedSec Linux VM</title><link rel="stylesheet" href="vm.css"></head>
+<body><header><strong>DEDSEC / LINUX VM</strong><span id="status" role="status">Ready to boot</span></header>
+<div class="actions"><button id="boot">Boot Linux</button><button id="save" disabled>Save session</button><button id="restore">Restore session</button><button id="pause" disabled>Pause</button></div>
+<pre id="terminal" aria-live="off" tabindex="0">Independent Buildroot Linux guest. Start the VM to boot its kernel.</pre>
+<form id="input-form"><input id="command" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Linux command" disabled><button id="send" disabled>Send</button></form>
+<div class="actions keys"><button data-key="ctrl-c">Ctrl+C</button><button data-key="esc">Esc</button><button data-key="tab">Tab</button><button data-key="up">↑</button><button data-key="down">↓</button></div>
+<p id="note">128 MiB guest RAM · Local only · Save before closing. The guest has no Android permissions or network relay.</p>
+<details><summary>Open-source software</summary><p>v86 (BSD-2-Clause); upstream Buildroot Linux and SeaBIOS. <a href="SOURCES.txt">Sources and notices</a> · <a href="LICENSE.txt">v86 license</a></p></details>
+<script src="libv86.js"></script><script src="vm.js"></script></body></html>

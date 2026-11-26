@@ -1,0 +1,11 @@
+DedSec Linux VM
+
+Emulator: v86 0.5.476, BSD-2-Clause; https://github.com/copy/v86
+Package: https://www.npmjs.com/package/v86/v/0.5.476
+License supplied alongside the packaged JavaScript and WebAssembly.
+Firmware source and reproducible build script: https://github.com/copy/v86/tree/9457e7a2f6890f3133bb6ac0f749e588f63c4c36/bios
+SeaBIOS source: https://www.seabios.org/ ; LGPLv3.
+Guest kernel and root filesystem: downloaded by user directly from https://i.copy.sh/buildroot-bzimage68.bin
+Upstream Buildroot project: https://buildroot.org/ ; https://github.com/buildroot/buildroot
+This app does not redistribute the downloaded guest/firmware files in its APK. No Termux installation is needed.
+The Buildroot image is a small independent Linux environment, not a complete desktop distribution or native Android replacement.

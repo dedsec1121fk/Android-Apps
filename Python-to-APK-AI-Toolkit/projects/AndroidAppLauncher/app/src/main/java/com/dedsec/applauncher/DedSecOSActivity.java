@@ -36,7 +36,7 @@ public final class DedSecOSActivity extends Activity {
         header.addView(exit);
         status=new TextView(this);status.setTextColor(Color.WHITE);status.setText(t("DedSec OS · Loading desktop","DedSec OS · Φόρτωση γραφικού περιβάλλοντος"));
         header.addView(status,new LinearLayout.LayoutParams(0,-2,1));
-        Button linux=new Button(this);linux.setText(t("Terminal","Τερματικό"));linux.setOnClickListener(v->startActivity(new android.content.Intent(this,LocalTerminalActivity.class)));header.addView(linux);root.addView(header);
+        Button linux=new Button(this);linux.setText(t("Terminal","Τερματικό"));linux.setOnClickListener(v->startActivity(new android.content.Intent(this,LocalTerminalActivity.class)));header.addView(linux);Button vm=new Button(this);vm.setText("Linux VM");vm.setOnClickListener(v->startActivity(new android.content.Intent(this,LinuxVirtualMachineActivity.class)));header.addView(vm);root.addView(header);
         web=new WebView(this);
         web.setBackgroundColor(LauncherHardwareSkin.BLACK);
         web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);
