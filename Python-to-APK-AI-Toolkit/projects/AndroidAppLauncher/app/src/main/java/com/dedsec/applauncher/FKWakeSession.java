@@ -38,9 +38,8 @@ final class FKWakeSession {
         if(!available(activity) || !activity.hasWindowFocus() ||
             activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 !=PackageManager.PERMISSION_GRANTED)return;
-        this.language=language;deadline=SystemClock.elapsedRealtime()+180000;
+        this.language=language;deadline=Long.MAX_VALUE;
         active=true;failures=0;changed.run();
-        handler.postDelayed(this::stop,180000);
         listen();
     }
     void stop(){

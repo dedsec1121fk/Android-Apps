@@ -190,7 +190,7 @@ public final class HomeActivity extends Activity {
         drawerMode=config.getBoolean("drawer",true);
         wallpaper=config.getInt("wallpaper",0);
         iconSize=clamp(config.getInt("icon_size",54),32,76);
-        gridGap=clamp(config.getInt("grid_gap",5),2,16);
+        gridGap=clamp(config.getInt("grid_gap",8),2,16);
         drawerColumns=clamp(config.getInt("drawer_columns",columns),3,7);
         drawerIconSize=clamp(config.getInt("drawer_icon_size",54),32,76);
         drawerLabelSize=clamp(config.getInt("drawer_label_size",12),10,20);
@@ -222,7 +222,7 @@ public final class HomeActivity extends Activity {
         widgetManager=AppWidgetManager.getInstance(this);
         loadIconPack(config.getString("icon_pack",""));
         labelsVisible=config.getBoolean("show_labels",true);
-        markersVisible=config.getBoolean("show_markers",true);
+        markersVisible=config.getBoolean("show_markers",false);
         clockVisible=config.getBoolean("show_clock",true);
         searchVisible=config.getBoolean("show_search",true);
         String savedHidden=config.getString("hidden","");
@@ -250,7 +250,7 @@ public final class HomeActivity extends Activity {
                 .putBoolean("permissions_intro_seen",true).apply();
             getWindow().getDecorView().postDelayed(()->{
                 if(!isFinishing() && !isDestroyed())
-                    startActivity(new Intent(this,LauncherPermissionsActivity.class));
+                    showPermissionIntroduction();
             },260);
         }
     }
@@ -385,7 +385,7 @@ public final class HomeActivity extends Activity {
                 TextView brand=text(hardware()?"DedSec Project   ///":dashboardStyle==2?"DEDSEC / FLIPCTL":dashboardStyle==3?"DEDSEC / FIELD UNIT":"DEDSEC / CTOS",hardware()?15:11,true);
                 brand.setTypeface(Typeface.MONOSPACE);brand.setTextColor(ink);
                 clockPanel.addView(brand,new LinearLayout.LayoutParams(-1,dp(22)));
-                clockPanel.addView(new LauncherStatusStrip(this,ink),new LinearLayout.LayoutParams(-1,dp(30)));
+                clockPanel.addView(new LauncherStatusStrip(this,ink),new LinearLayout.LayoutParams(-1,dp(72)));
             }
         }
         root.addView(clockPanel,new LinearLayout.LayoutParams(-1,-2));
@@ -414,7 +414,7 @@ public final class HomeActivity extends Activity {
         // No persistent shortcuts bar: empty-space long press opens the edit menu.
         fkWakeButton=button("FK ●");
         fkWakeButton.setTextSize(12);
-        fkWakeButton.setOnClickListener(v->{if(fkWake!=null)fkWake.stop();});
+        fkWakeButton.setOnClickListener(v->{if(fkWake!=null){config.edit().putBoolean("fk_wake_enabled",false).apply();fkWake.stop();}});
         root.addView(fkWakeButton,new LinearLayout.LayoutParams(-1,dp(36)));
         refreshFkWakeButton();
 
@@ -542,10 +542,17 @@ public final class HomeActivity extends Activity {
     }
 
     private View builtInIcon(DedSecCatalog.Item item,int iconSizeDp){
-        // Older standalone APKs reused identical bundled source icons.
-        // The 14 integrated apps have separate authored vector-style glyphs;
-        // external icon packs or explicit user overrides still take priority.
-        return new DedSecIconView(this,item.iconId,hardware()?LauncherHardwareSkin.line(lightTheme):item.accent,hardware(),lightTheme);
+        // Preserve the same authored artwork as the standalone APK. Generated
+        // embedded resources are copied from the original source archives.
+        String[] prefixes={"net","butsystem","connections","dead","server","devices","footprint","webcreator"};
+        Drawable original=null;
+        if(item.iconId<prefixes.length){
+            int id=getResources().getIdentifier("original_"+prefixes[item.iconId]+"_icon","drawable",getPackageName());
+            if(id!=0)try{original=getDrawable(id);}catch(Exception ignored){}
+        }
+        if(original==null)try{original=getPackageManager().getApplicationIcon(item.packageName);}catch(Exception ignored){}
+        if(original!=null){ImageView icon=new ImageView(this);icon.setImageDrawable(original);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);return icon;}
+        return new DedSecIconView(this,item.iconId,hardware()?LauncherHardwareSkin.line(lightTheme):item.accent,false,lightTheme);
     }
 
     private View tile(LaunchEntry entry,boolean isDrawer){
@@ -588,14 +595,21 @@ public final class HomeActivity extends Activity {
         int labelSp=isDrawer?drawerLabelSize:labelSize;
         boolean showLabels=isDrawer?drawerLabelsVisible:labelsVisible;
         int cellColumns=isDrawer?drawerColumns:columns;
-        int cellWidth=(getResources().getDisplayMetrics().widthPixels-dp(28+clamp(config.getInt("home_side_padding",6),0,24)*2)-dp(gridGap)*(cellColumns-1))/cellColumns;
-        int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),cellWidth-dp(8)),dp(20),dp(82));
-        int labelHeight=showLabels?(int)Math.ceil(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,labelSp,getResources().getDisplayMetrics())*1.5f*labelLines)+dp(4):0;
-        int markerHeight=markersVisible?(int)Math.ceil(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,10,getResources().getDisplayMetrics())*1.5f)+dp(4):0;
+        int gap=isDrawer?clamp(config.getInt("drawer_gap",8),0,24):gridGap;
+        int available=getResources().getDisplayMetrics().widthPixels-dp(28+(isDrawer?0:clamp(config.getInt("home_side_padding",6),0,24)*2))-dp(gap)*(cellColumns-1);
+        int cellWidth=Math.max(dp(36),available/cellColumns);
+        boolean square=hardware()&&config.getBoolean("hardware_tile_frames",true);
         int cellGap=dp(clamp(config.getInt("icon_label_gap",3),0,12));
-        int tileHeight=iconDp+labelHeight+markerHeight+cellGap+dp(12);
+        int labelHeight=showLabels?(int)Math.ceil(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,labelSp,getResources().getDisplayMetrics())*1.15f*labelLines)+dp(2):0;
+        boolean showMarker=markersVisible&&entry.pkg.startsWith("embedded:");
+        int markerHeight=showMarker?dp(13):0;
+        int padding=dp(6);
+        int iconBudget=square?cellWidth-labelHeight-markerHeight-cellGap-padding:cellWidth-dp(8);
+        int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),iconBudget),dp(14),dp(76));
+        int tileHeight=square?cellWidth:iconDp+labelHeight+markerHeight+cellGap+padding;
         tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,tileHeight));
-        tile.setPadding(dp(3),dp(3),dp(3),dp(6));
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(3),dp(3),dp(3),dp(3));
         if(entry.placeholder){
             TextView empty=text("＋",22,false);
             empty.setTextColor(0x446C5988);
@@ -646,6 +660,8 @@ public final class HomeActivity extends Activity {
             title.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
             title.setTextColor(labelColor());
             title.setMaxLines(labelLines);
+            title.setIncludeFontPadding(false);
+            if(square)title.setAutoSizeTextTypeUniformWithConfiguration(8,Math.max(9,labelSp),1,android.util.TypedValue.COMPLEX_UNIT_SP);
             title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
             title.setEllipsize(TextUtils.TruncateAt.END);
             if(config.getBoolean("icon_label_shadows",false) &&
@@ -655,11 +671,10 @@ public final class HomeActivity extends Activity {
             labelParams.topMargin=cellGap;
             tile.addView(title,labelParams);
         }
-        if(markersVisible){
+        if(showMarker){
             TextView marker=text(getString(R.string.built_in_marker),10,false);
             marker.setTextColor(lightTheme?0xFF603A8C:0xFFD9BBFF);
             marker.setGravity(Gravity.CENTER);
-            if(!entry.pkg.startsWith("embedded:"))marker.setVisibility(View.INVISIBLE);
             tile.addView(marker,new LinearLayout.LayoutParams(-1,markerHeight));
         }
         // Drawer tiles must NOT consume GridView's click/long-click events.
@@ -1656,7 +1671,7 @@ public final class HomeActivity extends Activity {
         final ArrayList<String> groupNames=new ArrayList<>(userGroups.keySet());
         GridView grid=new GridView(this);
         grid.setNumColumns(drawerColumns);
-        grid.setHorizontalSpacing(dp(clamp(config.getInt("drawer_gap",5),0,24)));
+        grid.setHorizontalSpacing(dp(clamp(config.getInt("drawer_gap",8),0,24)));
         grid.setVerticalSpacing(dp(clamp(config.getInt("drawer_gap",5),0,24)));
         grid.setVerticalScrollBarEnabled(false);
         grid.setScrollingCacheEnabled(true);
@@ -3132,6 +3147,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         fkWakeResumed=true;
+        if(config.getBoolean("fk_wake_enabled",false)&&checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED){fkWakeLanguage=config.getString("fk_wake_language","en-US");fkWakePending=true;}
         startPendingFkWake();
         LauncherUpdateManager.bootstrap(this);
         if(!updateReceiverRegistered){
@@ -3163,7 +3179,7 @@ public final class HomeActivity extends Activity {
             (greek()?"Ενεργοποίηση φωνής FK":"Enable FK wake phrase"));
     }
     private void configureFkWake(){
-        if(fkWake.active()){fkWake.stop();return;}
+        if(fkWake.active()){config.edit().putBoolean("fk_wake_enabled",false).apply();fkWake.stop();return;}
         if(!FKWakeSession.available(this)){
             new AlertDialog.Builder(this)
                 .setMessage(greek()?"Η τοπική ενεργοποίηση απαιτεί Android 12+ και συμβατή αναγνώριση στη συσκευή.":"Wake phrases require Android 12+ and a compatible on-device recognizer.")
@@ -3172,7 +3188,7 @@ public final class HomeActivity extends Activity {
         }
         new AlertDialog.Builder(this)
             .setTitle(greek()?"Φωνητική ενεργοποίηση FK":"FK wake phrase")
-            .setMessage(greek()?"Το μικρόφωνο ακούει τοπικά έως 3 λεπτά όσο βλέπεις την αρχική οθόνη. Δεν αποθηκεύεται ή αποστέλλεται ήχος. Πάτησε FK για διακοπή.":"The microphone listens locally for up to 3 minutes while the home screen is visible. No audio is saved or uploaded. Tap FK again to stop.")
+            .setMessage(greek()?"Το μικρόφωνο ακούει τοπικά όσο είναι ορατή η αρχική οθόνη. Η ακρόαση παύει όταν φεύγεις. Πάτησε FK για διακοπή.":"The microphone listens locally while the home screen is visible, pauses when you leave, and resumes when you return. No audio is saved or uploaded. Tap FK to turn it off.")
             .setPositiveButton("Hi FK",(d,w)->enableFkWake("en-US"))
             .setNeutralButton("Γεια FK",(d,w)->enableFkWake("el-GR"))
             .setNegativeButton(android.R.string.cancel,null).show();
@@ -3183,6 +3199,7 @@ public final class HomeActivity extends Activity {
             !=android.content.pm.PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},FK_WAKE_MIC);return;
         }
+        config.edit().putBoolean("fk_wake_enabled",true).putString("fk_wake_language",language).apply();
         fkWakePending=true;
         startPendingFkWake();
     }
@@ -3204,7 +3221,7 @@ public final class HomeActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);
         if(!hasFocus && fkWake!=null && fkWake.active())fkWake.stop();
-        if(hasFocus)startPendingFkWake();
+        if(hasFocus){if(config!=null&&fkWakeResumed&&fkWake!=null&&!fkWake.active()&&config.getBoolean("fk_wake_enabled",false))fkWakePending=true;startPendingFkWake();}
     }
     @Override protected void onPause(){
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;

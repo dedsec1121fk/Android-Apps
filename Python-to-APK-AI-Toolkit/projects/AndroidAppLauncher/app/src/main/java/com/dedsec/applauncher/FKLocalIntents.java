@@ -88,6 +88,7 @@ final class FKLocalIntents {
         if(v.equals("date")||v.equals("today")||v.equals("ημερομηνια")||
             has(v,"what date","what day","τι ημερομηνια","τι μερα","σημερα ειναι"))
             return new Match("date","");
+        if(has(v,"storage","free space","ram","memory usage","cpu","processor","device specs","phone specs","αποθηκευτικ","μνημη","επεξεργαστ","προδιαγραφ","wifi signal","wi-fi signal","σημα wifi"))return new Match("device_metrics","");
         if(has(v,"battery","μπαταρια","μπαταριας","ποσο φορτι","ποση φορτιση"))
             return new Match("battery","");
         if(has(v,"μεταφορα","μεταφερε","transfer my","transfer phone",

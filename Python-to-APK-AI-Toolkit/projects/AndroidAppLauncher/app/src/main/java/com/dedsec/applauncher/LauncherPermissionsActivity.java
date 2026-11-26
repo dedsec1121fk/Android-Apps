@@ -85,13 +85,13 @@ public final class LauncherPermissionsActivity extends Activity {
         greek="el".equals(configured) ||
             (!"en".equals(configured) && "el".equals(
                 getResources().getConfiguration().getLocales().get(0).getLanguage()));
-        getWindow().setStatusBarColor(0xFF100A1D);
-        getWindow().setNavigationBarColor(0xFF100A1D);
+        getWindow().setStatusBarColor(LauncherHardwareSkin.BLACK);
+        getWindow().setNavigationBarColor(LauncherHardwareSkin.BLACK);
         ScrollView scroll=new ScrollView(this);
         body=new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18),dp(22),dp(18),dp(38));
-        body.setBackgroundColor(0xFF100A1D);
+        body.setBackgroundColor(LauncherHardwareSkin.BLACK);
         scroll.addView(body);
         LauncherSafeInsets.apply(scroll);
         setContentView(scroll);
@@ -113,7 +113,7 @@ public final class LauncherPermissionsActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(15),dp(13),dp(15),dp(13));
         GradientDrawable background=new GradientDrawable();
-        background.setColor(0xFF21172E);
+        background.setColor(LauncherHardwareSkin.PANEL);
         background.setCornerRadius(dp(12));
         background.setStroke(dp(1),0xFF554068);
         card.setBackground(background);
@@ -277,7 +277,7 @@ public final class LauncherPermissionsActivity extends Activity {
             12,0xFFBBAACF);
         runtime.setPadding(0,dp(4),0,dp(4));
         body.addView(runtime);
-        Button skip=action(t("Done / return to Launcher","Τέλος / επιστροφή στον Launcher"),this::finish);
+        Button skip=action(t("Continue without permissions","Συνέχεια χωρίς δικαιώματα"),this::finish);
         body.addView(skip,new LinearLayout.LayoutParams(-1,dp(48)));
         if(!is64 && Build.SUPPORTED_64_BIT_ABIS.length>0){
             TextView abiWarning=text(t("This is a 32-bit build on a 64-bit device. Install the arm64-v8a build on ARM64 phones (or x86_64 on compatible emulators).",

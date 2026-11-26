@@ -222,7 +222,19 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     }
     @Override public void onInit(int status){
         if(status==TextToSpeech.SUCCESS && speech!=null){
-            speech.setLanguage(greek?new Locale("el","GR"):Locale.getDefault());
+            Locale locale=greek?new Locale("el","GR"):Locale.US;
+            speech.setLanguage(locale);
+            // Android has no standardized voice-gender metadata. Prefer an
+            // installed voice explicitly named male, otherwise a lower pitch.
+            android.speech.tts.Voice best=null;
+            java.util.Set<android.speech.tts.Voice> voices=speech.getVoices();
+            if(voices!=null)for(android.speech.tts.Voice v:voices){
+                if(!locale.getLanguage().equals(v.getLocale().getLanguage())||v.isNetworkConnectionRequired())continue;
+                String name=v.getName().toLowerCase(Locale.ROOT);
+                if(name.matches(".*(?:^|[-_ ])male(?:$|[-_ ]).*")||name.contains("masculine")){best=v;break;}
+            }
+            if(best!=null)speech.setVoice(best);
+            speech.setPitch(0.82f);speech.setSpeechRate(0.96f);
         }
     }
 
@@ -497,6 +509,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                     t("Your battery is at ","Η μπαταρία είναι στο ")+percent+"%.");
                 return true;
             }
+            case "device_metrics":
+                say(LauncherStatusStrip.summary(this,greek));return true;
             case "linux":
                 launch(new Intent(this,LinuxEnvironmentActivity.class));return true;
             case "desktop":
