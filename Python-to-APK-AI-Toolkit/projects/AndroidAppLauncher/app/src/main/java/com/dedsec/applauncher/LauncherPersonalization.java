@@ -15,11 +15,11 @@ final class LauncherPersonalization {
     static final int DEFAULT_ACCENT=LauncherHardwareSkin.LAVENDER;
     private LauncherPersonalization(){}
 
-    private static final String[] THEME_EN={"AMOLED Violet","Cyberpunk Neon","Midnight Blue","Terminal Green","Crimson Circuit","Rose Quartz","Sunset Amber","Arctic Ice","Ocean Depths","Forest Night","Desert Sand","Retro CRT","Graphite","Sakura","Vaporwave","Solarized Dark","Solarized Light","Copper","Monochrome","Royal Gold","Lavender Mist","Matrix","Mint Frost","Cherry Blossom"};
-    private static final String[] THEME_EL={"AMOLED Μωβ","Cyberpunk Νέον","Μπλε Μεσάνυχτα","Πράσινο Τερματικού","Κόκκινο Κύκλωμα","Ροζ Χαλαζίας","Κεχριμπαρένιο Ηλιοβασίλεμα","Αρκτικός Πάγος","Βάθη Ωκεανού","Νυχτερινό Δάσος","Άμμος Ερήμου","Ρετρό CRT","Γραφίτης","Σακούρα","Vaporwave","Solarized Σκοτεινό","Solarized Φωτεινό","Χαλκός","Μονόχρωμο","Βασιλικό Χρυσό","Λεβάντα","Matrix","Παγωμένη Μέντα","Άνθη Κερασιάς"};
+    private static final String[] THEME_EN={"DedSec Charcoal","Cyberpunk Neon","Midnight Blue","Terminal Green","Crimson Circuit","Rose Quartz","Sunset Amber","Arctic Ice","Ocean Depths","Forest Night","Desert Sand","Retro CRT","Graphite","Sakura","Vaporwave","Solarized Dark","Solarized Light","Copper","Monochrome","Royal Gold","Lavender Mist","Matrix","Mint Frost","Cherry Blossom"};
+    private static final String[] THEME_EL={"DedSec Ανθρακί","Cyberpunk Νέον","Μπλε Μεσάνυχτα","Πράσινο Τερματικού","Κόκκινο Κύκλωμα","Ροζ Χαλαζίας","Κεχριμπαρένιο Ηλιοβασίλεμα","Αρκτικός Πάγος","Βάθη Ωκεανού","Νυχτερινό Δάσος","Άμμος Ερήμου","Ρετρό CRT","Γραφίτης","Σακούρα","Vaporwave","Solarized Σκοτεινό","Solarized Φωτεινό","Χαλκός","Μονόχρωμο","Βασιλικό Χρυσό","Λεβάντα","Matrix","Παγωμένη Μέντα","Άνθη Κερασιάς"};
     // Each row: background, foreground, muted text, theme accent.
     private static final int[][] THEME_COLORS={
-        {0xFF060606,0xFFFFFFFF,0xFFD4D4D4,0xFFC99EF1},
+        {LauncherHardwareSkin.BLACK,0xFFFFFFFF,0xFFD4D4D4,0xFFC99EF1},
         {0xFF170321,0xFFFCEDFF,0xFFD7B1DA,0xFFFF27C3},
         {0xFF08142A,0xFFE7F0FF,0xFF9CAFD1,0xFF408BFF},
         {0xFF06150D,0xFFE5FFED,0xFF9FCFB3,0xFF31D77B},
@@ -61,7 +61,7 @@ final class LauncherPersonalization {
         if(mode>=3)return THEME_COLORS[mode-3];
         boolean light=mode==1 || (mode==2 && systemLight(c));
         return light?new int[]{0xFFFFFFFF,0xFF080808,0xFF444444,DEFAULT_ACCENT}:
-            new int[]{0xFF060606,Color.WHITE,0xFFD4D4D4,DEFAULT_ACCENT};
+            new int[]{LauncherHardwareSkin.BLACK,Color.WHITE,0xFFD4D4D4,DEFAULT_ACCENT};
     }
     static boolean isLight(Context c,SharedPreferences p){
         int fg=colors(c,p)[1];

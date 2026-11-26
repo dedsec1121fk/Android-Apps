@@ -13,7 +13,7 @@ import android.graphics.drawable.Drawable;
 
 /** Angular hardware frame, drawn with one cached path. No textures or image allocation. */
 final class LauncherHardwareSkin {
-    static final int LAVENDER=0xFFC99EF1, BLACK=0xFF060606, PANEL=0xFF101010, FRAME=0xFF252525;
+    static final int LAVENDER=0xFFC99EF1, BLACK=0xFF29292B, PANEL=0xFF29292B, FRAME=0xFF252525;
     static boolean enabled(SharedPreferences p){
         int theme=p.getInt("theme_mode",0),accent=p.getInt("accent_preset",0);
         return p.getBoolean("hardware_skin",true)&&theme<=3&&(accent==0||accent==7);

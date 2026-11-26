@@ -74,7 +74,7 @@ import java.util.Set;
 /** A real Android HOME launcher. Does not need root, accessibility or background services. */
 public final class HomeActivity extends Activity {
     static final String PREF = "launcher";
-    private static final int BG=0xFF0A0911, INK=0xFFFFFFFF, ACCENT=0xFF8B5CF6;
+    private static final int BG=LauncherHardwareSkin.BLACK, INK=0xFFFFFFFF, ACCENT=0xFF8B5CF6;
     private static final int HINT=0xFFDDD3EF;
     private final ArrayList<LaunchEntry> installed=new ArrayList<>();
     private final ArrayList<LaunchEntry> visible=new ArrayList<>();
@@ -2839,7 +2839,7 @@ public final class HomeActivity extends Activity {
             wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
         }
         FrameLayout background=(FrameLayout)wallpaperPreview.getParent();
-        background.setBackgroundColor(choice==1?0xFFF4F1F9:BG);
+        background.setBackgroundColor(choice==1?Color.WHITE:BG);
         final int id=choice==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark;
         Toast.makeText(this,R.string.wallpaper_applying,Toast.LENGTH_SHORT).show();
         new Thread(()->{
@@ -2851,7 +2851,7 @@ public final class HomeActivity extends Activity {
                 Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565);
                 Bitmap logo=BitmapFactory.decodeResource(getResources(),id);
                 Canvas canvas=new Canvas(bitmap);
-                canvas.drawColor(choice==1?Color.WHITE:Color.BLACK);
+                canvas.drawColor(choice==1?Color.WHITE:BG);
                 float scale=Math.min(width*0.91f/logo.getWidth(),
                     height*0.69f/logo.getHeight());
                 float w=logo.getWidth()*scale,h=logo.getHeight()*scale;
