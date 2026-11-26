@@ -34,6 +34,8 @@ import java.util.zip.ZipOutputStream;
 /** User-approved, SAF-only phone migration. No root, account scraping,
  * blanket storage permission, secret/token extraction or silent installs. */
 public final class DedSecTransferActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
+
     private static final int PICK_FILES=201,PICK_PHOTOS=202,
         SAVE_BACKUP=203,OPEN_BACKUP=204,PICK_DESTINATION=205,
         OPEN_APP_LIST=206;

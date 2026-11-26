@@ -31,6 +31,8 @@ import java.util.ArrayList;
  * Never attempts to override restricted Accessibility or special app access.
  */
 public final class LauncherPermissionsActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
+
     private LinearLayout body;
     private boolean greek;
     private static final int NOTIFY=7201,MIC=7202,LOCATION=7203,

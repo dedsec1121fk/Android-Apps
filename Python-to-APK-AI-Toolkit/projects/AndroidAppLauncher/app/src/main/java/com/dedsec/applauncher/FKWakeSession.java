@@ -38,8 +38,9 @@ final class FKWakeSession {
         if(!available(activity) || !activity.hasWindowFocus() ||
             activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 !=PackageManager.PERMISSION_GRANTED)return;
-        this.language=language;deadline=Long.MAX_VALUE;
+        this.language=language;deadline=SystemClock.elapsedRealtime()+15000L;
         active=true;failures=0;changed.run();
+        handler.postDelayed(this::stop,15000L);
         listen();
     }
     void stop(){
@@ -75,17 +76,14 @@ final class FKWakeSession {
                         Intent i=new Intent(activity,FKAssistantActivity.class);
                         i.putExtra("fk_wake_voice",true);
                         i.putExtra("fk_wake_language",language);
-                        if(!command.isEmpty())i.putExtra("fk_wake_command",command);
+                        i.putExtra("fk_wake_command",matches.get(0));
                         activity.startActivity(i);return;
                     }
-                    failures=0;retry(current,900);
+                    stop();
                 }
                 public void onError(int code){
                     if(!active||recognizer!=current)return;
-                    if(code==SpeechRecognizer.ERROR_NO_MATCH ||
-                        code==SpeechRecognizer.ERROR_SPEECH_TIMEOUT){retry(current,1200);return;}
-                    if(++failures>=2){stop();return;}
-                    retry(current,2500);
+                    stop();
                 }
             });
             Intent request=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);

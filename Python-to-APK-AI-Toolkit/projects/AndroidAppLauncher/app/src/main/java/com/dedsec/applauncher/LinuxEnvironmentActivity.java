@@ -10,6 +10,8 @@ import android.widget.*;
 import java.io.*;
 
 public final class LinuxEnvironmentActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
+
     private static final String TERMUX="com.termux",API="com.termux.api",STYLE="com.termux.styling",STORE="org.fdroid.fdroid";
     private static final String PERMISSION="com.termux.permission.RUN_COMMAND";
     private static final String HOME="/data/data/com.termux/files/home";

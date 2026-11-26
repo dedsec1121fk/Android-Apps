@@ -44,6 +44,8 @@ import java.util.Locale;
  * provider can process voice online; users choose to proceed in that case.
  */
 public final class FKAssistantActivity extends Activity implements TextToSpeech.OnInitListener {
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
+
     private static final int MIC=4301;
     private SpeechRecognizer recognizer;
     private TextToSpeech speech;
@@ -62,6 +64,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     private boolean listening;
     private String wakeLanguage;
     private boolean pendingWakeVoice;
+    private String pendingTypedPrompt;
     private String pendingWakeCommand;
     private boolean recognitionConsent=false;
 
@@ -101,13 +104,13 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         getWindow().setSoftInputMode(
             android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         root.addView(text("FK · "+t("Personal Assistant","Προσωπικός βοηθός"),26));
-        root.addView(text(t("Speak or type a command. FK does not listen in the background.",
-            "Μίλησε ή πληκτρολόγησε εντολή. Το FK δεν ακούει στο παρασκήνιο."),14));
+        root.addView(text(t("Say or type Hey FK followed by your request. FK never listens continuously.",
+            "Πες ή γράψε Γεια FK και την εντολή σου. Το FK δεν ακούει συνεχώς."),14));
         command=new EditText(this);command.setSingleLine(false);
         command.setMinLines(2);command.setTextColor(Color.WHITE);
         command.setHintTextColor(0xFFBBAACF);
-        command.setHint(t("e.g. open Camera / set timer 5 / Wi-Fi",
-            "π.χ. άνοιξε κάμερα / χρονόμετρο 5 / Wi-Fi"));
+        command.setHint(t("e.g. Hey FK, open Camera",
+            "π.χ. Γεια FK, άνοιξε κάμερα"));
         root.addView(command,new LinearLayout.LayoutParams(-1,dp(96)));
         button(root,t("Run typed command","Εκτέλεση εντολής"),()->
             execute(command.getText().toString()));
@@ -130,7 +133,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             try{startActivityForResult(pick,PICK_FK_MODEL);}catch(Exception e){say(e.getMessage());}
         });
         button(root,t("Ask offline AI (no commands executed)","Ερώτηση τοπικού AI (χωρίς εκτέλεση εντολών)"),()->{
-            String input=command.getText().toString().trim();if(!input.isEmpty()){addConversation(true,input);askOffline(input);}
+            String raw=command.getText().toString().trim();String input=FKLocalIntents.wakeCommand(raw);if(input==null||input.isEmpty()){wakeHint();return;}addConversation(true,raw);askOffline(input);
         });
         button(root,t("Remove local model","Διαγραφή τοπικού μοντέλου"),()->{
             new AlertDialog.Builder(this).setTitle(t("Remove local model?","Διαγραφή μοντέλου;"))
@@ -174,8 +177,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             +"και έως τέσσερα προηγούμενα ζεύγη ερωτήσεων/απαντήσεων, όταν ενεργοποιείται. "
             +"Το κλειδί κρυπτογραφείται στο Android Keystore. Το AI δεν εκτελεί "
             +"ενέργειες στη συσκευή. Η συνδρομή ChatGPT δεν περιλαμβάνει API."),12));
-        answer=text(t("Try: time, battery, open Chrome, settings, timer 5, alarm 7:30, transfer.",
-            "Δοκίμασε: ώρα, μπαταρία, άνοιξε Chrome, ρυθμίσεις, χρονόμετρο 5, ξυπνητήρι 7:30, μεταφορά."),14);
+        answer=text(t("Try: Hey FK, battery / Hey FK, open Chrome",
+            "Δοκίμασε: Γεια FK, μπαταρία / Γεια FK, άνοιξε Chrome"),14);
         root.addView(answer);
         root.addView(text(t("Conversation · saved only while FK is open",
             "Συνομιλία · μόνο όσο είναι ανοιχτό το FK"),15));
@@ -191,19 +194,19 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         timeShortcut.setText(t("Time","Ώρα"));
         timeShortcut.setAllCaps(false);
         timeShortcut.setTextColor(Color.WHITE);
-        timeShortcut.setOnClickListener(v->execute("time"));
+        timeShortcut.setOnClickListener(v->execute("Hey FK, time"));
         shortcuts.addView(timeShortcut,new LinearLayout.LayoutParams(0,dp(52),1));
         Button batteryShortcut=new Button(this);
         batteryShortcut.setText(t("Battery","Μπαταρία"));
         batteryShortcut.setAllCaps(false);
         batteryShortcut.setTextColor(Color.WHITE);
-        batteryShortcut.setOnClickListener(v->execute("battery"));
+        batteryShortcut.setOnClickListener(v->execute("Hey FK, battery"));
         shortcuts.addView(batteryShortcut,new LinearLayout.LayoutParams(0,dp(52),1));
         Button helpShortcut=new Button(this);
         helpShortcut.setText(t("Help","Βοήθεια"));
         helpShortcut.setAllCaps(false);
         helpShortcut.setTextColor(Color.WHITE);
-        helpShortcut.setOnClickListener(v->execute("help"));
+        helpShortcut.setOnClickListener(v->execute("Hey FK, help"));
         shortcuts.addView(helpShortcut,new LinearLayout.LayoutParams(0,dp(52),1));
         root.addView(shortcuts);
         button(root,t("Clear chat on this device","Καθαρισμός συνομιλίας"),()->{
@@ -229,6 +232,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             // No permission is requested at startup.
         }
         speech=new TextToSpeech(this,this);
+        pendingTypedPrompt=getIntent().getStringExtra("fk_typed_prompt");getIntent().removeExtra("fk_typed_prompt");
         if(getIntent().getBooleanExtra("fk_wake_voice",false)){
             getIntent().removeExtra("fk_wake_voice");
             wakeLanguage=getIntent().getStringExtra("fk_wake_language");
@@ -239,16 +243,15 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     }
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);
-        if(!hasFocus || !pendingWakeVoice || isFinishing())return;
+        if(!hasFocus||isFinishing())return;
+        if(pendingTypedPrompt!=null){String raw=pendingTypedPrompt;pendingTypedPrompt=null;command.setText(raw);execute(raw);return;}
+        if(!pendingWakeVoice)return;
         pendingWakeVoice=false;
         if(pendingWakeCommand!=null && !pendingWakeCommand.isEmpty()){
             String input=pendingWakeCommand;pendingWakeCommand=null;
             command.setText(input);execute(input);return;
         }
-        if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-            && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
-            startListening(true);
-        }else answer.setText(t("Local voice recognition unavailable. Type or tap to speak.","Η τοπική αναγνώριση δεν είναι διαθέσιμη. Γράψε ή πάτησε για ομιλία."));
+        wakeHint();
     }
     @Override public void onInit(int status){
         if(status==TextToSpeech.SUCCESS && speech!=null){
@@ -480,7 +483,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             request.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             request.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
-                wakeLanguage!=null?wakeLanguage:(greek?"el-GR":Locale.getDefault().toLanguageTag()));
+                wakeLanguage!=null?wakeLanguage:(greek?"el-GR":"en-US"));
             wakeLanguage=null;
             request.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
             listening=true;recognizer.startListening(request);
@@ -648,10 +651,11 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             default:return false;
         }
     }
+    private void wakeHint(){answer.setText(t("Start each request with Hey FK or Γεια FK.","Ξεκίνα κάθε εντολή με Γεια FK ή Hey FK."));}
     private void execute(String raw){
-        String input=raw==null?"":raw.trim();
-        if(input.isEmpty())return;
-        addConversation(true,input);
+        String input=FKLocalIntents.wakeCommand(raw);
+        if(input==null||input.isEmpty()){wakeHint();return;}
+        addConversation(true,raw);
         if(localAI!=null&&localAI.isChecked()&&(input.endsWith("?")||input.endsWith(";")||input.toLowerCase(Locale.ROOT).matches("^(how|why|what|explain|write|generate|create|πώς|πως|γιατί|γιατι|τι|γράψε|γραψε|εξήγησε)\\b.*"))){askOffline(input);return;}
         if(handleNaturalCommand(FKLocalIntents.parse(input)))return;
         if(localAI!=null&&localAI.isChecked()){askOffline(input);return;}

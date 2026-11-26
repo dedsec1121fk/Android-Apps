@@ -33,6 +33,8 @@ import java.util.zip.ZipInputStream;
 
 /** Offline website and original Offline Survival assets included in the launcher. */
 public final class OfflineContentActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
+
     private WebView browser;
     private TextView loading;
     private boolean survival;

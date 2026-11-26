@@ -83,6 +83,7 @@ public final class HomeActivity extends Activity {
     private TextView pageStatus;
     private final LinkedHashSet<String> pinned=new LinkedHashSet<>();
     private SharedPreferences config;
+    private boolean languageRequired;
     private FKWakeSession fkWake;
     private Button fkWakeButton;
     private final android.os.Handler homeEditHandler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -188,6 +189,10 @@ public final class HomeActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         config=getSharedPreferences(PREF, MODE_PRIVATE);
+        // Never restore the older continuous wake-listening preference.
+        config.edit().remove("fk_wake_enabled").apply();
+        languageRequired=!LauncherLanguage.chosen(this);
+        if(languageRequired){showInitialLanguage();return;}
         fkWake=new FKWakeSession(this,this::refreshFkWakeButton);
         columns=clamp(config.getInt("columns",4),3,7);
         rows=clamp(config.getInt("rows",5),3,8);
@@ -260,7 +265,15 @@ public final class HomeActivity extends Activity {
         }
     }
 
+    private void showInitialLanguage(){
+        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setGravity(Gravity.CENTER);page.setPadding(dp(24),dp(24),dp(24),dp(24));page.setBackgroundColor(0xff100a1d);LauncherSafeInsets.apply(page);
+        TextView title=new TextView(this);title.setText("DEDSEC LAUNCHER");title.setTextColor(0xffc99ef1);title.setTextSize(25);title.setGravity(Gravity.CENTER);page.addView(title);
+        TextView prompt=new TextView(this);prompt.setText("Choose your language\nΕπίλεξε τη γλώσσα σου");prompt.setTextSize(19);prompt.setGravity(Gravity.CENTER);prompt.setTextColor(Color.WHITE);prompt.setPadding(0,dp(20),0,dp(24));page.addView(prompt);
+        for(String lang:new String[]{"en","el"}){Button choice=new Button(this);choice.setAllCaps(false);choice.setText(lang.equals("en")?"English":"Ελληνικά");page.addView(choice,new LinearLayout.LayoutParams(-1,dp(60)));choice.setOnClickListener(v->{if(LauncherLanguage.save(this,lang))recreate();else Toast.makeText(this,"Could not save / Αποτυχία αποθήκευσης",Toast.LENGTH_LONG).show();});}
+        setContentView(page);
+    }
     private void processFkNavigation(Intent intent){
+        if(languageRequired)return;
         if(intent==null)return;
         if(intent.getBooleanExtra("fk_launcher_settings",false)){intent.removeExtra("fk_launcher_settings");getWindow().getDecorView().post(()->showSettings());return;}
         String pkg=intent.getStringExtra("fk_open_embedded");
@@ -415,7 +428,7 @@ public final class HomeActivity extends Activity {
         // No persistent shortcuts bar: empty-space long press opens the edit menu.
         fkWakeButton=button("FK ●");
         fkWakeButton.setTextSize(12);
-        fkWakeButton.setOnClickListener(v->{if(fkWake!=null){config.edit().putBoolean("fk_wake_enabled",false).apply();fkWake.stop();}});
+        fkWakeButton.setOnClickListener(v->{if(fkWake!=null&&fkWake.active())fkWake.stop();else configureFkWake();});
         root.addView(fkWakeButton,new LinearLayout.LayoutParams(-1,dp(36)));
         refreshFkWakeButton();
 
@@ -435,6 +448,12 @@ public final class HomeActivity extends Activity {
         search.setHintTextColor(hintTextColor);
         search.setTextSize(16);
         search.setHint(R.string.search);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        search.setOnEditorActionListener((v,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH&&(event==null||event.getKeyCode()!=android.view.KeyEvent.KEYCODE_ENTER||event.getAction()!=android.view.KeyEvent.ACTION_DOWN))return false;
+            String raw=search.getText().toString();if(FKLocalIntents.wakeCommand(raw)==null)return false;
+            Intent i=new Intent(this,FKAssistantActivity.class);i.putExtra("fk_typed_prompt",raw);search.setText("");startActivity(i);return true;
+        });
         search.setBackgroundTintList(ColorStateList.valueOf(accentColor));
         LinearLayout.LayoutParams searchParams=new LinearLayout.LayoutParams(-1,dp(56));
         root.addView(search,searchParams);
@@ -1642,7 +1661,8 @@ public final class HomeActivity extends Activity {
     private void showDrawer(){
         if(drawer!=null && drawer.isShowing())return;
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar){
-            @Override public boolean dispatchTouchEvent(MotionEvent event){if(routeWorkspaceDrag(event,true))return true;return super.dispatchTouchEvent(event);}
+            @Override public boolean dispatchTouchEvent(MotionEvent event){
+        if(languageRequired)return super.dispatchTouchEvent(event);if(routeWorkspaceDrag(event,true))return true;return super.dispatchTouchEvent(event);}
         };
         dialog.getWindow();
         LinearLayout root=new LinearLayout(this);
@@ -2687,9 +2707,7 @@ public final class HomeActivity extends Activity {
 
         Button language=button(getString(R.string.language));
         language.setOnClickListener(v->{
-            String now=greek()?"en":"el";
-            getSharedPreferences("ui",MODE_PRIVATE).edit().putString("language",now).apply();
-            recreate();
+            new AlertDialog.Builder(this).setTitle("Language / Γλώσσα").setItems(new String[]{"English","Ελληνικά"},(d,index)->{if(LauncherLanguage.save(this,index==0?"en":"el"))recreate();}).show();
         });
         body.addView(language,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,systemSection);
@@ -3214,8 +3232,8 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onResume(){
         super.onResume();
+        if(languageRequired)return;
         fkWakeResumed=true;
-        if(config.getBoolean("fk_wake_enabled",false)&&checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED){fkWakeLanguage=config.getString("fk_wake_language","en-US");fkWakePending=true;}
         startPendingFkWake();
         LauncherUpdateManager.bootstrap(this);
         if(!updateReceiverRegistered){
@@ -3240,14 +3258,15 @@ public final class HomeActivity extends Activity {
     private void refreshFkWakeButton(){
         if(fkWakeButton==null)return;
         boolean on=fkWake!=null && fkWake.active();
-        fkWakeButton.setVisibility(on?View.VISIBLE:View.GONE);
+        fkWakeButton.setVisibility(View.VISIBLE);
         fkWakeButton.setText(on?"FK ●":"FK");
         fkWakeButton.setContentDescription(on?
             (greek()?"Διακοπή ακρόασης FK":"Stop FK listening"):
             (greek()?"Ενεργοποίηση φωνής FK":"Enable FK wake phrase"));
     }
     private void configureFkWake(){
-        if(fkWake.active()){config.edit().putBoolean("fk_wake_enabled",false).apply();fkWake.stop();return;}
+        if(fkWake==null)return;
+        if(fkWake.active()){fkWake.stop();return;}
         if(!FKWakeSession.available(this)){
             new AlertDialog.Builder(this)
                 .setMessage(greek()?"Η τοπική ενεργοποίηση απαιτεί Android 12+ και συμβατή αναγνώριση στη συσκευή.":"Wake phrases require Android 12+ and a compatible on-device recognizer.")
@@ -3256,8 +3275,8 @@ public final class HomeActivity extends Activity {
         }
         new AlertDialog.Builder(this)
             .setTitle(greek()?"Φωνητική ενεργοποίηση FK":"FK wake phrase")
-            .setMessage(greek()?"Το μικρόφωνο ακούει τοπικά όσο είναι ορατή η αρχική οθόνη. Η ακρόαση παύει όταν φεύγεις. Πάτησε FK για διακοπή.":"The microphone listens locally while the home screen is visible, pauses when you leave, and resumes when you return. No audio is saved or uploaded. Tap FK to turn it off.")
-            .setPositiveButton("Hi FK",(d,w)->enableFkWake("en-US"))
+            .setMessage(greek()?"Το μικρόφωνο ανοίγει μία φορά για έως 15 δευτερόλεπτα. Πες Γεια FK και την εντολή σου. Δεν επανεκκινεί αυτόματα.":"The microphone opens once for up to 15 seconds. Say Hey FK and your command. Listening never restarts automatically.")
+            .setPositiveButton("Hey FK",(d,w)->enableFkWake("en-US"))
             .setNeutralButton("Γεια FK",(d,w)->enableFkWake("el-GR"))
             .setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -3267,7 +3286,7 @@ public final class HomeActivity extends Activity {
             !=android.content.pm.PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},FK_WAKE_MIC);return;
         }
-        config.edit().putBoolean("fk_wake_enabled",true).putString("fk_wake_language",language).apply();
+        // One-shot request only; do not persist or re-arm on resume.
         fkWakePending=true;
         startPendingFkWake();
     }
@@ -3289,9 +3308,10 @@ public final class HomeActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);
         if(!hasFocus && fkWake!=null && fkWake.active())fkWake.stop();
-        if(hasFocus){if(config!=null&&fkWakeResumed&&fkWake!=null&&!fkWake.active()&&config.getBoolean("fk_wake_enabled",false))fkWakePending=true;startPendingFkWake();}
+        if(hasFocus&&!languageRequired)startPendingFkWake();
     }
     @Override protected void onPause(){
+        if(languageRequired){super.onPause();return;}
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
         fkWakeResumed=false;
         fkWakePending=false;

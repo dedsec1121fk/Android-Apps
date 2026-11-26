@@ -14,6 +14,8 @@ import android.widget.Toast;
 
 /** A transparent privacy-controls guide, not a privileged hardware kill switch. */
 public final class GhostModeActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
+
     private static final int BG=0xFF0A0911, PURPLE=0xFF8B5CF6;
     private int phase=0;
     private boolean enabling=true;

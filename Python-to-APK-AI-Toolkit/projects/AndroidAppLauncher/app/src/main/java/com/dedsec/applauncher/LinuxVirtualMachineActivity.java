@@ -18,6 +18,8 @@ import java.util.*;
 /** Isolated user-space x86 machine with its own guest kernel. No Termux, root,
  * Android JavaScript bridge, or guest network relay. All guest assets are packaged in the APK and served locally. */
 public final class LinuxVirtualMachineActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
+
     private static final String ORIGIN="https://dedsec-vm.invalid/";
     private static final Set<String> ASSETS=new HashSet<>(Arrays.asList(
         "index.html","vm.js","vm.css","libv86.js","v86.wasm","v86-fallback.wasm",

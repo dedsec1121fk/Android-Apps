@@ -10,6 +10,8 @@ import java.util.concurrent.TimeUnit;
 
 /** User-operated native Android shell. No WebView bridge, remote execution, root, or Termux. */
 public final class LocalTerminalActivity extends Activity{
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
+
     private TextView output;private EditText input;private ScrollView scroll;private Button run;
     private volatile Process process;private volatile boolean disposed;
     private boolean greek;

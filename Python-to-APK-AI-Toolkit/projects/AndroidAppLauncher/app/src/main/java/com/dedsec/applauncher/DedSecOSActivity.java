@@ -20,6 +20,8 @@ import org.json.JSONObject;
 
 /** Original browser desktop inside a local-only Android WebView. */
 public final class DedSecOSActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
+
     private WebView web;
     private TextView status;
     private String origin="";
