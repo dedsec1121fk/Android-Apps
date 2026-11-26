@@ -194,19 +194,19 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         timeShortcut.setText(t("Time","Ώρα"));
         timeShortcut.setAllCaps(false);
         timeShortcut.setTextColor(Color.WHITE);
-        timeShortcut.setOnClickListener(v->execute("Hey FK, time"));
+        timeShortcut.setOnClickListener(v->command.setText(greek?"Γεια FK, time":"Hey FK, time"));
         shortcuts.addView(timeShortcut,new LinearLayout.LayoutParams(0,dp(52),1));
         Button batteryShortcut=new Button(this);
         batteryShortcut.setText(t("Battery","Μπαταρία"));
         batteryShortcut.setAllCaps(false);
         batteryShortcut.setTextColor(Color.WHITE);
-        batteryShortcut.setOnClickListener(v->execute("Hey FK, battery"));
+        batteryShortcut.setOnClickListener(v->command.setText(greek?"Γεια FK, battery":"Hey FK, battery"));
         shortcuts.addView(batteryShortcut,new LinearLayout.LayoutParams(0,dp(52),1));
         Button helpShortcut=new Button(this);
         helpShortcut.setText(t("Help","Βοήθεια"));
         helpShortcut.setAllCaps(false);
         helpShortcut.setTextColor(Color.WHITE);
-        helpShortcut.setOnClickListener(v->execute("Hey FK, help"));
+        helpShortcut.setOnClickListener(v->command.setText(greek?"Γεια FK, help":"Hey FK, help"));
         shortcuts.addView(helpShortcut,new LinearLayout.LayoutParams(0,dp(52),1));
         root.addView(shortcuts);
         button(root,t("Clear chat on this device","Καθαρισμός συνομιλίας"),()->{
