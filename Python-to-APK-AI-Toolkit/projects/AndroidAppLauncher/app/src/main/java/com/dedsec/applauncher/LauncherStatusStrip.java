@@ -43,13 +43,21 @@ final class LauncherStatusStrip extends View {
         return new String[]{"BATTERY "+battery,"NETWORK "+network+wifiSpeed,"RAM "+ram,"STORAGE "+disk,"PROCESSOR "+processor,"CPU "+cpu};
     }
     @Override protected void onDraw(Canvas c){
-        float scale=getResources().getDisplayMetrics().density,w=getWidth(),h=getHeight();
-        paint.setColor(ink);paint.setStyle(Paint.Style.FILL);paint.setTextAlign(Paint.Align.CENTER);
+        float d=getResources().getDisplayMetrics().density,w=getWidth(),h=getHeight();
+        if(w<=0||h<=0)return;
+        float gap=6*d,cellW=(w-gap)/2,cellH=(h-2*gap)/3;
         for(int i=0;i<lines.length;i++){
-            paint.setTextSize(11*scale);float measured=paint.measureText(lines[i]);
-            if(measured>w-8*scale&&w>8*scale)paint.setTextSize(11*scale*(w-8*scale)/measured);
-            Paint.FontMetrics f=paint.getFontMetrics();float center=h*(i+.5f)/lines.length;
-            c.drawText(lines[i],w*.5f,center-(f.ascent+f.descent)*.5f,paint);
+            float left=(i%2)*(cellW+gap),top=(i/2)*(cellH+gap),right=left+cellW,bottom=top+cellH;
+            paint.setColor(ink);paint.setAlpha(65);paint.setStrokeWidth(d);
+            c.drawLine(left+6*d,top,right,top,paint);c.drawLine(left,top+6*d,left,bottom,paint);
+            c.drawLine(left,top+6*d,left+6*d,top,paint);c.drawLine(left,bottom,right-6*d,bottom,paint);
+            c.drawLine(right-6*d,bottom,right,bottom-6*d,paint);c.drawLine(right,bottom-6*d,right,top,paint);
+            paint.setAlpha(255);paint.setTextAlign(Paint.Align.CENTER);
+            int split=lines[i].indexOf(' ');String label=split<0?lines[i]:lines[i].substring(0,split),value=split<0?"--":lines[i].substring(split+1);
+            paint.setTextSize(9*d);c.drawText(label,left+cellW*.5f,top+12*d,paint);
+            paint.setColor(0xffeeeeee);if(android.graphics.Color.red(ink)<110)paint.setColor(0xff222222);
+            paint.setTextSize(11*d);float width=paint.measureText(value);if(width>cellW-9*d)paint.setTextSize(11*d*(cellW-9*d)/width);
+            c.drawText(value,left+cellW*.5f,top+cellH*.76f,paint);
         }
         paint.setTextAlign(Paint.Align.LEFT);
     }

@@ -262,6 +262,7 @@ public final class HomeActivity extends Activity {
 
     private void processFkNavigation(Intent intent){
         if(intent==null)return;
+        if(intent.getBooleanExtra("fk_launcher_settings",false)){intent.removeExtra("fk_launcher_settings");getWindow().getDecorView().post(()->showSettings());return;}
         String pkg=intent.getStringExtra("fk_open_embedded");
         if(pkg==null || DedSecCatalog.byPackage(pkg)==null)return;
         intent.removeExtra("fk_open_embedded");
@@ -378,8 +379,21 @@ public final class HomeActivity extends Activity {
             if(config.getBoolean("dashboard_status",true)){
                 TextView brand=text(hardware()?"DedSec Project   ///":dashboardStyle==2?"DEDSEC / FLIPCTL":dashboardStyle==3?"DEDSEC / FIELD UNIT":"DEDSEC / CTOS",hardware()?15:11,true);
                 brand.setTypeface(Typeface.MONOSPACE);brand.setTextColor(ink);brand.setGravity(Gravity.CENTER);
-                clockPanel.addView(brand,new LinearLayout.LayoutParams(-1,dp(22)));
-                clockPanel.addView(new LauncherStatusStrip(this,ink),new LinearLayout.LayoutParams(-1,dp(126)));
+                LinearLayout brandRow=new LinearLayout(this);brandRow.setGravity(Gravity.CENTER);brandRow.setOrientation(LinearLayout.HORIZONTAL);
+                ImageView logo=new ImageView(this);
+                logo.setImageResource(lightTheme?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
+                logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setContentDescription("DedSec Project");
+                LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(dp(35),dp(35));logoParams.rightMargin=dp(8);brandRow.addView(logo,logoParams);
+                brand.setSingleLine(true);brand.setEllipsize(TextUtils.TruncateAt.END);
+                brandRow.addView(brand,new LinearLayout.LayoutParams(0,dp(36),1));
+                if(config.getBoolean("dashboard_butterfly",true)){
+                    ButterflyWidget butterfly=new ButterflyWidget(this,ink);
+                    brandRow.addView(butterfly,new LinearLayout.LayoutParams(dp(60),dp(36)));
+                }
+                clockPanel.addView(brandRow,new LinearLayout.LayoutParams(-1,dp(40)));
+                LauncherStatusStrip telemetry=new LauncherStatusStrip(this,ink);
+                telemetry.setOnClickListener(v->startActivity(new Intent(this,PhoneSpecsActivity.class)));
+                clockPanel.addView(telemetry,new LinearLayout.LayoutParams(-1,dp(125)));
             }
         }
         root.addView(clockPanel,new LinearLayout.LayoutParams(-1,-2));
@@ -591,18 +605,16 @@ public final class HomeActivity extends Activity {
         int labelHeight=showLabels?(int)Math.ceil(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,labelSp,getResources().getDisplayMetrics())*1.15f*labelLines)+dp(2):0;
         boolean showMarker=markersVisible&&entry.pkg.startsWith("embedded:");
         int markerHeight=showMarker?dp(13):0;
-        int padding=dp(12);
+        int padding=dp(6);
         int iconBudget=square?cellWidth-labelHeight-markerHeight-cellGap-padding:cellWidth-dp(8);
-        int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),Math.min(iconBudget,Math.round(cellWidth*.47f))),dp(14),dp(76));
+        if(square&&showLabels){labelHeight=Math.min(labelHeight,dp(labelLines==1?14:25));iconBudget=cellWidth-labelHeight-markerHeight-cellGap-padding;}
+        int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),Math.min(iconBudget,Math.round(cellWidth*.70f))),dp(14),dp(76));
         int tileHeight=square?cellWidth:iconDp+labelHeight+markerHeight+cellGap+padding;
         tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,tileHeight));
         tile.setGravity(Gravity.CENTER);
-        tile.setPadding(dp(4),dp(4),dp(4),dp(4));
+        tile.setPadding(dp(3),dp(3),dp(3),dp(3));
         if(entry.placeholder){
-            TextView empty=text("＋",22,false);
-            empty.setTextColor(0x446C5988);
-            empty.setGravity(Gravity.CENTER);
-            tile.addView(empty,new LinearLayout.LayoutParams(-1,dp(48)));
+            // Empty workspace positions remain available for drops, without visible plus symbols.
             tile.setContentDescription(getString(R.string.empty_workspace_slot));
             acceptHomeDrop(tile,localSlot);
             return tile;
@@ -650,7 +662,7 @@ public final class HomeActivity extends Activity {
             title.setTextColor(labelColor());
             title.setMaxLines(labelLines);
             title.setIncludeFontPadding(false);
-            if(square)title.setAutoSizeTextTypeUniformWithConfiguration(8,Math.max(9,labelSp),1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            if(square)title.setAutoSizeTextTypeUniformWithConfiguration(8,Math.min(12,Math.max(9,labelSp)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
             title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
             title.setEllipsize(TextUtils.TruncateAt.END);
             if(config.getBoolean("icon_label_shadows",false) &&
@@ -979,16 +991,11 @@ public final class HomeActivity extends Activity {
                 runOnUiThread(()->{
                     if(generation!=refreshGeneration || isDestroyed())return;
                     installed.clear(); installed.addAll(found);
-                    if(firstLoad && pinned.isEmpty()) {
-                        // Keep the first home clean; all built-in apps remain in
-                        // the drawer even when not on the favorites workspace.
-                        for(String pkg:new String[]{
-                            "com.dedsec.projectwebsite","com.dedsec.offlinesurvival",
-                            "com.dedsec.butsystem","com.dedsec.network",
-                            "com.dedsec.ghostmode","com.dedsec.webcreator",
-                            "com.dedsec.fk","com.dedsec.transfer"
-                        })pinned.add("embedded:"+pkg);
-                        savePins();
+                    // Seed every built-in and device-preinstalled app once on
+                    // install or upgrade. Subsequent user removals are respected.
+                    if(!config.getBoolean("preinstalled_favorites_3_3_28",false)){
+                        for(LaunchEntry entry:found)if(preInstalled(entry)&&!hidden.contains(entry.pkg))pinned.add(entry.pkg);
+                        savePins();config.edit().putBoolean("preinstalled_favorites_3_3_28",true).apply();
                     }
                     firstLoad=false;
                     showHomeApps();
@@ -2303,6 +2310,9 @@ public final class HomeActivity extends Activity {
         });
         toggle(body,R.string.hardware_logo,config.getBoolean("hardware_show_logo",false),enabled->{
             config.edit().putBoolean("hardware_show_logo",enabled).apply();buildHome();showHomeApps();
+        });
+        toggle(body,greek()?"Κινούμενη πεταλούδα":"Animated butterfly",config.getBoolean("dashboard_butterfly",true),v->{
+            config.edit().putBoolean("dashboard_butterfly",v).apply();buildHome();showHomeApps();
         });
         transferSettings(body,lookSection);
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{

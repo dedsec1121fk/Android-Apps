@@ -509,6 +509,19 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                     t("Your battery is at ","Η μπαταρία είναι στο ")+percent+"%.");
                 return true;
             }
+            case "launcher_settings":{
+                Intent home=new Intent(this,HomeActivity.class);home.putExtra("fk_launcher_settings",true);launch(home);return true;}
+            case "terminal":launch(new Intent(this,LocalTerminalActivity.class));return true;
+            case "display":launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS));return true;
+            case "permissions":launch(new Intent(this,LauncherPermissionsActivity.class));return true;
+            case "phone_model":
+                say(android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL+" · Android "+android.os.Build.VERSION.RELEASE+" · SDK "+android.os.Build.VERSION.SDK_INT);return true;
+            case "app_inventory":{
+                java.util.TreeSet<String> names=new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                for(ResolveInfo info:getPackageManager().queryIntentActivities(query,0))names.add(String.valueOf(info.loadLabel(getPackageManager())));
+                for(DedSecCatalog.Item item:DedSecCatalog.APPS)names.add(item.name);
+                say(t("Available apps: ","Διαθέσιμες εφαρμογές: ")+String.join(", ",names));return true;}
             case "device_metrics":
                 say(LauncherStatusStrip.summary(this,greek));return true;
             case "linux":

@@ -404,7 +404,7 @@ final class LauncherThemeIconGenerator {
                 // monochrome conversion could turn adaptive icons into a
                 // featureless square and scheduled dozens of bitmap scans on
                 // the main thread while the drawer was opening.
-                int inset=Math.round(size*.14f);
+                int inset=Math.round(size*.045f);
                 Rect previous=source.copyBounds();
                 try {
                     Rect destination=new Rect(bounds.left+inset,bounds.top+inset,

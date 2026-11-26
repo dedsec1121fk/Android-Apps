@@ -50,6 +50,12 @@ final class FKIntentSmoke {
         expect("άνοιξε περιβάλλον Linux","linux","");
         expect("how does bluetooth work",null,null);
         expect("help me","help","");
+        expect("open launcher settings","launcher_settings","");
+        expect("open terminal","terminal","");
+        expect("list apps","app_inventory","");
+        expect("phone model","phone_model","");
+        expect("open display settings","display","");
+        expect("app permissions","permissions","");
         expect("delete all files",null,null);
         expect("open arbitrary://unsupported","open_app","arbitrary://unsupported");
         expect("set timer for 9999 minutes","timer_invalid","");

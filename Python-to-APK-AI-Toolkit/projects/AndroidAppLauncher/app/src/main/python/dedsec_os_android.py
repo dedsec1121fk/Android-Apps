@@ -80,7 +80,7 @@ def _module(root, language):
     mod.INDEX_HTML=mod.INDEX_HTML.replace("state.filesPath='/storage/emulated/0';","state.filesPath=state.info.home_dir;").replace("state.filesHistory=['/storage/emulated/0'];","state.filesHistory=[state.info.home_dir];")
     note=('<div id="androidPortNote" style="position:fixed;top:0;left:0;right:0;z-index:999999;'
           'background:#10222b;color:#c1f6df;font:12px sans-serif;padding:5px 12px;text-align:center">'
-          'DedSec OS · Android workspace · Linux shell, package management and privileged Android bridges unavailable'
+          'DedSec OS · Android workspace · Open the native Terminal from the top bar. GNU/Linux package management and privileged bridges unavailable'
           '<button style="margin-left:8px" onclick="this.parentNode.remove()">×</button></div>')
     mod.INDEX_HTML=mod.INDEX_HTML.replace("</body>",note+"</body>",1)
     return mod

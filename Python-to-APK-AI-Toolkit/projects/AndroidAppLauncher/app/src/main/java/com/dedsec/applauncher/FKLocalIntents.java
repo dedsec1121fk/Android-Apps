@@ -88,6 +88,12 @@ final class FKLocalIntents {
         if(v.equals("date")||v.equals("today")||v.equals("ημερομηνια")||
             has(v,"what date","what day","τι ημερομηνια","τι μερα","σημερα ειναι"))
             return new Match("date","");
+        if(v.matches("(open |launch |show |ανοιξε )?(launcher settings|home settings|ρυθμισεις launcher)"))return new Match("launcher_settings","");
+        if(v.matches("(open |launch |start |ανοιξε )?(terminal|local terminal|shell|τερματικο)"))return new Match("terminal","");
+        if(v.matches("(list |show |what are |ποιες ειναι )?(my |installed |all |οι )?(apps|applications|εφαρμογες)"))return new Match("app_inventory","");
+        if(has(v,"phone model","device model","android version","μοντελο κινητου","εκδοση android"))return new Match("phone_model","");
+        if(v.matches("(open |show |ανοιξε )?(display settings|screen settings|ρυθμισεις οθονης)"))return new Match("display","");
+        if(v.matches("(open |show |ανοιξε )?(app permissions|permission settings|δικαιωματα εφαρμογης)"))return new Match("permissions","");
         if(has(v,"storage","free space","ram","memory usage","cpu","processor","device specs","phone specs","αποθηκευτικ","μνημη","επεξεργαστ","προδιαγραφ","wifi signal","wi-fi signal","σημα wifi"))return new Match("device_metrics","");
         if(has(v,"battery","μπαταρια","μπαταριας","ποσο φορτι","ποση φορτιση"))
             return new Match("battery","");
