@@ -2,9 +2,11 @@
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search),greek=params.get("lang")==="el",custom=params.get("custom")||"";
 const t=(en,el)=>greek?el:en;
-let vm=null,ready=false,running=false,busy=false,pausedByActivity=false,buffer="",flushScheduled=false,sessionKey="",generation=0,activeDistro="tinycore",screenWidth=640;
+let vm=null,ready=false,running=false,busy=false,pausedByActivity=false,buffer="",flushScheduled=false,sessionKey="",generation=0,activeDistro="tinycore",screenWidth=640,activityHidden=false;
 if(/^[a-f0-9]{64}$/.test(custom))for(const option of $("distro").options)if(option.value.startsWith("custom"))option.disabled=false;
-if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="256 MiB RAM guest · Πλήρως offline · Ενσωματωμένη εικόνα · Αποθήκευσε πριν το κλείσιμο. Χωρίς δίκτυο guest.";}
+if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="128 MiB RAM guest Lite · Στόχος συνολικής χρήσης 1,2 GB (όχι εγγυημένο όριο) · Offline · Αποθήκευσε πριν το κλείσιμο. Χωρίς δίκτυο guest.";}
+const ramProfiles=new Set([128,192,256]);
+if(greek){const labels=["128 MiB · Ελαφρύ","192 MiB · Ισορροπημένο","256 MiB · Συμβατότητα"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
 function status(message){$("status").textContent=message;}
 function keyForSelection(){const p=$("distro").value;return "v2:"+p+":"+$("ram").value+(p.startsWith("custom")?":"+custom:"");}
 function fitScreen(){if(vm){const w=Math.max(1,$("display").clientWidth-2),scale=Math.min(1,w/screenWidth);try{vm.screen_set_scale(scale,scale);}catch(_){}}}
@@ -20,19 +22,20 @@ async function start(saved){
  try{
   const snapshot=saved?await getState():null;
   if(saved&&!snapshot){status(t("No saved session for this profile","Δεν υπάρχει αποθήκευση για αυτό το προφίλ"));busy=false;controls();return;}
-  const options={wasm_path:"v86.wasm",memory_size:Number($("ram").value)*1024*1024,vga_memory_size:4*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
+  const ram=Number($("ram").value);if(!ramProfiles.has(ram))throw new Error("Unsupported guest RAM profile");
+  const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:4*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
   if(activeDistro==="buildroot"){options.bzimage={url:"buildroot.bin",async:false};options.filesystem={};options.cmdline="tsc=reliable random.trust_cpu=on";$("terminal").hidden=false;}
   else if(activeDistro==="tinycore"){options.hda={url:"tinycore.iso",async:false};$("terminal").hidden=true;}
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}
   vm=new V86(options);busy=false;controls();vm.add_listener("serial0-output-byte",output);
   vm.add_listener("screen-set-size",size=>{screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);setTimeout(fitScreen,100);});
-  vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot)await vm.restore_state(snapshot);if(token!==generation)return;ready=true;await vm.run();running=true;status(t("Linux running","Linux ενεργό"));controls();fitScreen();}catch(e){status(String(e));}});
+  vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot)await vm.restore_state(snapshot);if(token!==generation)return;ready=true;if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(t("Linux running","Linux ενεργό"));}controls();fitScreen();}catch(e){status(String(e));}});
   vm.add_listener("download-error",e=>status(t("Boot asset error","Σφάλμα εικόνας")+": "+String(e)));
  }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}busy=false;controls();}
 }
 $("boot").onclick=()=>start(false);$("restore").onclick=()=>start(true);
-$("save").onclick=async()=>{if(!ready||busy)return;busy=true;controls();const was=running;try{await vm.stop();running=false;status(t("Saving session…","Αποθήκευση…"));const state=await vm.save_state();if(state.byteLength>600*1024*1024)throw new Error("Session exceeds 600 MiB limit");await putState(state);status(t("Session saved (replaces previous save)","Η συνεδρία αποθηκεύτηκε"));}catch(e){status(String(e));}finally{if(was){await vm.run();running=true;}busy=false;controls();}};
-$("pause").onclick=async()=>{if(!ready||busy)return;if(running){await vm.stop();running=false;$("pause").textContent=t("Resume","Συνέχεια");status(t("Paused","Παύση"));}else{await vm.run();running=true;$("pause").textContent=t("Pause","Παύση");status(t("Linux running","Linux ενεργό"));}};
+$("save").onclick=async()=>{if(!ready||busy)return;busy=true;controls();const was=running;try{await vm.stop();running=false;status(t("Saving session…","Αποθήκευση…"));const state=await vm.save_state();if(state.byteLength>600*1024*1024)throw new Error("Session exceeds 600 MiB limit");await putState(state);status(t("Session saved (replaces previous save)","Η συνεδρία αποθηκεύτηκε"));}catch(e){status(String(e));}finally{if(was&&!activityHidden){await vm.run();running=true;}else if(was){pausedByActivity=true;}busy=false;controls();}};
+$("pause").onclick=async()=>{if(!ready||busy||activityHidden)return;if(running){await vm.stop();running=false;$("pause").textContent=t("Resume","Συνέχεια");status(t("Paused","Παύση"));}else{await vm.run();running=true;$("pause").textContent=t("Pause","Παύση");status(t("Linux running","Linux ενεργό"));}};
 $("input-form").onsubmit=e=>{e.preventDefault();if(!ready||!running)return;const value=$("command").value;if(activeDistro==="buildroot")vm.serial0_send(value+"\n");else vm.keyboard_send_text(value);$("command").value="";};
 function key(code,serial){if(!ready||!running)return;if(activeDistro==="buildroot")vm.serial0_send(serial);else vm.keyboard_send_scancodes(code);}
 const keyMap={"ctrl-c":{code:[29,46,174,157],serial:"\x03"},esc:{code:[1,129],serial:"\x1b"},tab:{code:[15,143],serial:"\t"},up:{code:[224,72,224,200],serial:"\x1b[A"},down:{code:[224,80,224,208],serial:"\x1b[B"}};
@@ -42,6 +45,6 @@ $("toggle-terminal").onclick=()=>{$("terminal").hidden=!$("terminal").hidden;};
 $("fit").onclick=fitScreen;
 $("stop").onclick=async()=>{if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(_){}vm=null;busy=false;$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));status(t("Ready to boot","Έτοιμο"));controls();};
 $("clear").onclick=async()=>{if(vm||busy||!confirm(t("Delete the saved session?","Διαγραφή αποθηκευμένης συνεδρίας;")))return;try{const d=await db(),tx=d.transaction("sessions","readwrite");tx.objectStore("sessions").clear();tx.oncomplete=()=>{d.close();status(t("Saved session deleted","Η αποθήκευση διαγράφηκε"));};}catch(e){status(String(e));}};
-window.dedsecPause=async()=>{if(ready&&running&&!busy){pausedByActivity=true;await vm.stop();running=false;}};
-window.dedsecResume=async()=>{if(ready&&pausedByActivity&&!busy){pausedByActivity=false;await vm.run();running=true;}};
+window.dedsecPause=async()=>{activityHidden=true;if(ready&&running&&!busy){pausedByActivity=true;await vm.stop();running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}};
+window.dedsecResume=async()=>{activityHidden=false;if(ready&&pausedByActivity&&!busy){pausedByActivity=false;await vm.run();running=true;status(t("Linux running","Linux ενεργό"));}};
 window.addEventListener("error",e=>status(t("VM error: ","Σφάλμα VM: ")+e.message));controls();

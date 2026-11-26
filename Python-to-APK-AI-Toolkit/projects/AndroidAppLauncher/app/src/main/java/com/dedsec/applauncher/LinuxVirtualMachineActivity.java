@@ -1,6 +1,8 @@
 package com.dedsec.applauncher;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.ComponentCallbacks2;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.net.Uri;
@@ -22,7 +24,10 @@ public final class LinuxVirtualMachineActivity extends Activity {
         "seabios.bin","vgabios.bin","buildroot.bin","tinycore.iso","LICENSE.txt","SOURCES.txt","guest-manifest.json"));
     private LinearLayout body;private WebView web;private Button importButton;private File customImage;
     private static final int PICK_IMAGE=7621;private static final long MAX_IMAGE=128L*1024*1024;
-    private volatile boolean disposed;private boolean greek;
+    private volatile boolean disposed;private boolean greek;private boolean foreground;
+    private static final long MIB=1024L*1024;
+    private boolean hasHeadroom(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return !info.lowMemory && info.availMem>=Math.max(448*MIB,info.threshold+256*MIB);}
+    private void closeForMemory(){if(disposed||web==null)return;Toast.makeText(this,t("Linux closed due to Android memory pressure. Unsaved changes may be lost.","Το Linux έκλεισε λόγω χαμηλής μνήμης. Μη αποθηκευμένες αλλαγές μπορεί να χαθούν."),Toast.LENGTH_LONG).show();finish();}
     private String t(String en,String el){return greek?el:en;}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
@@ -33,6 +38,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         TextView heading=new TextView(this);heading.setText("DEDSEC OS / LINUX VM");heading.setGravity(Gravity.CENTER);heading.setTextColor(0xffc99ef1);heading.setTextSize(16);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));body.addView(bar);
         importButton=new Button(this);importButton.setAllCaps(false);importButton.setText(t("Import x86 Linux ISO / IMG (max 128 MiB)","Εισαγωγή x86 Linux ISO / IMG (έως 128 MiB)"));importButton.setOnClickListener(v->confirmImport());body.addView(importButton,new LinearLayout.LayoutParams(-1,-2));
         LauncherSafeInsets.apply(body);setContentView(body);
+        if(!hasHeadroom()){Toast.makeText(this,t("Not enough free RAM. Close other apps and reopen DedSec Linux.","Ανεπαρκής RAM. Κλείσε άλλες εφαρμογές και άνοιξε ξανά το DedSec Linux."),Toast.LENGTH_LONG).show();finish();return;}
         openVm();
     }
     private WebResourceResponse denied(){return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
@@ -42,6 +48,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient(){
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){if(v==web){body.removeView(v);v.destroy();web=null;}Toast.makeText(LinuxVirtualMachineActivity.this,t("Linux renderer stopped. Restore your saved session after reopening.","Το Linux σταμάτησε. Επαναφορά αποθηκευμένης συνεδρίας μετά το άνοιγμα."),Toast.LENGTH_LONG).show();finish();return true;}
             private boolean local(Uri u){return "https".equals(u.getScheme())&&"dedsec-vm.invalid".equals(u.getHost())&&u.getPort()==-1;}
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){return !local(req.getUrl());}
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){
@@ -94,7 +101,9 @@ public final class LinuxVirtualMachineActivity extends Activity {
             finally{temp.delete();}
         },"dedsec-linux-import").start();
     }
-    @Override protected void onPause(){if(web!=null)web.evaluateJavascript("window.dedsecPause && window.dedsecPause()",null);super.onPause();}
-    @Override protected void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.dedsecResume && window.dedsecResume()",null);}
+    @Override protected void onPause(){foreground=false;if(web!=null){web.evaluateJavascript("window.dedsecPause && window.dedsecPause()",null);web.onPause();}super.onPause();}
+    @Override protected void onResume(){super.onResume();foreground=true;if(web!=null){web.onResume();web.evaluateJavascript("window.dedsecResume && window.dedsecResume()",null);}}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level==ComponentCallbacks2.TRIM_MEMORY_COMPLETE||(!foreground&&level==ComponentCallbacks2.TRIM_MEMORY_MODERATE))closeForMemory();}
+    @Override public void onLowMemory(){super.onLowMemory();closeForMemory();}
     @Override protected void onDestroy(){disposed=true;if(web!=null){web.stopLoading();web.destroy();web=null;}super.onDestroy();}
 }
