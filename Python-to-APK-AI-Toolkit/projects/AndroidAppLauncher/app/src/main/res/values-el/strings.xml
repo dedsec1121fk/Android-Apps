@@ -350,4 +350,5 @@
     <string name="drawer_sections">Διαχωρισμός προεγκατεστημένων εφαρμογών και εφαρμογών χρήστη</string>
     <string name="hardware_skin">Στυλ υλικού DedSec</string>
     <string name="hardware_logo">Εμφάνιση αρχικής ταπετσαρίας λογότυπου</string>
+    <string name="dashboard_butterfly">Κινούμενη πεταλούδα</string>
 </resources>

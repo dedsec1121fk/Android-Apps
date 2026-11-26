@@ -2311,7 +2311,7 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.hardware_logo,config.getBoolean("hardware_show_logo",false),enabled->{
             config.edit().putBoolean("hardware_show_logo",enabled).apply();buildHome();showHomeApps();
         });
-        toggle(body,greek()?"Κινούμενη πεταλούδα":"Animated butterfly",config.getBoolean("dashboard_butterfly",true),v->{
+        toggle(body,R.string.dashboard_butterfly,config.getBoolean("dashboard_butterfly",true),v->{
             config.edit().putBoolean("dashboard_butterfly",v).apply();buildHome();showHomeApps();
         });
         transferSettings(body,lookSection);

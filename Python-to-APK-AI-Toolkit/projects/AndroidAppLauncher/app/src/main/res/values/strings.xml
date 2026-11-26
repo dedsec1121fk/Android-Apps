@@ -350,4 +350,5 @@
     <string name="drawer_sections">Separate pre-installed and user apps in scrolling drawer</string>
     <string name="hardware_skin">DedSec hardware styling</string>
     <string name="hardware_logo">Show original logo wallpaper</string>
+    <string name="dashboard_butterfly">Animated butterfly</string>
 </resources>
