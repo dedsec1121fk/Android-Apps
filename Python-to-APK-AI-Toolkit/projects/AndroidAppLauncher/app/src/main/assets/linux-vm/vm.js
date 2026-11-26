@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const greek=new URLSearchParams(location.search).get("lang")==="el";
 const t=(en,el)=>greek?el:en;
 let vm=null,ready=false,running=false,pausedByActivity=false,buffer="",flushScheduled=false;
-if(greek){document.documentElement.lang="el";$("boot").textContent="Εκκίνηση Linux";$("save").textContent="Αποθήκευση";$("restore").textContent="Επαναφορά";$("pause").textContent="Παύση";$("send").textContent="Αποστολή";$("command").placeholder="Εντολή Linux";$("status").textContent="Έτοιμο";$("note").textContent="128 MiB RAM guest · Μόνο τοπικά · Αποθήκευσε πριν το κλείσιμο. Χωρίς δικαιώματα Android ή δίκτυο guest.";}
+if(greek){document.documentElement.lang="el";$("boot").textContent="Εκκίνηση Linux";$("save").textContent="Αποθήκευση";$("restore").textContent="Επαναφορά";$("pause").textContent="Παύση";$("send").textContent="Αποστολή";$("command").placeholder="Εντολή Linux";$("status").textContent="Έτοιμο";$("note").textContent="128 MiB RAM guest · Πλήρως offline · Ενσωματωμένη εικόνα · Αποθήκευσε πριν το κλείσιμο. Χωρίς δικαιώματα Android ή δίκτυο guest.";}
 function status(message){$("status").textContent=message;}
 function flush(){flushScheduled=false;const term=$("terminal");term.textContent=(term.textContent+buffer).slice(-60000);buffer="";term.scrollTop=term.scrollHeight;}
 function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(!flushScheduled){flushScheduled=true;setTimeout(flush,60);}}

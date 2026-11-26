@@ -106,7 +106,7 @@ jobs:
             test -s "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$app_apk"
             python3 .github/scripts/verify-original-launcher-icon.py "$app_apk"
-            python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert all("assets/linux-vm/"+n in z.namelist() for n in ("index.html","vm.js","libv86.js","v86.wasm","v86-fallback.wasm","LICENSE.txt"))' "$app_apk"
+            python3 .github/scripts/verify-linux-vm-apk.py "$app_apk"
             python3 .github/scripts/verify-butsystem-native-abis.py APPS/ButSystem/ButSystem.apk "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'android.intent.category.HOME'
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'GhostAssistService'
@@ -121,7 +121,7 @@ jobs:
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "targetSdkVersion:'36'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.29'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.30'"
               python3 - "$app_apk" "$abi" <<'PY'
           import sys, zipfile, struct
           apk, abi = sys.argv[1:]
@@ -136,6 +136,7 @@ jobs:
                   assert struct.unpack_from("<H", head, 18)[0] == (183 if expected_class == 2 else 40), "Wrong architecture: " + n
               print("Verified native ABI:", abi, len(libs), "libraries")
           PY
+              python3 .github/scripts/verify-linux-vm-apk.py "$app_apk"
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-$abi-debug.apk"
             done
           fi
@@ -182,7 +183,7 @@ jobs:
         if: inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         uses: actions/upload-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.29-ARM64
+          name: DedSec-Launcher-3.3.30-ARM64
           path: ${{ runner.temp }}/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk
           retention-days: 7
           compression-level: 0
