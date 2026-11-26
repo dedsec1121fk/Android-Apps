@@ -8,6 +8,9 @@ import android.view.Gravity;
 import android.webkit.*;
 import android.widget.*;
 import java.io.*;
+import android.content.Intent;
+import android.os.StatFs;
+import java.security.MessageDigest;
 import java.util.*;
 
 /** Isolated user-space x86 machine with its own guest kernel. No Termux, root,
@@ -16,17 +19,19 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private static final String ORIGIN="https://dedsec-vm.invalid/";
     private static final Set<String> ASSETS=new HashSet<>(Arrays.asList(
         "index.html","vm.js","vm.css","libv86.js","v86.wasm","v86-fallback.wasm",
-        "seabios.bin","vgabios.bin","buildroot.bin","LICENSE.txt","SOURCES.txt","guest-manifest.json"));
-    private LinearLayout body;private WebView web;
+        "seabios.bin","vgabios.bin","buildroot.bin","tinycore.iso","LICENSE.txt","SOURCES.txt","guest-manifest.json"));
+    private LinearLayout body;private WebView web;private Button importButton;private File customImage;
+    private static final int PICK_IMAGE=7621;private static final long MAX_IMAGE=128L*1024*1024;
     private volatile boolean disposed;private boolean greek;
     private String t(String en,String el){return greek?el:en;}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        super.onCreate(state);customImage=new File(getFilesDir(),"linux-vm-custom.img");greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(LauncherHardwareSkin.BLACK);body.setPadding(dp(8),dp(8),dp(8),dp(8));
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=new Button(this);back.setText(t("Back","Πίσω"));back.setOnClickListener(v->finish());bar.addView(back);
         TextView heading=new TextView(this);heading.setText("DEDSEC OS / LINUX VM");heading.setGravity(Gravity.CENTER);heading.setTextColor(0xffc99ef1);heading.setTextSize(16);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));body.addView(bar);
+        importButton=new Button(this);importButton.setAllCaps(false);importButton.setText(t("Import x86 Linux ISO / IMG (max 128 MiB)","Εισαγωγή x86 Linux ISO / IMG (έως 128 MiB)"));importButton.setOnClickListener(v->confirmImport());body.addView(importButton,new LinearLayout.LayoutParams(-1,-2));
         LauncherSafeInsets.apply(body);setContentView(body);
         openVm();
     }
@@ -44,6 +49,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 try{
                     InputStream in;
                     if(ASSETS.contains(name))in=getAssets().open("linux-vm/"+name);
+                    else if("custom.img".equals(name)&&customImage.isFile()&&customImage.length()<=MAX_IMAGE)in=new FileInputStream(customImage);
                     else return denied();
                     String mime=name.endsWith(".html")?"text/html":name.endsWith(".js")?"application/javascript":name.endsWith(".css")?"text/css":name.endsWith(".wasm")?"application/wasm":name.endsWith(".txt")?"text/plain":"application/octet-stream";
                     Map<String,String> headers=new HashMap<>();headers.put("X-Content-Type-Options","nosniff");headers.put("Cache-Control","no-store");
@@ -51,7 +57,41 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 }catch(Exception e){return denied();}
             }
         });
-        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en"));
+        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&custom="+(customImage.isFile()?getPreferences(MODE_PRIVATE).getString("custom_sha",""):""));
+    }
+    private void confirmImport(){
+        new android.app.AlertDialog.Builder(this).setTitle(t("Replace custom Linux image?","Αντικατάσταση εικόνας Linux;"))
+          .setMessage(t("Save and stop Linux first. Select a bootable 32-bit x86 BIOS ISO or raw disk image up to 128 MiB. One custom image is kept. Compatibility is not guaranteed; guest networking is disabled.","Αποθήκευσε και σταμάτησε πρώτα το Linux. Επίλεξε εικόνα x86 32-bit BIOS έως 128 MiB. Διατηρείται μία εικόνα. Χωρίς δίκτυο guest."))
+          .setNegativeButton(android.R.string.cancel,null).setPositiveButton(t("Choose file","Επιλογή αρχείου"),(d,w)->{
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");try{startActivityForResult(i,PICK_IMAGE);}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
+          }).show();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=PICK_IMAGE||result!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();importButton.setEnabled(false);
+        new Thread(()->{
+            File temp=new File(getFilesDir(),"linux-vm-custom.part");
+            try{
+                if(new StatFs(getFilesDir().getPath()).getAvailableBytes()<MAX_IMAGE+512L*1024*1024)throw new IOException(t("Keep at least 640 MiB free.","Ανεπαρκής χώρος."));
+                MessageDigest digest=MessageDigest.getInstance("SHA-256");long total=0;
+                try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(temp)){
+                    if(in==null)throw new IOException("Missing file");
+                    byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1){if(disposed)throw new IOException("Cancelled");total+=n;if(total>MAX_IMAGE)throw new IOException("Image exceeds 128 MiB");digest.update(b,0,n);out.write(b,0,n);}out.getFD().sync();
+                }
+                if(total<32768)throw new IOException("Image too small");
+                boolean valid=false;try(RandomAccessFile f=new RandomAccessFile(temp,"r")){
+                    f.seek(510);valid=f.readUnsignedShort()==0x55aa;
+                    if(total>32774){f.seek(32769);byte[] magic=new byte[5];f.readFully(magic);valid|=Arrays.equals(magic,new byte[]{67,68,48,48,49});}
+                }
+                if(!valid)throw new IOException("Not a recognized ISO or MBR disk image");
+                StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
+                if(!temp.renameTo(customImage))throw new IOException("Could not replace image");
+                getPreferences(MODE_PRIVATE).edit().putString("custom_sha",hash.toString()).apply();
+                runOnUiThread(()->{if(disposed)return;if(web!=null){body.removeView(web);web.destroy();web=null;}openVm();importButton.setEnabled(true);Toast.makeText(this,t("Custom Linux imported","Η εικόνα Linux εισήχθη"),Toast.LENGTH_SHORT).show();});
+            }catch(Exception e){runOnUiThread(()->{if(!disposed){importButton.setEnabled(true);Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}});}
+            finally{temp.delete();}
+        },"dedsec-linux-import").start();
     }
     @Override protected void onPause(){if(web!=null)web.evaluateJavascript("window.dedsecPause && window.dedsecPause()",null);super.onPause();}
     @Override protected void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.dedsecResume && window.dedsecResume()",null);}
