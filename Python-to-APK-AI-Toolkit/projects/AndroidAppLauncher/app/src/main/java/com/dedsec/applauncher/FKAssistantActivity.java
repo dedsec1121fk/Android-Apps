@@ -54,6 +54,9 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     private int conversationEntries=0;
     private CheckBox readAloud, useAI;
     private FKCloudAI cloud;
+    private FKOfflineAI offline;
+    private CheckBox localAI;
+    private static final int PICK_FK_MODEL=4302;
     private Button configureAI;
     private boolean greek;
     private boolean listening;
@@ -80,6 +83,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         cloud=new FKCloudAI(this);
+        offline=new FKOfflineAI(this);
         greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
         getWindow().setStatusBarColor(0xFF0B0811);
         getWindow().setNavigationBarColor(0xFF0B0811);
@@ -111,6 +115,31 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         readAloud=new CheckBox(this);readAloud.setText(t("Speak FK's replies","Εκφώνηση απαντήσεων FK"));
         readAloud.setTextColor(Color.WHITE);readAloud.setChecked(true);
         root.addView(readAloud);
+        localAI=new CheckBox(this);
+        localAI.setText(t("Offline generative AI (small local model)","Τοπικό παραγωγικό AI (μικρό μοντέλο)"));
+        localAI.setTextColor(Color.WHITE);root.addView(localAI);
+        localAI.setChecked(offline.configured()&&offline.supported());
+        localAI.setOnCheckedChangeListener((v,enabled)->{
+            if(enabled&&!offline.configured()){localAI.setChecked(false);say(t("Import a CPU model first.","Εισήγαγε πρώτα μοντέλο CPU."));}
+            else if(enabled&&useAI!=null)useAI.setChecked(false);
+        });
+        button(root,t("Import offline CPU model (.task, max 600 MiB)","Εισαγωγή μοντέλου CPU (.task, έως 600 MiB)"),()->{
+            if(!offline.supported()){say(t("Offline inference requires 64-bit Android.","Απαιτείται Android 64 bit."));return;}
+            if(offline.busy())return;
+            Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            try{startActivityForResult(pick,PICK_FK_MODEL);}catch(Exception e){say(e.getMessage());}
+        });
+        button(root,t("Ask offline AI (no commands executed)","Ερώτηση τοπικού AI (χωρίς εκτέλεση εντολών)"),()->{
+            String input=command.getText().toString().trim();if(!input.isEmpty()){addConversation(true,input);askOffline(input);}
+        });
+        button(root,t("Remove local model","Διαγραφή τοπικού μοντέλου"),()->{
+            new AlertDialog.Builder(this).setTitle(t("Remove local model?","Διαγραφή μοντέλου;"))
+                .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{
+                    if(offline.delete()){localAI.setChecked(false);say(t("Local model removed.","Το μοντέλο διαγράφηκε."));}
+                    else say(t("FK is busy or removal failed.","Το FK είναι απασχολημένο ή η διαγραφή απέτυχε."));
+                }).show();
+        });
+        root.addView(text(t("Use a trusted, small MediaPipe CPU-compatible .task model. No model is bundled; import once. Runs locally only and frees the engine after each answer. Not all phones/models are supported.","Χρησιμοποίησε μικρό αξιόπιστο μοντέλο CPU MediaPipe .task. Εισαγωγή μία φορά. Τοπική λειτουργία, αποδέσμευση μνήμης μετά την απάντηση. Δεν υποστηρίζονται όλες οι συσκευές."),12));
         useAI=new CheckBox(this);
         useAI.setText(t("Use conversational AI for questions (optional, online)",
             "Συνομιλία με AI για ερωτήσεις (προαιρετικό, online)"));
@@ -118,6 +147,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         useAI.setChecked(false);
         root.addView(useAI);
         useAI.setOnCheckedChangeListener((v,enabled)->{
+            if(enabled)localAI.setChecked(false);
             if(enabled && !cloud.configured()){
                 useAI.setChecked(false);
                 showAISetup();
@@ -128,7 +158,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         button(root,t("Choose AI intelligence / cost","Επιλογή AI: ευφυΐα / κόστος"),
             this::showModelChooser);
         button(root,t("New AI conversation","Νέα συνομιλία AI"),()->{
-            cloud.resetConversation();
+            cloud.resetConversation();offline.clearHistory();
             if(conversationView!=null)conversationView.removeAllViews();
             conversationEntries=0;
             say(t("Conversation cleared on this device.",
@@ -179,7 +209,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         button(root,t("Clear chat on this device","Καθαρισμός συνομιλίας"),()->{
             if(conversationView!=null)conversationView.removeAllViews();
             conversationEntries=0;
-            cloud.resetConversation();
+            cloud.resetConversation();offline.clearHistory();
             answer.setText(t("Chat cleared.","Η συνομιλία καθαρίστηκε."));
         });
         button(root,t("Open DedSec Transfer","Άνοιγμα DedSec Transfer"),()->
@@ -315,6 +345,26 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             .setNegativeButton(android.R.string.cancel,null)
             .create();
         dialog.show();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=PICK_FK_MODEL||result!=RESULT_OK||data==null||data.getData()==null)return;
+        answer.setText(t("Importing local model…","Εισαγωγή μοντέλου…"));
+        offline.importModel(data.getData(),(value,error)->runOnUiThread(()->{
+            if(isDestroyed()||isFinishing())return;
+            if(error!=null)say(t("Model import failed: ","Αποτυχία εισαγωγής: ")+error);
+            else{localAI.setChecked(true);say(t("Model imported. Ask a question to test it.","Το μοντέλο εισήχθη. Κάνε μία ερώτηση για δοκιμή."));}
+        }));
+    }
+    private void askOffline(String input){
+        if(!offline.configured()||!offline.supported()){say(t("Import a compatible 64-bit CPU model first.","Εισήγαγε πρώτα συμβατό μοντέλο CPU 64 bit."));return;}
+        if(offline.busy()){say(t("FK is already busy.","Το FK είναι απασχολημένο."));return;}
+        answer.setText(t("FK is thinking locally…","Το FK σκέφτεται τοπικά…"));
+        offline.ask(input,greek,(value,error)->runOnUiThread(()->{
+            if(isDestroyed()||isFinishing())return;
+            if(error!=null)say(t("Local AI error: ","Σφάλμα τοπικού AI: ")+error);
+            else if(value!=null)say(value);
+        }));
     }
     private void askConversationalAI(String input){
         if(!cloud.configured()){
@@ -602,7 +652,9 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         String input=raw==null?"":raw.trim();
         if(input.isEmpty())return;
         addConversation(true,input);
+        if(localAI!=null&&localAI.isChecked()&&(input.endsWith("?")||input.endsWith(";")||input.toLowerCase(Locale.ROOT).matches("^(how|why|what|explain|write|generate|create|πώς|πως|γιατί|γιατι|τι|γράψε|γραψε|εξήγησε)\\b.*"))){askOffline(input);return;}
         if(handleNaturalCommand(FKLocalIntents.parse(input)))return;
+        if(localAI!=null&&localAI.isChecked()){askOffline(input);return;}
         if(useAI!=null && useAI.isChecked()){askConversationalAI(input);return;}
         String v=input.toLowerCase(Locale.ROOT);
         if(v.equals("time")||v.contains("what time")||v.equals("ώρα")||v.contains("τι ώρα")){

@@ -115,3 +115,8 @@ tasks.configureEach { task ->
         task.dependsOn(tasks.named("materializeOriginalLauncherIcon"))
     }
 }
+
+// On-demand CPU inference for FK; models are imported by the user, never bundled.
+dependencies {
+    implementation 'com.google.mediapipe:tasks-genai:0.10.27'
+}
