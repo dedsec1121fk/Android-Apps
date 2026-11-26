@@ -277,8 +277,7 @@ public final class LauncherPermissionsActivity extends Activity {
             12,0xFFBBAACF);
         runtime.setPadding(0,dp(4),0,dp(4));
         body.addView(runtime);
-        Button skip=action(t("Continue without permissions","Συνέχεια χωρίς δικαιώματα"),this::finish);
-        body.addView(skip,new LinearLayout.LayoutParams(-1,dp(48)));
+
         if(!is64 && Build.SUPPORTED_64_BIT_ABIS.length>0){
             TextView abiWarning=text(t("This is a 32-bit build on a 64-bit device. Install the arm64-v8a build on ARM64 phones (or x86_64 on compatible emulators).",
                 "Έχει εγκατασταθεί έκδοση 32-bit σε συσκευή 64-bit. Εγκατέστησε την έκδοση arm64-v8a για κινητά ARM64 (ή x86_64 για συμβατούς εξομοιωτές)."),13,0xFFFFDCB3);
