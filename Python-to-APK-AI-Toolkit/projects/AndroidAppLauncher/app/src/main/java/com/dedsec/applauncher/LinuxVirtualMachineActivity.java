@@ -40,6 +40,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         if(disposed||web!=null)return;
         web=new WebView(this);web.setBackgroundColor(LauncherHardwareSkin.BLACK);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);
+        web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient(){
             private boolean local(Uri u){return "https".equals(u.getScheme())&&"dedsec-vm.invalid".equals(u.getHost())&&u.getPort()==-1;}
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){return !local(req.getUrl());}
