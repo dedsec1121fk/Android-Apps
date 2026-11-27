@@ -29,6 +29,9 @@ public final class GhostModeActivity extends Activity {
     private Button onButton,offButton;
     private static final int BT_PERMISSION=710;
     private static final int CAMERA_PERMISSION=711;
+    private boolean pendingCameraEnable;
+    private boolean ghostRequested;
+    private Button guidedButton;
     private boolean selected(String key){return options.getBoolean(key,true);}
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLanguage.wrap(base));
@@ -52,6 +55,7 @@ public final class GhostModeActivity extends Activity {
         label(t("Choose protections, then tap ON. Android may restrict some controls. OFF restores saved changes.","Επίλεξε προστασίες και πάτησε ON. Το Android περιορίζει ορισμένους ελέγχους. Το OFF επαναφέρει τις αποθηκευμένες αλλαγές."),14);
         onButton=button(t("Ghost ON","Ghost ΕΝΕΡΓΟ"),()->apply(true));
         offButton=button(t("Ghost OFF — restore","Ghost OFF — επαναφορά"),()->apply(false));
+        guidedButton=button(t("Complete remaining protections","Ολοκλήρωση υπόλοιπων προστασιών"),this::showRemainingControls);
         status=label("",13);
         label(t("Choose protections for Ghost ON","Επίλεξε προστασίες για το Ghost ON"),17);
         choice("camera",t("Block camera","Αποκλεισμός κάμερας"));
@@ -73,6 +77,7 @@ public final class GhostModeActivity extends Activity {
         choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
         choice("wifi",t("Disable Wi-Fi","Απενεργοποίηση Wi-Fi"));
         choice("bluetooth",t("Disable Bluetooth","Απενεργοποίηση Bluetooth"));
+        choice("airplane",t("Enable airplane mode (system switch)","Λειτουργία πτήσης (διακόπτης συστήματος)"));
 
         button(t("Device administrator settings","Ρυθμίσεις διαχειριστή συσκευής"),this::requestAdmin);
         label(t("System controls — use where automatic policy is unavailable","Έλεγχοι συστήματος — όπου δεν διατίθεται αυτόματη πολιτική"),16);
@@ -282,12 +287,27 @@ public final class GhostModeActivity extends Activity {
             throw new IllegalStateException("Cannot save privacy snapshot");
     }
     private void clear(String key){saved.edit().remove(key).commit();}
+    private void showRemainingControls(){
+        String[] labels={t("Camera and microphone privacy","Απόρρητο κάμερας και μικροφώνου"),
+            t("Location","Τοποθεσία"),"Wi-Fi","Bluetooth",t("Airplane mode","Λειτουργία πτήσης"),
+            t("Mobile data / SIM","Δεδομένα κινητής / SIM"),t("Application permissions","Δικαιώματα εφαρμογών")};
+        String[] actions={"android.settings.PRIVACY_SETTINGS",Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+            Settings.ACTION_WIFI_SETTINGS,Settings.ACTION_BLUETOOTH_SETTINGS,Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            Settings.ACTION_WIRELESS_SETTINGS,Settings.ACTION_APPLICATION_SETTINGS};
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(t("Complete protections in Android","Ολοκλήρωση προστασιών στο Android"))
+            .setItems(labels,(d,i)->{if(i==6)chooseApp();else open(actions[i]);})
+            .setNeutralButton(t("Quick Settings","Γρήγορες ρυθμίσεις"),(d,w)->{
+                if(!GhostAssistService.showQuickSettings())open(Settings.ACTION_SETTINGS);
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
     private String applyCamera(boolean on){
-        if(!on)stopService(new Intent(this,GhostCameraReservationService.class));
+        if(!on){pendingCameraEnable=false;stopService(new Intent(this,GhostCameraReservationService.class));}
         if(!cameraSupported()){
             if(!on)return t("Camera reservation released; system privacy unchanged","Η δέσμευση κάμερας διακόπηκε· το απόρρητο συστήματος δεν άλλαξε");
-            if(!options.getBoolean("reserve_camera",false))return t("Camera: system control required or enable optional reservation","Κάμερα: ρύθμιση συστήματος ή προαιρετική δέσμευση");
+            if(!options.getBoolean("reserve_camera",false))return t("Camera: choose Android privacy or optional reservation","Κάμερα: επίλεξε απόρρητο Android ή προαιρετική δέσμευση");
             if(checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+                pendingCameraEnable=true;
                 requestPermissions(new String[]{android.Manifest.permission.CAMERA},CAMERA_PERMISSION);
                 return t("Camera reservation: permission requested","Δέσμευση κάμερας: ζητήθηκε άδεια");
             }
@@ -312,8 +332,12 @@ public final class GhostModeActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
-        if(request==CAMERA_PERMISSION&&results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED
+        if(request==CAMERA_PERMISSION){
+            boolean requested=pendingCameraEnable;pendingCameraEnable=false;
+            if(requested&&ghostRequested&&results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED
                 &&options.getBoolean("reserve_camera",false)&&!isFinishing())refresh(startCameraReservation());
+            else refresh(t("Camera reservation not enabled; use Android camera privacy","Δεν ενεργοποιήθηκε δέσμευση κάμερας· χρησιμοποίησε το απόρρητο Android"));
+        }
     }
     private String applyMic(boolean on){
         if(!owner())return applyAudioMute(on);
@@ -347,7 +371,10 @@ public final class GhostModeActivity extends Activity {
         }catch(RuntimeException ex){return t("Microphone: system control required","Μικρόφωνο: απαιτείται ρύθμιση συστήματος");}
     }
     private String applyLocation(boolean on){
-        if(!owner()||Build.VERSION.SDK_INT<30)return t("Location: system control required","Τοποθεσία: απαιτείται ρύθμιση συστήματος");
+        if(!owner()||Build.VERSION.SDK_INT<30){
+            if(on&&!locationEnabled())return t("Location: already OFF","Τοποθεσία: ήδη OFF");
+            return t("Location: system control required","Τοποθεσία: απαιτείται ρύθμιση συστήματος");
+        }
         if(!on&&!saved.contains("location"))return t("Location: unchanged","Τοποθεσία: χωρίς αλλαγή");
         try{
             if(on)snapshot("location",locationEnabled());
@@ -395,6 +422,7 @@ public final class GhostModeActivity extends Activity {
     private void applyRadio(String key,boolean on,java.util.function.Consumer<String> done){
         String label="wifi".equals(key)?"Wi-Fi":"Bluetooth";
         if((on&&!selected(key))||(!on&&!saved.contains(key))){done.accept(label+": "+t("unchanged","χωρίς αλλαγή"));return;}
+        if(on&&Boolean.FALSE.equals(radioState(key))){done.accept(label+": "+t("already OFF","ήδη OFF"));return;}
         if(("wifi".equals(key)&&!wifiSupported())||("bluetooth".equals(key)&&!bluetoothSupported())){
             done.accept(label+": "+t("system control required","απαιτείται ρύθμιση συστήματος"));return;
         }
@@ -420,6 +448,24 @@ public final class GhostModeActivity extends Activity {
     }
     private void apply(boolean on){
         if(radiosBusy)return;
+        ghostRequested=on;
+        // On ordinary Android, ask at the moment the user enables Ghost, not in a hidden settings submenu.
+        if(on&&selected("camera")&&!cameraSupported()&&!options.getBoolean("reserve_camera",false)
+                &&!options.getBoolean("camera_choice_explained",false)){
+            new android.app.AlertDialog.Builder(this)
+                .setTitle(t("Camera protection","Προστασία κάμερας"))
+                .setMessage(t("Android's camera privacy switch is the reliable device-wide control. Optional camera reservation can hold one camera without recording, but other cameras may remain available and Android may interrupt it.",
+                    "Ο διακόπτης απορρήτου κάμερας του Android είναι ο αξιόπιστος καθολικός έλεγχος. Η προαιρετική δέσμευση κρατά μία κάμερα χωρίς καταγραφή, αλλά άλλες κάμερες μπορεί να παραμείνουν διαθέσιμες."))
+                .setPositiveButton(t("Use reservation","Χρήση δέσμευσης"),(d,w)->{
+                    options.edit().putBoolean("reserve_camera",true).putBoolean("camera_choice_explained",true).apply();
+                    apply(true);
+                })
+                .setNegativeButton(t("Use system privacy","Απόρρητο συστήματος"),(d,w)->{
+                    options.edit().putBoolean("camera_choice_explained",true).apply();apply(true);
+                })
+                .setNeutralButton(android.R.string.cancel,null).show();
+            return;
+        }
         String result=(!on||selected("camera")?applyCamera(on):t("Camera: unchanged","Κάμερα: χωρίς αλλαγή"))+"\n"+
             (!on||selected("mic")?applyMic(on):t("Microphone: unchanged","Μικρόφωνο: χωρίς αλλαγή"))+"\n"+
             (!on||selected("location")?applyLocation(on):t("Location: unchanged","Τοποθεσία: χωρίς αλλαγή"))+"\n"+applyAppPolicies(on);
@@ -427,7 +473,12 @@ public final class GhostModeActivity extends Activity {
         refresh(result+"\n"+t("Checking radios…","Έλεγχος ασύρματων συνδέσεων…"));
         applyRadio("wifi",on,w->applyRadio("bluetooth",on,b->{
             radiosBusy=false;onButton.setEnabled(true);offButton.setEnabled(true);
-            refresh(result+"\n"+w+"\n"+b+"\n"+t("Airplane mode: use Android settings","Λειτουργία πτήσης: χρησιμοποίησε τις ρυθμίσεις Android"));
+            boolean airplane=Settings.Global.getInt(getContentResolver(),Settings.Global.AIRPLANE_MODE_ON,0)!=0;
+            String flight=on&&selected("airplane")&&airplane?t("Airplane mode: already ON","Λειτουργία πτήσης: ήδη ON"):
+                on&&selected("airplane")?t("Airplane mode: complete in Android","Λειτουργία πτήσης: ολοκλήρωσε στο Android"):
+                t("Airplane mode: unchanged","Λειτουργία πτήσης: χωρίς αλλαγή");
+            refresh(result+"\n"+w+"\n"+b+"\n"+flight);
+            if(on&&!owner())guidedButton.setText(t("Complete remaining protections in Android","Ολοκλήρωση υπόλοιπων προστασιών στο Android"));
         }));
     }
     private void refresh(String result){
