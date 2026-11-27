@@ -1,2 +1,2 @@
-DedSec Launcher 3.3.38 ARM64 TEST
-Ghost Mode: consent and activation flow, verified radio state reporting, direct system controls, cancel pending reservation on OFF.
+DedSec Launcher 3.3.39 ARM64 TEST
+Built-in explicitly authorized local Ghost privacy backend, sensor parser tests, state snapshots and no separate Shizuku installation.
