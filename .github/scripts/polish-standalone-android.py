@@ -887,6 +887,7 @@ if app == "Connections":
     private boolean tunnelStarting;
     private boolean tunnelConnected;
     private boolean tunnelClosed;
+    private int tunnelGeneration;
     private void showManagedTunnel(){
         if(managedTunnel!=null||tunnelStarting){
             new android.app.AlertDialog.Builder(this)
@@ -912,6 +913,7 @@ if app == "Connections":
     private void startManagedTunnel(java.io.File bin,String token){
         if(tunnelStarting||managedTunnel!=null||tunnelClosed)return;
         tunnelStarting=true;tunnelConnected=false;
+        final int generation=++tunnelGeneration;
         new Thread(()->{
             Process child=null;
             try{
@@ -920,13 +922,13 @@ if app == "Connections":
                 child=pb.start();
                 final Process launched=child;
                 runOnUiThread(()->{
-                    if(tunnelClosed||!tunnelStarting){launched.destroy();return;}
+                    if(tunnelClosed||!tunnelStarting||generation!=tunnelGeneration){launched.destroy();return;}
                     managedTunnel=launched;
                 });
                 try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(child.getInputStream()))){
                     String line;while((line=reader.readLine())!=null){
                         if(line.contains("Registered tunnel connection")){
-                            runOnUiThread(()->{if(managedTunnel==launched&&!tunnelClosed&&!tunnelConnected){tunnelConnected=true;android.widget.Toast.makeText(this,"Cloudflared connected",0).show();}});
+                            runOnUiThread(()->{if(generation==tunnelGeneration&&managedTunnel==launched&&!tunnelClosed&&!tunnelConnected){tunnelConnected=true;android.widget.Toast.makeText(this,"Cloudflared connected",0).show();}});
                         }
                     }
                 }
@@ -934,18 +936,21 @@ if app == "Connections":
             }catch(Exception ignored){}
             finally{
                 final Process ended=child;
-                runOnUiThread(()->{if(managedTunnel==ended||managedTunnel==null){managedTunnel=null;tunnelStarting=false;tunnelConnected=false;if(!tunnelClosed)android.widget.Toast.makeText(this,"Cloudflared stopped. Check your tunnel configuration and connection.",1).show();}});
+                runOnUiThread(()->{if(generation==tunnelGeneration&&(managedTunnel==ended||managedTunnel==null)){managedTunnel=null;tunnelStarting=false;tunnelConnected=false;if(!tunnelClosed)android.widget.Toast.makeText(this,"Cloudflared stopped. Check your tunnel configuration and connection.",1).show();}});
             }
         },"ConnectionsManagedTunnel").start();
     }
     private void stopManagedTunnel(){
-        tunnelStarting=false;tunnelConnected=false;
+        ++tunnelGeneration;tunnelStarting=false;tunnelConnected=false;
         Process p=managedTunnel;managedTunnel=null;if(p!=null)p.destroy();
     }
     @Override protected void onDestroy(){tunnelClosed=true;stopManagedTunnel();super.onDestroy();}
 '''
         if "void onDestroy(" in java:
-            raise SystemExit("Connections lifecycle anchor changed")
+            # Preserve pre-existing cleanup if an original source refresh adds it.
+            methods = methods.replace("    @Override protected void onDestroy(){tunnelClosed=true;stopManagedTunnel();super.onDestroy();}","")
+            java, count = re.subn(r"(void onDestroy\(\)\s*\{)",r"\1tunnelClosed=true;stopManagedTunnel();",java,count=1)
+            if not count: raise SystemExit("Connections lifecycle anchor changed")
         pos = java.rfind("}")
         java = java[:pos] + methods + java[pos:]
         activity.write_text(java, encoding="utf-8")

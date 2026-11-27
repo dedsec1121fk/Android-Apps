@@ -132,6 +132,12 @@ def main():
             issues.append(name+": missing launcher catalog entry")
     if 'Class.forName(packageName+".MainActivity")' not in home:
         issues.append("Missing integrated activity routing")
+    connections=GENERATED/"java/com/dedsec/connections/MainActivity.java"
+    dead=GENERATED/"assets/index.html"
+    if not connections.is_file() or "showManagedTunnel" not in connections.read_text(encoding="utf-8"):
+        issues.append("Connections: managed tunnel controls not staged")
+    if not dead.is_file() or "DMS_DEVICE_APPROVAL_VISIBLE_V2" not in dead.read_text(encoding="utf-8"):
+        issues.append("DeadMansSwitch: device approval visibility repair not staged")
     report["issues"]=issues
     out=Path(sys.argv[1] if len(sys.argv)>1 else "android-parity-audit.json")
     out.parent.mkdir(parents=True,exist_ok=True)
