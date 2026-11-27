@@ -383,6 +383,27 @@ def stage_all()->None:
                 if status_anchor not in content:raise ValueError("Connections status anchor missing")
                 content=content.replace(status_anchor,status_anchor+
                     'TextView publicStatus=tv("Cloudflare",12);publicStatus.setTextIsSelectable(true);root.addView(publicStatus);quickShare.bindWorkspaceStatus(publicStatus);',1)
+            if name=="DedSecsServer" and java.name=="MainActivity.java":
+                # Only protected profiles with a non-default credential may be
+                # publicly shared. Never tunnel an open file-server profile.
+                marker='r.addView(webStatus);'
+                if marker not in content:raise ValueError("Server status anchor missing")
+                content=content.replace(marker,marker+
+                    'TextView cloudStatus=t("Cloudflare",12);cloudStatus.setTextIsSelectable(true);r.addView(cloudStatus);fileShare.bindWorkspaceStatus(cloudStatus);'
+                    'Button publicLink=b("Generate Cloudflare link");r.addView(publicLink);'
+                    'boolean protectedProfile=j.optBoolean("public_allowed",false);'
+                    'String origin="http://127.0.0.1:8080/";'
+                    'if(protectedProfile){publicLink.setOnClickListener(v->fileShare.showConnections(origin));new android.os.Handler(android.os.Looper.getMainLooper()).post(()->fileShare.offerConnectionsWhenReady(()->origin));}'
+                    'else {publicLink.setEnabled(false);cloudStatus.setText("Cloudflare: local only — protected profile and strong administrator credential required");}',1)
+                end=content.rindex("}")
+                declaration='private final com.dedsec.applauncher.WebsiteShare fileShare=new com.dedsec.applauncher.WebsiteShare(this,true);'
+                if "void onDestroy(" in content:
+                    content,count=re.subn(r'(void onDestroy\\(\\)\\s*\\{)',r'\\1fileShare.stop();',content,count=1)
+                    if not count:raise ValueError("Server cleanup anchor missing")
+                    end=content.rindex("}")
+                    content=content[:end]+declaration+content[end:]
+                else:
+                    content=content[:end]+declaration+'@Override protected void onDestroy(){fileShare.stop();super.onDestroy();}'+content[end:]
             if name=="SimpleWebsitesCreator" and java.name=="MainActivity.java":
                 anchor="class Bridge{"
                 if anchor not in content:
@@ -440,6 +461,15 @@ def stage_all()->None:
                                 raise ValueError("Footprint home anchor missing")
                             content=content.replace("Path.home()",
                                 f'Path(os.environ["{root_key}"])')
+                    if name=="DedSecsServer" and py.name=="android_entry.py":
+                        # New Android profiles start protected with the original
+                        # random credential. Existing open profiles stay local.
+                        content=content.replace("'access_mode':'open'","'access_mode':'protected'",1)
+                        old="'password':_credentials.get('password',''),'running':"
+                        new="'password':_credentials.get('password',''),'public_allowed':_public_allowed(),'running':"
+                        if old not in content:raise ValueError("Server public-sharing status anchor missing")
+                        content=content.replace(old,new,1)
+                        content+="\\n\\ndef _public_allowed():\\n    try:\\n        p=_core.ACTIVE_PROFILE\\n        admins=p.get('admins',[])\\n        return bool(_core.profile_is_protected(p) and admins and all(len(str(a.get('termux_password',''))) >= 12 for a in admins))\\n    except Exception:\\n        return False\\n"
                     if name in OFFICIAL_ENGLISH and py.name=="android_entry.py":
                         module=OFFICIAL_ENGLISH[name][2]
                         if "def initialize(home):" not in content:raise ValueError("Locale initialization anchor missing: "+name)
