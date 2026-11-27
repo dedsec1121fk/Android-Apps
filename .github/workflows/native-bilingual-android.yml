@@ -65,6 +65,14 @@ jobs:
         with:
           gradle-version: '8.13'
 
+      - name: Restore checksum-addressed preservation downloads
+        if: inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/dedsec-preservation-v2
+          key: dedsec-preservation-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dedsec-preservation-v2-
+
       - name: Build only selected independent APKs
         shell: bash
         env:
@@ -97,6 +105,7 @@ jobs:
             python3 .github/scripts/prepare-offline-firstparty.py
             python3 .github/scripts/prepare-dedsec-os.py
             python3 .github/scripts/test-dedsec-os-android.py
+            python3 .github/scripts/prepare-preservation-archive.py
             test -s "$launcher/app/src/main/assets/dedsec_website_snapshot.zip"
             test -s "$launcher/app/src/main/assets/dedsec_survival_snapshot.zip"
             python3 -m compileall -q "$launcher/app/generated-embedded/python"
@@ -107,6 +116,7 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$app_apk"
             python3 .github/scripts/verify-original-launcher-icon.py "$app_apk"
             python3 .github/scripts/verify-linux-vm-apk.py "$app_apk"
+            python3 .github/scripts/verify-preservation-apk.py "$app_apk" "$launcher/app/src/main/assets/save_dedsec_project.zip"
             python3 .github/scripts/verify-butsystem-native-abis.py APPS/ButSystem/ButSystem.apk "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'android.intent.category.HOME'
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'GhostAssistService'
@@ -137,6 +147,7 @@ jobs:
               print("Verified native ABI:", abi, len(libs), "libraries")
           PY
               python3 .github/scripts/verify-linux-vm-apk.py "$app_apk"
+              python3 .github/scripts/verify-preservation-apk.py "$app_apk" "$launcher/app/src/main/assets/save_dedsec_project.zip"
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-$abi-debug.apk"
             done
           fi
@@ -161,7 +172,14 @@ jobs:
             done
           fi
           (cd "$RUNNER_TEMP/native-apks" && sha256sum *-debug.apk > SHA256SUMS.txt)
-          echo "Launcher contains program source/native runtime, NEVER nested APKs."
+          echo "Launcher contains integrated source/native runtime and a read-only preservation ZIP."
+
+      - name: Save verified preservation downloads even after build failure
+        if: always() && (inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all')
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/dedsec-preservation-v2
+          key: dedsec-preservation-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Sign launcher APKs with persistent TEST certificate
         if: inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
