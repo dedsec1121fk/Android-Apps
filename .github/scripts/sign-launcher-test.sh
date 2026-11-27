@@ -34,6 +34,20 @@ for apk in "$out"/AndroidAppLauncher*-debug.apk; do
         echo "::error::Launcher variants have different signing certificates"; exit 1
     fi
     certificate="$fingerprint"
+    # Verify the final signed bytes, not only the pre-signing Gradle output.
+    python3 - "$tmp/signed.apk" "$apk" <<'PYAPK'
+import sys, zipfile
+signed, name = sys.argv[1:]
+with zipfile.ZipFile(signed) as z:
+    assert z.testzip() is None, "Signed APK contains a damaged entry"
+    assert len(z.namelist()) == len(set(z.namelist())), "Duplicate APK entries"
+    assert "AndroidManifest.xml" in z.namelist()
+    if "arm64-v8a" in name:
+        libs=[n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
+        assert libs and all(n.startswith("lib/arm64-v8a/") for n in libs)
+PYAPK
+    "$tools/aapt" dump badging "$tmp/signed.apk" | grep -F "package: name='com.dedsec.applauncher' versionCode='53' versionName='3.3.33'"
+    "$tools/apksigner" verify --min-sdk-version 26 "$tmp/signed.apk"
     mv "$tmp/signed.apk" "$apk"
     rm -f "$tmp/aligned.apk"
 done
