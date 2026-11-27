@@ -33,6 +33,9 @@ public final class GhostModeActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(BG);
         LinearLayout layout=new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setGravity(Gravity.CENTER);
@@ -43,7 +46,7 @@ public final class GhostModeActivity extends Activity {
         name.setTextSize(29);
         name.setGravity(Gravity.CENTER);
         name.setTextColor(Color.WHITE);
-        layout.addView(name,new LinearLayout.LayoutParams(-1,70));
+        layout.addView(name,new LinearLayout.LayoutParams(-1,LinearLayout.LayoutParams.WRAP_CONTENT));
         TextView info=new TextView(this);
         info.setText(t(
             "Android requires your confirmation for airplane mode, camera, microphone and location. This app does not secretly change system settings.",
@@ -51,28 +54,29 @@ public final class GhostModeActivity extends Activity {
         info.setTextSize(15);
         info.setTextColor(0xFFDDCCEE);
         info.setGravity(Gravity.CENTER);
-        layout.addView(info,new LinearLayout.LayoutParams(-1,110));
+        layout.addView(info,new LinearLayout.LayoutParams(-1,LinearLayout.LayoutParams.WRAP_CONTENT));
         status=new TextView(this);
         status.setTextColor(0xFFDCCBFF);
         status.setTextSize(14);
         status.setGravity(Gravity.CENTER);
         status.setPadding(8,12,8,12);
-        layout.addView(status,new LinearLayout.LayoutParams(-1,100));
+        layout.addView(status,new LinearLayout.LayoutParams(-1,LinearLayout.LayoutParams.WRAP_CONTENT));
         updateVerifiedState();
         Button on=new Button(this);
         on.setText("ON");
         on.setTextColor(Color.WHITE);
         on.setBackgroundTintList(android.content.res.ColorStateList.valueOf(PURPLE));
         on.setOnClickListener(v->begin(true));
-        layout.addView(on,new LinearLayout.LayoutParams(-1,66));
+        layout.addView(on,new LinearLayout.LayoutParams(-1,LinearLayout.LayoutParams.WRAP_CONTENT));
         Button off=new Button(this);
         off.setText("OFF");
         off.setTextColor(Color.WHITE);
         off.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF48315E));
         off.setOnClickListener(v->begin(false));
-        layout.addView(off,new LinearLayout.LayoutParams(-1,66));
-        LauncherSafeInsets.apply(layout);
-        setContentView(layout);
+        layout.addView(off,new LinearLayout.LayoutParams(-1,LinearLayout.LayoutParams.WRAP_CONTENT));
+        scroll.addView(layout);
+        LauncherSafeInsets.apply(scroll);
+        setContentView(scroll);
     }
     private void begin(boolean turnOn){
         enabling=turnOn;

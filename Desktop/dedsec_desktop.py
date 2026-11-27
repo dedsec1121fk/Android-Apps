@@ -316,12 +316,16 @@ def launch_gui(initial: str | None = None) -> None:
 
         def flush(self):
             try:
-                while True:
+                for _ in range(200):
                     item = self.messages.get_nowait()
                     self.console.insert("end", item.rstrip() + "\n")
-                    self.console.see("end")
+
             except queue.Empty:
                 pass
+            lines = int(self.console.index("end-1c").split(".")[0])
+            if lines > 2000:
+                self.console.delete("1.0", f"{lines - 1999}.0")
+            self.console.see("end")
             if self.process and self.process.poll() is not None:
                 self.status.set(self.t("Process exited", "Η διεργασία τερματίστηκε") +
                                 f" ({self.process.returncode})")
