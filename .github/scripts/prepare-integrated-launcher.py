@@ -310,6 +310,18 @@ def stage_all()->None:
                         'getDir("embedded_'+prefix+'",0).getAbsolutePath()')
             destination=JAVA/relative
             destination.parent.mkdir(parents=True,exist_ok=True)
+            if name=="SimpleWebsitesCreator" and java.name=="MainActivity.java":
+                anchor="class Bridge{"
+                if anchor not in content:
+                    raise ValueError("Website editor bridge missing")
+                content=content.replace(anchor, "final com.dedsec.applauncher.WebsiteShare share = new com.dedsec.applauncher.WebsiteShare(this); "+anchor+
+                    "@android.webkit.JavascriptInterface public void sharePage(String page){runOnUiThread(()->share.show(page));}",1)
+                if "void onDestroy(" in content:
+                    content,count=re.subn(r'(void onDestroy\(\)\s*\{)',r'\1share.stop();',content,count=1)
+                    if not count: raise ValueError("Website cleanup missing")
+                else:
+                    end=content.rindex("}")
+                    content=content[:end]+"@Override protected void onDestroy(){share.stop();super.onDestroy();}"+content[end:]
             destination.write_text(content,encoding="utf-8")
             java_files+=1
         pythonroot=src/"python"
@@ -369,7 +381,14 @@ def stage_all()->None:
                 target.parent.mkdir(parents=True,exist_ok=True)
                 if target.exists() and target.read_bytes()!=file.read_bytes():
                     raise ValueError("Conflicting source UI asset "+str(relative))
-                shutil.copy2(file,target)
+                if name=="SimpleWebsitesCreator" and relative.as_posix()=="editor.html":
+                    editor=file.read_text(encoding="utf-8")
+                    button='<button onclick="exportHtml()">'
+                    if button not in editor: raise ValueError("Website export control missing")
+                    editor=editor.replace(button,'<button onclick="Android.sharePage(html())">Cloudflare</button>'+button,1)
+                    target.write_text(editor,encoding="utf-8")
+                else:
+                    shutil.copy2(file,target)
         gradle=project/"app/build.gradle"
         if gradle.exists():
             for spec in re.findall(r'\binstall\s*["\']([^"\']+)["\']',gradle.read_text(encoding="utf-8")):
