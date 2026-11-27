@@ -462,6 +462,8 @@ def stage_all()->None:
                 else:
                     content=content[:end]+declaration+'@Override protected void onDestroy(){fileShare.stop();super.onDestroy();}'+content[end:]
             if name=="SimpleWebsitesCreator" and java.name=="MainActivity.java":
+                content=content.replace('"file:///android_asset/editor.html"',
+                    '("el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage())?"file:///android_asset/editor-el.html":"file:///android_asset/editor.html")')
                 anchor="class Bridge{"
                 if anchor not in content:
                     raise ValueError("Website editor bridge missing")
@@ -573,6 +575,12 @@ def stage_all()->None:
                     if button not in editor: raise ValueError("Website export control missing")
                     editor=editor.replace(button,'<button onclick="Android.sharePage(html())">Cloudflare</button>'+button,1)
                     target.write_text(editor,encoding="utf-8")
+                    translated=editor.replace("<html>","<html lang=\"el\">",1)
+                    for en,el in {"Create, preview and export a standalone responsive HTML page — no Termux required.":"Δημιούργησε, προεπισκόπησε και εξήγαγε αυτόνομη προσαρμοζόμενη σελίδα HTML — χωρίς Termux.","Website title":"Τίτλος ιστοτόπου","Navigation labels (comma separated)":"Στοιχεία πλοήγησης (με κόμμα)","Main heading":"Κύρια επικεφαλίδα","Content":"Περιεχόμενο","Background":"Φόντο","Accent":"Χρώμα έμφασης","Text color":"Χρώμα κειμένου","Font":"Γραμματοσειρά","Footer":"Υποσέλιδο","Preview":"Προεπισκόπηση","Save project":"Αποθήκευση έργου","Export HTML":"Εξαγωγή HTML","Saved projects":"Αποθηκευμένα έργα","New project":"Νέο έργο","Load project":"Φόρτωση έργου","Delete project":"Διαγραφή έργου","Cloudflare":"Cloudflare","Build something simple and beautiful.":"Δημιούργησε κάτι απλό και όμορφο."}.items():
+                        translated=translated.replace(">"+en+"<",">"+el+"<")
+                    for en,el in (("My Website","Ο ιστότοπός μου"),("Home,About,Contact","Αρχική,Σχετικά,Επικοινωνία"),("Welcome","Καλώς ήρθες"),("Made with Simple Websites Creator","Δημιουργήθηκε με Simple Websites Creator")):
+                        translated=translated.replace('value="'+en+'"','value="'+el+'"')
+                    (ASSETS/"editor-el.html").write_text(translated,encoding="utf-8")
                 else:
                     shutil.copy2(file,target)
         gradle=project/"app/build.gradle"
