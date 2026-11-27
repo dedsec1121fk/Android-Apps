@@ -899,6 +899,13 @@ def main():
                     assert_visible("Managed tunnel token",timeout=12)
                     tap("Cancel",exact=True)
                     screenshot("connections-managed-tunnel-setup")
+                    tap("Open menu")
+                    tap("Generate Cloudflare link",exact=True)
+                    assert_visible("Share publicly?",timeout=12)
+                    assert_visible("Auto-share on start",timeout=12)
+                    # Do not publish test workspaces automatically.
+                    tap("Cancel",exact=True)
+                    screenshot("connections-quick-tunnel-consent")
                 elif t=="DedSec Server":
                     local_server([8080],route="/access",timeout=26)
                 elif t=="Dead Man's Switch":
@@ -1386,17 +1393,22 @@ def main():
         def ghost_controls():
             launch_builtin("Ghost-Mode")
             assert_visible("GHOST-MODE")
-            assert_visible("ON",exact=True)
-            assert_visible("OFF",exact=True)
+            find_with_scroll("Ghost ON",max_swipes=6)
+            find_with_scroll("Ghost OFF — restore",max_swipes=6)
             packages=adb("shell","dumpsys","package",APP_LAUNCHER,timeout=22,check=False)
-            if "GhostAssistService" not in packages:
-                raise TestFailure("Ghost Accessibility service absent from installed manifest")
+            for component in ("GhostAssistService","GhostAdminReceiver"):
+                if component not in packages:
+                    raise TestFailure(component+" absent from installed manifest")
             screenshot("ghost-mode-controls")
-            tap("ON",exact=True)
-            assert_visible("Open Accessibility",timeout=18)
-            assert_visible("Continue manually",timeout=12)
-            screenshot("ghost-accessibility-consent")
-        case("Ghost-Mode exposes user-controlled ON/OFF and opt-in Accessibility",ghost_controls)
+            find_with_scroll("Ghost ON",max_swipes=6)
+            tap("Ghost ON",exact=True)
+            # Ordinary emulator is not enrolled as Device Owner: report the
+            # unsupported policy accurately, never claim a global toggle.
+            assert_visible("system control required",timeout=12)
+            screenshot("ghost-policy-fallback")
+            find_with_scroll("Ghost OFF — restore",max_swipes=6)
+            tap("Ghost OFF — restore",exact=True)
+        case("Ghost-Mode exposes reversible policy controls and ordinary-device fallback",ghost_controls)
     elif scope == "widget_canvas":
         def widget_canvas_toggle():
             launch(APP_LAUNCHER)
