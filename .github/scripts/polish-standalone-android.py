@@ -883,7 +883,7 @@ if app == "Connections":
         java = java.replace(menu, menu+'pm.getMenu().add(0,6,5,"Cloudflared (managed tunnel)");', 1)
         java = java.replace(action, action+'case 6:showManagedTunnel();return true;', 1)
         methods = '''
-    private Process managedTunnel;
+    private java.lang.Process managedTunnel;
     private boolean tunnelStarting;
     private boolean tunnelConnected;
     private boolean tunnelClosed;
@@ -915,12 +915,12 @@ if app == "Connections":
         tunnelStarting=true;tunnelConnected=false;
         final int generation=++tunnelGeneration;
         new Thread(()->{
-            Process child=null;
+            java.lang.Process child=null;
             try{
                 ProcessBuilder pb=new ProcessBuilder(bin.getAbsolutePath(),"tunnel","--no-autoupdate","run");
                 pb.environment().put("TUNNEL_TOKEN",token);pb.redirectErrorStream(true);
                 child=pb.start();
-                final Process launched=child;
+                final java.lang.Process launched=child;
                 runOnUiThread(()->{
                     if(tunnelClosed||!tunnelStarting||generation!=tunnelGeneration){launched.destroy();return;}
                     managedTunnel=launched;
@@ -935,14 +935,14 @@ if app == "Connections":
                 child.waitFor();
             }catch(Exception ignored){}
             finally{
-                final Process ended=child;
+                final java.lang.Process ended=child;
                 runOnUiThread(()->{if(generation==tunnelGeneration&&(managedTunnel==ended||managedTunnel==null)){managedTunnel=null;tunnelStarting=false;tunnelConnected=false;if(!tunnelClosed)android.widget.Toast.makeText(this,"Cloudflared stopped. Check your tunnel configuration and connection.",1).show();}});
             }
         },"ConnectionsManagedTunnel").start();
     }
     private void stopManagedTunnel(){
         ++tunnelGeneration;tunnelStarting=false;tunnelConnected=false;
-        Process p=managedTunnel;managedTunnel=null;if(p!=null)p.destroy();
+        java.lang.Process p=managedTunnel;managedTunnel=null;if(p!=null)p.destroy();
     }
     @Override protected void onDestroy(){tunnelClosed=true;stopManagedTunnel();super.onDestroy();}
 '''
