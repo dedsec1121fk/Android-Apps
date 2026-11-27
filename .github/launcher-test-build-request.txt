@@ -1,2 +1,2 @@
-DedSec Launcher 3.3.37 ARM64 TEST
-Official English/Greek source selection, startup Cloudflare consent and status, protected server tunnels, and Ghost reference microphone/camera controls. Publish only after signed build checks.
+DedSec Launcher 3.3.37 ARM64 TEST — retry 2
+Official English script compatibility fix for Python 3.11; verify source parity, compile, sign and publish TEST asset.
