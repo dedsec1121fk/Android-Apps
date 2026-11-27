@@ -213,15 +213,15 @@ def stage_english_core(name:str,prefix:str)->None:
     url="https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+OFFICIAL_REV+"/"+urllib.parse.quote(original)
     with urllib.request.urlopen(url,timeout=45) as response:
         data=response.read(1_000_001)
-    actual=hashlib.sha1(("blob "+str(len(data))+"\\0").encode()+data).hexdigest()
+    actual=hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()
     if actual!=blob:raise ValueError("Official English script hash mismatch: "+name)
     source=data.decode("utf-8")
     key="DEDSEC_"+prefix.upper()+"_HOME"
     if name=="Connections":
         source=source.replace("pathlib.Path.home()",f'pathlib.Path(os.environ["{key}"])')
-        original_signals="signal.signal(signal.SIGINT, graceful_shutdown)\\nsignal.signal(signal.SIGTERM, graceful_shutdown)"
+        original_signals="signal.signal(signal.SIGINT, graceful_shutdown)\nsignal.signal(signal.SIGTERM, graceful_shutdown)"
         if original_signals not in source:raise ValueError("Official Connections signal anchor missing")
-        source=source.replace(original_signals,"try:\\n    signal.signal(signal.SIGINT, graceful_shutdown)\\n    signal.signal(signal.SIGTERM, graceful_shutdown)\\nexcept (ValueError, OSError):\\n    pass",1)
+        source=source.replace(original_signals,"try:\n    signal.signal(signal.SIGINT, graceful_shutdown)\n    signal.signal(signal.SIGTERM, graceful_shutdown)\nexcept (ValueError, OSError):\n    pass",1)
         source=source.replace("document.querySelector('.close-fullscreen-btn')?.remove();",
             "var closeFullscreenButton=document.querySelector('.close-fullscreen-btn');if(closeFullscreenButton)closeFullscreenButton.remove();")
         if "?.remove()" in source:raise ValueError("English Connections WebView compatibility regression")
@@ -398,7 +398,7 @@ def stage_all()->None:
                 end=content.rindex("}")
                 declaration='private final com.dedsec.applauncher.WebsiteShare fileShare=new com.dedsec.applauncher.WebsiteShare(this,true);'
                 if "void onDestroy(" in content:
-                    content,count=re.subn(r'(void onDestroy\\(\\)\\s*\\{)',r'\\1fileShare.stop();',content,count=1)
+                    content,count=re.subn(r'(void onDestroy\(\)\s*\{)',r'\1fileShare.stop();',content,count=1)
                     if not count:raise ValueError("Server cleanup anchor missing")
                     end=content.rindex("}")
                     content=content[:end]+declaration+content[end:]
@@ -469,7 +469,7 @@ def stage_all()->None:
                         new="'password':_credentials.get('password',''),'public_allowed':_public_allowed(),'running':"
                         if old not in content:raise ValueError("Server public-sharing status anchor missing")
                         content=content.replace(old,new,1)
-                        content+="\\n\\ndef _public_allowed():\\n    try:\\n        p=_core.ACTIVE_PROFILE\\n        admins=p.get('admins',[])\\n        return bool(_core.profile_is_protected(p) and admins and all(len(str(a.get('termux_password',''))) >= 12 for a in admins))\\n    except Exception:\\n        return False\\n"
+                        content+="\n\ndef _public_allowed():\n    try:\n        p=_core.ACTIVE_PROFILE\n        admins=p.get('admins',[])\n        return bool(_core.profile_is_protected(p) and admins and all(len(str(a.get('termux_password',''))) >= 12 for a in admins))\n    except Exception:\n        return False\n"
                     if name in OFFICIAL_ENGLISH and py.name=="android_entry.py":
                         module=OFFICIAL_ENGLISH[name][2]
                         if "def initialize(home):" not in content:raise ValueError("Locale initialization anchor missing: "+name)
