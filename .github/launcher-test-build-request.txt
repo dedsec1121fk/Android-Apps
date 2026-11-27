@@ -1,2 +1,2 @@
-DedSec Launcher 3.3.37 ARM64 TEST — retry 2
-Official English script compatibility fix for Python 3.11; verify source parity, compile, sign and publish TEST asset.
+DedSec Launcher 3.3.38 ARM64 TEST
+Ghost Mode: consent and activation flow, verified radio state reporting, direct system controls, cancel pending reservation on OFF.
