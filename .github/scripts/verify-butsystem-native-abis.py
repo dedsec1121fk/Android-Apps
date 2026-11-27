@@ -7,12 +7,14 @@ from pathlib import Path
 from zipfile import ZipFile
 
 SUPPORTED=("arm64-v8a","armeabi-v7a","x86","x86_64")
-def verify(original: Path, integrated: Path) -> list[str]:
+def verify(original: Path, integrated: Path, abi: str = "all") -> list[str]:
+    if abi != "all" and abi not in SUPPORTED:raise ValueError("Unknown ABI: "+abi)
     with ZipFile(original) as source, ZipFile(integrated) as target:
         src=set(source.namelist())
         dst=set(target.namelist())
         expected=[f"lib/{abi}/libcloudflared.so" for abi in SUPPORTED
                   if f"lib/{abi}/libcloudflared.so" in src]
+        if abi!="all":expected=[name for name in expected if name.split("/")[1]==abi]
         if not expected:
             raise ValueError("Original signed ButSystem APK has no supported native tunnel libraries")
         missing=[name for name in expected if name not in dst]
@@ -29,11 +31,11 @@ def verify(original: Path, integrated: Path) -> list[str]:
         return expected
 
 def main()->int:
-    if len(sys.argv)!=3:
+    if len(sys.argv) not in (3,4):
         print("Usage: verify-butsystem-native-abis.py ORIGINAL.apk LAUNCHER.apk",file=sys.stderr)
         return 2
     try:
-        found=verify(Path(sys.argv[1]),Path(sys.argv[2]))
+        found=verify(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3] if len(sys.argv)==4 else "all")
     except (OSError, ValueError) as error:
         print("FAILED ButSystem ABI parity:",str(error),file=sys.stderr)
         return 1
