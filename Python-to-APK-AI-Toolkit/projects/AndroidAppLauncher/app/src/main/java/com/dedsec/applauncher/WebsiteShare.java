@@ -36,6 +36,21 @@ public final class WebsiteShare {
     }
 
     private static final String AUTO_PREF = "connections_auto_public_share";
+    private static final String ASKED_PREF = "connections_start_choice_v2";
+    private android.widget.TextView workspaceStatus;
+    private String language(String en,String el){
+        return "el".equals(activity.getResources().getConfiguration().getLocales().get(0).getLanguage())?el:en;
+    }
+    public void bindWorkspaceStatus(android.widget.TextView status){workspaceStatus=status;}
+    private void status(String en,String el){
+        if(workspaceStatus!=null)workspaceStatus.setText(language(en,el));
+    }
+    private void showUrl(String url){
+        if(workspaceStatus!=null){
+            workspaceStatus.setText(language("Cloudflare: ","Cloudflare: ")+url);
+            workspaceStatus.setTextIsSelectable(true);
+        }
+    }
     private boolean waitingForWorkspace;
     private boolean autoOffered;
     private boolean stopped;
@@ -56,7 +71,12 @@ public final class WebsiteShare {
     /** Called once on entry; only an explicitly opted-in workspace is published. */
     public void offerConnectionsWhenReady(java.util.function.Supplier<String> local) {
         if (waitingForWorkspace || autoOffered || stopped) return;
-        if (!preferences().getBoolean(AUTO_PREF, false)) return;
+        // A first-run decision is presented automatically; subsequent opted-in
+        // sessions do not require the hidden menu or another confirmation.
+        if (!preferences().getBoolean(AUTO_PREF, false) && preferences().getBoolean(ASKED_PREF,false)) {
+            status("Cloudflare: local only — tap menu to enable", "Cloudflare: μόνο τοπικά — ενεργοποίηση από το μενού");
+            return;
+        }
         waitingForWorkspace = true;
         pollWorkspace(local, 60);
     }
@@ -69,7 +89,22 @@ public final class WebsiteShare {
         if (validWorkspace(origin)) {
             waitingForWorkspace = false;
             autoOffered = true;
-            start(null, origin);
+            if(preferences().getBoolean(AUTO_PREF,false))start(null, origin);
+            else {
+                new AlertDialog.Builder(activity)
+                    .setTitle(language("Enable automatic Cloudflare links?","Αυτόματοι σύνδεσμοι Cloudflare;"))
+                    .setMessage(language("Connections can create a fresh temporary public link every time you open a workspace. Keep its one-time key private. Choose local-only if you do not want to expose the workspace.","Το Connections μπορεί να δημιουργεί νέο προσωρινό δημόσιο σύνδεσμο κάθε φορά που ανοίγεις τον χώρο. Κράτησε το μυστικό κλειδί ιδιωτικό. Επίλεξε μόνο τοπικά αν δεν θέλεις δημόσια πρόσβαση."))
+                    .setPositiveButton(language("Enable automatic links","Ενεργοποίηση αυτόματων συνδέσμων"),(d,w)->{
+                        preferences().edit().putBoolean(AUTO_PREF,true).putBoolean(ASKED_PREF,true).apply();
+                        start(null,origin);
+                    })
+                    .setNegativeButton(language("Local only","Μόνο τοπικά"),(d,w)->{
+                        preferences().edit().putBoolean(ASKED_PREF,true).putBoolean(AUTO_PREF,false).apply();
+                        status("Cloudflare: local only — tap menu to enable","Cloudflare: μόνο τοπικά — ενεργοποίηση από το μενού");
+                    })
+                    .setOnCancelListener(d->status("Cloudflare: not enabled","Cloudflare: ανενεργό"))
+                    .show();
+            }
             return;
         }
         if (attempts > 0) handler.postDelayed(() -> pollWorkspace(local, attempts - 1), 500);
@@ -120,11 +155,13 @@ public final class WebsiteShare {
         session.workspace = workspace != null;
         active = session;
         new Thread(() -> run(session, html, workspace), "WebsiteShare").start();
-        show("");
+        if(workspace!=null&&workspaceStatus!=null)status("Cloudflare: connecting…","Cloudflare: σύνδεση…");
+        else show("");
         handler.postDelayed(() -> {
             if (active != session || session.url != null) return;
             stop();
-            Toast.makeText(activity, "Cloudflare did not connect. Check your network and try again.", Toast.LENGTH_LONG).show();
+            status("Cloudflare: connection timed out — retry from menu","Cloudflare: λήξη χρόνου σύνδεσης — δοκίμασε ξανά από το μενού");
+            Toast.makeText(activity, language("Cloudflare did not connect. Check your network and try again.","Το Cloudflare δεν συνδέθηκε. Έλεγξε το δίκτυο και δοκίμασε ξανά."), Toast.LENGTH_LONG).show();
         }, 45000);
     }
 
@@ -137,6 +174,7 @@ public final class WebsiteShare {
         if (session != null) session.close();
         if (sharingDialog != null) sharingDialog.dismiss();
         sharingDialog = null;
+        status("Cloudflare: stopped","Cloudflare: διακόπηκε");
     }
 
     private void run(Session session, String html, String workspace) {
@@ -169,7 +207,8 @@ public final class WebsiteShare {
                     activity.runOnUiThread(() -> {
                         if (active == session && session.url == null) {
                             session.url = url;
-                            show("");
+                            if(workspace!=null&&workspaceStatus!=null)showUrl(url);
+                            else show("");
                         }
                     });
                 }
@@ -181,6 +220,7 @@ public final class WebsiteShare {
             activity.runOnUiThread(() -> {
                 if (active == session) {
                     stop();
+                    status("Cloudflare: disconnected — retry from menu","Cloudflare: αποσυνδέθηκε — δοκίμασε ξανά από το μενού");
                     Toast.makeText(activity, detail, Toast.LENGTH_LONG).show();
                 }
             });
