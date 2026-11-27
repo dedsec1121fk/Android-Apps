@@ -86,17 +86,18 @@ final class LauncherThemeIconGenerator {
     // Adaptive icons expose separate artwork and background on Android 8+.
     // Never turn an opaque full-bleed app icon into a blank solid square.
     private static final android.util.LruCache<String,Bitmap> silhouettes=
-        new android.util.LruCache<String,Bitmap>(4*1024*1024){
+        new android.util.LruCache<String,Bitmap>(2*1024*1024){
             @Override protected int sizeOf(String key,Bitmap bmp){
                 return bmp.getByteCount();
             }
         };
     private static final java.util.concurrent.ThreadPoolExecutor ARTWORK_WORKER=
         new java.util.concurrent.ThreadPoolExecutor(1,1,15,java.util.concurrent.TimeUnit.SECONDS,
-            new java.util.concurrent.ArrayBlockingQueue<Runnable>(48),r->{
+            new java.util.concurrent.ArrayBlockingQueue<Runnable>(16),r->{
                 Thread t=new Thread(r,"dedsec-icon-artwork");t.setDaemon(true);return t;
             },new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
-    static void clearArtworkCache(){silhouettes.evictAll();}
+    static { ARTWORK_WORKER.allowCoreThreadTimeOut(true); }
+    static void clearArtworkCache(){ARTWORK_WORKER.getQueue().clear();silhouettes.evictAll();}
 
     static Bitmap makeMonochrome(Drawable original,int ink){
         return makeMonochrome(original,ink,"");
