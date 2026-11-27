@@ -16,7 +16,8 @@ public final class GhostCameraReservationService extends Service {
     private static final int ID=7132;
     private static volatile String state="OFF";
     private CameraDevice camera;
-    private HandlerThread worker;
+    private boolean started;
+    private final Handler callbacks=new Handler(Looper.getMainLooper());
     private volatile boolean stopping;
     public static String state(){return state;}
     @Override public IBinder onBind(Intent intent){return null;}
@@ -38,16 +39,15 @@ public final class GhostCameraReservationService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent==null||"stop".equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){state="PERMISSION_REQUIRED";stopSelf();return START_NOT_STICKY;}
-        if(worker!=null)return START_NOT_STICKY;
+        if(started)return START_NOT_STICKY;
         try{
             notificationChannel();
-            if(Build.VERSION.SDK_INT>=29)startForeground(ID,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
+            if(Build.VERSION.SDK_INT>=30)startForeground(ID,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
             else startForeground(ID,notification());
             state="STARTING";
             stopping=false;
-            worker=new HandlerThread("GhostCameraReservation");worker.start();
-            Handler handler=new Handler(worker.getLooper());
-            handler.post(this::openCamera);
+            started=true;
+            callbacks.post(this::openCamera);
         }catch(RuntimeException ex){state="UNAVAILABLE";stopSelf();}
         return START_NOT_STICKY;
     }
@@ -70,13 +70,13 @@ public final class GhostCameraReservationService extends Service {
                 }
                 @Override public void onDisconnected(CameraDevice device){device.close();camera=null;state="PREEMPTED";stopSelf();}
                 @Override public void onError(CameraDevice device,int error){device.close();camera=null;state="UNAVAILABLE";stopSelf();}
-            },new Handler(worker.getLooper()));
+            },callbacks);
         }catch(CameraAccessException|RuntimeException ex){state="UNAVAILABLE";stopSelf();}
     }
     @Override public void onDestroy(){
         stopping=true;
         if(camera!=null){camera.close();camera=null;}
-        if(worker!=null){worker.quitSafely();worker=null;}
+        started=false;
         if("RESERVED_ONE_CAMERA".equals(state)||"STARTING".equals(state))state="OFF";
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
