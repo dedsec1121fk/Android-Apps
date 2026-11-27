@@ -104,7 +104,8 @@ final class LauncherIconPacks {
 
     private final String pack;
     private final boolean debuggable;
-    private final LruCache<String,Drawable.ConstantState> icons=new LruCache<>(96);
+    private final LruCache<String,Drawable.ConstantState> icons=new LruCache<>(32);
+    void trimIcons(){synchronized(icons){icons.evictAll();missing.clear();}}
     private final HashSet<String> missing=new HashSet<>();
     private volatile Map<String,String> byComponent=Collections.emptyMap();
     private volatile Map<String,String> byPackage=Collections.emptyMap();
