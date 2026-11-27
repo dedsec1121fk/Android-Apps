@@ -23,6 +23,7 @@ public final class WebsiteShare {
         Process tunnel;
         String url;
         boolean closed;
+        boolean workspace;
         synchronized void close() {
             closed = true;
             try { if (server != null) server.close(); } catch (IOException ignored) {}
@@ -34,9 +35,48 @@ public final class WebsiteShare {
         show(html, null);
     }
 
+    private static final String AUTO_PREF = "connections_auto_public_share";
+    private boolean waitingForWorkspace;
+    private boolean autoOffered;
+    private boolean stopped;
+    private android.content.SharedPreferences preferences() {
+        return activity.getSharedPreferences("website_share_preferences", Context.MODE_PRIVATE);
+    }
+    private boolean validWorkspace(String local) {
+        return local != null && local.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/");
+    }
     public void showConnections(String local) {
-        if (!local.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/")) return;
+        if (!validWorkspace(local)) {
+            Toast.makeText(activity, "Workspace is not ready yet.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        stopped = false;
         show(null, local);
+    }
+    /** Called once on entry; only an explicitly opted-in workspace is published. */
+    public void offerConnectionsWhenReady(java.util.function.Supplier<String> local) {
+        if (waitingForWorkspace || autoOffered || stopped) return;
+        if (!preferences().getBoolean(AUTO_PREF, false)) return;
+        waitingForWorkspace = true;
+        pollWorkspace(local, 60);
+    }
+    private void pollWorkspace(java.util.function.Supplier<String> local, int attempts) {
+        if (stopped || activity.isFinishing() || activity.isDestroyed()) {
+            waitingForWorkspace = false; return;
+        }
+        if (active != null) { waitingForWorkspace = false; return; }
+        String origin = local.get();
+        if (validWorkspace(origin)) {
+            waitingForWorkspace = false;
+            autoOffered = true;
+            start(null, origin);
+            return;
+        }
+        if (attempts > 0) handler.postDelayed(() -> pollWorkspace(local, attempts - 1), 500);
+        else {
+            waitingForWorkspace = false;
+            Toast.makeText(activity, "Workspace not ready; use Generate Cloudflare link to retry.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void show(String html, String workspace) {
@@ -46,6 +86,10 @@ public final class WebsiteShare {
             AlertDialog.Builder panel = new AlertDialog.Builder(activity)
                 .setTitle("Cloudflare").setMessage(current.url == null ? "Connecting…" : current.url)
                 .setNegativeButton("Stop sharing", (d,w) -> stop());
+            if (current.workspace && preferences().getBoolean(AUTO_PREF, false)) panel.setNeutralButton("Disable auto-share", (d,w) -> {
+                preferences().edit().putBoolean(AUTO_PREF, false).apply();
+                stop();
+            });
             if (current.url != null) panel.setPositiveButton("Copy link", (d,w) -> {
                 ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 clipboard.setPrimaryClip(ClipData.newPlainText("Website", current.url));
@@ -54,26 +98,40 @@ public final class WebsiteShare {
             sharingDialog = panel.show();
             return;
         }
-        new AlertDialog.Builder(activity).setTitle("Share this page?")
+        AlertDialog.Builder confirm = new AlertDialog.Builder(activity).setTitle("Share publicly?")
             .setMessage(workspace == null
                 ? "Anyone with the link can open the exported HTML while this editor is running."
-                : "Create a temporary public address for your Connections workspace. Share the address and workspace key only with your intended guests.")
+                : "Create a temporary public address for your Connections workspace. Only share the address and workspace key with intended guests. Auto-share creates a fresh public link on every new workspace session until disabled.")
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("Share", (d,w) -> {
-                if (active != null) return;
-                Session session = new Session();
-                active = session;
-                new Thread(() -> run(session, html, workspace), "WebsiteShare").start();
-                show("");
-                handler.postDelayed(() -> {
-                    if (active != session || session.url != null) return;
-                    stop();
-                    Toast.makeText(activity, "Cloudflare did not connect. Check your network and try again.", Toast.LENGTH_LONG).show();
-                }, 45000);
-            }).show();
+            .setPositiveButton("Share once", (d,w) -> start(html, workspace));
+        if (workspace != null) confirm.setNeutralButton(
+            preferences().getBoolean(AUTO_PREF, false) ? "Disable auto-share" : "Auto-share on start", (d,w) -> {
+                boolean enable = !preferences().getBoolean(AUTO_PREF, false);
+                preferences().edit().putBoolean(AUTO_PREF, enable).apply();
+                if (enable) start(null, workspace);
+            });
+        confirm.show();
+    }
+
+    private void start(String html, String workspace) {
+        if (active != null || activity.isFinishing() || activity.isDestroyed()) return;
+        stopped = false;
+        Session session = new Session();
+        session.workspace = workspace != null;
+        active = session;
+        new Thread(() -> run(session, html, workspace), "WebsiteShare").start();
+        show("");
+        handler.postDelayed(() -> {
+            if (active != session || session.url != null) return;
+            stop();
+            Toast.makeText(activity, "Cloudflare did not connect. Check your network and try again.", Toast.LENGTH_LONG).show();
+        }, 45000);
     }
 
     public void stop() {
+        stopped = true;
+        handler.removeCallbacksAndMessages(null);
+        waitingForWorkspace = false;
         Session session = active;
         active = null;
         if (session != null) session.close();
