@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Source regression gate. Does not claim measured physical-device RAM."""
+from pathlib import Path
+root=Path(__file__).resolve().parents[2]
+main=root/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main"
+java=main/"java/com/dedsec/applauncher"
+home=(java/"HomeActivity.java").read_text()
+art=(java/"LauncherThemeIconGenerator.java").read_text()
+packs=(java/"LauncherIconPacks.java").read_text()
+vm=(main/"assets/linux-vm/vm.js").read_text()
+activity=(java/"LinuxVirtualMachineActivity.java").read_text()
+assert "pkg,null,activity.activityInfo.name" in home
+assert "activity.loadIcon(pm)" not in home
+assert "memoryConstrained?20:48" in home
+assert "memoryConstrained?12:24" in home
+assert "grid.setScrollingCacheEnabled(false)" in home
+assert "viewCache.clear()" in home and "grid.setAdapter(null)" in home
+assert "onTrimMemory(int level)" in home and "trimArtwork()" in home
+assert "2*1024*1024" in art and "allowCoreThreadTimeOut(true)" in art
+assert "LruCache<>(32)" in packs and "void trimIcons()" in packs
+assert "finally{snapshot=null;}" in vm
+assert "buffer.length>60000" in vm
+assert "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND,true)" in activity
+assert "body.removeView(web);web.destroy()" in activity
+print("[PASS] Launcher RAM source regression contracts")
