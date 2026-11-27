@@ -16,7 +16,11 @@ public final class WebsiteShare {
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Session active;
     private AlertDialog sharingDialog;
-    public WebsiteShare(Activity activity) { this.activity = activity; }
+    private final boolean fileServer;
+    public WebsiteShare(Activity activity) { this(activity,false); }
+    public WebsiteShare(Activity activity,boolean fileServer) {
+        this.activity=activity;this.fileServer=fileServer;
+    }
 
     private static final class Session {
         ServerSocket server;
@@ -55,14 +59,14 @@ public final class WebsiteShare {
     private boolean autoOffered;
     private boolean stopped;
     private android.content.SharedPreferences preferences() {
-        return activity.getSharedPreferences("website_share_preferences", Context.MODE_PRIVATE);
+        return activity.getSharedPreferences(fileServer?"file_server_share_preferences":"website_share_preferences", Context.MODE_PRIVATE);
     }
     private boolean validWorkspace(String local) {
         return local != null && local.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/");
     }
     public void showConnections(String local) {
         if (!validWorkspace(local)) {
-            Toast.makeText(activity, "Workspace is not ready yet.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, language("Workspace is not ready yet.","Ο χώρος δεν είναι ακόμη έτοιμος."), Toast.LENGTH_SHORT).show();
             return;
         }
         stopped = false;
@@ -93,7 +97,9 @@ public final class WebsiteShare {
             else {
                 new AlertDialog.Builder(activity)
                     .setTitle(language("Enable automatic Cloudflare links?","Αυτόματοι σύνδεσμοι Cloudflare;"))
-                    .setMessage(language("Connections can create a fresh temporary public link every time you open a workspace. Keep its one-time key private. Choose local-only if you do not want to expose the workspace.","Το Connections μπορεί να δημιουργεί νέο προσωρινό δημόσιο σύνδεσμο κάθε φορά που ανοίγεις τον χώρο. Κράτησε το μυστικό κλειδί ιδιωτικό. Επίλεξε μόνο τοπικά αν δεν θέλεις δημόσια πρόσβαση."))
+                    .setMessage(fileServer?
+                        language("Create a fresh public link for this password-protected file server each time it starts. Keep administrator credentials private. Choose local only if you do not want remote access.","Δημιούργησε νέο δημόσιο σύνδεσμο για τον διακομιστή με κωδικό σε κάθε εκκίνηση. Κράτησε ιδιωτικά τα στοιχεία διαχειριστή. Επίλεξε μόνο τοπικά αν δεν θέλεις απομακρυσμένη πρόσβαση."):
+                        language("Connections can create a fresh temporary public link every time you open a workspace. Keep its one-time key private. Choose local-only if you do not want to expose the workspace.","Το Connections μπορεί να δημιουργεί νέο προσωρινό δημόσιο σύνδεσμο κάθε φορά που ανοίγεις τον χώρο. Κράτησε το μυστικό κλειδί ιδιωτικό. Επίλεξε μόνο τοπικά αν δεν θέλεις δημόσια πρόσβαση."))
                     .setPositiveButton(language("Enable automatic links","Ενεργοποίηση αυτόματων συνδέσμων"),(d,w)->{
                         preferences().edit().putBoolean(AUTO_PREF,true).putBoolean(ASKED_PREF,true).apply();
                         start(null,origin);
@@ -119,13 +125,13 @@ public final class WebsiteShare {
         Session current = active;
         if (current != null) {
             AlertDialog.Builder panel = new AlertDialog.Builder(activity)
-                .setTitle("Cloudflare").setMessage(current.url == null ? "Connecting…" : current.url)
-                .setNegativeButton("Stop sharing", (d,w) -> stop());
-            if (current.workspace && preferences().getBoolean(AUTO_PREF, false)) panel.setNeutralButton("Disable auto-share", (d,w) -> {
+                .setTitle("Cloudflare").setMessage(current.url == null ? language("Connecting…","Σύνδεση…") : current.url)
+                .setNegativeButton(language("Stop sharing","Διακοπή κοινοποίησης"), (d,w) -> stop());
+            if (current.workspace && preferences().getBoolean(AUTO_PREF, false)) panel.setNeutralButton(language("Disable auto-share","Απενεργοποίηση αυτόματης κοινοποίησης"), (d,w) -> {
                 preferences().edit().putBoolean(AUTO_PREF, false).apply();
                 stop();
             });
-            if (current.url != null) panel.setPositiveButton("Copy link", (d,w) -> {
+            if (current.url != null) panel.setPositiveButton(language("Copy link","Αντιγραφή συνδέσμου"), (d,w) -> {
                 ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 clipboard.setPrimaryClip(ClipData.newPlainText("Website", current.url));
             });
@@ -133,14 +139,15 @@ public final class WebsiteShare {
             sharingDialog = panel.show();
             return;
         }
-        AlertDialog.Builder confirm = new AlertDialog.Builder(activity).setTitle("Share publicly?")
+        AlertDialog.Builder confirm = new AlertDialog.Builder(activity).setTitle(language("Share publicly?","Δημόσια κοινοποίηση;"))
             .setMessage(workspace == null
                 ? "Anyone with the link can open the exported HTML while this editor is running."
-                : "Create a temporary public address for your Connections workspace. Only share the address and workspace key with intended guests. Auto-share creates a fresh public link on every new workspace session until disabled.")
+                : fileServer ? language("Share this password-protected file server. Keep administrator credentials private.","Κοινοποίηση διακομιστή με κωδικό. Κράτησε ιδιωτικά τα στοιχεία διαχειριστή.")
+                : language("Create a temporary public address for your Connections workspace. Only share the address and workspace key with intended guests. Auto-share creates a fresh public link on every new workspace session until disabled.","Δημιούργησε προσωρινό δημόσιο σύνδεσμο για το Connections. Μοιράσου τον σύνδεσμο και το κλειδί μόνο με τους καλεσμένους σου. Η αυτόματη κοινοποίηση δημιουργεί νέο σύνδεσμο σε κάθε συνεδρία."))
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("Share once", (d,w) -> start(html, workspace));
+            .setPositiveButton(language("Share once","Κοινοποίηση μία φορά"), (d,w) -> start(html, workspace));
         if (workspace != null) confirm.setNeutralButton(
-            preferences().getBoolean(AUTO_PREF, false) ? "Disable auto-share" : "Auto-share on start", (d,w) -> {
+            preferences().getBoolean(AUTO_PREF, false) ? language("Disable auto-share","Απενεργοποίηση αυτόματης κοινοποίησης") : language("Auto-share on start","Αυτόματη κοινοποίηση στην εκκίνηση"), (d,w) -> {
                 boolean enable = !preferences().getBoolean(AUTO_PREF, false);
                 preferences().edit().putBoolean(AUTO_PREF, enable).apply();
                 if (enable) start(null, workspace);
