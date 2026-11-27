@@ -26,6 +26,32 @@ ITEMS=[
 "language-project-repository-snapshots","ghost-project-repository-snapshots",
 "save-dedsec-project-repository-snapshots"]
 APKS=["F-Droid.apk","Termux.apk","Termux_API.apk","Termux_Styling.apk"]
+# Exact checksums and lengths published by Save DedSec Project on 2026-11-22.
+APK_SNAPSHOT_REF="https://github.com/dedsec1121fk/Save-DedSec-Project/blob/8fb215150f27f8e94067d9368d3e8f047adc9f21/README.md"
+APK_PINS={
+    "F-Droid.apk":("org.fdroid.fdroid_2000053.apk","dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959",12774751),
+    "Termux.apk":("com.termux_1022.apk","fdd476982cd74f2f00aac12d3683b1fa260a0b2d146411b94e09d773be3a7b56",114920926),
+    "Termux_API.apk":("com.termux.api_1002.apk","4497dbbf81906df52e59ed387a5223d225aa0de3aca817cc557a621e4dadda44",3956196),
+    "Termux_Styling.apk":("com.termux.styling_1000.apk","799a53f096c28e2aafae918f5ab91de500526bc5461030dbceea4e89bf56b68f",32930486),
+}
+def fetch_pinned_apk(name,path,limit):
+    filename,expected,length=APK_PINS[name]
+    urls=["https://f-droid.org/repo/"+filename,"https://f-droid.org/archive/"+filename,
+          "https://ftp.fau.de/fdroid/repo/"+filename,"https://ftp.fau.de/fdroid/archive/"+filename,
+          "https://archive.org/download/dedsec1121fk-dedsec-project-apk-backups/"+name]
+    if name=="F-Droid.apk":urls.insert(0,"https://f-droid.org/F-Droid.apk")
+    for url in urls:
+        try:
+            digest,size=download(url,path,min(limit,length),expected,attempts=2)
+            if size!=length:raise RuntimeError("Unexpected APK length")
+            with zipfile.ZipFile(path) as apk:
+                if "AndroidManifest.xml" not in apk.namelist():raise RuntimeError("Not an Android APK")
+            return digest,size,url
+        except (RuntimeError,OSError,zipfile.BadZipFile) as error:
+            print("[APK SOURCE FAILED]",url,error,flush=True)
+            path.unlink(missing_ok=True)
+    raise RuntimeError("All mirrors failed for exact archived APK: "+name)
+
 LIMIT=1536*1024*1024
 CACHE=Path(os.environ.get('DEDSEC_PRESERVATION_CACHE', str(ROOT/'.cache/dedsec-preservation-v2')))
 RETRYABLE={408,425,429,500,502,503,504}
@@ -40,7 +66,7 @@ def hash_file(path,limit):
             digest.update(chunk)
     return digest.hexdigest(),size
 
-def download(url,path,limit,expected=None):
+def download(url,path,limit,expected=None,attempts=6):
     # Cache only payloads with a known, validated digest. Metadata is refreshed
     # each run; never substitute a different APK or silently omit an object.
     cached=CACHE/expected if expected else None
@@ -54,7 +80,7 @@ def download(url,path,limit,expected=None):
             cached.unlink()
         except OSError:
             pass
-    for attempt in range(1,7):
+    for attempt in range(1,attempts+1):
         digest=hashlib.sha256();total=0
         try:
             print("[DOWNLOAD]",url,"attempt",attempt,flush=True)
@@ -83,7 +109,7 @@ def download(url,path,limit,expected=None):
             path.unlink(missing_ok=True)
             if isinstance(error,urllib.error.HTTPError) and error.code not in RETRYABLE:
                 raise RuntimeError("Archive download failed: "+url) from error
-            if attempt==6:
+            if attempt==attempts:
                 raise RuntimeError("Archive download exhausted retries: "+url) from error
             delay=min(90,5*(2**(attempt-1)))
             if isinstance(error,urllib.error.HTTPError):
@@ -105,7 +131,20 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="dedsec-preservation-") as tmp,zipfile.ZipFile(partial,"w",compression=zipfile.ZIP_STORED,allowZip64=True) as bundle:
             work=Path(tmp)
-            for item,files in [("dedsec-project-apk-backups",APKS)]+[(n,["current-working-tree.tar.gz"]) for n in ITEMS]:
+            item="dedsec-project-apk-backups"
+            apk_records={}
+            for name in APKS:
+                path=work/name
+                digest,size,url=fetch_pinned_apk(name,path,LIMIT-total)
+                total+=size
+                bundle.write(path,item+"/"+name);path.unlink()
+                inventory.append({"path":item+"/"+name,"sha256":digest,"bytes":size,"source":url,"checksum_reference":APK_SNAPSHOT_REF})
+                apk_records[name]={"sha256":digest,"size":size,"source_url":url}
+                print("[PRESERVED]",item,name,size,flush=True)
+            # Reconstructed metadata, explicitly identified as such.
+            bundle.writestr(item+"/SHA256SUMS.txt","".join(f"{entry['sha256']}  {name}\n" for name,entry in sorted(apk_records.items())))
+            bundle.writestr(item+"/manifest.json",json.dumps({"schema_version":1,"source":"Pinned public preservation status (reconstructed metadata, not an Internet Archive manifest)","source_reference":APK_SNAPSHOT_REF,"files":apk_records},indent=2))
+            for item,files in [(n,["current-working-tree.tar.gz"]) for n in ITEMS]:
                 url="https://archive.org/download/dedsec1121fk-"+item+"/"
                 for meta in ["SHA256SUMS.txt","manifest.json"]:
                     path=work/meta;digest,size=download(url+meta,path,32*1024*1024)

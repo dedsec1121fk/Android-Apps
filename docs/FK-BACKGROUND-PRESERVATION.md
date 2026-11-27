@@ -5,3 +5,6 @@ The preservation ZIP is an APK asset, not a separately deletable file. Build-tim
 
 ## 27 November build recovery
 The 256 MiB optical Tiny Core guest passed the 1024 x 768 graphical boot test. The next failure was Internet Archive HTTP 503 while fetching dependency metadata. The generator now fetches APK dependencies first, retries transient HTTP and connection failures with bounded backoff, and caches only payloads verified against the current published SHA-256. Workflow restores and saves this cache even after a failed build. Missing or corrupt content still blocks publication. The APK asset is verified against the generated ZIP using streamed SHA-256; no additional unpacking or resident memory load on Android.
+
+## Exact APK recovery
+The APK checksum endpoint returned 503 on all six retries. Download the four exact archived APKs from official F-Droid versioned repository/archive URLs and a mirror, using the SHA-256 and byte lengths pinned to the controller's public 22 November status. Internet Archive is the final fallback. APK manifest/checksum metadata is explicitly reconstructed from that pinned record. No newer, differently signed or unverified APK is substituted.
