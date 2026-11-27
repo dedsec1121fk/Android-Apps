@@ -9,6 +9,8 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import html
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import re
 import importlib.util
 import ipaddress
 import json
@@ -233,6 +235,60 @@ def pc_report() -> str:
     return "\n".join(lines)
 
 
+class SharedWebsite:
+    """Serve one HTML snapshot on loopback for the lifetime of a quick tunnel."""
+
+    def __init__(self, html_page, log):
+        executable = shutil.which("cloudflared")
+        if not executable:
+            raise OSError("Install cloudflared and make it available on PATH.")
+        page = html_page.encode("utf-8")
+
+        class Page(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != "/":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(page)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(page)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+        origin = f"http://127.0.0.1:{self.server.server_port}"
+        try:
+            self.tunnel = subprocess.Popen(
+                [executable, "tunnel", "--no-autoupdate", "--url", origin],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                encoding="utf-8", errors="replace")
+        except OSError:
+            self.server.server_close()
+            raise
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+        def read_link():
+            with self.tunnel.stdout as stream:
+                for line in stream:
+                    match = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com\b", line)
+                    if match:
+                        log(match.group())
+            self.tunnel.wait()
+            self.server.shutdown()
+            self.server.server_close()
+            log("Cloudflare sharing stopped / Η κοινοποίηση σταμάτησε")
+
+        threading.Thread(target=read_link, daemon=True).start()
+
+    def close(self):
+        if self.tunnel.poll() is None:
+            self.tunnel.terminate()
+
+
 def render_website(title: str, description: str) -> str:
     title = html.escape(title.strip()[:150] or "My website")
     description = html.escape(description[:20000])
@@ -283,6 +339,7 @@ def launch_gui(initial: str | None = None) -> None:
             self.language = "el" if (locale.getlocale()[0] or "").startswith("el") else "en"
             self.current = initial or "network"
             self.process = None
+            self.shared_website = None
             self.messages = queue.Queue()
             self.workspace = tk.StringVar(value=str(Path.home() / "DedSec-Switch-Local"))
             self.network_target = tk.StringVar(value="localhost")
@@ -509,8 +566,8 @@ def launch_gui(initial: str | None = None) -> None:
             self.button("Check owned LAN", "Έλεγχος δικού μου LAN", scan)
 
         def web_panel(self):
-            self.label("Create a standalone HTML page (local only).",
-                       "Δημιούργησε αυτόνομη HTML σελίδα (μόνο τοπικά).").pack(fill="x")
+            self.label("Create a standalone HTML page.",
+                       "Δημιούργησε αυτόνομη HTML σελίδα.").pack(fill="x")
             title_var = tk.StringVar(value="My DedSec page")
             tk.Entry(self.content, textvariable=title_var,bg="#e8ddf7").pack(fill="x",pady=7)
             editor = scrolledtext.ScrolledText(self.content,height=13,bg="#e8ddf7",
@@ -533,6 +590,27 @@ def launch_gui(initial: str | None = None) -> None:
                     except OSError as error:
                         messagebox.showerror("DedSec",str(error))
             self.button("Save & preview", "Αποθήκευση και προεπισκόπηση", save)
+
+            def share():
+                if self.shared_website and self.shared_website.tunnel.poll() is None:
+                    return
+                if not messagebox.askyesno("Cloudflare", self.t(
+                        "Share this page with anyone who has the link?",
+                        "Κοινοποίηση της σελίδας σε όποιον έχει τον σύνδεσμο;")):
+                    return
+                try:
+                    page = render_website(title_var.get(), editor.get("1.0", "end-1c"))
+                    self.shared_website = SharedWebsite(page, self.log)
+                except OSError as error:
+                    messagebox.showerror("Cloudflare", str(error))
+
+            self.button("Share via Cloudflare", "Κοινοποίηση μέσω Cloudflare", share)
+            self.button("Stop sharing", "Διακοπή κοινοποίησης", self.stop_sharing)
+
+        def stop_sharing(self):
+            if self.shared_website:
+                self.shared_website.close()
+                self.shared_website = None
 
         def specs_panel(self):
             self.label("Offline, read-only report. No sensitive IDs.",
@@ -690,6 +768,7 @@ def launch_gui(initial: str | None = None) -> None:
                         "Λίστα εγκατεστημένων εφαρμογών",inventory_only)
 
         def close(self):
+            self.stop_sharing()
             if self.process and self.process.poll() is None:
                 stop_engine_tree(self.process)
             self.destroy()
