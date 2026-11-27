@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle exactly the public preservation controller's current repository/APK archive objects.
+"""Bundle the selected public preservation repository/APK archive objects.
 No credentials, private repositories, extraction, or live Wayback crawl."""
 from pathlib import Path
 import hashlib
@@ -18,10 +18,10 @@ from datetime import datetime, timezone
 ROOT=Path(__file__).resolve().parents[2]
 DEST=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/assets/save_dedsec_project.zip"
 ITEMS=[
-"dedsec-project-repository-snapshots","dedsec-project-backup-repository-snapshots",
-"dedsec-website-snapshots","dedsec-website-mirror-repository-snapshots",
-"github-profile-repository-snapshots","corrupted-files-project-repository-snapshots",
-"pocket-ai-repository-snapshots","praying-project-repository-snapshots",
+"dedsec-project-repository-snapshots",
+"dedsec-website-snapshots",
+"github-profile-repository-snapshots",
+"praying-project-repository-snapshots",
 "offline-survival-project-repository-snapshots","hacking-guide-project-repository-snapshots",
 "language-project-repository-snapshots","ghost-project-repository-snapshots",
 "save-dedsec-project-repository-snapshots"]
@@ -161,7 +161,7 @@ def main():
                     print("[PRESERVED]",item,name,size,flush=True)
             bundle.writestr("PRESERVATION.json",json.dumps({"source":"https://github.com/dedsec1121fk/Save-DedSec-Project","built_at":datetime.now(timezone.utc).isoformat(),"objects":inventory},indent=2))
             bundle.writestr("README.txt","Current working-tree snapshots and APK dependencies; no Git history or live Wayback captures. Extract the nested archives only on demand.\n")
-        if len(inventory)!=17:raise RuntimeError("Incomplete preservation set")
+        if len(inventory)!=13:raise RuntimeError("Incomplete preservation set")
         with zipfile.ZipFile(partial) as z:
             if z.testzip() is not None:raise RuntimeError("ZIP CRC verification failed")
         partial.replace(DEST)
