@@ -66,6 +66,11 @@ public final class GhostModeActivity extends Activity {
         button(t("Location","Τοποθεσία"),()->open(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
         button(t("Wi-Fi","Wi-Fi"),()->open(Settings.ACTION_WIFI_SETTINGS));
         button(t("Bluetooth","Bluetooth"),()->open(Settings.ACTION_BLUETOOTH_SETTINGS));
+        if(Build.VERSION.SDK_INT>=31)button(t("Allow Bluetooth access (optional)","Να επιτρέπεται το Bluetooth (προαιρετικό)"),()->{
+            if(!bluetoothGranted())requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT},BT_PERMISSION);
+            else refresh(t("Bluetooth permission already granted","Η άδεια Bluetooth έχει ήδη δοθεί"));
+        });
+        button(t("Mobile data / SIM","Δεδομένα κινητής / SIM"),()->open(Settings.ACTION_WIRELESS_SETTINGS));
         button(t("App permissions","Δικαιώματα εφαρμογών"),this::chooseApp);
         button(t("Open Quick Settings","Άνοιγμα γρήγορων ρυθμίσεων"),()->{
             if(!GhostAssistService.showQuickSettings())open(Settings.ACTION_SETTINGS);
@@ -219,6 +224,9 @@ public final class GhostModeActivity extends Activity {
         if(("wifi".equals(key)&&!wifiSupported())||("bluetooth".equals(key)&&!bluetoothSupported())){
             done.accept(label+": "+t("system control required","απαιτείται ρύθμιση συστήματος"));return;
         }
+        if("bluetooth".equals(key)&&!bluetoothGranted()){
+            done.accept(label+": "+t("Bluetooth permission not granted","δεν έχει δοθεί άδεια Bluetooth"));return;
+        }
         try{
             Boolean previous=radioState(key);
             if(previous==null){done.accept(label+": "+t("state unavailable; use settings","μη διαθέσιμη κατάσταση· χρησιμοποίησε τις ρυθμίσεις"));return;}
@@ -238,11 +246,6 @@ public final class GhostModeActivity extends Activity {
     }
     private void apply(boolean on){
         if(radiosBusy)return;
-        if(bluetoothSupported()&&!bluetoothGranted()&&((on&&selected("bluetooth"))||(!on&&saved.contains("bluetooth")))){
-            requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT},BT_PERMISSION);
-            Toast.makeText(this,t("After granting Bluetooth permission, tap Ghost again.","Μετά την άδεια Bluetooth, πάτησε ξανά Ghost."),Toast.LENGTH_LONG).show();
-            return;
-        }
         String result=(!on||selected("camera")?applyCamera(on):t("Camera: unchanged","Κάμερα: χωρίς αλλαγή"))+"\n"+
             (!on||selected("mic")?applyMic(on):t("Microphone: unchanged","Μικρόφωνο: χωρίς αλλαγή"))+"\n"+
             (!on||selected("location")?applyLocation(on):t("Location: unchanged","Τοποθεσία: χωρίς αλλαγή"));
