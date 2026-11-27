@@ -200,6 +200,7 @@ OFFICIAL_REV="fa48d937707d2b66331593748982d8525e76c9ef"
 OFFICIAL_ENGLISH={
     "Connections":("Scripts/Network Tools/Connections.py","a8677999689bbfcb53177acd6f6a2fee159ca08a","connections_core"),
     "DedSecsServer":("Scripts/Developer Base/DedSec's Server.py","d5009c647c92f23ef6c630319a90228164a8d4ca","dedsec_server_core"),
+    "DigitalFootprintFinder":("Scripts/Network Tools/Digital Footprint Finder.py","7067190f861e42d716bf2c8b9f1806e74337006c","digital_footprint_core"),
 }
 def stage_english_core(name:str,prefix:str)->None:
     """Use the exact official English edition, not machine-translated HTML.
@@ -234,9 +235,9 @@ def stage_english_core(name:str,prefix:str)->None:
             source=source.replace(old,new,1)
     else:
         source=source.replace("Path.home()",f'Path(os.environ["{key}"])')
-        # Preserve the pre-existing Android file-server profile and files when
-        # changing languages. The old integrated app used the Greek directory.
-        source=source.replace('EDITION_HOME = APP_HOME / "English"','EDITION_HOME = APP_HOME / "Greek"',1)
+        if name=="DedSecsServer":
+            # Keep the old integrated app's private profile and files.
+            source=source.replace('EDITION_HOME = APP_HOME / "English"','EDITION_HOME = APP_HOME / "Greek"',1)
     compile(source,module+"_en.py","exec")
     (PYTHON/(module+"_en.py")).write_text(source,encoding="utf-8")
     print("[LOCALE] Verified official English source:",original,blob,flush=True)
