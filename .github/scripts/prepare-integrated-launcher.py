@@ -238,6 +238,16 @@ def stage_english_core(name:str,prefix:str)->None:
         if name=="DedSecsServer":
             # Keep the old integrated app's private profile and files.
             source=source.replace('EDITION_HOME = APP_HOME / "English"','EDITION_HOME = APP_HOME / "Greek"',1)
+    if name=="DigitalFootprintFinder":
+        # Python 3.11 (Chaquopy) disallows backslash escapes inside f-string
+        # expressions. Keep the HTML and URL escaping exactly equivalent.
+        old = r"""('<a href\"' + html.escape(e['source_url'], quote=True) + '\">source</a>')"""
+        # The official expression includes '=' before the quoted attribute.
+        old = old.replace('href', 'href=', 1)
+        new = """('<a href=' + chr(34) + html.escape(e['source_url'], quote=True) + chr(34) + '>source</a>')"""
+        if old not in source:
+            raise ValueError("Official Digital Footprint report compatibility anchor missing")
+        source=source.replace(old,new,1)
     compile(source,module+"_en.py","exec")
     (PYTHON/(module+"_en.py")).write_text(source,encoding="utf-8")
     print("[LOCALE] Verified official English source:",original,blob,flush=True)
