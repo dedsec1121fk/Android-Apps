@@ -136,6 +136,26 @@ def main():
     dead=GENERATED/"assets/index.html"
     if not connections.is_file() or "showManagedTunnel" not in connections.read_text(encoding="utf-8"):
         issues.append("Connections: managed tunnel controls not staged")
+    if connections.is_file():
+        generated_connections=connections.read_text(encoding="utf-8")
+        for contract in ('quickShare.offerConnectionsWhenReady(()->local)', 'quickShare.stop()', 'Generate Cloudflare link'):
+            if contract not in generated_connections:
+                issues.append("Connections: missing tunnel lifecycle contract "+contract)
+        ready=generated_connections.find('local=j.getString("localhost_url");')
+        startup=generated_connections.find('quickShare.offerConnectionsWhenReady(()->local)')
+        if ready<0 or startup<ready:
+            issues.append("Connections: auto-tunnel called before workspace readiness")
+    host=LAUNCHER/"src/main/java/com/dedsec/applauncher"
+    share=(host/"WebsiteShare.java").read_text(encoding="utf-8")
+    if 'getBoolean(AUTO_PREF, false)' not in share or 'Disable auto-share' not in share:
+        issues.append("Connections: explicit auto-share opt-in or opt-out missing")
+    ghost=(host/"GhostModeActivity.java").read_text(encoding="utf-8")
+    manifest=(LAUNCHER/"src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+    for contract in ('snapshot("camera"', 'snapshot("mic"', 'snapshot("location"', 'isDeviceOwnerApp', 'setLocationEnabled'):
+        if contract not in ghost:
+            issues.append("Ghost Mode: missing reversible policy contract "+contract)
+    if 'GhostAdminReceiver' not in manifest or 'BIND_DEVICE_ADMIN' not in manifest:
+        issues.append("Ghost Mode: device administrator declaration missing")
     if not dead.is_file() or "DMS_DEVICE_APPROVAL_VISIBLE_V2" not in dead.read_text(encoding="utf-8"):
         issues.append("DeadMansSwitch: device approval visibility repair not staged")
     report["issues"]=issues
