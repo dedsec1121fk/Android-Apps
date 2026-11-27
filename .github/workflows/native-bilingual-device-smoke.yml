@@ -46,6 +46,7 @@ on:
         type: choice
         options:
           - '36'
+          - '33'
           - '26'
       launcher_edition:
         description: Legacy compatibility selection (launcher now always includes source modules)
