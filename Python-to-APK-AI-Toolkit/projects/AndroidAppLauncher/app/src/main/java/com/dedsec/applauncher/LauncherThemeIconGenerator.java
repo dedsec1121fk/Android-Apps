@@ -30,7 +30,7 @@ final class LauncherThemeIconGenerator {
     private static final Handler UI=new Handler(Looper.getMainLooper());
     private LauncherThemeIconGenerator(){}
     static boolean enabled(SharedPreferences p){
-        return p!=null && p.getBoolean(ENABLED,true);
+        return p!=null && p.getBoolean(ENABLED,false);
     }
     static int mix(int a,int b,float weight){
         float w=Math.max(0f,Math.min(1f,weight)),u=1f-w;

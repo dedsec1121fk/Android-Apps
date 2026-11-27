@@ -193,6 +193,7 @@ public final class HomeActivity extends Activity {
         config.edit().remove("fk_wake_enabled").apply();
         languageRequired=!LauncherLanguage.chosen(this);
         if(languageRequired){showInitialLanguage();return;}
+        if(!config.getBoolean("home_refresh_v334",false)){config.edit().putBoolean("home_refresh_v334",true).putBoolean("show_clock",false).putBoolean("show_search",false).putBoolean("drawer",true).putString("icon_pack","").putBoolean(LauncherThemeIconGenerator.ENABLED,false).apply();}
         fkWake=new FKWakeSession(this,this::refreshFkWakeButton);
         columns=clamp(config.getInt("columns",4),3,7);
         rows=clamp(config.getInt("rows",5),3,8);
@@ -233,8 +234,8 @@ public final class HomeActivity extends Activity {
         loadIconPack(config.getString("icon_pack",""));
         labelsVisible=config.getBoolean("show_labels",true);
         markersVisible=config.getBoolean("show_markers",false);
-        clockVisible=config.getBoolean("show_clock",true);
-        searchVisible=config.getBoolean("show_search",true);
+        clockVisible=config.getBoolean("show_clock",false);
+        searchVisible=config.getBoolean("show_search",false);
         String savedHidden=config.getString("hidden","");
         if(!savedHidden.isEmpty())
             for(String pkg:savedHidden.split("\\|"))if(!pkg.isEmpty())hidden.add(pkg);
@@ -254,13 +255,13 @@ public final class HomeActivity extends Activity {
         // bilingual permission dashboard automatically. Android grants nothing
         // until the owner explicitly taps an individual permission action.
         // Sensitive SMS/Accessibility controls remain optional and protected.
-        if(saved==null && !config.getBoolean("permission_dashboard_3_3_16_seen",false) &&
+        if(saved==null && !getSharedPreferences("ui",MODE_PRIVATE).getBoolean("permission_review_complete",false) &&
                 (getIntent()==null || !getIntent().hasExtra("fk_open_embedded"))){
             config.edit().putBoolean("permission_dashboard_3_3_16_seen",true)
                 .putBoolean("permissions_intro_seen",true).apply();
             getWindow().getDecorView().postDelayed(()->{
                 if(!isFinishing() && !isDestroyed())
-                    startActivity(new Intent(this,LauncherPermissionsActivity.class));
+                    startActivity(new Intent(this,LauncherPermissionsActivity.class).putExtra("first_run_review",true));
             },260);
         }
     }
@@ -390,7 +391,7 @@ public final class HomeActivity extends Activity {
             clock.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
             clock.setTextColor(hardware()?foregroundColor:ink);
             if(config.getBoolean("dashboard_status",true)){
-                TextView brand=text(hardware()?"DedSec Project   ///":dashboardStyle==2?"DEDSEC / FLIPCTL":dashboardStyle==3?"DEDSEC / FIELD UNIT":"DEDSEC / CTOS",hardware()?15:11,true);
+                TextView brand=text("DEDSEC",hardware()?15:11,true);
                 brand.setTypeface(Typeface.MONOSPACE);brand.setTextColor(ink);brand.setGravity(Gravity.CENTER);
                 LinearLayout brandRow=new LinearLayout(this);brandRow.setGravity(Gravity.CENTER);brandRow.setOrientation(LinearLayout.HORIZONTAL);
                 ImageView logo=new ImageView(this);
@@ -399,15 +400,16 @@ public final class HomeActivity extends Activity {
                 LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(dp(35),dp(35));logoParams.rightMargin=dp(8);brandRow.addView(logo,logoParams);
                 brand.setSingleLine(true);brand.setEllipsize(TextUtils.TruncateAt.END);
                 brandRow.addView(brand,new LinearLayout.LayoutParams(0,dp(36),1));
-                if(config.getBoolean("dashboard_butterfly",true)){
-                    ButterflyWidget butterfly=new ButterflyWidget(this,ink);
-                    brandRow.addView(butterfly,new LinearLayout.LayoutParams(dp(60),dp(36)));
-                }
+
                 clockPanel.addView(brandRow,new LinearLayout.LayoutParams(-1,dp(40)));
                 LauncherStatusStrip telemetry=new LauncherStatusStrip(this,ink);
                 telemetry.setOnClickListener(v->startActivity(new Intent(this,PhoneSpecsActivity.class)));
                 clockPanel.addView(telemetry,new LinearLayout.LayoutParams(-1,dp(125)));
             }
+        }
+        if(config.getBoolean("dashboard_butterfly",true)){
+            ButterflyWidget butterfly=new ButterflyWidget(this,accentColor);
+            clockPanel.addView(butterfly,new LinearLayout.LayoutParams(-1,dp(config.getInt("butterfly_height",76))));
         }
         root.addView(clockPanel,new LinearLayout.LayoutParams(-1,-2));
         clockPanel.addView(clock,new LinearLayout.LayoutParams(-1,dp(compactHome?46:57)));
@@ -733,7 +735,7 @@ public final class HomeActivity extends Activity {
             @Override public boolean onTouch(View view,MotionEvent event){
                 switch(event.getActionMasked()){
                     case MotionEvent.ACTION_DOWN:
-                        x=event.getRawX();y=event.getRawY();down=android.os.SystemClock.uptimeMillis();pressed=true;armed=false;moved=false;menu=false;source.setPressed(true);source.postDelayed(arm,250);source.postDelayed(show,2000);return true;
+                        x=event.getRawX();y=event.getRawY();down=android.os.SystemClock.uptimeMillis();pressed=true;armed=false;moved=false;menu=false;source.setPressed(true);source.postDelayed(arm,250);source.postDelayed(show,android.view.ViewConfiguration.getLongPressTimeout());return true;
                     case MotionEvent.ACTION_MOVE:
                         if(!pressed)return true;
                         if(Math.hypot(event.getRawX()-x,event.getRawY()-y)>dp(9)){
@@ -1012,9 +1014,10 @@ public final class HomeActivity extends Activity {
                     installed.clear(); installed.addAll(found);
                     // Seed every built-in and device-preinstalled app once on
                     // install or upgrade. Subsequent user removals are respected.
-                    if(!config.getBoolean("preinstalled_favorites_3_3_28",false)){
-                        for(LaunchEntry entry:found)if(preInstalled(entry)&&!hidden.contains(entry.pkg))pinned.add(entry.pkg);
-                        savePins();config.edit().putBoolean("preinstalled_favorites_3_3_28",true).apply();
+                    if(!config.getBoolean("embedded_favorites_v334",false)){
+                        pinned.clear();
+                        for(LaunchEntry entry:found)if(entry.pkg.startsWith("embedded:")&&!hidden.contains(entry.pkg))pinned.add(entry.pkg);
+                        savePins();config.edit().putBoolean("embedded_favorites_v334",true).apply();
                     }
                     if(!config.getBoolean("preservation_favorite_seeded",false)){pinned.add("embedded:com.dedsec.archive");savePins();config.edit().putBoolean("preservation_favorite_seeded",true).apply();}
                     firstLoad=false;
@@ -1618,9 +1621,9 @@ public final class HomeActivity extends Activity {
             getString(LauncherAdvanced.dock(this).contains(e.pkg)?
                 R.string.remove_from_dock:R.string.add_to_dock),
             getString(R.string.icon_swipe_action),
-            getString(R.string.settings),getString(R.string.permissions),
+            greek()?"Πληροφορίες εφαρμογής":"App info",getString(R.string.permissions),
             getString(R.string.choose_app_icon),getString(R.string.reset_app_icon),
-            getString(R.string.app_shortcuts),getString(R.string.place_on_home)};
+            getString(R.string.app_shortcuts),getString(R.string.place_on_home),greek()?"Απεγκατάσταση":"Uninstall"};
         new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
             switch(index){
                 case 0:open(e);break;
@@ -1644,6 +1647,7 @@ public final class HomeActivity extends Activity {
                 case 10:resetCustomIcon(e);break;
                 case 11:showAppShortcuts(e);break;
                 case 12:placeOnWorkspace(e);break;
+                case 13:try{startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+e.pkg)));}catch(Exception ex){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}break;
             }
         }).show();
     }
@@ -2338,6 +2342,7 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.dashboard_butterfly,config.getBoolean("dashboard_butterfly",true),v->{
             config.edit().putBoolean("dashboard_butterfly",v).apply();buildHome();showHomeApps();
         });
+        slider(body,R.string.icon_size,40,120,clamp(config.getInt("butterfly_height",76),40,120),v->{config.edit().putInt("butterfly_height",v).apply();buildHome();showHomeApps();});
         transferSettings(body,lookSection);
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
             notificationDots=enabled;
@@ -2377,7 +2382,7 @@ public final class HomeActivity extends Activity {
                 showHomeApps();renderDock();
             });
         addChoice(body,R.string.dashboard_style,greek()?new String[]{"Κλασικό","ctOS / Δίκτυο","FlipCTL / Τερματικό","Field / Κεχριμπάρι"}:
-            new String[]{"Classic","ctOS / Network","FlipCTL / Terminal","Field / Amber"},
+            new String[]{"Classic","Network","FlipCTL / Terminal","Field / Amber"},
             clamp(config.getInt("dashboard_style",1),0,3),v->{
                 config.edit().putInt("dashboard_style",v).apply();buildHome();showHomeApps();
             });
