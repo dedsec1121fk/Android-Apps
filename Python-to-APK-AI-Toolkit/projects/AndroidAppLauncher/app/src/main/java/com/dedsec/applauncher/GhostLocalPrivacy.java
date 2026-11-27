@@ -222,6 +222,8 @@ final class GhostLocalPrivacy {
             }
             setApi(Build.VERSION.SDK_INT);setHostAddress(HOST);setTimeout(10,TimeUnit.SECONDS);setThrowOnUnauthorised(true);
         }
+        // The library caches its TLS context for this process. Keep the same identity usable on reconnect.
+        @Override public void close() throws IOException {disconnect();}
         @Override protected PrivateKey getPrivateKey(){return key;}
         @Override protected Certificate getCertificate(){return certificate;}
         @Override protected String getDeviceName(){return "DedSec Ghost Mode";}
