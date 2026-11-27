@@ -1,2 +1,2 @@
-DedSec Launcher 3.3.39 ARM64 TEST
-Built-in explicitly authorized local Ghost privacy backend, sensor parser tests, state snapshots and no separate Shizuku installation.
+DedSec Launcher 3.3.40 ARM64 TEST
+Embedded Ghost privacy backend plus memory-bounded on-demand app icons, drawer cleanup, Linux restore buffer release and source regression gates.
