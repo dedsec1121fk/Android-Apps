@@ -196,6 +196,51 @@ def stage_dead_layout(src:Path,prefix:str)->None:
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_text(content,encoding="utf-8")
 
+OFFICIAL_REV="fa48d937707d2b66331593748982d8525e76c9ef"
+OFFICIAL_ENGLISH={
+    "Connections":("Scripts/Network Tools/Connections.py","a8677999689bbfcb53177acd6f6a2fee159ca08a","connections_core"),
+    "DedSecsServer":("Scripts/Developer Base/DedSec's Server.py","d5009c647c92f23ef6c630319a90228164a8d4ca","dedsec_server_core"),
+}
+def stage_english_core(name:str,prefix:str)->None:
+    """Use the exact official English edition, not machine-translated HTML.
+    Keep the Android port's private home and compatibility patches.
+    """
+    import hashlib
+    import urllib.request
+    import urllib.parse
+    original,blob,module=OFFICIAL_ENGLISH[name]
+    url="https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+OFFICIAL_REV+"/"+urllib.parse.quote(original)
+    with urllib.request.urlopen(url,timeout=45) as response:
+        data=response.read(1_000_001)
+    actual=hashlib.sha1(("blob "+str(len(data))+"\\0").encode()+data).hexdigest()
+    if actual!=blob:raise ValueError("Official English script hash mismatch: "+name)
+    source=data.decode("utf-8")
+    key="DEDSEC_"+prefix.upper()+"_HOME"
+    if name=="Connections":
+        source=source.replace("pathlib.Path.home()",f'pathlib.Path(os.environ["{key}"])')
+        original_signals="signal.signal(signal.SIGINT, graceful_shutdown)\\nsignal.signal(signal.SIGTERM, graceful_shutdown)"
+        if original_signals not in source:raise ValueError("Official Connections signal anchor missing")
+        source=source.replace(original_signals,"try:\\n    signal.signal(signal.SIGINT, graceful_shutdown)\\n    signal.signal(signal.SIGTERM, graceful_shutdown)\\nexcept (ValueError, OSError):\\n    pass",1)
+        source=source.replace("document.querySelector('.close-fullscreen-btn')?.remove();",
+            "var closeFullscreenButton=document.querySelector('.close-fullscreen-btn');if(closeFullscreenButton)closeFullscreenButton.remove();")
+        if "?.remove()" in source:raise ValueError("English Connections WebView compatibility regression")
+        for old,new in (("--bg-color-main: #121212;","--bg-color-main: #000000;"),
+            ("--bg-color-header: #1e1e1e;","--bg-color-header: #120D19;"),
+            ("--bg-color-input: #1e1e1e;","--bg-color-input: #120D19;"),
+            ("--bg-color-input-field: #2c2c2c;","--bg-color-input-field: #1A1325;"),
+            ("--bg-color-bubble-self: #3737a1;","--bg-color-bubble-self: #6D4BEF;"),
+            ("--text-color-header: #9c27b0;","--text-color-header: #C4B5FD; --accent-purple: #8B5CF6;"),
+            ("--border-color: #333;","--border-color: #4D2B66;"),("--link-color: #90caf9;","--link-color: #C4B5FD;")):
+            source=source.replace(old,new,1)
+    else:
+        source=source.replace("Path.home()",f'Path(os.environ["{key}"])')
+        # Preserve the pre-existing Android file-server profile and files when
+        # changing languages. The old integrated app used the Greek directory.
+        source=source.replace('EDITION_HOME = APP_HOME / "English"','EDITION_HOME = APP_HOME / "Greek"',1)
+    compile(source,module+"_en.py","exec")
+    (PYTHON/(module+"_en.py")).write_text(source,encoding="utf-8")
+    print("[LOCALE] Verified official English source:",original,blob,flush=True)
+
 def stage_all()->None:
     if GENERATED.exists():shutil.rmtree(GENERATED)
     for directory in (JAVA,PYTHON,ASSETS,RES):directory.mkdir(parents=True,exist_ok=True)
@@ -308,6 +353,11 @@ def stage_all()->None:
                 if name in ("Connections","DedSecsServer","DigitalFootprintFinder"):
                     content=content.replace("getFilesDir().getAbsolutePath()",
                         'getDir("embedded_'+prefix+'",0).getAbsolutePath()')
+            if name in OFFICIAL_ENGLISH:
+                # Use the same explicitly selected locale as the native UI.
+                marker='getDir("embedded_'+prefix+'",0).getAbsolutePath()'
+                content=content.replace('callAttr("initialize",'+marker+')',
+                    'callAttr("initialize",'+marker+',getResources().getConfiguration().getLocales().get(0).getLanguage())')
             destination=JAVA/relative
             destination.parent.mkdir(parents=True,exist_ok=True)
             if name=="Connections" and java.name=="MainActivity.java":
@@ -328,6 +378,10 @@ def stage_all()->None:
                     raise ValueError("Connections ready-workspace anchor missing")
                 content=content.replace(ready,ready+
                     'new android.os.Handler(android.os.Looper.getMainLooper()).post(()->quickShare.offerConnectionsWhenReady(()->local));',1)
+                status_anchor='root.addView(webStatus);'
+                if status_anchor not in content:raise ValueError("Connections status anchor missing")
+                content=content.replace(status_anchor,status_anchor+
+                    'TextView publicStatus=tv("Cloudflare",12);publicStatus.setTextIsSelectable(true);root.addView(publicStatus);quickShare.bindWorkspaceStatus(publicStatus);',1)
             if name=="SimpleWebsitesCreator" and java.name=="MainActivity.java":
                 anchor="class Bridge{"
                 if anchor not in content:
@@ -385,10 +439,21 @@ def stage_all()->None:
                                 raise ValueError("Footprint home anchor missing")
                             content=content.replace("Path.home()",
                                 f'Path(os.environ["{root_key}"])')
+                    if name in OFFICIAL_ENGLISH and py.name=="android_entry.py":
+                        module=OFFICIAL_ENGLISH[name][2]
+                        if "def initialize(home):" not in content:raise ValueError("Locale initialization anchor missing: "+name)
+                        content=content.replace("def initialize(home):","def initialize(home, language='el'):",1)
+                        # Keep the edition fixed for a live server; a process restart
+                        # after changing language is necessary to avoid mixed responses.
+                        content=content.replace("importlib.import_module('"+module+"')",
+                            "importlib.import_module('"+module+"_en' if language=='en' else '"+module+"')",1)
                     dest.write_text(content,encoding="utf-8")
                     source_python+=1
                 else:
                     shutil.copyfile(py,dest)
+        if name in OFFICIAL_ENGLISH:
+            stage_english_core(name,prefix)
+            source_python+=1
         # No APKs are ever included. Only source UI assets are copied.
         assets=src/"assets"
         if assets.is_dir():
