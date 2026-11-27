@@ -321,6 +321,14 @@ def stage_all()->None:
                 content=content.replace('private void showManagedTunnel(){',
                     'private final com.dedsec.applauncher.WebsiteShare quickShare = new com.dedsec.applauncher.WebsiteShare(this);\n    private void showManagedTunnel(){',1)
                 content=content.replace(cleanup,cleanup+'quickShare.stop();',1)
+                # The explicit auto-sharing preference is checked before opening
+                # any tunnel. Wait for the original activity's loopback URL.
+                content,count=re.subn(
+                    r'(super\.onCreate\([^;]*\);)',
+                    lambda m:m.group(1)+'new android.os.Handler(android.os.Looper.getMainLooper()).post(()->quickShare.offerConnectionsWhenReady(()->local));',
+                    content,count=1)
+                if count!=1:
+                    raise ValueError("Connections startup anchor missing")
             if name=="SimpleWebsitesCreator" and java.name=="MainActivity.java":
                 anchor="class Bridge{"
                 if anchor not in content:
