@@ -72,6 +72,9 @@ public final class GhostModeActivity extends Activity {
         });
         button(t("Mobile data / SIM","Δεδομένα κινητής / SIM"),()->open(Settings.ACTION_WIRELESS_SETTINGS));
         button(t("App permissions","Δικαιώματα εφαρμογών"),this::chooseApp);
+        button(t("Select apps to protect (managed devices)","Επιλογή εφαρμογών για προστασία (διαχειριζόμενες συσκευές)"),this::chooseProtectedApps);
+        button(t("Select permissions to block","Επιλογή δικαιωμάτων για αποκλεισμό"),this::choosePermissionTypes);
+        button(t("Review permission restoration","Έλεγχος επαναφοράς δικαιωμάτων"),this::reviewPermissionRestoration);
         button(t("Open Quick Settings","Άνοιγμα γρήγορων ρυθμίσεων"),()->{
             if(!GhostAssistService.showQuickSettings())open(Settings.ACTION_SETTINGS);
         });
@@ -113,6 +116,124 @@ public final class GhostModeActivity extends Activity {
             .setItems(labels,(d,i)->{
                 try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     android.net.Uri.parse("package:"+names.get(labels[i]))));}
+                catch(RuntimeException ex){open(Settings.ACTION_APPLICATION_SETTINGS);}
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    // Only explicitly selected, non-system applications; never alter the launcher or emergency/system packages.
+    private static final String[] PERMISSIONS={
+        "android.permission.CAMERA","android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_FINE_LOCATION","android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION","android.permission.READ_CONTACTS",
+        "android.permission.WRITE_CONTACTS","android.permission.READ_CALENDAR","android.permission.WRITE_CALENDAR",
+        "android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO","android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE","android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.BLUETOOTH_CONNECT","android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_ADVERTISE",
+        "android.permission.NEARBY_WIFI_DEVICES","android.permission.BODY_SENSORS","android.permission.ACTIVITY_RECOGNITION",
+        "android.permission.POST_NOTIFICATIONS"
+    };
+    private static final String APP_POLICY_PREFIX="app-policy:";
+    private java.util.TreeMap<String,String> manageableApps(){
+        android.content.pm.PackageManager pm=getPackageManager();
+        java.util.TreeMap<String,String> out=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for(android.content.pm.ResolveInfo entry:pm.queryIntentActivities(
+            new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)){
+            if(entry.activityInfo==null)continue;
+            android.content.pm.ApplicationInfo app=entry.activityInfo.applicationInfo;
+            if(app==null||getPackageName().equals(app.packageName)||(app.flags&
+                (android.content.pm.ApplicationInfo.FLAG_SYSTEM|android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0)continue;
+            out.put(app.loadLabel(pm)+" ("+app.packageName+")",app.packageName);
+        }
+        return out;
+    }
+    private void chooseProtectedApps(){
+        if(!owner()){
+            new android.app.AlertDialog.Builder(this).setMessage(t(
+                "Android requires Device Owner enrollment for automatic permission policies. Use App permissions on an ordinary phone.",
+                "Το Android απαιτεί κάτοχο συσκευής για αυτόματες πολιτικές δικαιωμάτων. Σε κοινό κινητό χρησιμοποίησε τα δικαιώματα εφαρμογών."))
+                .setPositiveButton(android.R.string.ok,null).show();return;
+        }
+        java.util.TreeMap<String,String> apps=manageableApps();
+        String[] labels=apps.keySet().toArray(new String[0]);
+        java.util.Set<String> current=new java.util.HashSet<>(options.getStringSet("protected_apps",java.util.Collections.emptySet()));
+        boolean[] checked=new boolean[labels.length];
+        for(int i=0;i<labels.length;i++)checked[i]=current.contains(apps.get(labels[i]));
+        new android.app.AlertDialog.Builder(this).setTitle(t("Choose apps to restrict","Επίλεξε εφαρμογές για περιορισμό"))
+            .setMultiChoiceItems(labels,checked,(d,i,enabled)->checked[i]=enabled)
+            .setPositiveButton(android.R.string.ok,(d,w)->{
+                java.util.Set<String> chosen=new java.util.HashSet<>();
+                for(int i=0;i<labels.length;i++)if(checked[i])chosen.add(apps.get(labels[i]));
+                options.edit().putStringSet("protected_apps",chosen).apply();refresh("");
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void choosePermissionTypes(){
+        boolean[] checks=new boolean[PERMISSIONS.length];String[] labels=new String[PERMISSIONS.length];
+        java.util.Set<String> current=options.getStringSet("protected_permissions",java.util.Collections.emptySet());
+        for(int i=0;i<PERMISSIONS.length;i++){checks[i]=current.contains(PERMISSIONS[i]);labels[i]=PERMISSIONS[i].substring("android.permission.".length()).replace('_',' ');}
+        new android.app.AlertDialog.Builder(this).setTitle(t("Permissions to deny in selected apps","Δικαιώματα προς αποκλεισμό"))
+            .setMultiChoiceItems(labels,checks,(d,i,enabled)->checks[i]=enabled)
+            .setPositiveButton(android.R.string.ok,(d,w)->{
+                java.util.Set<String> chosen=new java.util.HashSet<>();
+                for(int i=0;i<PERMISSIONS.length;i++)if(checks[i])chosen.add(PERMISSIONS[i]);
+                options.edit().putStringSet("protected_permissions",chosen).apply();refresh("");
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private boolean manageablePermission(String pkg,String permission){
+        try{
+            android.content.pm.PackageManager pm=getPackageManager();
+            android.content.pm.PackageInfo app=pm.getPackageInfo(pkg,android.content.pm.PackageManager.GET_PERMISSIONS);
+            if(app.applicationInfo==null||getPackageName().equals(pkg)||(app.applicationInfo.flags&
+                (android.content.pm.ApplicationInfo.FLAG_SYSTEM|android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0)return false;
+            if(app.requestedPermissions==null||!java.util.Arrays.asList(app.requestedPermissions).contains(permission))return false;
+            return (pm.getPermissionInfo(permission,0).protectionLevel&android.content.pm.PermissionInfo.PROTECTION_MASK_BASE)
+                ==android.content.pm.PermissionInfo.PROTECTION_DANGEROUS;
+        }catch(android.content.pm.PackageManager.NameNotFoundException|RuntimeException ex){return false;}
+    }
+    private String applyAppPolicies(boolean on){
+        if(!owner())return t("App permissions: system control required","Δικαιώματα εφαρμογών: απαιτείται ρύθμιση συστήματος");
+        int changed=0,failed=0;
+        java.util.Map<String,?> snapshots=saved.getAll();
+        if(on){
+            for(String pkg:options.getStringSet("protected_apps",java.util.Collections.emptySet()))
+                for(String permission:options.getStringSet("protected_permissions",java.util.Collections.emptySet())){
+                    if(!manageablePermission(pkg,permission))continue;
+                    String key=APP_POLICY_PREFIX+pkg+":"+permission;
+                    try{
+                        int previous=policy.getPermissionGrantState(admin,pkg,permission);
+                        if(previous==DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED&&!saved.contains(key))continue;
+                        if(!saved.contains(key)&&!saved.edit().putInt(key,previous).commit())throw new IllegalStateException();
+                        if(!policy.setPermissionGrantState(admin,pkg,permission,DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED)||
+                            policy.getPermissionGrantState(admin,pkg,permission)!=DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED)throw new IllegalStateException();
+                        changed++;
+                    }catch(RuntimeException ex){failed++;}
+                }
+        }else{
+            for(java.util.Map.Entry<String,?> entry:snapshots.entrySet()){
+                if(!entry.getKey().startsWith(APP_POLICY_PREFIX)||!(entry.getValue() instanceof Integer))continue;
+                String[] parts=entry.getKey().substring(APP_POLICY_PREFIX.length()).split(":",2);
+                if(parts.length!=2||!manageablePermission(parts[0],parts[1])){failed++;continue;}
+                try{
+                    // Release the policy lock; do not silently grant permissions. Android may require the app to ask again.
+                    int prior=(Integer)entry.getValue();
+                    int restore=prior==DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED?prior:DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT;
+                    if(!policy.setPermissionGrantState(admin,parts[0],parts[1],restore)||
+                        policy.getPermissionGrantState(admin,parts[0],parts[1])!=restore)throw new IllegalStateException();
+                    clear(entry.getKey());changed++;
+                    if(prior!=DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED)
+                        options.edit().putBoolean("review:"+parts[0],true).apply();
+                }catch(RuntimeException ex){failed++;}
+            }
+        }
+        return t("App permission policies: ","Πολιτικές δικαιωμάτων: ")+changed+t(" applied; "," εφαρμοσμένες· ")+failed+t(" failed"," αποτυχίες")+
+            (on?"":t(". Review app permissions to re-enable access if needed.",". Έλεγξε τα δικαιώματα για επαναφορά πρόσβασης αν χρειάζεται."));
+    }
+    private void reviewPermissionRestoration(){
+        java.util.ArrayList<String> apps=new java.util.ArrayList<>();
+        for(String key:options.getAll().keySet())if(key.startsWith("review:"))apps.add(key.substring(7));
+        java.util.Collections.sort(apps);
+        if(apps.isEmpty()){chooseApp();return;}
+        new android.app.AlertDialog.Builder(this).setTitle(t("Review restored app policies","Έλεγξε τις πολιτικές που επανήλθαν"))
+            .setItems(apps.toArray(new String[0]),(d,i)->{
+                try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+apps.get(i))));}
                 catch(RuntimeException ex){open(Settings.ACTION_APPLICATION_SETTINGS);}
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -248,7 +369,7 @@ public final class GhostModeActivity extends Activity {
         if(radiosBusy)return;
         String result=(!on||selected("camera")?applyCamera(on):t("Camera: unchanged","Κάμερα: χωρίς αλλαγή"))+"\n"+
             (!on||selected("mic")?applyMic(on):t("Microphone: unchanged","Μικρόφωνο: χωρίς αλλαγή"))+"\n"+
-            (!on||selected("location")?applyLocation(on):t("Location: unchanged","Τοποθεσία: χωρίς αλλαγή"));
+            (!on||selected("location")?applyLocation(on):t("Location: unchanged","Τοποθεσία: χωρίς αλλαγή"))+"\n"+applyAppPolicies(on);
         radiosBusy=true;onButton.setEnabled(false);offButton.setEnabled(false);
         refresh(result+"\n"+t("Checking radios…","Έλεγχος ασύρματων συνδέσεων…"));
         applyRadio("wifi",on,w->applyRadio("bluetooth",on,b->{
@@ -268,6 +389,7 @@ public final class GhostModeActivity extends Activity {
             +"\n"+t("Location: ","Τοποθεσία: ")+(locationEnabled()?"ON":"OFF")
             +"\n"+t("Camera: ","Κάμερα: ")+camera+"\n"+t("Microphone: ","Μικρόφωνο: ")+mic
             +"\nWi-Fi: "+stateText("wifi")+"\nBluetooth: "+stateText("bluetooth")
+            +"\n"+t("Selected apps: ","Επιλεγμένες εφαρμογές: ")+options.getStringSet("protected_apps",java.util.Collections.emptySet()).size()
             +"\n"+t("Saved policy changes: ","Αποθηκευμένες αλλαγές πολιτικής: ")+saved.getAll().size()
             +(result.isEmpty()?"":"\n\n"+result));
     }
