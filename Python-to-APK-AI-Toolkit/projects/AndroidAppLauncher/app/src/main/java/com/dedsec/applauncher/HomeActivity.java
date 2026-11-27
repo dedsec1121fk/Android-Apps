@@ -153,6 +153,26 @@ public final class HomeActivity extends Activity {
     private TextView defaultHomeStatus;
     private int refreshGeneration=0;
     private LauncherIconPacks iconPackManager;
+    // The installed-app catalog holds metadata, not hundreds of decoded icons.
+    private android.util.LruCache<String,Drawable.ConstantState> originalIcons;
+    private boolean memoryConstrained;
+    private Drawable originalIcon(LaunchEntry entry){
+        if(entry.icon!=null)return entry.icon;
+        if(entry.launcherClass==null||entry.pkg.startsWith("embedded:"))return null;
+        String key=entry.pkg+"/"+entry.launcherClass;
+        Drawable.ConstantState state=originalIcons.get(key);
+        if(state!=null)return state.newDrawable().mutate();
+        try{
+            Drawable icon=getPackageManager().getActivityIcon(new ComponentName(entry.pkg,entry.launcherClass));
+            if(icon!=null&&icon.getConstantState()!=null)originalIcons.put(key,icon.getConstantState());
+            return icon;
+        }catch(PackageManager.NameNotFoundException|RuntimeException ignored){return null;}
+    }
+    private void trimArtwork(){
+        if(originalIcons!=null)originalIcons.evictAll();
+        if(iconPackManager!=null)iconPackManager.trimIcons();
+        LauncherThemeIconGenerator.clearArtworkCache();
+    }
     private CheckBox automaticThemeIconsCheck;
 
     static final class LaunchEntry {
@@ -189,6 +209,11 @@ public final class HomeActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         config=getSharedPreferences(PREF, MODE_PRIVATE);
+        android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
+        if(am!=null)am.getMemoryInfo(memory);
+        memoryConstrained=am!=null&&(am.isLowRamDevice()||memory.totalMem<4L*1024*1024*1024);
+        originalIcons=new android.util.LruCache<>(memoryConstrained?20:48);
         // Never restore the older continuous wake-listening preference.
         config.edit().remove("fk_wake_enabled").apply();
         languageRequired=!LauncherLanguage.chosen(this);
@@ -662,14 +687,15 @@ public final class HomeActivity extends Activity {
                 LauncherThemeIconGenerator.decorate(this,config,artwork,iconDp,entry.pkg);
         }else{
             ImageView icon=new ImageView(this);
+            Drawable original=chosen==null?originalIcon(entry):null;
             Drawable themed=LauncherBuiltInIconStyles.wrap(
-                config.getString("icon_pack",""),entry.pkg,entry.icon);
+                config.getString("icon_pack",""),entry.pkg,original);
             if(themed==null && iconPackManager!=null)
-                themed=iconPackManager.get(this,entry.pkg,entry.launcherClass,entry.icon);
+                themed=iconPackManager.get(this,entry.pkg,entry.launcherClass,original);
             if(chosen==null && themed==null)
                 themed=LauncherThemeIconGenerator.generate(this,config,
-                    entry.pkg,entry.label,entry.icon);
-            icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:entry.icon!=null?entry.icon:
+                    entry.pkg,entry.label,original);
+            icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:original!=null?original:
                 getDrawable(android.R.drawable.sym_def_app_icon));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             artwork=icon;
@@ -903,14 +929,15 @@ public final class HomeActivity extends Activity {
                 LauncherThemeIconGenerator.decorate(this,config,content,size,app.pkg);
         }else{
             ImageView icon=new ImageView(this);
+            Drawable original=chosen==null?originalIcon(app):null;
             Drawable themed=LauncherBuiltInIconStyles.wrap(
-                config.getString("icon_pack",""),app.pkg,app.icon);
+                config.getString("icon_pack",""),app.pkg,original);
             if(themed==null && iconPackManager!=null)
-                themed=iconPackManager.get(this,app.pkg,app.launcherClass,app.icon);
+                themed=iconPackManager.get(this,app.pkg,app.launcherClass,original);
             if(chosen==null && themed==null)
                 themed=LauncherThemeIconGenerator.generate(this,config,
-                    app.pkg,app.label,app.icon);
-            icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:app.icon);
+                    app.pkg,app.label,original);
+            icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:original!=null?original:getDrawable(android.R.drawable.sym_def_app_icon));
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             content=icon;
         }
@@ -1002,7 +1029,7 @@ public final class HomeActivity extends Activity {
                     if(!packages.add(pkg)||pkg.equals(getPackageName()))continue;
                     CharSequence label=activity.loadLabel(pm);
                     found.add(new LaunchEntry(label==null?pkg:label.toString(),
-                        pkg,activity.loadIcon(pm),activity.activityInfo.name));
+                        pkg,null,activity.activityInfo.name));
                 }
                 // Integrated DedSec source modules run inside THIS application's
                 // process, independently of whether their standalone APKs exist.
@@ -1756,7 +1783,7 @@ public final class HomeActivity extends Activity {
         grid.setHorizontalSpacing(dp(clamp(config.getInt("drawer_gap",8),0,24)));
         grid.setVerticalSpacing(dp(clamp(config.getInt("drawer_gap",8),0,24)));
         grid.setVerticalScrollBarEnabled(false);
-        grid.setScrollingCacheEnabled(true);
+        grid.setScrollingCacheEnabled(false);
         grid.setSmoothScrollbarEnabled(true);
         // Last icon labels must scroll fully above gesture/navigation bars.
         grid.setClipToPadding(false);
@@ -1770,7 +1797,7 @@ public final class HomeActivity extends Activity {
         final LinkedHashMap<String,View> viewCache=new LinkedHashMap<String,View>(
                 96,.75f,true){
             @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){
-                return size()>72;
+                return size()>(memoryConstrained?12:24);
             }
         };
         BaseAdapter adapter=new BaseAdapter(){
@@ -2033,6 +2060,12 @@ public final class HomeActivity extends Activity {
                 root.animate().alpha(1f).setDuration(duration).start();
             }
         }
+        dialog.setOnDismissListener(d->{
+            viewCache.clear();
+            grid.setAdapter(null);
+            sectionList.setAdapter(null);
+            if(drawer==dialog)drawer=null;
+        });
         drawer=dialog;
     }
 
@@ -3030,7 +3063,21 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onStop(){
         if(widgetHost!=null)widgetHost.stopListening();
+        if(memoryConstrained)trimArtwork();
         super.onStop();
+    }
+    @Override public void onTrimMemory(int level){
+        super.onTrimMemory(level);
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)trimArtwork();
+    }
+    @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
+    @Override protected void onDestroy(){
+        refreshGeneration++;
+        homeEditHandler.removeCallbacksAndMessages(null);
+        searchRenderHandler.removeCallbacksAndMessages(null);
+        if(drawer!=null)drawer.dismiss();
+        trimArtwork();
+        super.onDestroy();
     }
 
     private void requestGestureAccessibility(){
