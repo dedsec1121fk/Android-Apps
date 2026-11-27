@@ -255,7 +255,7 @@ public final class HomeActivity extends Activity {
         // bilingual permission dashboard automatically. Android grants nothing
         // until the owner explicitly taps an individual permission action.
         // Sensitive SMS/Accessibility controls remain optional and protected.
-        if(saved==null && !getSharedPreferences("ui",MODE_PRIVATE).getBoolean("permission_review_complete",false) &&
+        if(!getSharedPreferences("ui",MODE_PRIVATE).getBoolean("permission_review_v2_complete",false) &&
                 (getIntent()==null || !getIntent().hasExtra("fk_open_embedded"))){
             config.edit().putBoolean("permission_dashboard_3_3_16_seen",true)
                 .putBoolean("permissions_intro_seen",true).apply();
@@ -270,7 +270,7 @@ public final class HomeActivity extends Activity {
         LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setGravity(Gravity.CENTER);page.setPadding(dp(24),dp(24),dp(24),dp(24));page.setBackgroundColor(0xff100a1d);LauncherSafeInsets.apply(page);
         TextView title=new TextView(this);title.setText("DEDSEC LAUNCHER");title.setTextColor(0xffc99ef1);title.setTextSize(25);title.setGravity(Gravity.CENTER);page.addView(title);
         TextView prompt=new TextView(this);prompt.setText("Choose your language\nΕπίλεξε τη γλώσσα σου");prompt.setTextSize(19);prompt.setGravity(Gravity.CENTER);prompt.setTextColor(Color.WHITE);prompt.setPadding(0,dp(20),0,dp(24));page.addView(prompt);
-        for(String lang:new String[]{"en","el"}){Button choice=new Button(this);choice.setAllCaps(false);choice.setText(lang.equals("en")?"English":"Ελληνικά");page.addView(choice,new LinearLayout.LayoutParams(-1,dp(60)));choice.setOnClickListener(v->{if(LauncherLanguage.save(this,lang))recreate();else Toast.makeText(this,"Could not save / Αποτυχία αποθήκευσης",Toast.LENGTH_LONG).show();});}
+        for(String lang:new String[]{"en","el"}){Button choice=new Button(this);choice.setAllCaps(false);choice.setText(lang.equals("en")?"English":"Ελληνικά");page.addView(choice,new LinearLayout.LayoutParams(-1,dp(60)));choice.setOnClickListener(v->{if(LauncherLanguage.save(this,lang)){startActivity(new Intent(this,LauncherPermissionsActivity.class).putExtra("first_run_review",true));}else Toast.makeText(this,"Could not save / Αποτυχία αποθήκευσης",Toast.LENGTH_LONG).show();});}
         setContentView(page);
     }
     private void processFkNavigation(Intent intent){
@@ -409,7 +409,7 @@ public final class HomeActivity extends Activity {
         }
         if(config.getBoolean("dashboard_butterfly",true)){
             ButterflyWidget butterfly=new ButterflyWidget(this,accentColor);
-            clockPanel.addView(butterfly,new LinearLayout.LayoutParams(-1,dp(config.getInt("butterfly_height",76))));
+            clockPanel.addView(butterfly,new LinearLayout.LayoutParams(-1,dp(config.getInt("butterfly_height",87))));
         }
         root.addView(clockPanel,new LinearLayout.LayoutParams(-1,-2));
         clockPanel.addView(clock,new LinearLayout.LayoutParams(-1,dp(compactHome?46:57)));

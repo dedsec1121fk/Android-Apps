@@ -34,7 +34,7 @@ public final class LauncherPermissionsActivity extends Activity {
     @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
 
     private LinearLayout body;
-    @Override public void onBackPressed(){if(getIntent().getBooleanExtra("first_run_review",false)&&!getSharedPreferences("ui",MODE_PRIVATE).getBoolean("permission_review_complete",false)){Toast.makeText(this,t("Review permissions and confirm below","Ελέγξτε τις άδειες και επιβεβαιώστε"),Toast.LENGTH_SHORT).show();return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(getIntent().getBooleanExtra("first_run_review",false)&&!getSharedPreferences("ui",MODE_PRIVATE).getBoolean("permission_review_v2_complete",false)){Toast.makeText(this,t("Review permissions and confirm below","Ελέγξτε τις άδειες και επιβεβαιώστε"),Toast.LENGTH_SHORT).show();return;}super.onBackPressed();}
     private boolean greek;
     private static final int NOTIFY=7201,MIC=7202,LOCATION=7203,
         CAMERA=7204,WIFI=7205,SMS=7206,COMMON=7207;
@@ -460,7 +460,7 @@ public final class LauncherPermissionsActivity extends Activity {
             true,t("Open Transfer","Άνοιγμα Transfer"),
             ()->startActivity(new Intent(this,DedSecTransferActivity.class)));
         Button done=action(t("Done / return to Launcher","Τέλος / επιστροφή στον Launcher"),
-            ()->{getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean("permission_review_complete",true).apply();finish();});
+            ()->{getSharedPreferences("ui",MODE_PRIVATE).edit().putBoolean("permission_review_v2_complete",true).commit();if(getIntent().getBooleanExtra("first_run_review",false)){startActivity(new Intent(this,HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));}finish();});
         body.addView(done,new LinearLayout.LayoutParams(-1,dp(54)));
     }
     @Override protected void onResume(){super.onResume();render();}
