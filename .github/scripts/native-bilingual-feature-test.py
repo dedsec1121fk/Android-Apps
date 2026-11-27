@@ -891,6 +891,12 @@ def main():
                         adb("forward","--remove",f"tcp:{port}",timeout=8,check=False)
                 elif t=="Connections":
                     local_server([5000],route="/health",timeout=26)
+                    # First launch offers automatic sharing before any public tunnel.
+                    root,_=device_snapshot()
+                    if pick(root,"Enable automatic Cloudflare links?") is not None:
+                        assert_visible("Enable automatic links",timeout=12)
+                        tap("Local only",exact=True)
+                        screenshot("connections-startup-sharing-choice")
                     tap("Open menu")
                     for label in ("Local workspace","Reload workspace","Cloudflared (managed tunnel)"):
                         assert_visible(label,timeout=12)
@@ -908,6 +914,10 @@ def main():
                     screenshot("connections-quick-tunnel-consent")
                 elif t=="DedSec Server":
                     local_server([8080],route="/access",timeout=26)
+                    root,_=device_snapshot()
+                    if pick(root,"Enable automatic Cloudflare links?") is not None:
+                        tap("Local only",exact=True)
+                    assert_visible("Generate Cloudflare link",timeout=12)
                 elif t=="Dead Man's Switch":
                     # Only verify local UI and Python initialization; never
                     # activate emergency mode, GPS, video, SMS or publish data.
