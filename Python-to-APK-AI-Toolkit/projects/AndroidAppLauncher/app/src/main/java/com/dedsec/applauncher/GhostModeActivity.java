@@ -23,6 +23,12 @@ public final class GhostModeActivity extends Activity {
     private SharedPreferences saved;
     private TextView status;
     private LinearLayout layout;
+    private SharedPreferences options;
+    private final android.os.Handler radioHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean radiosBusy;
+    private Button onButton,offButton;
+    private static final int BT_PERMISSION=710;
+    private boolean selected(String key){return options.getBoolean(key,true);}
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLanguage.wrap(base));
     }
@@ -33,6 +39,7 @@ public final class GhostModeActivity extends Activity {
         policy=(DevicePolicyManager)getSystemService(DEVICE_POLICY_SERVICE);
         admin=new ComponentName(this,GhostAdminReceiver.class);
         saved=getSharedPreferences("ghost_policy_snapshot_v1",MODE_PRIVATE);
+        options=getSharedPreferences("ghost_selected_controls",MODE_PRIVATE);
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
         layout=new LinearLayout(this);
@@ -44,8 +51,14 @@ public final class GhostModeActivity extends Activity {
         label(t("Apply supported privacy policies in one tap. Ghost OFF restores only policies changed by Ghost Mode. Airplane mode and unavailable system controls require your confirmation. Blocking sensors or connectivity may affect calls, safety apps and FK.",
                 "Εφάρμοσε τις υποστηριζόμενες πολιτικές απορρήτου με ένα πάτημα. Το OFF επαναφέρει μόνο τις αλλαγές του Ghost Mode. Η λειτουργία πτήσης και οι μη διαθέσιμοι έλεγχοι απαιτούν επιβεβαίωση. Οι αλλαγές ενδέχεται να επηρεάσουν κλήσεις, εφαρμογές ασφαλείας και το FK."),15);
         status=label("",15);
-        button(t("Ghost ON","Ghost ΕΝΕΡΓΟ"),()->apply(true));
-        button(t("Ghost OFF — restore","Ghost OFF — επαναφορά"),()->apply(false));
+        label(t("Choose protections for Ghost ON","Επίλεξε προστασίες για το Ghost ON"),17);
+        choice("camera",t("Block camera","Αποκλεισμός κάμερας"));
+        choice("mic",t("Block microphone","Αποκλεισμός μικροφώνου"));
+        choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
+        choice("wifi",t("Disable Wi-Fi","Απενεργοποίηση Wi-Fi"));
+        choice("bluetooth",t("Disable Bluetooth","Απενεργοποίηση Bluetooth"));
+        onButton=button(t("Ghost ON","Ghost ΕΝΕΡΓΟ"),()->apply(true));
+        offButton=button(t("Ghost OFF — restore","Ghost OFF — επαναφορά"),()->apply(false));
         button(t("Device administrator settings","Ρυθμίσεις διαχειριστή συσκευής"),this::requestAdmin);
         label(t("System controls — use where automatic policy is unavailable","Έλεγχοι συστήματος — όπου δεν διατίθεται αυτόματη πολιτική"),16);
         button(t("Airplane mode","Λειτουργία πτήσης"),()->open(Settings.ACTION_AIRPLANE_MODE_SETTINGS));
@@ -53,7 +66,10 @@ public final class GhostModeActivity extends Activity {
         button(t("Location","Τοποθεσία"),()->open(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
         button(t("Wi-Fi","Wi-Fi"),()->open(Settings.ACTION_WIFI_SETTINGS));
         button(t("Bluetooth","Bluetooth"),()->open(Settings.ACTION_BLUETOOTH_SETTINGS));
-        button(t("App permissions","Δικαιώματα εφαρμογών"),()->open(Settings.ACTION_APPLICATION_SETTINGS));
+        button(t("App permissions","Δικαιώματα εφαρμογών"),this::chooseApp);
+        button(t("Open Quick Settings","Άνοιγμα γρήγορων ρυθμίσεων"),()->{
+            if(!GhostAssistService.showQuickSettings())open(Settings.ACTION_SETTINGS);
+        });
         LauncherSafeInsets.apply(scroll);
         setContentView(scroll);
         refresh("");
@@ -64,10 +80,36 @@ public final class GhostModeActivity extends Activity {
         view.setTextColor(0xFFE4D9F5);view.setPadding(0,dp(8),0,dp(8));
         layout.addView(view,new LinearLayout.LayoutParams(-1,-2));return view;
     }
-    private void button(String text,Runnable action){
+    private Button button(String text,Runnable action){
         Button b=new Button(this);b.setText(text);b.setAllCaps(false);
         b.setTextColor(0xFFFFFFFF);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF6442A5));
-        b.setOnClickListener(v->action.run());layout.addView(b,new LinearLayout.LayoutParams(-1,-2));
+        b.setOnClickListener(v->action.run());layout.addView(b,new LinearLayout.LayoutParams(-1,-2));return b;
+    }
+    private void choice(String key,String text){
+        android.widget.CheckBox box=new android.widget.CheckBox(this);
+        box.setText(text);box.setTextColor(0xFFE4D9F5);box.setChecked(selected(key));
+        box.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFFC4B5FD));
+        box.setOnCheckedChangeListener((v,checked)->options.edit().putBoolean(key,checked).apply());
+        layout.addView(box,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private void chooseApp(){
+        android.content.pm.PackageManager pm=getPackageManager();
+        java.util.List<android.content.pm.ResolveInfo> apps=pm.queryIntentActivities(
+            new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);
+        java.util.TreeMap<String,String> names=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for(android.content.pm.ResolveInfo app:apps){
+            if(app.activityInfo==null)continue;
+            String pkg=app.activityInfo.packageName;
+            names.put(app.loadLabel(pm)+" ("+pkg+")",pkg);
+        }
+        String[] labels=names.keySet().toArray(new String[0]);
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(t("Choose app — Android permission settings","Επιλογή εφαρμογής — δικαιώματα Android"))
+            .setItems(labels,(d,i)->{
+                try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:"+names.get(labels[i]))));}
+                catch(RuntimeException ex){open(Settings.ACTION_APPLICATION_SETTINGS);}
+            }).setNegativeButton(android.R.string.cancel,null).show();
     }
     private void open(String action){
         try{startActivity(new Intent(action));}catch(RuntimeException ex){
@@ -137,10 +179,79 @@ public final class GhostModeActivity extends Activity {
             return t("Location setting applied","Εφαρμόστηκε ρύθμιση τοποθεσίας");
         }catch(RuntimeException ex){return t("Location: policy failed or pending; check settings","Τοποθεσία: αποτυχία ή εκκρεμότητα· έλεγξε ρυθμίσεις");}
     }
+    private boolean wifiSupported(){return Build.VERSION.SDK_INT<29||owner();}
+    private boolean bluetoothSupported(){return Build.VERSION.SDK_INT<33||owner();}
+    private boolean bluetoothGranted(){return Build.VERSION.SDK_INT<31||
+        checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
+    private android.net.wifi.WifiManager wifi(){
+        return (android.net.wifi.WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);
+    }
+    private android.bluetooth.BluetoothAdapter bluetooth(){
+        android.bluetooth.BluetoothManager manager=(android.bluetooth.BluetoothManager)getSystemService(BLUETOOTH_SERVICE);
+        return manager==null?null:manager.getAdapter();
+    }
+    private Boolean radioState(String key){
+        try{
+            if("wifi".equals(key)){
+                android.net.wifi.WifiManager w=wifi();if(w==null)return null;
+                int s=w.getWifiState();
+                return s==android.net.wifi.WifiManager.WIFI_STATE_ENABLED?Boolean.TRUE:
+                    s==android.net.wifi.WifiManager.WIFI_STATE_DISABLED?Boolean.FALSE:null;
+            }
+            if(!bluetoothGranted())return null;
+            android.bluetooth.BluetoothAdapter b=bluetooth();if(b==null)return null;
+            int s=b.getState();
+            return s==android.bluetooth.BluetoothAdapter.STATE_ON?Boolean.TRUE:
+                s==android.bluetooth.BluetoothAdapter.STATE_OFF?Boolean.FALSE:null;
+        }catch(RuntimeException ex){return null;}
+    }
+    private boolean requestRadio(String key,boolean enabled){
+        if("wifi".equals(key)){android.net.wifi.WifiManager w=wifi();return w!=null&&w.setWifiEnabled(enabled);}
+        android.bluetooth.BluetoothAdapter b=bluetooth();return b!=null&&(enabled?b.enable():b.disable());
+    }
+    private String stateText(String key){
+        Boolean state=radioState(key);
+        return state==null?t("unknown / transitioning","άγνωστο / μετάβαση"):state?"ON":"OFF";
+    }
+    private void applyRadio(String key,boolean on,java.util.function.Consumer<String> done){
+        String label="wifi".equals(key)?"Wi-Fi":"Bluetooth";
+        if((on&&!selected(key))||(!on&&!saved.contains(key))){done.accept(label+": "+t("unchanged","χωρίς αλλαγή"));return;}
+        if(("wifi".equals(key)&&!wifiSupported())||("bluetooth".equals(key)&&!bluetoothSupported())){
+            done.accept(label+": "+t("system control required","απαιτείται ρύθμιση συστήματος"));return;
+        }
+        try{
+            Boolean previous=radioState(key);
+            if(previous==null){done.accept(label+": "+t("state unavailable; use settings","μη διαθέσιμη κατάσταση· χρησιμοποίησε τις ρυθμίσεις"));return;}
+            if(on)snapshot(key,previous);
+            boolean desired=!on&&saved.getBoolean(key,false);
+            if(previous==desired){if(!on)clear(key);done.accept(label+": "+(desired?"ON":"OFF"));return;}
+            if(!requestRadio(key,desired)){done.accept(label+": "+t("Android rejected change","το Android απέρριψε την αλλαγή"));return;}
+            verifyRadio(key,desired,on,20,done);
+        }catch(RuntimeException ex){done.accept(label+": "+t("system control required","απαιτείται ρύθμιση συστήματος"));}
+    }
+    private void verifyRadio(String key,boolean desired,boolean on,int attempts,java.util.function.Consumer<String> done){
+        String label="wifi".equals(key)?"Wi-Fi":"Bluetooth";
+        Boolean actual=radioState(key);
+        if(actual!=null&&actual==desired){if(!on)clear(key);done.accept(label+": "+(desired?"ON":"OFF"));return;}
+        if(attempts==0){done.accept(label+": "+t("change not verified; snapshot retained","μη επαληθευμένη αλλαγή· διατηρείται η προηγούμενη κατάσταση"));return;}
+        radioHandler.postDelayed(()->verifyRadio(key,desired,on,attempts-1,done),250);
+    }
     private void apply(boolean on){
-        String result=applyCamera(on)+"\n"+applyMic(on)+"\n"+applyLocation(on);
-        refresh(result);
-        Toast.makeText(this,t("Review remaining system controls below","Έλεγξε τους υπόλοιπους ελέγχους παρακάτω"),Toast.LENGTH_LONG).show();
+        if(radiosBusy)return;
+        if(bluetoothSupported()&&!bluetoothGranted()&&((on&&selected("bluetooth"))||(!on&&saved.contains("bluetooth")))){
+            requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT},BT_PERMISSION);
+            Toast.makeText(this,t("After granting Bluetooth permission, tap Ghost again.","Μετά την άδεια Bluetooth, πάτησε ξανά Ghost."),Toast.LENGTH_LONG).show();
+            return;
+        }
+        String result=(!on||selected("camera")?applyCamera(on):t("Camera: unchanged","Κάμερα: χωρίς αλλαγή"))+"\n"+
+            (!on||selected("mic")?applyMic(on):t("Microphone: unchanged","Μικρόφωνο: χωρίς αλλαγή"))+"\n"+
+            (!on||selected("location")?applyLocation(on):t("Location: unchanged","Τοποθεσία: χωρίς αλλαγή"));
+        radiosBusy=true;onButton.setEnabled(false);offButton.setEnabled(false);
+        refresh(result+"\n"+t("Checking radios…","Έλεγχος ασύρματων συνδέσεων…"));
+        applyRadio("wifi",on,w->applyRadio("bluetooth",on,b->{
+            radiosBusy=false;onButton.setEnabled(true);offButton.setEnabled(true);
+            refresh(result+"\n"+w+"\n"+b+"\n"+t("Airplane mode: use Android settings","Λειτουργία πτήσης: χρησιμοποίησε τις ρυθμίσεις Android"));
+        }));
     }
     private void refresh(String result){
         if(status==null)return;
@@ -153,8 +264,10 @@ public final class GhostModeActivity extends Activity {
             +"\n"+t("Airplane mode: ","Λειτουργία πτήσης: ")+(airplane?"ON":"OFF")
             +"\n"+t("Location: ","Τοποθεσία: ")+(locationEnabled()?"ON":"OFF")
             +"\n"+t("Camera: ","Κάμερα: ")+camera+"\n"+t("Microphone: ","Μικρόφωνο: ")+mic
+            +"\nWi-Fi: "+stateText("wifi")+"\nBluetooth: "+stateText("bluetooth")
             +"\n"+t("Saved policy changes: ","Αποθηκευμένες αλλαγές πολιτικής: ")+saved.getAll().size()
             +(result.isEmpty()?"":"\n\n"+result));
     }
-    @Override protected void onResume(){super.onResume();if(saved!=null)refresh("");}
+    @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy)refresh("");}
+    @Override protected void onDestroy(){radioHandler.removeCallbacksAndMessages(null);super.onDestroy();}
 }
