@@ -47,11 +47,11 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - name: Java 17 and Python 3.11 for Chaquopy builds
+      - name: Java 21 for MediaPipe and Chaquopy builds
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Python 3.11
         uses: actions/setup-python@v5
@@ -99,6 +99,9 @@ jobs:
           fi
           network="Python-to-APK-AI-Toolkit/projects/DedSecsNetwork"
           launcher="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
+          java -version
+          javac -version
+          [[ "$(javac -version 2>&1)" == javac\ 21* ]]
           if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "DedSecsNetwork" ]]; then
             gradle -p "$network" --no-daemon --max-workers=2 :app:assembleDebug
             net_apk="$network/app/build/outputs/apk/debug/app-debug.apk"
@@ -126,7 +129,7 @@ jobs:
             python3 -m py_compile "$launcher/app/src/main/python/offline_survival_android.py"
             abi_args=()
             if [[ "$LAUNCHER_ABI" == "arm64-v8a" ]]; then abi_args=(-PdedsecAbis=arm64-v8a); fi
-            gradle -p "$launcher" --no-daemon --max-workers=2 "${abi_args[@]}" :app:assembleDebug
+            gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecPreservationPrepared=true "${abi_args[@]}" :app:assembleDebug
             app_apk="$launcher/app/build/outputs/apk/debug/app-debug.apk"
             test -s "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$app_apk"
@@ -149,7 +152,7 @@ jobs:
             # outputs do not reduce size enough: rebuild with ABI filters.
             if [[ "$LAUNCHER_ABI" == "all" ]]; then
             for abi in arm64-v8a armeabi-v7a; do
-              gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecAbis="$abi" :app:assembleDebug
+              gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecPreservationPrepared=true -PdedsecAbis="$abi" :app:assembleDebug
               test -s "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"

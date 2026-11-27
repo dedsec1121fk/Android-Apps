@@ -8,3 +8,6 @@ The 256 MiB optical Tiny Core guest passed the 1024 x 768 graphical boot test. T
 
 ## Exact APK recovery
 The APK checksum endpoint returned 503 on all six retries. Download the four exact archived APKs from official F-Droid versioned repository/archive URLs and a mirror, using the SHA-256 and byte lengths pinned to the controller's public 22 November status. Internet Archive is the final fallback. APK manifest/checksum metadata is explicitly reconstructed from that pinned record. No newer, differently signed or unverified APK is substituted.
+
+## Java compiler compatibility
+CI run 45986462019 verified all 17 preservation objects and passed the Linux graphical boot checks, but javac 17 could not read MediaPipe 0.10.27 class files (major version 65 rather than 61). Use JDK 21 in manual test and stable build workflows; Android source/target 17 and minSdk 26 stay unchanged. Generate the verified ZIP once per CI run, require it to exist before Gradle skips regeneration, and verify the embedded ZIP after packaging. Stable release workflow now also stages and verifies the Linux and offline assets before publishing. No public stable release is triggered by these changes.

@@ -50,11 +50,11 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - name: Java 17
+      - name: Java 21 for MediaPipe
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Python 3.12 for embedded Chaquopy modules
         uses: actions/setup-python@v5
@@ -68,6 +68,11 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+
+      - name: Node 24 for Linux guest boot verification
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
 
       - name: Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
@@ -88,12 +93,24 @@ jobs:
         run: |
           set -euo pipefail
           launcher="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
+          python3 .github/scripts/test-launcher-search.py
+          python3 .github/scripts/test-fk-local-intents.py
+          python3 .github/scripts/prepare-linux-vm.py
+          python3 .github/scripts/test-launcher-graphics-contract.py
           python3 .github/scripts/prepare-integrated-launcher.py
+          python3 -m pip install --disable-pip-version-check mistune==3.2.0
+          python3 .github/scripts/prepare-offline-firstparty.py
+          python3 .github/scripts/prepare-dedsec-os.py
+          python3 .github/scripts/test-dedsec-os-android.py
+          python3 .github/scripts/prepare-preservation-archive.py
           python3 -m compileall -q "$launcher/app/generated-embedded/python"
-          gradle -p "$launcher" --no-daemon --max-workers=2 :app:assembleRelease
+          gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecPreservationPrepared=true :app:assembleRelease
           apk="$launcher/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          python3 .github/scripts/verify-linux-vm-apk.py "$apk"
+          python3 .github/scripts/verify-original-launcher-icon.py "$apk"
+          python3 .github/scripts/verify-preservation-apk.py "$apk" "$launcher/app/src/main/assets/save_dedsec_project.zip"
           python3 .github/scripts/verify-launcher-source-bundle.py "$apk" "$launcher/app/generated-embedded/source-inventory.json"
           metadata="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep '^package:')"
           [[ "$metadata" == *"name='com.dedsec.applauncher'"* ]]

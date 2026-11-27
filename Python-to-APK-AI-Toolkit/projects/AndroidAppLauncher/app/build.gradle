@@ -117,6 +117,8 @@ tasks.configureEach { task ->
 }
 
 // On-demand CPU inference for FK; models are imported by the user, never bundled.
+// MediaPipe 0.10.27 contains Java 21 bytecode; use JDK 21 for compilation.
+// Source/target 17 and Android minSdk 26 remain unchanged.
 dependencies {
     implementation 'com.google.mediapipe:tasks-genai:0.10.27'
 }
@@ -129,6 +131,15 @@ tasks.register('preparePreservationArchive', Exec) {
     inputs.file(preservationScript)
     outputs.file(preservationOutput)
     commandLine 'python3', preservationScript.absolutePath
+    onlyIf {
+        if (project.findProperty("dedsecPreservationPrepared") == "true") {
+            if (!preservationOutput.isFile() || preservationOutput.length() == 0) {
+                throw new GradleException("Expected pre-generated preservation archive; refusing incomplete APK")
+            }
+            return false
+        }
+        return true
+    }
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(tasks.named('preparePreservationArchive')) }
 android.androidResources.noCompress += ['zip']
