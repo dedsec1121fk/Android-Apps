@@ -240,6 +240,13 @@ def stage_all()->None:
             # The Android application generates one R class under the launcher namespace.
             if "import com.dedsec.applauncher.R;" not in content:
                 content=re.sub(r"(^package [^;]+;)",r"\1\nimport com.dedsec.applauncher.R;",content,count=1,flags=re.M)
+            # Honor the host's explicit language selection in each integrated
+            # native Activity, without changing standalone application sources.
+            if java.name=="MainActivity.java" and "attachBaseContext(" not in content:
+                pattern=r'(\bclass\s+MainActivity\s+extends\s+[\w.]+\s*\{)'
+                content=re.sub(pattern,lambda m:m.group(1)+
+                    '\n    @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(com.dedsec.applauncher.LauncherLanguage.wrap(base)); }\n',
+                    content,count=1)
             # SharedPreferences names are scoped to an APK in Android, not to a
             # Java package. Preserve independent module state in the host APK.
             content=re.sub(r'getSharedPreferences\(\s*"([^"]+)"\s*,',
