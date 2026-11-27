@@ -19,6 +19,7 @@ import android.content.ClipData;
 import android.view.DragEvent;
 import android.app.role.RoleManager;
 import android.content.Context;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -1795,7 +1796,7 @@ public final class HomeActivity extends Activity {
         // rows when scrolling; recreated icons would otherwise redraw many
         // expensive bitmap/vector resources on low-end devices.
         final LinkedHashMap<String,View> viewCache=new LinkedHashMap<String,View>(
-                96,.75f,true){
+                32,.75f,true){
             @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){
                 return size()>(memoryConstrained?12:24);
             }
