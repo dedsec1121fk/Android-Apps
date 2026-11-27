@@ -102,11 +102,17 @@ final class GhostLocalPrivacy {
                     if(count==0)continue;
                     if(bytes.size()+count>131072)throw new IOException("Output limit");
                     bytes.write(buffer,0,count);
+                    // LibADB's peer-close handling can wait for another packet.
+                    // Stop at our complete, newline-terminated exit marker.
+                    String raw=new String(bytes.toByteArray(),StandardCharsets.UTF_8);
+                    int marker=raw.lastIndexOf("\nGHOST_EXIT=");
+                    int end=marker<0?-1:raw.indexOf('\n',marker+12);
+                    if(end>=0){
+                        if(!"0".equals(raw.substring(marker+12,end).trim()))throw new IOException("Command rejected");
+                        return raw.substring(0,marker).trim();
+                    }
                 }
-                String raw=new String(bytes.toByteArray(),StandardCharsets.UTF_8);
-                int marker=raw.lastIndexOf("GHOST_EXIT=");
-                if(marker<0||!"0".equals(raw.substring(marker+11).trim()))throw new IOException("Command not confirmed");
-                return raw.substring(0,marker).trim();
+                throw new IOException("Command not confirmed");
             }finally{limit.cancel(false);}
         }
     }
