@@ -1412,9 +1412,11 @@ def main():
             screenshot("ghost-mode-controls")
             find_with_scroll("Ghost ON",max_swipes=6)
             tap("Ghost ON",exact=True)
-            # Ordinary emulator is not enrolled as Device Owner: report the
-            # unsupported policy accurately, never claim a global toggle.
-            assert_visible("system control required",timeout=12)
+            # API 29+ ordinary phone must offer an explicit camera choice.
+            if int(adb("shell","getprop","ro.build.version.sdk").strip())>=29:
+                assert_visible("Camera protection",timeout=12)
+                tap("Use system privacy",exact=True)
+            assert_visible("Complete remaining protections in Android",timeout=12)
             screenshot("ghost-policy-fallback")
             find_with_scroll("Ghost OFF — restore",max_swipes=6)
             tap("Ghost OFF — restore",exact=True)
