@@ -25,7 +25,7 @@ if match:
     )
     gradle_text = re.sub(pattern, lambda _m: replacement, gradle_text, count=1, flags=re.S)
     gradle.write_text(gradle_text, encoding="utf-8")
-elif not (re.search(r"\\brelease\\s*\\{", gradle_text) and re.search(r"\\bdebug\\s*\\{", gradle_text)):
+elif not (re.search(r"\brelease\s*\{", gradle_text) and re.search(r"\bdebug\s*\{", gradle_text)):
     raise SystemExit("No valid release/debug buildTypes configuration found")
 gradle.write_text(gradle_text, encoding="utf-8")
 

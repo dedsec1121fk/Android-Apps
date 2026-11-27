@@ -880,6 +880,10 @@ def main():
                         adb("forward","--remove",f"tcp:{port}",timeout=8,check=False)
                 elif t=="Connections":
                     local_server([5000],timeout=26)
+                    tap("Open menu")
+                    for label in ("Local workspace","Reload workspace"):
+                        assert_visible(label,timeout=12)
+                    key("KEYCODE_BACK")
                 elif t=="DedSec Server":
                     local_server([8080],route="/access",timeout=26)
                 elif t=="Dead Man's Switch":
@@ -893,6 +897,13 @@ def main():
                     snap=subprocess.run(["adb","exec-out","screencap","-p"],capture_output=True,timeout=20)
                     if len(snap.stdout)<24000:
                         raise TestFailure("Dead Man's Switch still renders a nearly blank screen")
+                    # Check account setup navigation, without authorizing an
+                    # account, activating an emergency or transmitting data.
+                    tap("Open menu")
+                    assert_visible("GitHub",timeout=12)
+                    tap("GitHub",exact=True)
+                    assert_visible("GitHub App / OAuth App Client ID",timeout=20)
+                    screenshot("embedded-dead-switch-account-setup")
                 elif t=="Websites Creator":
                     # On Android 16 WebView accessibility may be absent despite
                     # a fully rendered editor (verified in screenshot QA).

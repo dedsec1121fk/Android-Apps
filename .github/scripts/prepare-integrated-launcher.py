@@ -240,6 +240,15 @@ def stage_all()->None:
             # The Android application generates one R class under the launcher namespace.
             if "import com.dedsec.applauncher.R;" not in content:
                 content=re.sub(r"(^package [^;]+;)",r"\1\nimport com.dedsec.applauncher.R;",content,count=1,flags=re.M)
+            # SharedPreferences names are scoped to an APK in Android, not to a
+            # Java package. Preserve independent module state in the host APK.
+            content=re.sub(r'getSharedPreferences\(\s*"([^"]+)"\s*,',
+                lambda m:'getSharedPreferences("embedded_'+prefix+'_'+m.group(1)+'",',
+                content)
+            # The authored splash icon should not resolve to the host icon.
+            if name in ("Connections","DedSecsServer","DevicesFinder","DigitalFootprintFinder","SimpleWebsitesCreator"):
+                if any((RES/"drawable").glob("original_"+prefix+"_icon.*")):
+                    content=content.replace("R.drawable.ic_launcher","R.drawable.original_"+prefix+"_icon")
             # Unique resource IDs per formerly standalone package.
             for kind,names in mapping.items():
                 if kind not in ("string","string-array"):continue
