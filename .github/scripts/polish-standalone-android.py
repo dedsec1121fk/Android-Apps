@@ -824,3 +824,46 @@ if app == "DevicesFinder":
         java = java[:pos] + extra + java[pos:]
     activity.write_text(java, encoding="utf-8")
 
+
+
+# Both standalone and embedded servers must report actual startup readiness.
+# A live worker thread is not sufficient: the socket may fail to bind or the
+# Activity may be recreated while the previous server is still starting.
+if app in ("Connections", "DedSecsServer"):
+    entry = project / "app/src/main/python/android_entry.py"
+    py = entry.read_text(encoding="utf-8")
+    if "_ANDROID_START_LOCK" not in py:
+        py += '''
+
+_ANDROID_START_LOCK = threading.RLock()
+_original_start_server = start_server
+
+def start_server(*args, **kwargs):
+    with _ANDROID_START_LOCK:
+        result = _original_start_server(*args, **kwargs)
+        data = json.loads(result)
+        if not data.get("running"):
+            raise RuntimeError("Local server failed to start. Close other apps using this port and retry.")
+        # A bounded loopback check verifies that the listener actually exists.
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if not _thread or not _thread.is_alive():
+                break
+            try:
+                with socket.create_connection(("127.0.0.1", _port), timeout=0.5):
+                    return result
+            except OSError:
+                time.sleep(0.1)
+        raise RuntimeError("Local server did not become reachable. Retry after closing the conflicting app.")
+'''
+        compile(py, str(entry), "exec")
+        entry.write_text(py, encoding="utf-8")
+    package = "connections" if app == "Connections" else "server"
+    activity = project / "app/src/main/java/com/dedsec" / package / "MainActivity.java"
+    java = activity.read_text(encoding="utf-8")
+    # Avoid adding a WebView to a dead Activity after an asynchronous startup.
+    if app == "Connections":
+        java = java.replace("try{buildUi(j);}", "try{if(!isFinishing()&&!isDestroyed())buildUi(j);}")
+    else:
+        java = java.replace("try{ui(j);}", "try{if(!isFinishing()&&!isDestroyed())ui(j);}")
+    activity.write_text(java, encoding="utf-8")

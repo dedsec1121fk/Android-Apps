@@ -119,6 +119,19 @@ def main():
         and all((LAUNCHER/"launcher-art"/f"original-upload.part{i:02d}").is_file()
                 for i in range(5)))
     report["phone_specs_embedded"]=(LAUNCHER/"src/main/java/com/dedsec/applauncher/PhoneSpecsActivity.java").is_file()
+    # Detect startup-health regression in both generated server bridges.
+    for prefix in ("connections","server"):
+        entry=GENERATED/"python"/("embedded_"+prefix+"_android_entry.py")
+        if not entry.is_file() or "_ANDROID_START_LOCK" not in entry.read_text(encoding="utf-8"):
+            issues.append(prefix+": missing serialized, checked server startup")
+    # Confirm catalog routing and manifest coverage for all eight modules.
+    home=(LAUNCHER/"src/main/java/com/dedsec/applauncher/HomeActivity.java").read_text(encoding="utf-8")
+    catalog=(LAUNCHER/"src/main/java/com/dedsec/applauncher/DedSecCatalog.java").read_text(encoding="utf-8")
+    for name,prefix,pkg in MODULES:
+        if ('"'+pkg+'"') not in catalog:
+            issues.append(name+": missing launcher catalog entry")
+    if 'Class.forName(packageName+".MainActivity")' not in home:
+        issues.append("Missing integrated activity routing")
     report["issues"]=issues
     out=Path(sys.argv[1] if len(sys.argv)>1 else "android-parity-audit.json")
     out.parent.mkdir(parents=True,exist_ok=True)
