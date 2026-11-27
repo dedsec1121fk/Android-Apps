@@ -13,7 +13,9 @@ import java.util.regex.*;
 
 public final class WebsiteShare {
     private final Activity activity;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Session active;
+    private AlertDialog sharingDialog;
     public WebsiteShare(Activity activity) { this.activity = activity; }
 
     private static final class Session {
@@ -39,7 +41,8 @@ public final class WebsiteShare {
                 ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 clipboard.setPrimaryClip(ClipData.newPlainText("Website", current.url));
             });
-            panel.show();
+            if (sharingDialog != null) sharingDialog.dismiss();
+            sharingDialog = panel.show();
             return;
         }
         new AlertDialog.Builder(activity).setTitle("Share this page?")
@@ -50,6 +53,12 @@ public final class WebsiteShare {
                 Session session = new Session();
                 active = session;
                 new Thread(() -> run(session, html), "WebsiteShare").start();
+                show("");
+                handler.postDelayed(() -> {
+                    if (active != session || session.url != null) return;
+                    stop();
+                    Toast.makeText(activity, "Cloudflare did not connect. Check your network and try again.", Toast.LENGTH_LONG).show();
+                }, 45000);
             }).show();
     }
 
@@ -57,6 +66,8 @@ public final class WebsiteShare {
         Session session = active;
         active = null;
         if (session != null) session.close();
+        if (sharingDialog != null) sharingDialog.dismiss();
+        sharingDialog = null;
     }
 
     private void run(Session session, String html) {
@@ -75,10 +86,14 @@ public final class WebsiteShare {
             Pattern link = Pattern.compile("https://[a-z0-9-]+\\.trycloudflare\\.com\\b");
             try (BufferedReader log = new BufferedReader(new InputStreamReader(session.tunnel.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
+                String generatedUrl = null;
+                boolean registered = false;
                 while ((line = log.readLine()) != null) {
                     Matcher match = link.matcher(line);
-                    if (!match.find()) continue;
-                    String url = match.group();
+                    if (match.find()) generatedUrl = match.group();
+                    if (line.contains("Registered tunnel connection")) registered = true;
+                    if (generatedUrl == null || !registered) continue;
+                    String url = generatedUrl;
                     activity.runOnUiThread(() -> {
                         if (active == session && session.url == null) {
                             session.url = url;
@@ -93,7 +108,7 @@ public final class WebsiteShare {
             String detail = failure;
             activity.runOnUiThread(() -> {
                 if (active == session) {
-                    active = null;
+                    stop();
                     Toast.makeText(activity, detail, Toast.LENGTH_LONG).show();
                 }
             });

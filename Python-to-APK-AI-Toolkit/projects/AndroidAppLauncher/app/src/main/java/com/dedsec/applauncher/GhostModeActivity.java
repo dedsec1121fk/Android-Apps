@@ -83,7 +83,6 @@ public final class GhostModeActivity extends Activity {
         phase=0;
         quickSettingsOffered=false;
         if(!GhostAssistService.isConnected()){
-            waitingForAccessibility=true;
             new AlertDialog.Builder(this)
                 .setTitle(R.string.ghost_accessibility_label)
                 .setMessage(t(
@@ -104,6 +103,7 @@ public final class GhostModeActivity extends Activity {
                     +"άλλες εφαρμογές. Δεν γίνεται παράκαμψη των ελέγχων Android."))
                 .setPositiveButton(t("Open Launcher app info",
                     "Πληροφορίες Launcher"),(dialog,which)->{
+                    waitingForAccessibility=true;
                     try{
                         Intent info=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                             android.net.Uri.parse("package:"+getPackageName()));
@@ -115,6 +115,7 @@ public final class GhostModeActivity extends Activity {
                 })
                 .setNeutralButton(t("Open Accessibility",
                     "Άνοιγμα Προσβασιμότητας"),(dialog,which)->{
+                    waitingForAccessibility=true;
                     try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
                     catch(Exception error){
                         Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();

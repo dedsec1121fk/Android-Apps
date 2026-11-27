@@ -6,7 +6,7 @@ let vm=null,ready=false,running=false,busy=false,pausedByActivity=false,buffer="
 if(/^[a-f0-9]{64}$/.test(custom))for(const option of $("distro").options)if(option.value.startsWith("custom"))option.disabled=false;
 if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="192 ή 256 MiB RAM γραφικών · Η συνολική χρήση εξαρτάται από τη συσκευή · Offline · Αποθήκευσε πριν το κλείσιμο. Χωρίς δίκτυο guest.";}
 const ramProfiles=new Set([128,192,256]);
-if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Πειραματικό","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
+if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Γραφικά (λιγότερη RAM)","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
 function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=graphical&&o.value==="128";if(graphical)$("ram").value="192";}
 $("distro").addEventListener("change",selectProfile);selectProfile();
 function status(message){$("status").textContent=message;}
@@ -31,7 +31,7 @@ async function start(saved){
   const snapshot=saved?await getState():null;
   if(saved&&!snapshot){status(t("No saved session for this profile","Δεν υπάρχει αποθήκευση για αυτό το προφίλ"));busy=false;controls();return;}
   const ram=Number($("ram").value);if(!ramProfiles.has(ram)||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
-  const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:activeDistro==="buildroot"?2*1024*1024:4*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
+  const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram===192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
   if(activeDistro==="buildroot"){options.bzimage={url:"buildroot.bin",async:false};options.filesystem={};options.cmdline="tsc=reliable random.trust_cpu=on";$("terminal").hidden=false;}
   else if(activeDistro==="tinycore"){options.cdrom={url:"tinycore.iso",async:false};options.boot_order=0x123;$("terminal").hidden=true;}
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}
