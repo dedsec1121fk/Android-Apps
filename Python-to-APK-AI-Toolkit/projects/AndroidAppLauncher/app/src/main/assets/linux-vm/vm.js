@@ -20,7 +20,7 @@ $("expand").onclick=()=>{const next=!document.body.classList.contains("expanded"
 $("keyboard").onclick=()=>{const form=$("input-form"),show=!form.classList.contains("keyboard-open");form.classList.toggle("keyboard-open",show);document.querySelector(".keys").classList.toggle("keyboard-open",show);if(show&&!$("command").disabled)$("command").focus();else $("command").blur();requestAnimationFrame(fitScreen);};
 
 function flush(){flushScheduled=false;const term=$("terminal");term.textContent=(term.textContent+buffer).slice(-60000);buffer="";term.scrollTop=term.scrollHeight;}
-function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(!flushScheduled){flushScheduled=true;setTimeout(flush,60);}}
+function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(buffer.length>60000)buffer=buffer.slice(-30000);if(!flushScheduled){flushScheduled=true;setTimeout(flush,60);}}
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("dedsec-linux-vm-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("sessions");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function getState(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(sessionKey);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();});}
 async function putState(state){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,sessionKey);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
@@ -28,7 +28,7 @@ function controls(){for(const id of ["save","pause","command","send","enter","ba
 async function start(saved){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
-  const snapshot=saved?await getState():null;
+  let snapshot=saved?await getState():null;
   if(saved&&!snapshot){status(t("No saved session for this profile","Δεν υπάρχει αποθήκευση για αυτό το προφίλ"));busy=false;controls();return;}
   const ram=Number($("ram").value);if(!ramProfiles.has(ram)||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
   const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram===192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
@@ -37,7 +37,7 @@ async function start(saved){
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}
   vm=new V86(options);busy=false;controls();vm.add_listener("serial0-output-byte",output);
   vm.add_listener("screen-set-size",size=>{screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);screenHeight=size[2]?size[1]:Math.max(200,size[1]*16);setTimeout(fitScreen,100);});
-  vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot)await vm.restore_state(snapshot);if(token!==generation)return;ready=true;if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));}controls();fitScreen();}catch(e){status(String(e));}});
+  vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot){try{await vm.restore_state(snapshot);}finally{snapshot=null;}}if(token!==generation)return;ready=true;if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));}controls();fitScreen();}catch(e){status(String(e));}});
   vm.add_listener("download-error",e=>status(t("Boot asset error","Σφάλμα εικόνας")+": "+String(e)));
  }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}busy=false;controls();}
 }
@@ -59,7 +59,7 @@ for(const button of document.querySelectorAll("[data-key]"))button.onclick=()=>{
 $("enter").onclick=()=>key([28,156],"\n");$("backspace").onclick=()=>key([14,142],"\x7f");
 $("toggle-terminal").onclick=()=>{$("terminal").hidden=!$("terminal").hidden;};
 $("fit").onclick=fitScreen;
-$("stop").onclick=async()=>{if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(_){}vm=null;busy=false;$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));status(t("Ready to boot","Έτοιμο"));controls();};
+$("stop").onclick=async()=>{if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(_){}vm=null;busy=false;buffer="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));status(t("Ready to boot","Έτοιμο"));controls();};
 $("clear").onclick=async()=>{if(vm||busy||!confirm(t("Delete the saved session?","Διαγραφή αποθηκευμένης συνεδρίας;")))return;try{const d=await db(),tx=d.transaction("sessions","readwrite");tx.objectStore("sessions").delete(keyForSelection());tx.oncomplete=()=>{d.close();status(t("Saved session deleted","Η αποθήκευση διαγράφηκε"));};}catch(e){status(String(e));}};
 window.dedsecPause=async()=>{activityHidden=true;if(ready&&running&&!busy){pausedByActivity=true;await vm.stop();running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}};
 window.dedsecResume=async()=>{activityHidden=false;if(ready&&pausedByActivity&&!busy){pausedByActivity=false;await vm.run();running=true;status(t("Linux running","Linux ενεργό"));}};
