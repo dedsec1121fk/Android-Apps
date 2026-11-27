@@ -44,21 +44,21 @@ public final class GhostModeActivity extends Activity {
         scroll.setFillViewport(true);
         layout=new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dp(20),dp(20),dp(20),dp(24));
+        layout.setPadding(dp(14),dp(12),dp(14),dp(20));
         layout.setBackgroundColor(0xFF0A0911);
         scroll.addView(layout);
         label("GHOST-MODE",28);
-        label(t("Apply supported privacy policies in one tap. Ghost OFF restores only policies changed by Ghost Mode. Airplane mode and unavailable system controls require your confirmation. Blocking sensors or connectivity may affect calls, safety apps and FK.",
-                "Εφάρμοσε τις υποστηριζόμενες πολιτικές απορρήτου με ένα πάτημα. Το OFF επαναφέρει μόνο τις αλλαγές του Ghost Mode. Η λειτουργία πτήσης και οι μη διαθέσιμοι έλεγχοι απαιτούν επιβεβαίωση. Οι αλλαγές ενδέχεται να επηρεάσουν κλήσεις, εφαρμογές ασφαλείας και το FK."),15);
-        status=label("",15);
+        label(t("Choose protections, then tap ON. Android may restrict some controls. OFF restores saved changes.","Επίλεξε προστασίες και πάτησε ON. Το Android περιορίζει ορισμένους ελέγχους. Το OFF επαναφέρει τις αποθηκευμένες αλλαγές."),14);
+        onButton=button(t("Ghost ON","Ghost ΕΝΕΡΓΟ"),()->apply(true));
+        offButton=button(t("Ghost OFF — restore","Ghost OFF — επαναφορά"),()->apply(false));
+        status=label("",13);
         label(t("Choose protections for Ghost ON","Επίλεξε προστασίες για το Ghost ON"),17);
         choice("camera",t("Block camera","Αποκλεισμός κάμερας"));
         choice("mic",t("Block microphone","Αποκλεισμός μικροφώνου"));
         choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
         choice("wifi",t("Disable Wi-Fi","Απενεργοποίηση Wi-Fi"));
         choice("bluetooth",t("Disable Bluetooth","Απενεργοποίηση Bluetooth"));
-        onButton=button(t("Ghost ON","Ghost ΕΝΕΡΓΟ"),()->apply(true));
-        offButton=button(t("Ghost OFF — restore","Ghost OFF — επαναφορά"),()->apply(false));
+
         button(t("Device administrator settings","Ρυθμίσεις διαχειριστή συσκευής"),this::requestAdmin);
         label(t("System controls — use where automatic policy is unavailable","Έλεγχοι συστήματος — όπου δεν διατίθεται αυτόματη πολιτική"),16);
         button(t("Airplane mode","Λειτουργία πτήσης"),()->open(Settings.ACTION_AIRPLANE_MODE_SETTINGS));
@@ -85,7 +85,7 @@ public final class GhostModeActivity extends Activity {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView label(String text,int size){
         TextView view=new TextView(this);view.setText(text);view.setTextSize(size);
-        view.setTextColor(0xFFE4D9F5);view.setPadding(0,dp(8),0,dp(8));
+        view.setTextColor(0xFFE4D9F5);view.setPadding(0,dp(5),0,dp(5));
         layout.addView(view,new LinearLayout.LayoutParams(-1,-2));return view;
     }
     private Button button(String text,Runnable action){
@@ -280,7 +280,7 @@ public final class GhostModeActivity extends Activity {
         }catch(RuntimeException ex){return t("Camera: policy failed; check settings","Κάμερα: αποτυχία πολιτικής· έλεγξε ρυθμίσεις");}
     }
     private String applyMic(boolean on){
-        if(!owner())return t("Microphone: system control required","Μικρόφωνο: απαιτείται ρύθμιση συστήματος");
+        if(!owner())return applyAudioMute(on);
         if(!on&&!saved.contains("mic"))return t("Microphone: unchanged","Μικρόφωνο: χωρίς αλλαγή");
         try{
             String restriction=UserManager.DISALLOW_UNMUTE_MICROPHONE;
@@ -292,6 +292,23 @@ public final class GhostModeActivity extends Activity {
             if(!on)clear("mic");
             return t("Microphone policy applied","Εφαρμόστηκε πολιτική μικροφώνου");
         }catch(RuntimeException ex){return t("Microphone: policy failed; check settings","Μικρόφωνο: αποτυχία πολιτικής· έλεγξε ρυθμίσεις");}
+    }
+    /** AudioManager is the same public mute API observed in the reference APK.
+     * It is not the Android 12+ microphone privacy switch and may be overridden by Android. */
+    private String applyAudioMute(boolean on){
+        if(!on&&!saved.contains("audio_mute"))return t("Microphone mute: unchanged","Σίγαση μικροφώνου: χωρίς αλλαγή");
+        try{
+            android.media.AudioManager audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
+            if(audio==null)throw new IllegalStateException();
+            if(on)snapshot("audio_mute",audio.isMicrophoneMute());
+            boolean desired=on||saved.getBoolean("audio_mute",false);
+            audio.setMicrophoneMute(desired);
+            if(audio.isMicrophoneMute()!=desired)
+                return t("Microphone mute not verified; use system privacy","Μη επαληθευμένη σίγαση· χρησιμοποίησε το απόρρητο συστήματος");
+            if(!on)clear("audio_mute");
+            return desired?t("AudioManager microphone mute ON (not a sensor block)","Σίγαση μικροφώνου ON (όχι αποκλεισμός αισθητήρα)"):
+                t("AudioManager microphone mute OFF","Σίγαση μικροφώνου OFF");
+        }catch(RuntimeException ex){return t("Microphone: system control required","Μικρόφωνο: απαιτείται ρύθμιση συστήματος");}
     }
     private String applyLocation(boolean on){
         if(!owner()||Build.VERSION.SDK_INT<30)return t("Location: system control required","Τοποθεσία: απαιτείται ρύθμιση συστήματος");
@@ -383,6 +400,10 @@ public final class GhostModeActivity extends Activity {
         String camera=t("not verified","μη επαληθευμένη");
         try{if(policy!=null)camera=policy.getCameraDisabled(null)?t("blocked by admin","αποκλεισμένη από διαχειριστή"):t("no admin block","χωρίς αποκλεισμό διαχειριστή");}catch(RuntimeException ignored){}
         String mic=t("check system privacy","έλεγξε το απόρρητο συστήματος");
+        try{
+            android.media.AudioManager audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
+            if(audio!=null&&audio.isMicrophoneMute())mic=t("audio mute ON; sensor state separate","σίγαση ON· ξεχωριστή κατάσταση αισθητήρα");
+        }catch(RuntimeException ignored){}
         try{if(owner()&&policy.getUserRestrictions(admin).getBoolean(UserManager.DISALLOW_UNMUTE_MICROPHONE))mic=t("mute policy active","ενεργή πολιτική σίγασης");}catch(RuntimeException ignored){}
         status.setText(t("Device management: ","Διαχείριση συσκευής: ")+(owner()?"Device Owner":active()?t("Device Admin","Διαχειριστής"):t("not enabled","ανενεργή"))
             +"\n"+t("Airplane mode: ","Λειτουργία πτήσης: ")+(airplane?"ON":"OFF")
