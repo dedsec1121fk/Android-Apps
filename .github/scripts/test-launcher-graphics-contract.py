@@ -97,7 +97,7 @@ assert 'return entry.pkg.startsWith("embedded:");' in home
 assert 'text("DedSec Project"' in home
 assert 'LinuxVirtualMachineActivity.class' in home
 mascot=read("ButterflyWidget.java")
-assert 'canvas.scale(flap,1)' in mascot and 'canvas.scale(-flap,1)' in mascot
-assert 'logo.draw' not in mascot
+assert 'R.drawable.dedsec_butterfly' in mascot and 'butterfly.draw(canvas)' in mascot
+assert (ANDROID/'res/drawable-nodpi/dedsec_butterfly.png').is_file()
 vm=(ANDROID/"assets/linux-vm/vm.js").read_text()
 assert 'screen_set_scale' in vm and 'setVmExpanded' in vm and 'keyboard_send_text' in vm

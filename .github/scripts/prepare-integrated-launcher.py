@@ -98,7 +98,7 @@ def stage_resource_values(src:Path,prefix:str)->dict[str,set[str]]:
 
 def stage_original_icon(src:Path,prefix:str)->bool:
     """Preserve the standalone application's authored launcher icon when present."""
-    for folder in ("drawable","mipmap-anydpi-v26","mipmap-xxxhdpi","mipmap-xxhdpi",
+    for folder in ("drawable-nodpi","drawable","drawable-xxxhdpi","drawable-xxhdpi","drawable-xhdpi","drawable-hdpi","drawable-mdpi","mipmap-anydpi-v26","mipmap-xxxhdpi","mipmap-xxhdpi",
                    "mipmap-xhdpi","mipmap-hdpi","mipmap-mdpi"):
         base=src/folder
         if not base.is_dir():continue
@@ -255,9 +255,9 @@ def stage_all()->None:
                 lambda m:'getSharedPreferences("embedded_'+prefix+'_'+m.group(1)+'",',
                 content)
             # The authored splash icon should not resolve to the host icon.
-            if name in ("Connections","DedSecsServer","DevicesFinder","DigitalFootprintFinder","SimpleWebsitesCreator"):
-                if any((RES/"drawable").glob("original_"+prefix+"_icon.*")):
-                    content=content.replace("R.drawable.ic_launcher","R.drawable.original_"+prefix+"_icon")
+            if name=="ButSystem" or any((RES/"drawable").glob("original_"+prefix+"_icon.*")):
+                content=re.sub(r'(?<![\w.])R\.(?:drawable|mipmap)\.ic_launcher\b',
+                               "R.drawable.original_"+prefix+"_icon",content)
             # Unique resource IDs per formerly standalone package.
             for kind,names in mapping.items():
                 if kind not in ("string","string-array"):continue

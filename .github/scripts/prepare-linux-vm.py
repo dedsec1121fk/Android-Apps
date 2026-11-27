@@ -19,11 +19,11 @@ if(!finished&&sent&&/(?:^|\n)Linux\r?\n/.test(seen)){finished=true;clearTimeout(
 GRAPHICAL=r"""import { V86 } from './libv86.mjs';
 import path from 'node:path';
 const base=process.cwd();
-const vm=new V86({wasm_path:path.join(base,'v86.wasm'),memory_size:256*1024*1024,vga_memory_size:8*1024*1024,bios:{url:path.join(base,'seabios.bin')},vga_bios:{url:path.join(base,'vgabios.bin')},cdrom:{url:path.join(base,'tinycore.iso'),async:false},boot_order:0x123,autostart:true,disable_speaker:true});
+const vm=new V86({wasm_path:path.join(base,'v86.wasm'),memory_size:192*1024*1024,vga_memory_size:4*1024*1024,bios:{url:path.join(base,'seabios.bin')},vga_bios:{url:path.join(base,'vgabios.bin')},cdrom:{url:path.join(base,'tinycore.iso'),async:false},boot_order:0x123,autostart:true,disable_speaker:true});
 let timer,dimensions;
 const timeout=setTimeout(()=>{console.error('Graphical boot did not reach expected video mode',dimensions);try{console.error('Guest text:',vm.screen_adapter.get_text_screen().join('\n'));}catch(_){}process.exit(1);},180000);
 vm.add_listener('screen-set-size',size=>{dimensions=size;clearTimeout(timer);
-if(size[0]>=640&&size[1]>=480&&size[2]>=8)timer=setTimeout(()=>{clearTimeout(timeout);console.log('[PASS] Tiny Core Lite (256 MiB, optical boot) reached sustained graphical video mode',size);vm.destroy().then(()=>process.exit(0));},7000);});
+if(size[0]>=640&&size[1]>=480&&size[2]>=8)timer=setTimeout(()=>{clearTimeout(timeout);console.log('[PASS] Tiny Core Lite (192 MiB, optical boot) reached sustained graphical video mode',size);vm.destroy().then(()=>process.exit(0));},7000);});
 """
 def fetch(url,path):
     with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"DedSec-Linux-VM/1.0"}),timeout=30) as response:
