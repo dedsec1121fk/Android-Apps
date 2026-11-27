@@ -1,0 +1,2 @@
+DedSec Launcher 3.3.36 ARM64 TEST
+Source includes expanded Ghost Mode and Connections session link changes. Publish only after signed build checks.
