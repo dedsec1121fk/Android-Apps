@@ -4,11 +4,13 @@ const params=new URLSearchParams(location.search),greek=params.get("lang")==="el
 const t=(en,el)=>greek?el:en;
 let vm=null,ready=false,running=false,busy=false,pausedByActivity=false,buffer="",flushScheduled=false,sessionKey="",generation=0,activeDistro="tinycore",screenWidth=640,activityHidden=false;
 if(/^[a-f0-9]{64}$/.test(custom))for(const option of $("distro").options)if(option.value.startsWith("custom"))option.disabled=false;
-if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="128 MiB RAM guest Lite · Στόχος συνολικής χρήσης 1,2 GB (όχι εγγυημένο όριο) · Offline · Αποθήκευσε πριν το κλείσιμο. Χωρίς δίκτυο guest.";}
+if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="256 MiB RAM guest γραφικών · Στόχος συνολικής χρήσης 1,2 GB (όχι εγγυημένο όριο) · Offline · Αποθήκευσε πριν το κλείσιμο. Χωρίς δίκτυο guest.";}
 const ramProfiles=new Set([128,192,256]);
-if(greek){const labels=["128 MiB · Ελαφρύ","192 MiB · Ισορροπημένο","256 MiB · Συμβατότητα"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
+if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Πειραματικό","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
+function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=graphical&&o.value!=="256";if(graphical)$("ram").value="256";}
+$("distro").addEventListener("change",selectProfile);selectProfile();
 function status(message){$("status").textContent=message;}
-function keyForSelection(){const p=$("distro").value;return "v2:"+p+":"+$("ram").value+(p.startsWith("custom")?":"+custom:"");}
+function keyForSelection(){const p=$("distro").value;return (p==="tinycore"?"v3:":"v2:")+p+":"+$("ram").value+(p.startsWith("custom")?":"+custom:"");}
 function fitScreen(){if(vm){const w=Math.max(1,$("display").clientWidth-2),scale=Math.min(1,w/screenWidth);try{vm.screen_set_scale(scale,scale);}catch(_){}}}
 window.addEventListener("resize",fitScreen);
 function flush(){flushScheduled=false;const term=$("terminal");term.textContent=(term.textContent+buffer).slice(-60000);buffer="";term.scrollTop=term.scrollHeight;}
@@ -22,10 +24,10 @@ async function start(saved){
  try{
   const snapshot=saved?await getState():null;
   if(saved&&!snapshot){status(t("No saved session for this profile","Δεν υπάρχει αποθήκευση για αυτό το προφίλ"));busy=false;controls();return;}
-  const ram=Number($("ram").value);if(!ramProfiles.has(ram))throw new Error("Unsupported guest RAM profile");
-  const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:4*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
+  const ram=Number($("ram").value);if(!ramProfiles.has(ram)||activeDistro==="tinycore"&&ram!==256)throw new Error("Unsupported guest RAM profile");
+  const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:activeDistro==="buildroot"?2*1024*1024:8*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
   if(activeDistro==="buildroot"){options.bzimage={url:"buildroot.bin",async:false};options.filesystem={};options.cmdline="tsc=reliable random.trust_cpu=on";$("terminal").hidden=false;}
-  else if(activeDistro==="tinycore"){options.hda={url:"tinycore.iso",async:false};$("terminal").hidden=true;}
+  else if(activeDistro==="tinycore"){options.cdrom={url:"tinycore.iso",async:false};options.boot_order=0x123;$("terminal").hidden=true;}
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}
   vm=new V86(options);busy=false;controls();vm.add_listener("serial0-output-byte",output);
   vm.add_listener("screen-set-size",size=>{screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);setTimeout(fitScreen,100);});
