@@ -157,6 +157,9 @@ def main():
     for contract in ('choice("wifi"', 'choice("bluetooth"', 'setWifiEnabled(enabled)', 'verifyRadio(', 'chooseApp()', 'BLUETOOTH_CONNECT'):
         if contract not in ghost:
             issues.append("Ghost Mode: missing extended privacy control "+contract)
+    for contract in ('chooseProtectedApps()', 'choosePermissionTypes()', 'PERMISSION_GRANT_STATE_DENIED', 'PERMISSION_GRANT_STATE_DEFAULT', 'PROTECTION_DANGEROUS', 'FLAG_UPDATED_SYSTEM_APP'):
+        if contract not in ghost:
+            issues.append("Ghost Mode: missing managed app permission contract "+contract)
     if 'GhostAdminReceiver' not in manifest or 'BIND_DEVICE_ADMIN' not in manifest:
         issues.append("Ghost Mode: device administrator declaration missing")
     if not dead.is_file() or "DMS_DEVICE_APPROVAL_VISIBLE_V2" not in dead.read_text(encoding="utf-8"):
