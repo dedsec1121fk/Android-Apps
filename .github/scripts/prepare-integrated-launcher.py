@@ -212,6 +212,8 @@ def stage_all()->None:
                 str(REPO/".github/scripts/polish-standalone-android.py"),
                 str(project),name
             ],check=True)
+        if name=="DeadMansSwitch":
+            subprocess.run([sys.executable,str(REPO/".github/scripts/repair-dead-switch-login.py"),str(project)],check=True)
         src=project/"app/src/main"
         if not (src/"java").is_dir():
             raise FileNotFoundError("No real Java source for "+name)

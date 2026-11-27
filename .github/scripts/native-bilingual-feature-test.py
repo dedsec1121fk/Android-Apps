@@ -881,7 +881,7 @@ def main():
                 elif t=="Connections":
                     local_server([5000],timeout=26)
                     tap("Open menu")
-                    for label in ("Local workspace","Reload workspace"):
+                    for label in ("Local workspace","Reload workspace","Cloudflared (managed tunnel)"):
                         assert_visible(label,timeout=12)
                     key("KEYCODE_BACK")
                 elif t=="DedSec Server":

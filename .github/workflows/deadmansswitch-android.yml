@@ -77,6 +77,9 @@ jobs:
           java_path.write_text(java, encoding="utf-8")
           PY
 
+      - name: Repair device-code approval interaction
+        run: python3 .github/scripts/repair-dead-switch-login.py "$PROJECT_DIR"
+
       - name: Validate Android v1.0.1 source
         shell: bash
         run: |

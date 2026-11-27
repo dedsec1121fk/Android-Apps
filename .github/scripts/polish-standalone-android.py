@@ -867,3 +867,85 @@ def start_server(*args, **kwargs):
     else:
         java = java.replace("try{ui(j);}", "try{if(!isFinishing()&&!isDestroyed())ui(j);}")
     activity.write_text(java, encoding="utf-8")
+
+
+# Named Cloudflare connector: explicit user setup, never an anonymous public
+# quick tunnel. The token remains in the process environment, never in logs or
+# preferences. The operator must configure Cloudflare Access before connecting.
+if app == "Connections":
+    activity = project / "app/src/main/java/com/dedsec/connections/MainActivity.java"
+    java = activity.read_text(encoding="utf-8")
+    if "showManagedTunnel" not in java:
+        menu = 'pm.getMenu().add(0,4,3,"Reload workspace");'
+        action = 'case 4:if(web!=null)web.reload();return true;'
+        if menu not in java or action not in java:
+            raise SystemExit("Connections menu anchor missing")
+        java = java.replace(menu, menu+'pm.getMenu().add(0,6,5,"Cloudflared (managed tunnel)");', 1)
+        java = java.replace(action, action+'case 6:showManagedTunnel();return true;', 1)
+        methods = '''
+    private Process managedTunnel;
+    private boolean tunnelStarting;
+    private boolean tunnelConnected;
+    private boolean tunnelClosed;
+    private void showManagedTunnel(){
+        if(managedTunnel!=null||tunnelStarting){
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Cloudflared")
+                .setMessage(tunnelConnected?"Connected to configured tunnel.":"Connecting to configured tunnel.")
+                .setNegativeButton("Close",null).setPositiveButton("Stop tunnel",(d,w)->stopManagedTunnel()).show();
+            return;
+        }
+        java.io.File bin=new java.io.File(getApplicationInfo().nativeLibraryDir,"libcloudflared.so");
+        if(!bin.isFile()||!bin.canExecute()){
+            android.widget.Toast.makeText(this,"Cloudflared is unavailable for this device architecture.",android.widget.Toast.LENGTH_LONG).show();return;
+        }
+        android.widget.EditText token=new android.widget.EditText(this);
+        token.setSingleLine(true);token.setInputType(129);token.setHint("Managed tunnel token");
+        new android.app.AlertDialog.Builder(this).setTitle("Cloudflared")
+            .setMessage("Configure an access-protected Cloudflare tunnel to this Connections workspace first. Use only a tunnel you own. Do not publish private chat or database services anonymously. The token is not saved. Closing this activity stops the tunnel.")
+            .setView(token).setNegativeButton("Cancel",null).setPositiveButton("Connect",(d,w)->{
+                String value=token.getText().toString().trim();token.setText("");
+                if(value.isEmpty()){android.widget.Toast.makeText(this,"A tunnel token is required.",0).show();return;}
+                startManagedTunnel(bin,value);
+            }).show();
+    }
+    private void startManagedTunnel(java.io.File bin,String token){
+        if(tunnelStarting||managedTunnel!=null||tunnelClosed)return;
+        tunnelStarting=true;tunnelConnected=false;
+        new Thread(()->{
+            Process child=null;
+            try{
+                ProcessBuilder pb=new ProcessBuilder(bin.getAbsolutePath(),"tunnel","--no-autoupdate","run");
+                pb.environment().put("TUNNEL_TOKEN",token);pb.redirectErrorStream(true);
+                child=pb.start();
+                final Process launched=child;
+                runOnUiThread(()->{
+                    if(tunnelClosed||!tunnelStarting){launched.destroy();return;}
+                    managedTunnel=launched;
+                });
+                try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(child.getInputStream()))){
+                    String line;while((line=reader.readLine())!=null){
+                        if(line.contains("Registered tunnel connection")){
+                            runOnUiThread(()->{if(managedTunnel==launched&&!tunnelClosed&&!tunnelConnected){tunnelConnected=true;android.widget.Toast.makeText(this,"Cloudflared connected",0).show();}});
+                        }
+                    }
+                }
+                child.waitFor();
+            }catch(Exception ignored){}
+            finally{
+                final Process ended=child;
+                runOnUiThread(()->{if(managedTunnel==ended||managedTunnel==null){managedTunnel=null;tunnelStarting=false;tunnelConnected=false;if(!tunnelClosed)android.widget.Toast.makeText(this,"Cloudflared stopped. Check your tunnel configuration and connection.",1).show();}});
+            }
+        },"ConnectionsManagedTunnel").start();
+    }
+    private void stopManagedTunnel(){
+        tunnelStarting=false;tunnelConnected=false;
+        Process p=managedTunnel;managedTunnel=null;if(p!=null)p.destroy();
+    }
+    @Override protected void onDestroy(){tunnelClosed=true;stopManagedTunnel();super.onDestroy();}
+'''
+        if "void onDestroy(" in java:
+            raise SystemExit("Connections lifecycle anchor changed")
+        pos = java.rfind("}")
+        java = java[:pos] + methods + java[pos:]
+        activity.write_text(java, encoding="utf-8")

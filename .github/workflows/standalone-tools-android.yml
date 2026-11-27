@@ -152,6 +152,10 @@ jobs:
               ;;
           esac
 
+      - name: Package Connections native tunnel dependency
+        if: matrix.app == 'Connections'
+        run: python3 .github/scripts/prepare-connections-cloudflared.py "Python-to-APK-AI-Toolkit/projects/Connections"
+
       - name: Build release APK
         shell: bash
         run: |
