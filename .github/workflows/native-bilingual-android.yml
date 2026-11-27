@@ -21,6 +21,7 @@ on:
         options:
           - all
           - arm64-v8a
+          - arm64-and-emulator
       publish_test:
         description: Publish a private signed TEST prerelease after validation
         type: boolean
@@ -126,7 +127,9 @@ jobs:
             python3 -m compileall -q "$launcher/app/generated-embedded/python"
             python3 -m py_compile "$launcher/app/src/main/python/offline_survival_android.py"
             abi_args=()
+            verify_abi="$LAUNCHER_ABI"
             if [[ "$LAUNCHER_ABI" == "arm64-v8a" ]]; then abi_args=(-PdedsecAbis=arm64-v8a); fi
+            if [[ "$LAUNCHER_ABI" == "arm64-and-emulator" ]]; then abi_args=(-PdedsecAbis=x86_64); verify_abi=x86_64; fi
             gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecPreservationPrepared=true "${abi_args[@]}" :app:assembleDebug
             app_apk="$launcher/app/build/outputs/apk/debug/app-debug.apk"
             test -s "$app_apk"
@@ -134,7 +137,7 @@ jobs:
             python3 .github/scripts/verify-original-launcher-icon.py "$app_apk"
             python3 .github/scripts/verify-linux-vm-apk.py "$app_apk"
             python3 .github/scripts/verify-preservation-apk.py "$app_apk" "$launcher/app/src/main/assets/save_dedsec_project.zip"
-            python3 .github/scripts/verify-butsystem-native-abis.py APPS/ButSystem/ButSystem.apk "$app_apk" "$LAUNCHER_ABI"
+            python3 .github/scripts/verify-butsystem-native-abis.py APPS/ButSystem/ButSystem.apk "$app_apk" "$verify_abi"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'android.intent.category.HOME'
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'GhostAssistService'
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
@@ -148,8 +151,10 @@ jobs:
             # All integrated tools, including FK and Transfer; rebuild each phone ABI.
             # Chaquopy packages native Python under assets, so Gradle APK split
             # outputs do not reduce size enough: rebuild with ABI filters.
-            if [[ "$LAUNCHER_ABI" == "all" ]]; then
-            for abi in arm64-v8a armeabi-v7a; do
+            if [[ "$LAUNCHER_ABI" == "all" || "$LAUNCHER_ABI" == "arm64-and-emulator" ]]; then
+            variants=(arm64-v8a)
+            if [[ "$LAUNCHER_ABI" == "all" ]]; then variants+=(armeabi-v7a); fi
+            for abi in "${variants[@]}"; do
               gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecPreservationPrepared=true -PdedsecAbis="$abi" :app:assembleDebug
               test -s "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"

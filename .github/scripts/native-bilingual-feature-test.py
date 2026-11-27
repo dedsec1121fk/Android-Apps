@@ -240,12 +240,17 @@ def launch(package: str):
     time.sleep(1.3)
     if package == APP_LAUNCHER:
         root, _ = device_snapshot()
+        if pick(root,"English",exact=True) is not None and pick(root,"Ελληνικά",exact=True) is not None:
+            tap("English",exact=True)
+            time.sleep(1)
+            root,_=device_snapshot()
         if pick(root,"DedSec permissions & setup") is not None:
             # New installation opens the optional permissions dashboard directly.
             # Do not grant sensitive access in a general launcher smoke test.
             print("[EVIDENCE] First-run permission dashboard appeared",flush=True)
-            key("KEYCODE_BACK")
-            time.sleep(.3)
+            find_with_scroll("Done / return to Launcher",max_swipes=30)
+            tap("Done / return to Launcher",exact=True)
+            time.sleep(.5)
         elif pick(root,"Set up DedSec Launcher permissions") is not None:
             later=pick(root,"Not now")
             if later is None:
