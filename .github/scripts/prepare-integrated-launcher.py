@@ -242,6 +242,63 @@ def stage_english_core(name:str,prefix:str)->None:
     (PYTHON/(module+"_en.py")).write_text(source,encoding="utf-8")
     print("[LOCALE] Verified official English source:",original,blob,flush=True)
 
+NATIVE_LABELS={
+    "Copy key": "Αντιγραφή κλειδιού",
+    "Copy LAN link": "Αντιγραφή συνδέσμου LAN",
+    "One-time key: ": "Κλειδί μίας χρήσης: ",
+    "Local workspace": "Τοπικός χώρος εργασίας",
+    "Copy one-time key": "Αντιγραφή κλειδιού μίας χρήσης",
+    "Reload workspace": "Ανανέωση χώρου εργασίας",
+    "Cloudflared (managed tunnel)": "Cloudflared (διαχειριζόμενη σήραγγα)",
+    "Generate Cloudflare link": "Δημιουργία συνδέσμου Cloudflare",
+    "Opening local workspace…": "Άνοιγμα τοπικού χώρου εργασίας…",
+    "Local workspace ready": "Ο τοπικός χώρος εργασίας είναι έτοιμος",
+    "Trusted LAN only — the LAN link uses HTTP. Keep the one-time key private and do not expose this port to the internet.": "Μόνο έμπιστο LAN — ο σύνδεσμος χρησιμοποιεί HTTP. Κράτησε το κλειδί ιδιωτικό και μην εκθέτεις τη θύρα στο διαδίκτυο.",
+    "Starting local file server…": "Εκκίνηση τοπικού διακομιστή αρχείων…",
+    "Copy admin login": "Αντιγραφή στοιχείων διαχειριστή",
+    "Opening local file workspace…": "Άνοιγμα τοπικού χώρου αρχείων…",
+    "Local file workspace ready": "Ο τοπικός χώρος αρχείων είναι έτοιμος",
+    "Trusted LAN only — this file server uses HTTP. Do not expose the LAN link or port to the public internet.": "Μόνο έμπιστο LAN — ο διακομιστής χρησιμοποιεί HTTP. Μην εκθέτεις τον τοπικό σύνδεσμο ή τη θύρα στο διαδίκτυο.",
+    "Cloudflare: local only — protected profile and strong administrator credential required": "Cloudflare: μόνο τοπικά — απαιτείται προστατευμένο προφίλ και ισχυρός κωδικός διαχειριστή",
+    "Preparing local-network scanner…": "Προετοιμασία σάρωσης τοπικού δικτύου…",
+    "Scan network": "Σάρωση δικτύου",
+    "Stop": "Διακοπή",
+    "Save CSV": "Αποθήκευση CSV",
+    "Local IP: ": "Τοπική IP: ",
+    "Ready.": "Έτοιμο.",
+    "Ready": "Έτοιμο",
+    "Scan stopped.": "Η σάρωση διακόπηκε.",
+    "Connect to a private Wi-Fi/hotspot first": "Συνδέσου πρώτα σε ιδιωτικό Wi-Fi ή hotspot",
+    "CSV saved": "Το CSV αποθηκεύτηκε",
+    "Preparing public-source research workspace…": "Προετοιμασία έρευνας δημόσιων πηγών…",
+    "Public-source OSINT only. Verify important findings independently.": "Μόνο έρευνα δημόσιων πηγών. Επαλήθευσε ανεξάρτητα τα σημαντικά ευρήματα.",
+    "Investigate": "Έρευνα",
+    "Export HTML": "Εξαγωγή HTML",
+    "Enter a target": "Εισαγωγή στόχου",
+    "Researching public sources…": "Έρευνα δημόσιων πηγών…",
+    "Report exported": "Η αναφορά εξήχθη",
+    "Opening visual editor…": "Άνοιγμα οπτικού επεξεργαστή…",
+    "Project saved in app": "Το έργο αποθηκεύτηκε στην εφαρμογή",
+    "HTML exported": "Το HTML εξήχθη",
+    "Saved projects": "Αποθηκευμένα έργα",
+    "New project": "Νέο έργο",
+    "Open menu": "Άνοιγμα μενού",
+    "Cancel": "Ακύρωση",
+    "Start": "Έναρξη",
+    "Close": "Κλείσιμο",
+    "Copy": "Αντιγραφή",
+    "Loading…": "Φόρτωση…"
+}
+def localize_native(content:str)->str:
+    # Translate UI call arguments only; leave protocol values and IDs unchanged.
+    for en,el in NATIVE_LABELS.items():
+        raw=json.dumps(en,ensure_ascii=False)
+        replacement='hostText('+raw+','+json.dumps(el,ensure_ascii=False)+')'
+        pattern=r'((?:\b(?:tv|tx|t|b|button|setText|setHint|setTitle|setMessage|setContentDescription)\s*\(\s*|\badd\(0,\d+,\d+,\s*|Toast\.makeText\([^,]+,\s*))'+re.escape(raw)
+        content=re.sub(pattern,lambda m:m.group(1)+replacement,content)
+    end=content.rindex("}")
+    return content[:end]+'private String hostText(String en,String el){return "el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage())?el:en;}'+content[end:]
+
 def stage_all()->None:
     if GENERATED.exists():shutil.rmtree(GENERATED)
     for directory in (JAVA,PYTHON,ASSETS,RES):directory.mkdir(parents=True,exist_ok=True)
@@ -416,6 +473,12 @@ def stage_all()->None:
                 else:
                     end=content.rindex("}")
                     content=content[:end]+"@Override protected void onDestroy(){share.stop();super.onDestroy();}"+content[end:]
+            if java.name=="MainActivity.java" and name in ("Connections","DedSecsServer","DevicesFinder","DigitalFootprintFinder","SimpleWebsitesCreator","DeadMansSwitch"):
+                content=localize_native(content)
+            if name=="ButSystem" and java.name=="ServerService.java":
+                marker='pyEntry.callAttr("start", getDir("embedded_butsystem",0).getAbsolutePath(), wifiIp)'
+                if marker not in content:raise ValueError("ButSystem locale start anchor missing")
+                content=content.replace(marker,'pyEntry.callAttr("start", getDir("embedded_butsystem",0).getAbsolutePath(), wifiIp, getSharedPreferences("ui",0).getString("language","en"))',1)
             destination.write_text(content,encoding="utf-8")
             java_files+=1
         pythonroot=src/"python"
@@ -461,6 +524,15 @@ def stage_all()->None:
                                 raise ValueError("Footprint home anchor missing")
                             content=content.replace("Path.home()",
                                 f'Path(os.environ["{root_key}"])')
+                    if name=="ButSystem" and py.name=="android_entry.py":
+                        content=content.replace('def start(files_dir: str, preferred_lan_ip: str = ""):',
+                            'def start(files_dir: str, preferred_lan_ip: str = "", language: str = "en"):')
+                        content=content.replace('        os.environ["HOME"] = files_dir',
+                            '        os.environ["DEDSEC_BUTSYSTEM_LANG"] = "el" if language == "el" else "en"\n        os.environ["HOME"] = files_dir',1)
+                    elif name=="ButSystem" and py.name=="ButSystem.py":
+                        marker='lang = session.get("lang", "en")'
+                        if marker not in content:raise ValueError("ButSystem locale default anchor missing")
+                        content=content.replace(marker,'lang = session.get("lang", os.environ.get("DEDSEC_BUTSYSTEM_LANG", "en"))',1)
                     if name=="DedSecsServer" and py.name=="android_entry.py":
                         # New Android profiles start protected with the original
                         # random credential. Existing open profiles stay local.
