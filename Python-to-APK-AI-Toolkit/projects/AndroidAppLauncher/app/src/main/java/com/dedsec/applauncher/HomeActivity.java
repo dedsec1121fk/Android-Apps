@@ -1173,12 +1173,9 @@ public final class HomeActivity extends Activity {
                 return;
             }
             if("com.dedsec.linuxenvironment".equals(packageName)){
-                startActivity(new Intent(this,LinuxEnvironmentActivity.class));return;
+                startActivity(new Intent(this,LinuxVirtualMachineActivity.class));return;
             }
-            if("com.dedsec.os".equals(packageName)){
-                startActivity(new Intent(this,DedSecOSActivity.class));
-                return;
-            }
+
             if("com.dedsec.transfer".equals(packageName)){
                 startActivity(new Intent(this,DedSecTransferActivity.class));
                 return;

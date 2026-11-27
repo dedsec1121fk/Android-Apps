@@ -24,7 +24,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private static final Set<String> ASSETS=new HashSet<>(Arrays.asList(
         "index.html","vm.js","vm.css","libv86.js","v86.wasm","v86-fallback.wasm",
         "seabios.bin","vgabios.bin","buildroot.bin","tinycore.iso","LICENSE.txt","SOURCES.txt","guest-manifest.json"));
-    private LinearLayout body;private WebView web;private Button importButton;private File customImage;
+    private LinearLayout body,bar;private boolean expanded;private WebView web;private Button importButton;private File customImage;
     private static final int PICK_IMAGE=7621;private static final long MAX_IMAGE=128L*1024*1024;
     private volatile boolean disposed;private boolean greek;private boolean foreground;
     private static final long MIB=1024L*1024;
@@ -35,20 +35,26 @@ public final class LinuxVirtualMachineActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);customImage=new File(getFilesDir(),"linux-vm-custom.img");greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(LauncherHardwareSkin.BLACK);body.setPadding(dp(8),dp(8),dp(8),dp(8));
-        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=new Button(this);back.setText(t("Back","Πίσω"));back.setOnClickListener(v->finish());bar.addView(back);
-        TextView heading=new TextView(this);heading.setText("DEDSEC OS / LINUX VM");heading.setGravity(Gravity.CENTER);heading.setTextColor(0xffc99ef1);heading.setTextSize(16);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));body.addView(bar);
+        TextView heading=new TextView(this);heading.setText("DEDSEC / LINUX VM");heading.setGravity(Gravity.CENTER);heading.setTextColor(0xffc99ef1);heading.setTextSize(16);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));Button full=new Button(this);full.setText(t("Full screen","Πλήρης οθόνη"));full.setOnClickListener(v->setExpanded(true));bar.addView(full);body.addView(bar);
         importButton=new Button(this);importButton.setAllCaps(false);importButton.setText(t("Import x86 Linux ISO / IMG (max 128 MiB)","Εισαγωγή x86 Linux ISO / IMG (έως 128 MiB)"));importButton.setOnClickListener(v->confirmImport());body.addView(importButton,new LinearLayout.LayoutParams(-1,-2));
         LauncherSafeInsets.apply(body);setContentView(body);
         if(!hasHeadroom()){Toast.makeText(this,t("Not enough free RAM. Close other apps and reopen DedSec Linux.","Ανεπαρκής RAM. Κλείσε άλλες εφαρμογές και άνοιξε ξανά το DedSec Linux."),Toast.LENGTH_LONG).show();finish();return;}
         openVm();
     }
+    private void setExpanded(boolean value){
+        expanded=value;bar.setVisibility(value?android.view.View.GONE:android.view.View.VISIBLE);importButton.setVisibility(value?android.view.View.GONE:android.view.View.VISIBLE);
+        body.setPadding(value?0:dp(8),value?0:dp(8),value?0:dp(8),value?0:dp(8));
+        if(web!=null)web.evaluateJavascript("window.setVmExpanded && window.setVmExpanded("+value+")",null);
+    }
+    @Override public void onBackPressed(){if(expanded){setExpanded(false);return;}super.onBackPressed();}
     private WebResourceResponse denied(){return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
     private void openVm(){
         if(disposed||web!=null)return;
         web=new WebView(this);web.setBackgroundColor(LauncherHardwareSkin.BLACK);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient(){ @Override public boolean onConsoleMessage(ConsoleMessage m){if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}return super.onConsoleMessage(m);} });
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){if(v==web){body.removeView(v);v.destroy();web=null;}Toast.makeText(LinuxVirtualMachineActivity.this,t("Linux renderer stopped. Restore your saved session after reopening.","Το Linux σταμάτησε. Επαναφορά αποθηκευμένης συνεδρίας μετά το άνοιγμα."),Toast.LENGTH_LONG).show();finish();return true;}
             private boolean local(Uri u){return "https".equals(u.getScheme())&&"dedsec-vm.invalid".equals(u.getHost())&&u.getPort()==-1;}
