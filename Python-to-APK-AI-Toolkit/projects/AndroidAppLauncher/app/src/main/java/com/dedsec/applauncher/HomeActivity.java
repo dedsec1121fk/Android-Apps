@@ -391,15 +391,17 @@ public final class HomeActivity extends Activity {
             clock.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
             clock.setTextColor(hardware()?foregroundColor:ink);
             if(config.getBoolean("dashboard_status",true)){
-                TextView brand=text("DEDSEC",hardware()?15:11,true);
-                brand.setTypeface(Typeface.MONOSPACE);brand.setTextColor(ink);brand.setGravity(Gravity.CENTER);
+                TextView brand=text("DedSec Project",hardware()?21:18,true);
+                brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD);brand.setTextColor(foregroundColor);brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
                 LinearLayout brandRow=new LinearLayout(this);brandRow.setGravity(Gravity.CENTER);brandRow.setOrientation(LinearLayout.HORIZONTAL);
                 ImageView logo=new ImageView(this);
                 logo.setImageResource(lightTheme?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
                 logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setContentDescription("DedSec Project");
+                logo.setOutlineProvider(new android.view.ViewOutlineProvider(){@Override public void getOutline(View v,android.graphics.Outline o){o.setOval(0,0,v.getWidth(),v.getHeight());}});logo.setClipToOutline(true);
                 LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(dp(35),dp(35));logoParams.rightMargin=dp(8);brandRow.addView(logo,logoParams);
                 brand.setSingleLine(true);brand.setEllipsize(TextUtils.TruncateAt.END);
-                brandRow.addView(brand,new LinearLayout.LayoutParams(0,dp(36),1));
+                brandRow.addView(brand,new LinearLayout.LayoutParams(-2,dp(36)));
+                TextView stripes=text(" ▰▰▰",18,true);stripes.setTextColor(ink);brandRow.addView(stripes,new LinearLayout.LayoutParams(-2,dp(36)));stripes.setGravity(Gravity.CENTER_VERTICAL);
 
                 clockPanel.addView(brandRow,new LinearLayout.LayoutParams(-1,dp(40)));
                 LauncherStatusStrip telemetry=new LauncherStatusStrip(this,ink);
@@ -1653,12 +1655,7 @@ public final class HomeActivity extends Activity {
     }
 
     private boolean preInstalled(LaunchEntry entry){
-        if(entry.pkg.startsWith("embedded:")||LinuxEnvironmentActivity.isCompanion(entry.pkg))return true;
-        if(entry.pkg.startsWith("folder:")||entry.pkg.startsWith("result:"))return false;
-        try{
-            int flags=getPackageManager().getApplicationInfo(entry.pkg,0).flags;
-            return (flags&(android.content.pm.ApplicationInfo.FLAG_SYSTEM|android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
-        }catch(Exception unavailable){return false;}
+        return entry.pkg.startsWith("embedded:");
     }
     private void addDrawerSection(ArrayList<Object> rows,String label,ArrayList<LaunchEntry> entries){
         rows.add(label+" · "+entries.size());
@@ -2342,7 +2339,7 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.dashboard_butterfly,config.getBoolean("dashboard_butterfly",true),v->{
             config.edit().putBoolean("dashboard_butterfly",v).apply();buildHome();showHomeApps();
         });
-        slider(body,R.string.icon_size,40,120,clamp(config.getInt("butterfly_height",76),40,120),v->{config.edit().putInt("butterfly_height",v).apply();buildHome();showHomeApps();});
+        slider(body,R.string.icon_size,40,120,clamp(config.getInt("butterfly_height",87),40,120),v->{config.edit().putInt("butterfly_height",v).apply();buildHome();showHomeApps();});
         transferSettings(body,lookSection);
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
             notificationDots=enabled;
