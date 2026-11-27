@@ -44,7 +44,7 @@ jobs:
       - name: Checkout the only development branch
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Java 21 for MediaPipe and Chaquopy builds
@@ -120,8 +120,6 @@ jobs:
             python3 -m pip install --disable-pip-version-check mistune==3.2.0
             python3 -m py_compile .github/scripts/prepare-offline-firstparty.py
             python3 .github/scripts/prepare-offline-firstparty.py
-            python3 .github/scripts/prepare-dedsec-os.py
-            python3 .github/scripts/test-dedsec-os-android.py
             python3 .github/scripts/prepare-preservation-archive.py
             test -s "$launcher/app/src/main/assets/dedsec_website_snapshot.zip"
             test -s "$launcher/app/src/main/assets/dedsec_survival_snapshot.zip"

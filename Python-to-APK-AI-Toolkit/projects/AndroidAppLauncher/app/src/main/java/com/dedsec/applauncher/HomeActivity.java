@@ -399,8 +399,8 @@ public final class HomeActivity extends Activity {
                 logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setContentDescription("DedSec Project");
                 logo.setOutlineProvider(new android.view.ViewOutlineProvider(){@Override public void getOutline(View v,android.graphics.Outline o){o.setOval(0,0,v.getWidth(),v.getHeight());}});logo.setClipToOutline(true);
                 LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(dp(35),dp(35));logoParams.rightMargin=dp(8);brandRow.addView(logo,logoParams);
-                brand.setSingleLine(true);brand.setEllipsize(TextUtils.TruncateAt.END);
-                brandRow.addView(brand,new LinearLayout.LayoutParams(-2,dp(36)));
+                brand.setSingleLine(true);brand.setEllipsize(TextUtils.TruncateAt.END);if(android.os.Build.VERSION.SDK_INT>=26)brand.setAutoSizeTextTypeUniformWithConfiguration(14,21,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                brandRow.addView(brand,new LinearLayout.LayoutParams(0,dp(36),1));
                 TextView stripes=text(" ▰▰▰",18,true);stripes.setTextColor(ink);brandRow.addView(stripes,new LinearLayout.LayoutParams(-2,dp(36)));stripes.setGravity(Gravity.CENTER_VERTICAL);
 
                 clockPanel.addView(brandRow,new LinearLayout.LayoutParams(-1,dp(40)));

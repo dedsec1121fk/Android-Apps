@@ -29,7 +29,7 @@ final class ButterflyWidget extends View {
         float x=getWidth()*.5f+(float)Math.sin(t*.83)*getWidth()*.16f;
         float y=getHeight()*.5f+(float)Math.cos(t*1.35)*getHeight()*.13f;
         float flap=.35f+.65f*(float)Math.abs(Math.sin(t*7.2));
-        canvas.save();canvas.translate(x,y);canvas.rotate((float)Math.sin(t)*9);canvas.scale(d*1.15f,d*1.15f);
+        canvas.save();canvas.translate(x,y);canvas.rotate((float)Math.sin(t)*9);canvas.scale(d*.82618f,d*.82618f);
         canvas.save();canvas.scale(flap,1);canvas.drawPath(wing,paint);canvas.drawPath(veins,paint);canvas.restore();
         canvas.save();canvas.scale(-flap,1);canvas.drawPath(wing,paint);canvas.drawPath(veins,paint);canvas.restore();
         canvas.drawLine(0,-7,0,9,paint);canvas.drawLine(0,-7,-4,-12,paint);canvas.drawLine(0,-7,4,-12,paint);

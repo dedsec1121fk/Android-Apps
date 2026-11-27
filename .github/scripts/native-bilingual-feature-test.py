@@ -530,7 +530,7 @@ def main():
                 adb("shell","cmd","role","add-role-holder","android.app.role.HOME",APP_LAUNCHER,timeout=20,check=False)
             adb("shell","am","start","-W","-n",APP_LAUNCHER+"/.HomeActivity",timeout=40)
             try:
-                assert_visible("DEDSEC / CTOS",timeout=40)
+                assert_visible("DedSec Project",timeout=40)
             except TestFailure:
                 logs=adb("shell","logcat","-d","-t","600",timeout=20,check=False)
                 print("[HOME DIAGNOSTICS]",logs[-12000:],flush=True)
@@ -542,24 +542,13 @@ def main():
             find_with_scroll("User Installed Apps",max_swipes=30)
             screenshot("drawer-user-installed-section")
             key("KEYCODE_BACK")
-            out=adb("shell","am","start","-n",APP_LAUNCHER+"/.HomeActivity",
-                "--es","fk_open_embedded","com.dedsec.os",timeout=25,check=False)
-            if "Error:" in out or "Exception" in out:raise TestFailure("DedSec OS routing failed")
-            assert_visible("DedSec OS",timeout=30)
-            assert_visible("Private workspace",timeout=60)
-            screenshot("dedsec-os-private-workspace")
-            key("KEYCODE_BACK")
-            # 3.3.22 Linux companion hub is non-exported; use validated Home navigation.
             adb("shell","am","start","-n",APP_LAUNCHER+"/.HomeActivity",
                 "--es","fk_open_embedded","com.dedsec.linuxenvironment",timeout=25)
-            assert_visible("DEDSEC / LINUX",timeout=25)
-            assert_visible("F-Droid",timeout=15)
-            find_with_scroll("Termux:API",max_swipes=12)
-            find_with_scroll("Termux:Styling",max_swipes=12)
-            find_with_scroll("Launch original DedSec OS in Termux",max_swipes=18)
-            screenshot("linux-environment-setup")
+            assert_visible("DEDSEC / LINUX VM",timeout=25)
+            assert_visible("Full screen",timeout=25)
+            screenshot("standalone-linux-vm")
             key("KEYCODE_BACK")
-        case("ctOS home dashboard, classified drawer and original OS WebView",dashboard_and_desktop)
+        case("DedSec home dashboard, classified drawer and standalone Linux VM",dashboard_and_desktop)
     elif scope == "setup_wake":
         def setup_wake():
             launch(APP_LAUNCHER)

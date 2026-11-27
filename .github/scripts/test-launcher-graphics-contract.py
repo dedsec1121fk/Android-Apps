@@ -23,9 +23,9 @@ perms=read("LauncherPermissionsActivity.java")
 # All built-ins have unique first-party icon IDs; never display a legacy
 # signed APK's duplicate bundled artwork instead.
 entries=re.findall(r'new Item\("([^"]+)",\s*"([^"]+)"[\s\S]*?0xFF[0-9A-Fa-f]{6},\s*(\d+)\)',catalog)
-assert len(entries)==17,f"Catalog unexpectedly contains {len(entries)} icon entries"
+assert len(entries)==16,f"Catalog unexpectedly contains {len(entries)} icon entries"
 ids=[int(entry[2]) for entry in entries]
-assert sorted(ids)==list(range(17)), f"Built-in icon IDs are duplicated: {ids}"
+assert sorted(ids)==[i for i in range(17) if i!=14], f"Built-in icon IDs are duplicated: {ids}"
 cases=[int(number) for number in re.findall(r'case\s+(\d+)\s*:',icons)]
 assert sorted(cases)==list(range(17)),f"Missing original glyphs: {cases}"
 
@@ -53,7 +53,7 @@ drawer=home.split("private void showDrawer()",1)[1].split("private void showCata
 assert 'drawerSettings=button("⚙")' in drawer
 assert "dp(52),dp(52)" in drawer
 assert "permission_dashboard_3_3_16_seen" in home
-assert "startActivity(new Intent(this,LauncherPermissionsActivity.class))" in home
+assert "startActivity(new Intent(this,LauncherPermissionsActivity.class).putExtra(\"first_run_review\",true))" in home
 assert "requestCommon()" in perms or "this::requestCommon" in perms
 assert "restrictedGuide()" in perms or "this::restrictedGuide" in perms
 assert "Settings.ACTION_APPLICATION_DETAILS_SETTINGS" in perms
@@ -89,5 +89,15 @@ assert version and tuple(map(int,version.groups())) >= (3,3,17), "Launcher versi
 code=re.search(r"versionCode\s+(\d+)",build)
 assert code and int(code.group(1)) >= 37, "Launcher versionCode must be at least 37"
 print("[PASS] original uploaded icon checksum and Android icon wiring; "
-      "17 distinct DedSec glyphs; external artwork; icon frame performance; "
+      "16 distinct catalog glyphs; external artwork; icon frame performance; "
       "compact settings gear; explicit permission onboarding")
+
+assert 'com.dedsec.os' not in catalog
+assert 'return entry.pkg.startsWith("embedded:");' in home
+assert 'text("DedSec Project"' in home
+assert 'LinuxVirtualMachineActivity.class' in home
+mascot=read("ButterflyWidget.java")
+assert 'canvas.scale(flap,1)' in mascot and 'canvas.scale(-flap,1)' in mascot
+assert 'logo.draw' not in mascot
+vm=(ANDROID/"assets/linux-vm/vm.js").read_text()
+assert 'screen_set_scale' in vm and 'setVmExpanded' in vm and 'keyboard_send_text' in vm

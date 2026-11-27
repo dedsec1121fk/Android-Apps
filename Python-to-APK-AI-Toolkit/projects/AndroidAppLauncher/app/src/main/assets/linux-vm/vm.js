@@ -44,7 +44,15 @@ async function start(saved){
 $("boot").onclick=()=>start(false);$("restore").onclick=()=>start(true);
 $("save").onclick=async()=>{if(!ready||busy)return;busy=true;controls();const was=running;try{await vm.stop();running=false;status(t("Saving session…","Αποθήκευση…"));const state=await vm.save_state();if(state.byteLength>600*1024*1024)throw new Error("Session exceeds 600 MiB limit");await putState(state);status(t("Session saved for this profile","Η συνεδρία αποθηκεύτηκε"));}catch(e){status(String(e));}finally{if(was&&!activityHidden){await vm.run();running=true;}else if(was){pausedByActivity=true;}busy=false;controls();}};
 $("pause").onclick=async()=>{if(!ready||busy||activityHidden)return;if(running){await vm.stop();running=false;$("pause").textContent=t("Resume","Συνέχεια");status(t("Paused","Παύση"));}else{await vm.run();running=true;$("pause").textContent=t("Pause","Παύση");status(t("Linux running","Linux ενεργό"));}};
-$("input-form").onsubmit=e=>{e.preventDefault();if(!ready||!running)return;const value=$("command").value;if(activeDistro==="buildroot")vm.serial0_send(value+"\n");else {vm.keyboard_send_text(value);vm.keyboard_send_scancodes([28,156]);}$("command").value="";};
+$("input-form").onsubmit=e=>{e.preventDefault();if(!ready||!running)return;const value=$("command").value;if(activeDistro==="buildroot")vm.serial0_send(value+"\n");else vm.keyboard_send_text(value);$("command").value="";};
+// Forward mobile IME text directly in keyboard mode, including composition.
+let composing=false;
+function forwardIme(){const input=$("command");if(!ready||!running||composing||!$("input-form").classList.contains("keyboard-open"))return;const value=input.value;if(!value)return;if(activeDistro==="buildroot")vm.serial0_send(value);else vm.keyboard_send_text(value);input.value="";}
+$("command").addEventListener("compositionstart",()=>{composing=true;});
+$("command").addEventListener("compositionend",()=>{composing=false;forwardIme();});
+$("command").addEventListener("input",forwardIme);
+$("command").addEventListener("beforeinput",e=>{if(e.inputType==="deleteContentBackward"&&$("input-form").classList.contains("keyboard-open")&&!composing){e.preventDefault();key([14,142],"\x7f");}});
+$("command").addEventListener("keydown",e=>{if(e.key==="Enter"&&$("input-form").classList.contains("keyboard-open")&&!composing){e.preventDefault();key([28,156],"\n");}});
 function key(code,serial){if(!ready||!running)return;if(activeDistro==="buildroot")vm.serial0_send(serial);else vm.keyboard_send_scancodes(code);}
 const keyMap={"ctrl-c":{code:[29,46,174,157],serial:"\x03"},esc:{code:[1,129],serial:"\x1b"},tab:{code:[15,143],serial:"\t"},up:{code:[224,72,224,200],serial:"\x1b[A"},down:{code:[224,80,224,208],serial:"\x1b[B"},left:{code:[224,75,224,203],serial:"\x1b[D"},right:{code:[224,77,224,205],serial:"\x1b[C"}};
 for(const button of document.querySelectorAll("[data-key]"))button.onclick=()=>{const item=keyMap[button.dataset.key];key(item.code,item.serial);};

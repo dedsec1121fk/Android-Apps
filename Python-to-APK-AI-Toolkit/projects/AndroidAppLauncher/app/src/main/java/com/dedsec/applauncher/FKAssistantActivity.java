@@ -579,9 +579,9 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             case "device_metrics":
                 say(LauncherStatusStrip.summary(this,greek));return true;
             case "linux":
-                launch(new Intent(this,LinuxEnvironmentActivity.class));return true;
+                launch(new Intent(this,LinuxVirtualMachineActivity.class));return true;
             case "desktop":
-                launch(new Intent(this,DedSecOSActivity.class));return true;
+                launch(new Intent(this,LinuxVirtualMachineActivity.class));return true;
             case "transfer":
                 launch(new Intent(this,DedSecTransferActivity.class));return true;
             case "wifi":
