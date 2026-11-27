@@ -2,32 +2,72 @@ package com.dedsec.applauncher;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.drawable.Drawable;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.os.SystemClock;
 import android.view.View;
 
 final class ButterflyWidget extends View {
-    private final Drawable butterfly;
-    private final long epoch = SystemClock.uptimeMillis();
+    private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path leftWing = new Path();
+    private final Path body = new Path();
+    private final long started = SystemClock.uptimeMillis();
 
-    ButterflyWidget(Context context, int ink) {
+    ButterflyWidget(Context context, int color) {
         super(context);
-        butterfly = context.getDrawable(R.drawable.dedsec_butterfly).mutate();
-        butterfly.setTint(ink);
+        ink.setColor(color);
+        ink.setStyle(Paint.Style.STROKE);
+        ink.setStrokeWidth(4.5f);
+        ink.setStrokeCap(Paint.Cap.ROUND);
+        ink.setStrokeJoin(Paint.Join.ROUND);
+
+        // Trace the DedSec logo around the body axis at x=0.
+        leftWing.moveTo(-11, -37);
+        leftWing.lineTo(-103, -97);
+        leftWing.lineTo(-77, -9);
+        leftWing.quadTo(-47, -4, -7, 8);
+        leftWing.quadTo(-51, 26, -86, 46);
+        leftWing.lineTo(-61, 95);
+        leftWing.lineTo(-5, 26);
+        body.moveTo(-11, -37);
+        body.quadTo(-9, -1, -4, 34);
+        body.quadTo(0, 52, 4, 34);
+        body.quadTo(9, -1, 11, -37);
+        body.close();
+        body.moveTo(-4, -38);
+        body.quadTo(-15, -64, -28, -83);
+        body.moveTo(4, -38);
+        body.quadTo(15, -64, 30, -83);
         setContentDescription("DedSec butterfly");
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        float time = (SystemClock.uptimeMillis() - epoch) / 1000f;
-        int size = Math.round(Math.min(getHeight() * .87f, getWidth() * .65f));
+        float time = (SystemClock.uptimeMillis() - started) / 1000f;
+        float size = Math.min(getHeight() * .76f, getWidth() * .65f);
         float travel = (getWidth() - size) * .28f;
+        float drift = (float)Math.sin(time * .83f);
+        float phase = time * 17 + .24f * (float)Math.sin(time * 4);
+        float flap = .6f + .4f * (float)Math.cos(phase);
         canvas.save();
-        canvas.translate(getWidth() * .5f + travel * (float)Math.sin(time), getHeight() * .5f);
-        canvas.scale(.95f + .05f * (float)Math.cos(time * 4), 1);
-        butterfly.setBounds(-size / 2, -size / 2, size / 2, size / 2);
-        butterfly.draw(canvas);
+        canvas.translate(getWidth() * .5f + travel * drift,
+                         getHeight() * .51f + getHeight() * .060f * (float)Math.sin(time * 3.5f));
+        canvas.rotate(11 * (float)Math.cos(time * .83f));
+        canvas.scale(size / 210, size / 210);
+        drawWing(canvas, flap, -10 * (1 - flap));
+        drawWing(canvas, -flap, -10 * (1 - flap));
+        canvas.drawPath(body, ink);
         canvas.restore();
-        if (isShown() && getWindowVisibility() == VISIBLE) postInvalidateDelayed(65);
+        if (isShown() && getWindowVisibility() == VISIBLE) postInvalidateDelayed(32);
+    }
+
+    private void drawWing(Canvas canvas, float fold, float lift) {
+        canvas.save();
+        float side = Math.signum(fold);
+        canvas.translate(-7 * side * (1 - Math.abs(fold)), 0);
+        canvas.skew(0, -side * lift / 100);
+        canvas.scale(fold, 1);
+        canvas.drawPath(leftWing, ink);
+        canvas.restore();
     }
 
     @Override protected void onWindowVisibilityChanged(int visibility) {

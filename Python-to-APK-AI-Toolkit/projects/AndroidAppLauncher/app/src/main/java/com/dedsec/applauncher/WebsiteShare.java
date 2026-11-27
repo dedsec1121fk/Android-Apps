@@ -31,6 +31,15 @@ public final class WebsiteShare {
     }
 
     public void show(String html) {
+        show(html, null);
+    }
+
+    public void showConnections(String local) {
+        if (!local.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/")) return;
+        show(null, local);
+    }
+
+    private void show(String html, String workspace) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         Session current = active;
         if (current != null) {
@@ -46,13 +55,15 @@ public final class WebsiteShare {
             return;
         }
         new AlertDialog.Builder(activity).setTitle("Share this page?")
-            .setMessage("Anyone with the link can open the exported HTML while this editor is running.")
+            .setMessage(workspace == null
+                ? "Anyone with the link can open the exported HTML while this editor is running."
+                : "Create a temporary public address for your Connections workspace. Share the address and workspace key only with your intended guests.")
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton("Share", (d,w) -> {
                 if (active != null) return;
                 Session session = new Session();
                 active = session;
-                new Thread(() -> run(session, html), "WebsiteShare").start();
+                new Thread(() -> run(session, html, workspace), "WebsiteShare").start();
                 show("");
                 handler.postDelayed(() -> {
                     if (active != session || session.url != null) return;
@@ -70,19 +81,22 @@ public final class WebsiteShare {
         sharingDialog = null;
     }
 
-    private void run(Session session, String html) {
+    private void run(Session session, String html, String workspace) {
         String failure = "Cloudflare disconnected.";
         try {
-            byte[] page = html.getBytes(StandardCharsets.UTF_8);
+            byte[] page = html == null ? null : html.getBytes(StandardCharsets.UTF_8);
             synchronized (session) {
                 if (session.closed) return;
-                session.server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
-                String origin = "http://127.0.0.1:" + session.server.getLocalPort();
+                String origin = workspace;
+                if (origin == null) {
+                    session.server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+                    origin = "http://127.0.0.1:" + session.server.getLocalPort();
+                }
                 File bin = new File(activity.getApplicationInfo().nativeLibraryDir, "libcloudflared.so");
                 session.tunnel = new ProcessBuilder(bin.getAbsolutePath(), "tunnel",
                     "--no-autoupdate", "--url", origin).redirectErrorStream(true).start();
             }
-            new Thread(() -> serve(session, page), "WebsitePreview").start();
+            if (session.server != null) new Thread(() -> serve(session, page), "WebsitePreview").start();
             Pattern link = Pattern.compile("https://[a-z0-9-]+\\.trycloudflare\\.com\\b");
             try (BufferedReader log = new BufferedReader(new InputStreamReader(session.tunnel.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;

@@ -310,6 +310,17 @@ def stage_all()->None:
                         'getDir("embedded_'+prefix+'",0).getAbsolutePath()')
             destination=JAVA/relative
             destination.parent.mkdir(parents=True,exist_ok=True)
+            if name=="Connections" and java.name=="MainActivity.java":
+                menu='pm.getMenu().add(0,6,5,"Cloudflared (managed tunnel)");'
+                action='case 6:showManagedTunnel();return true;'
+                cleanup='void onDestroy(){'
+                if not all(anchor in content for anchor in (menu,action,cleanup)):
+                    raise ValueError("Connections tunnel menu or lifecycle anchor missing")
+                content=content.replace(menu,menu+'pm.getMenu().add(0,7,6,"Generate Cloudflare link");',1)
+                content=content.replace(action,action+'case 7:quickShare.showConnections(local);return true;',1)
+                content=content.replace('private void showManagedTunnel(){',
+                    'private final com.dedsec.applauncher.WebsiteShare quickShare = new com.dedsec.applauncher.WebsiteShare(this);\n    private void showManagedTunnel(){',1)
+                content=content.replace(cleanup,cleanup+'quickShare.stop();',1)
             if name=="SimpleWebsitesCreator" and java.name=="MainActivity.java":
                 anchor="class Bridge{"
                 if anchor not in content:
