@@ -28,6 +28,7 @@ public final class GhostModeActivity extends Activity {
     private boolean radiosBusy;
     private Button onButton,offButton;
     private static final int BT_PERMISSION=710;
+    private static final int CAMERA_PERMISSION=711;
     private boolean selected(String key){return options.getBoolean(key,true);}
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLanguage.wrap(base));
@@ -54,6 +55,20 @@ public final class GhostModeActivity extends Activity {
         status=label("",13);
         label(t("Choose protections for Ghost ON","Επίλεξε προστασίες για το Ghost ON"),17);
         choice("camera",t("Block camera","Αποκλεισμός κάμερας"));
+        button(t("Camera reservation (optional)","Δέσμευση κάμερας (προαιρετική)"),()->{
+            boolean enabled=options.getBoolean("reserve_camera",false);
+            if(enabled){
+                options.edit().putBoolean("reserve_camera",false).apply();
+                stopService(new Intent(this,GhostCameraReservationService.class));refresh("");return;
+            }
+            new android.app.AlertDialog.Builder(this)
+                .setTitle(t("Experimental camera reservation","Πειραματική δέσμευση κάμερας"))
+                .setMessage(t("On ordinary phones Ghost can reserve one camera using a visible foreground service. No pictures or video are captured. Android can revoke this reservation; other cameras may remain available. Use the Android camera privacy switch for an actual device-wide block. The notification lets you release the camera.",
+                    "Σε κοινά κινητά το Ghost μπορεί να δεσμεύσει μία κάμερα με ορατή υπηρεσία. Δεν λαμβάνονται εικόνες ή βίντεο. Το Android μπορεί να διακόψει τη δέσμευση και άλλες κάμερες μπορεί να παραμείνουν διαθέσιμες. Για καθολικό αποκλεισμό χρησιμοποίησε τον διακόπτη απορρήτου Android. Η ειδοποίηση επιτρέπει την αποδέσμευση."))
+                .setPositiveButton(t("Enable reservation","Ενεργοποίηση δέσμευσης"),(d,w)->{
+                    options.edit().putBoolean("reserve_camera",true).apply();refresh("");
+                }).setNegativeButton(android.R.string.cancel,null).show();
+        });
         choice("mic",t("Block microphone","Αποκλεισμός μικροφώνου"));
         choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
         choice("wifi",t("Disable Wi-Fi","Απενεργοποίηση Wi-Fi"));
@@ -268,7 +283,16 @@ public final class GhostModeActivity extends Activity {
     }
     private void clear(String key){saved.edit().remove(key).commit();}
     private String applyCamera(boolean on){
-        if(!cameraSupported())return t("Camera: system control required","Κάμερα: απαιτείται ρύθμιση συστήματος");
+        if(!on)stopService(new Intent(this,GhostCameraReservationService.class));
+        if(!cameraSupported()){
+            if(!on)return t("Camera reservation released; system privacy unchanged","Η δέσμευση κάμερας διακόπηκε· το απόρρητο συστήματος δεν άλλαξε");
+            if(!options.getBoolean("reserve_camera",false))return t("Camera: system control required or enable optional reservation","Κάμερα: ρύθμιση συστήματος ή προαιρετική δέσμευση");
+            if(checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+                requestPermissions(new String[]{android.Manifest.permission.CAMERA},CAMERA_PERMISSION);
+                return t("Camera reservation: permission requested","Δέσμευση κάμερας: ζητήθηκε άδεια");
+            }
+            return startCameraReservation();
+        }
         if(!on&&!saved.contains("camera"))return t("Camera: unchanged","Κάμερα: χωρίς αλλαγή");
         try{
             if(on)snapshot("camera",policy.getCameraDisabled(admin));
@@ -278,6 +302,18 @@ public final class GhostModeActivity extends Activity {
             if(!on)clear("camera");
             return t("Camera policy applied","Εφαρμόστηκε πολιτική κάμερας");
         }catch(RuntimeException ex){return t("Camera: policy failed; check settings","Κάμερα: αποτυχία πολιτικής· έλεγξε ρυθμίσεις");}
+    }
+    private String startCameraReservation(){
+        try{
+            startForegroundService(new Intent(this,GhostCameraReservationService.class).setAction("reserve"));
+            radioHandler.postDelayed(()->{if(!radiosBusy&&!isDestroyed())refresh("");},1500);
+            return t("Camera reservation requested; see status","Ζητήθηκε δέσμευση κάμερας· έλεγξε κατάσταση");
+        }catch(RuntimeException ex){return t("Camera reservation rejected by Android","Το Android απέρριψε τη δέσμευση κάμερας");}
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(request==CAMERA_PERMISSION&&results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED
+                &&options.getBoolean("reserve_camera",false)&&!isFinishing())refresh(startCameraReservation());
     }
     private String applyMic(boolean on){
         if(!owner())return applyAudioMute(on);
@@ -408,7 +444,9 @@ public final class GhostModeActivity extends Activity {
         status.setText(t("Device management: ","Διαχείριση συσκευής: ")+(owner()?"Device Owner":active()?t("Device Admin","Διαχειριστής"):t("not enabled","ανενεργή"))
             +"\n"+t("Airplane mode: ","Λειτουργία πτήσης: ")+(airplane?"ON":"OFF")
             +"\n"+t("Location: ","Τοποθεσία: ")+(locationEnabled()?"ON":"OFF")
-            +"\n"+t("Camera: ","Κάμερα: ")+camera+"\n"+t("Microphone: ","Μικρόφωνο: ")+mic
+            +"\n"+t("Camera: ","Κάμερα: ")+camera
+            +"\n"+t("Camera reservation: ","Δέσμευση κάμερας: ")+GhostCameraReservationService.state()
+            +"\n"+t("Microphone: ","Μικρόφωνο: ")+mic
             +"\nWi-Fi: "+stateText("wifi")+"\nBluetooth: "+stateText("bluetooth")
             +"\n"+t("Selected apps: ","Επιλεγμένες εφαρμογές: ")+options.getStringSet("protected_apps",java.util.Collections.emptySet()).size()
             +"\n"+t("Saved policy changes: ","Αποθηκευμένες αλλαγές πολιτικής: ")+saved.getAll().size()
