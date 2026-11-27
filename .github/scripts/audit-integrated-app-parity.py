@@ -164,6 +164,24 @@ def main():
         issues.append("Ghost Mode: device administrator declaration missing")
     if not dead.is_file() or "DMS_DEVICE_APPROVAL_VISIBLE_V2" not in dead.read_text(encoding="utf-8"):
         issues.append("DeadMansSwitch: device approval visibility repair not staged")
+    for prefix,core in (("connections","connections_core"),("server","dedsec_server_core"),("footprint","digital_footprint_core")):
+        entry=GENERATED/"python"/("embedded_"+prefix+"_android_entry.py")
+        english=GENERATED/"python"/(core+"_en.py")
+        if not english.is_file() or not entry.is_file() or core+"_en" not in entry.read_text(encoding="utf-8"):
+            issues.append(prefix+": official English edition selection missing")
+    if not (GENERATED/"assets/editor-el.html").is_file():
+        issues.append("Website editor Greek edition missing")
+    if 'bindWorkspaceStatus' not in share or 'Enable automatic Cloudflare links?' not in share:
+        issues.append("First-start automatic Cloudflare consent/status missing")
+    server=GENERATED/"java/com/dedsec/server/MainActivity.java"
+    if not server.is_file() or not all(s in server.read_text(encoding="utf-8") for s in ("public_allowed","fileShare.stop()","offerConnectionsWhenReady")):
+        issues.append("Protected file-server tunnel lifecycle missing")
+    reservation=host/"GhostCameraReservationService.java"
+    if not reservation.is_file() or not all(s in reservation.read_text(encoding="utf-8") for s in ("manager.openCamera","device.close()","START_NOT_STICKY")):
+        issues.append("Ghost camera reservation lifecycle missing")
+    if 'setMicrophoneMute(desired)' not in ghost or 'MODIFY_AUDIO_SETTINGS' not in manifest:
+        issues.append("Ghost AudioManager microphone mute capability missing")
+    report["official_script_revision"]="fa48d937707d2b66331593748982d8525e76c9ef"
     report["issues"]=issues
     out=Path(sys.argv[1] if len(sys.argv)>1 else "android-parity-audit.json")
     out.parent.mkdir(parents=True,exist_ok=True)
