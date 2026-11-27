@@ -10,8 +10,8 @@ android {
         applicationId "com.dedsec.applauncher"
         minSdk 26
         targetSdk 36
-        versionCode 58
-        versionName "3.3.38"
+        versionCode 59
+        versionName "3.3.39"
         ndk {
             // Build universal by default; TEST distribution builds small phone-specific APKs.
             def targetAbis = (project.findProperty("dedsecAbis") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
@@ -121,6 +121,9 @@ tasks.configureEach { task ->
 // Source/target 17 and Android minSdk 26 remain unchanged.
 dependencies {
     implementation 'com.google.mediapipe:tasks-genai:0.10.27'
+    implementation 'com.github.MuntashirAkon:libadb-android:3.1.1'
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
+    implementation 'org.bouncycastle:bcpkix-jdk15to18:1.81'
 }
 
 // Preservation ZIP is generated before asset merging, never extracted at runtime.
