@@ -154,6 +154,9 @@ def main():
     for contract in ('snapshot("camera"', 'snapshot("mic"', 'snapshot("location"', 'isDeviceOwnerApp', 'setLocationEnabled'):
         if contract not in ghost:
             issues.append("Ghost Mode: missing reversible policy contract "+contract)
+    for contract in ('choice("wifi"', 'choice("bluetooth"', 'setWifiEnabled(enabled)', 'verifyRadio(', 'chooseApp()', 'BLUETOOTH_CONNECT'):
+        if contract not in ghost:
+            issues.append("Ghost Mode: missing extended privacy control "+contract)
     if 'GhostAdminReceiver' not in manifest or 'BIND_DEVICE_ADMIN' not in manifest:
         issues.append("Ghost Mode: device administrator declaration missing")
     if not dead.is_file() or "DMS_DEVICE_APPROVAL_VISIBLE_V2" not in dead.read_text(encoding="utf-8"):
