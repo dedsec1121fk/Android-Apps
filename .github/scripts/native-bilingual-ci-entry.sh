@@ -15,6 +15,16 @@ if [[ "$feature_mode" == "true" ]]; then
             python3 .github/scripts/native-bilingual-feature-test.py "$scope" || failures=$((failures + 1))
         done
         test "$failures" -eq 0
+    elif [[ "${3:-all}" == "requested_features" ]]; then
+        failures=0
+        for scope in desktop_dashboard setup_wake modules offline specs fk_transfer icon_visual; do
+            echo "[ANDROID REQUESTED FEATURES] Running $scope"
+            python3 .github/scripts/native-bilingual-feature-test.py "$scope" || failures=$((failures + 1))
+            if [[ -f /tmp/native-android-feature-qa/results.json ]]; then
+                cp /tmp/native-android-feature-qa/results.json "/tmp/native-android-feature-qa/results-$scope.json"
+            fi
+        done
+        test "$failures" -eq 0
     elif [[ "${3:-all}" == "compat_full" ]]; then
         failures=0
         # One emulator can exercise the highest-value native features together;

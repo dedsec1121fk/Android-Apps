@@ -35,6 +35,7 @@ on:
           - standalone
           - performance
           - compat_full
+          - requested_features
           - regression
           - setup_wake
           - desktop_dashboard
@@ -84,7 +85,7 @@ jobs:
       - name: Read main branch
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Compile-check emulator QA script before costly Android boot
@@ -131,7 +132,7 @@ jobs:
           "$MANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
 
       - name: Pillow for exact screenshot icon comparison
-        if: inputs.run_feature_tests && (inputs.feature_scope == 'icon_visual' || inputs.feature_scope == 'compat_full' || inputs.feature_scope == 'regression')
+        if: inputs.run_feature_tests && (inputs.feature_scope == 'icon_visual' || inputs.feature_scope == 'compat_full' || inputs.feature_scope == 'regression' || inputs.feature_scope == 'requested_features')
         shell: bash
         run: python3 -m pip install --disable-pip-version-check 'Pillow>=11,<13'
 

@@ -552,6 +552,12 @@ def main():
             assert_visible("DEDSEC / LINUX VM",timeout=25)
             assert_visible("Full screen",timeout=25)
             screenshot("standalone-linux-vm")
+            tap("Full screen",exact=True)
+            assert_visible("Exit full screen",timeout=15)
+            assert_visible("Keyboard",timeout=15)
+            screenshot("linux-vm-expanded")
+            tap("Exit full screen",exact=True)
+            assert_visible("DEDSEC / LINUX VM",timeout=15)
             key("KEYCODE_BACK")
         case("DedSec home dashboard, classified drawer and standalone Linux VM",dashboard_and_desktop)
     elif scope == "setup_wake":
@@ -884,11 +890,15 @@ def main():
                     finally:
                         adb("forward","--remove",f"tcp:{port}",timeout=8,check=False)
                 elif t=="Connections":
-                    local_server([5000],timeout=26)
+                    local_server([5000],route="/health",timeout=26)
                     tap("Open menu")
                     for label in ("Local workspace","Reload workspace","Cloudflared (managed tunnel)"):
                         assert_visible(label,timeout=12)
-                    key("KEYCODE_BACK")
+                    tap("Cloudflared (managed tunnel)",exact=True)
+                    assert_visible("Cloudflared",timeout=12)
+                    assert_visible("Managed tunnel token",timeout=12)
+                    tap("Cancel",exact=True)
+                    screenshot("connections-managed-tunnel-setup")
                 elif t=="DedSec Server":
                     local_server([8080],route="/access",timeout=26)
                 elif t=="Dead Man's Switch":
