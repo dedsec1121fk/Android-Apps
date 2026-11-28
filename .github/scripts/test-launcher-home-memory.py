@@ -10,6 +10,43 @@ from pathlib import Path
 PKG="com.dedsec.applauncher"
 LIMIT_BYTES=150_000_000
 RESULT=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"launcher-home-memory.json"
+SYSTEM_UI_FAILURE=RESULT.with_name("launcher-system-ui-failure.json")
+
+class SystemUiNotResponding(RuntimeError):
+    pass
+
+def check_system_ui_anr(nodes):
+    # Only classify an actual platform System UI ANR, never a launcher ANR
+    # or an arbitrary missing control, as eligible for a clean emulator retry.
+    if not any(n.get("package")=="android" and n.get("text")=="System UI isn't responding" for n in nodes):return
+    focus=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")
+    if re.search(r"Application Not Responding: com\.android\.systemui(?:[ }]|$)",focus):
+        print("[PLATFORM ANR]",focus,flush=True)
+        raise SystemUiNotResponding(focus)
+
+def wait_android_ready():
+    deadline=time.monotonic()+120
+    consecutive=0
+    while time.monotonic()<deadline:
+        try:
+            boot=shell("getprop sys.boot_completed")
+            ui=shell("pidof com.android.systemui || true")
+            unlocked=shell("cmd user is-user-unlocked 0")
+            packages=shell("cmd package path com.android.systemui")
+            focus=shell("dumpsys window | grep mCurrentFocus || true")
+            if "Application Not Responding: com.android.systemui" in focus:
+                raise SystemUiNotResponding(focus)
+            if boot=="1" and ui and unlocked=="true" and packages.startswith("package:") and focus and "null" not in focus:
+                consecutive+=1
+                if consecutive>=3:
+                    print("[PASS] Android boot, unlocked user, package manager and System UI ready",flush=True)
+                    return
+            else:consecutive=0
+        except RuntimeError as error:
+            if isinstance(error,SystemUiNotResponding):raise
+            consecutive=0
+        time.sleep(3)
+    raise AssertionError("Android platform failed readiness checks")
 
 def adb(*args, data=None, timeout=90):
     p=subprocess.run(["adb",*args],input=data,text=True,capture_output=True,timeout=timeout)
@@ -47,8 +84,11 @@ def layout():
         shell("rm -f "+path)
         try:
             shell("uiautomator dump "+path)
-            return ET.fromstring(shell("cat "+path))
+            tree=ET.fromstring(shell("cat "+path))
+            check_system_ui_anr(list(tree.iter("node")))
+            return tree
         except (RuntimeError, ET.ParseError) as error:
+            if isinstance(error,SystemUiNotResponding):raise
             print("[UI dump retry]",attempt+1,str(error),flush=True)
             time.sleep(.5)
     raise AssertionError("Could not capture fresh UI hierarchy")
@@ -299,9 +339,11 @@ def main():
     assert shell("getprop ro.kernel.qemu")=="1","This test must run on a disposable emulator"
     apk=Path(sys.argv[1])
     assert apk.is_file()
-    print(adb("install","--no-streaming","-r",str(apk),timeout=240))
     records=[]
+    SYSTEM_UI_FAILURE.unlink(missing_ok=True)
     try:
+        wait_android_ready()
+        print(adb("install","--no-streaming","-r",str(apk),timeout=240))
         fixture()
         wait_home()
         for i in range(3):
@@ -324,6 +366,10 @@ def main():
         assert peak<=LIMIT_BYTES,f"Launcher peak PSS {peak/1e6:.2f} MB exceeds 150 MB"
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
         check_monitor()
+    except SystemUiNotResponding as error:
+        SYSTEM_UI_FAILURE.write_text(json.dumps({"reason":str(error),"samples":records},indent=2))
+        print(shell("logcat -b events -d -t 1500 | grep -E 'am_anr|am_crash' || true"),flush=True)
+        raise
     finally:
         RESULT.write_text(json.dumps({"limit_bytes":LIMIT_BYTES,"samples":records,
             "metric":"PSS, default HOME process only", "device":"Android emulator, not physical phone"},indent=2))
