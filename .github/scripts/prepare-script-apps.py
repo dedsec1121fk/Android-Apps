@@ -15,6 +15,8 @@ APPS={
 "qr":("Network Tools/QR Code Generator.py","bfce17ddc129288f80a897201e73c834be6cc99b","Εργαλεία Δικτύου/QR Code Generator.py","7e74c3611ca3be4d154ef402a586a062a5bec87d"),
 "ctfgod":("Games/CTF God.py","2fe7500c01833bd54472e427cb17aff4873e16c9","Παιχνίδια/CTF God.py","2be6233ff4b0c9ef6361f95a01a4069dc0354c30"),
 "filetype":("Developer Base/File Type Checker.py","bace12b63952d84b5bbded51b624048cff7de9d1","Βάση Προγραμματιστή/File Type Checker.py","ee050be6db4464155d80899dee60c2fee8c3328b"),
+"linkshield":("Network Tools/Link Shield.py","4d58abe0d24dbaa1af7fa32b7a05af6581f4b4fd","Εργαλεία Δικτύου/Link Shield.py","74f62aa481b247f6e526f7ba456dadc877f51d0e"),
+"tree":("Developer Base/Tree Explorer.py","73f553d99639066758196301f451049c81f7e519","Βάση Προγραμματιστή/Tree Explorer.py","19e2aa39cf593c2f08be0dd934250a13d843756f"),
 "password":("Other Tools/Password Master.py","90e747cc744f8e1f80f087ea975a50e7f4f8d7db","Άλλα Εργαλεία/Password Master.py","f26cdc04cb043038aa47816699cbb0c3b8eea1bb"),
 }
 def replace_function(source,name,body):
@@ -38,10 +40,24 @@ def patch(key,source):
     if key=="filetype":
         source=replace_function(source,"get_target_dir","def get_target_dir():\n    return os.path.join(os.path.expanduser('~'), 'Downloads', FOLDER_NAME)")
         source=replace_function(source,"install_dependencies","def install_dependencies():\n    for lib in ('rich','requests','exifread'):\n        __import__(lib)")
+    if key=="linkshield":
+        source=replace_function(source,"termux_clipboard_get","def termux_clipboard_get():\n    return __import__('dedsec_script_console').clipboard_get() or None")
+        source=replace_function(source,"whois_lookup","def whois_lookup(domain):\n    return __import__('dedsec_script_host').whois(domain)")
+        source=replace_function(source,"install_requests","def install_requests():\n    __import__('requests')")
+    if key=="tree":
+        # Explicitly imported copies only, never navigate or trash launcher private files.
+        source=source.replace('Path("/sdcard")','Path.home() / "Downloads"')
+        source=source.replace('return Path(p).expanduser() if p else default','return __import__("dedsec_script_host").workspace_path(p or default)')
+        source=source.replace('p = Path(export_path).expanduser()','p = __import__("dedsec_script_host").workspace_path(export_path)')
+        source=source.replace('cur = prompt_path(lang, Path(".")).expanduser()','cur = __import__("dedsec_script_host").workspace_path(prompt_path(lang, Path(".")))')
+        source=source.replace('if parent != cur:', 'if parent != cur and parent.is_relative_to(Path.home()):')
+        source=replace_function(source,"termux_prefix","def termux_prefix():\n    return None")
+        source=replace_function(source,"ensure_pip_package","def ensure_pip_package(pkg, import_name=None):\n    try:\n        __import__(import_name or pkg)\n        return True\n    except ImportError:\n        return False")
     if key=="password":
         source=replace_function(source,"copy_clipboard","def copy_clipboard(text):\n    return __import__('dedsec_script_host').copy_clipboard(text)")
         # Private backup folder; export only through the Android file picker.
-        source=re.sub(r'backup_dir = "/storage/emulated/0/Download/Password Master Backup"','backup_dir = os.path.join(os.path.expanduser("~"), "Downloads", "Password Master Backup")',source)
+        source=re.sub(r'backup_dir = "/storage/emulated/0/Download/[^"]+"','backup_dir = os.path.join(os.path.expanduser("~"), "Downloads", "Password Master Backup")',source)
+        source=source.replace("'Αντίγραφο Ασφαλείας Password Master'","'Password Master Backup'")
         source=source.replace('getpass.getpass(', '__import__("dedsec_script_host").secret_input(')
         source=source.replace('subprocess.check_call([sys.executable, "-m", "pip", "install", "--upgrade", "pip"])','raise RuntimeError("Packaged password dependencies missing")')
     compile(source,key+".py","exec")
