@@ -97,6 +97,43 @@ def check_placement():
     assert len(set(after.values()))==len(after),"Overlapping workspace icons"
     print("[PASS] Long press options, explicit placement on another page, persisted positions",flush=True)
 
+def open_built_in(name):
+    tap_description("Open app drawer")
+    time.sleep(.6)
+    for n in layout().iter("node"):
+        if n.get("class")=="android.widget.EditText":
+            x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
+            shell(f"input tap {(x1+x2)//2} {(y1+y2)//2}")
+            shell("input text "+name.replace(" ","%s"))
+            time.sleep(1)
+            tap_description(name)
+            time.sleep(1)
+            return
+    raise AssertionError("Drawer search unavailable")
+
+def check_monitor():
+    # Only on a disposable emulator: give our HOME its own default role.
+    shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity")
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(2)
+    open_built_in("Phone Specs")
+    # HOME must no longer destroy a separately launched built-in task.
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(1)
+    open_built_in("App Monitor")
+    time.sleep(2)
+    nodes=list(layout().iter("node"))
+    assert any(n.get("text")=="Phone Specs" for n in nodes),"Monitor did not list retained Phone Specs"
+    assert any(n.get("text")=="Background session" for n in nodes),"Retained session not identified"
+    tap_text("Stop")
+    time.sleep(.5)
+    tap_text("Stop")
+    time.sleep(4)
+    assert not any(n.get("text")=="Phone Specs" for n in layout().iter("node")),"Stopped module remains active"
+    assert shell("pidof "+PKG),"HOME process terminated during scoped stop"
+    shell("input keyevent KEYCODE_BACK")
+    print("[PASS] App Monitor lists retained built-in session and stops it without stopping HOME",flush=True)
+
 def sample(label):
     pid=shell("pidof "+PKG)
     assert re.fullmatch(r"\d+",pid),f"HOME process not alive: {pid}"
@@ -136,6 +173,7 @@ def main():
         peak=max(x["pss_kib"]*1024 for x in records)
         assert peak<=LIMIT_BYTES,f"Launcher peak PSS {peak/1e6:.2f} MB exceeds 150 MB"
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
+        check_monitor()
     finally:
         RESULT.write_text(json.dumps({"limit_bytes":LIMIT_BYTES,"samples":records,
             "metric":"PSS, default HOME process only", "device":"Android emulator, not physical phone"},indent=2))
