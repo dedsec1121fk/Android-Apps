@@ -1,6 +1,9 @@
 name: Build DedSec Desktop Windows and Linux (manual, TEST only)
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/linux-desktop-build-request.txt']
   workflow_dispatch:
     inputs:
       build_target:
@@ -11,7 +14,7 @@ on:
         options: [both, windows, linux]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: dedsec-desktop-test-main
@@ -23,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.build_target == 'linux' && '["ubuntu-22.04"]' || inputs.build_target == 'windows' && '["windows-latest"]' || '["windows-latest","ubuntu-22.04"]') }}
+        os: ${{ fromJSON((github.event_name == 'push' || inputs.build_target == 'linux') && '["ubuntu-22.04"]' || inputs.build_target == 'windows' && '["windows-latest"]' || '["windows-latest","ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     steps:
@@ -81,22 +84,33 @@ jobs:
               --folder dist/DedSecDesktop --target dist/release --system Windows
           else
             ./dist/DedSecDesktop/DedSecDesktop --list
-            # An executable can pass --list while bundled Tk libraries fail.
-            # Start an actual GUI under a virtual display before packaging.
-            set +e
-            xvfb-run -a timeout 10 ./dist/DedSecDesktop/DedSecDesktop --app network
-            result=$?
-            set -e
-            [[ "$result" -eq 124 ]] || {
-              echo "::error::Linux desktop GUI exited unexpectedly: $result"; exit 1;
-            }
+            # Smoke every independent window without starting external services.
+            xvfb-run -a ./dist/DedSecDesktop/DedSecDesktop --gui-smoke
+            for app in network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer; do
+              xvfb-run -a timeout 30 ./dist/DedSecDesktop/DedSecDesktop --app "$app" --gui-smoke
+            done
             python Desktop/package_desktop.py \
               --folder dist/DedSecDesktop --target dist/release --system Linux
+            python Desktop/package_linux_deb.py --folder dist/DedSecDesktop --target dist/release
+            (cd dist/release && sha256sum -c DEB-SHA256SUMS.txt)
+            sudo apt-get install -y ./dist/release/*.deb
+            for app in desktop network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer; do
+              xvfb-run -a timeout 30 "dedsec-$app" --gui-smoke
+            done
           fi
           python -c "from pathlib import Path; p=Path('dist/release'); assert len(list(p.glob('*.sha256')))==1; print([(x.name,x.stat().st_size) for x in p.iterdir()])"
       - uses: actions/upload-artifact@v4
         with:
           name: DedSecDesktop-${{ runner.os }}-TEST
           path: dist/release/
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: error
+      - name: Publish verified Linux TEST packages
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="dedsec-desktop-linux-v0.2.0-test-${GITHUB_RUN_ID}"
+          gh release create "$tag" dist/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Desktop Linux 0.2.0 TEST" --notes "Ubuntu 22.04 CI package installation and GUI startup tested for every app. Kali and Linux Mint runtime compatibility and full original Android feature parity remain unverified."
