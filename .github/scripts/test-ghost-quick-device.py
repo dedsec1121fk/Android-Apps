@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Build and test a small fixture using the exact production accessibility classes.
+ADB is only the external test harness on a disposable emulator, never the app backend.
+"""
+from pathlib import Path
+import re, subprocess, tempfile, time, sys, shutil, os
+root=Path(__file__).resolve().parents[2]
+main=root/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main"
+src=main/"java/com/dedsec/applauncher"
+fixture=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"ghost-quick-fixture"
+pkg="com.dedsec.ghostqa"
+component=pkg+"/com.dedsec.applauncher.GhostAssistService"
+activity=pkg+"/com.dedsec.applauncher.QuickFixtureActivity"
+
+def run(*args,timeout=90):
+    return subprocess.run(args,check=True,capture_output=True,text=True,timeout=timeout).stdout.strip()
+def adb(*args): return run("adb",*args,timeout=30)
+def wait(fn,message,seconds=45):
+    until=time.monotonic()+seconds
+    while time.monotonic()<until:
+        result=fn()
+        if result:return result
+        time.sleep(.5)
+    raise AssertionError(message)
+def prepare():
+    fixture.mkdir(parents=True,exist_ok=True)
+    (fixture/"settings.gradle").write_text('pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name="GhostQuickQA"\n',encoding="utf-8")
+    (fixture/"build.gradle").write_text('plugins { id "com.android.application" version "8.13.2" }\nandroid { namespace "com.dedsec.applauncher"; compileSdk 36; defaultConfig { applicationId "com.dedsec.ghostqa"; minSdk 26; targetSdk 33; versionCode 1; versionName "1" }; compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 } }\n',encoding="utf-8")
+    java=fixture/"src/main/java/com/dedsec/applauncher"
+    xml=fixture/"src/main/res/xml"
+    strings=fixture/"src/main/res/values"
+    for d in (java,xml,strings):d.mkdir(parents=True,exist_ok=True)
+    for name in ("GhostQuickPrivacy.java","GhostAssistService.java"):
+        shutil.copyfile(src/name,java/name)
+    shutil.copyfile(main/"res/xml/ghost_accessibility_service.xml",xml/"ghost_accessibility_service.xml")
+    (strings/"strings.xml").write_text('<resources><string name="ghost_accessibility_description">Disposable test fixture for explicit Quick Settings control</string></resources>',encoding="utf-8")
+    (fixture/"src/main/AndroidManifest.xml").write_text('''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <application android:label="Ghost Quick QA" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".QuickFixtureActivity" android:exported="true"/>
+        <service android:name=".GhostAssistService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/ghost_accessibility_service"/>
+        </service>
+    </application></manifest>''',encoding="utf-8")
+    (java/"QuickFixtureActivity.java").write_text('''package com.dedsec.applauncher;
+import android.app.Activity;
+import android.os.Bundle;
+import android.util.Log;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import java.util.Arrays;
+import java.util.HashSet;
+public final class QuickFixtureActivity extends Activity {
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);
+        LinearLayout layout=new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        setContentView(layout);
+        Button on=button(layout,"ON",true),off=button(layout,"OFF",false);
+        layout.postDelayed(()->{
+            bounds(on,"ON");bounds(off,"OFF");
+        },500);
+    }
+    private Button button(LinearLayout layout,String name,boolean on){
+        Button button=new Button(this);button.setText("QA GHOST "+name);
+        layout.addView(button,new LinearLayout.LayoutParams(-1,150));
+        button.setOnClickListener(v->{
+            boolean started=GhostAssistService.runQuick(on,new HashSet<>(Arrays.asList("camera","mic","location")),r->Log.i("GhostQuickQA","RESULT "+r));
+            if(!started)Log.i("GhostQuickQA","RESULT NOT_CONNECTED");
+        });return button;
+    }
+    private void bounds(Button b,String name){
+        int[] xy=new int[2];b.getLocationOnScreen(xy);
+        Log.i("GhostQuickQA","BOUNDS "+name+" "+(xy[0]+b.getWidth()/2)+" "+(xy[1]+b.getHeight()/2));
+    }
+}
+''',encoding="utf-8")
+    subprocess.run(["gradle","-p",str(fixture),"--no-daemon","--max-workers=2","assembleDebug"],check=True,timeout=600)
+    assert (fixture/"build/outputs/apk/debug/ghost-quick-fixture-debug.apk").exists() or list((fixture/"build/outputs/apk/debug").glob("*.apk"))
+    print("[PASS] compiled actual GhostQuickPrivacy and GhostAssistService in disposable fixture")
+
+def device():
+    assert adb("shell","getprop","ro.kernel.qemu")=="1", "Disposable emulator only"
+    assert adb("shell","getprop","ro.build.version.sdk")=="33"
+    assert adb("shell","id","-u")=="2000"
+    assert adb("shell","am","get-current-user")=="0"
+    apk=next((fixture/"build/outputs/apk/debug").glob("*.apk"))
+    previous_tiles=adb("shell","settings","get","secure","sysui_qs_tiles")
+    previous_services=adb("shell","settings","get","secure","enabled_accessibility_services")
+    previous_enabled=adb("shell","settings","get","secure","accessibility_enabled")
+    source=(src/"GhostLocalPrivacy.java").read_text(encoding="utf-8")
+    parser=source[source.index("    static Boolean parseSensor("):source.index("    private Boolean state(")]
+    with tempfile.TemporaryDirectory() as temp:
+        temp=Path(temp)
+        java=temp/"GhostReadBack.java"
+        java.write_text("public class GhostReadBack {\n"+parser+'''
+public static void main(String[] a)throws Exception{
+    System.out.print(parseSensor(new String(System.in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8),Integer.parseInt(a[0])));
+}
+}''',encoding="utf-8")
+        run("javac",str(java))
+        def sensor(id):
+            state=subprocess.run(["java","-cp",str(temp),"GhostReadBack",str(id)],input=adb("shell","dumpsys","sensor_privacy"),text=True,check=True,capture_output=True,timeout=10).stdout.strip()
+            assert state in ("true","false"),"Unrecognized actual sensor state"
+            return state=="true"
+        def location():
+            value=adb("shell","cmd","location","is-location-enabled","--user","0")
+            assert value in ("true","false")
+            return value=="true"
+        initial=(sensor(2),sensor(1),location())
+        def restore_setting(key,value):
+            if value=="null":adb("shell","settings","delete","secure",key)
+            else:adb("shell","settings","put","secure",key,value)
+        def logs():
+            return adb("logcat","-d","-s","GhostQuickQA:I","*:S")
+        def launch():
+            adb("shell","cmd","statusbar","collapse")
+            adb("shell","am","force-stop",pkg) # must not stop accessibility service during session
+        def open_fixture():
+            adb("shell","cmd","statusbar","collapse")
+            adb("shell","am","start","-n",activity)
+            return wait(lambda:re.findall(r"BOUNDS (ON|OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
+        def press(name):
+            adb("shell","cmd","statusbar","collapse")
+            adb("shell","am","start","-n",activity)
+            entries=wait(lambda:re.findall(r"BOUNDS (ON|OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
+            x,y=next((x,y) for n,x,y in entries if n==name)
+            count=len(re.findall(r"RESULT ([A-Z_:]+[a-z]*)",logs()))
+            adb("shell","input","tap",x,y)
+            def newest():
+                results=re.findall(r"RESULT ([A-Z_:]+[a-z]*)",logs())
+                return results[-1] if len(results)>count else None
+            return wait(newest,"No app-side completion result",48)
+        try:
+            adb("install","-r",str(apk))
+            adb("shell","input","keyevent","82")
+            adb("shell","cmd","sensor_privacy","disable","0","camera")
+            adb("shell","cmd","sensor_privacy","disable","0","microphone")
+            adb("shell","cmd","location","set-location-enabled","true","--user","0")
+            wait(lambda:(not sensor(2) and not sensor(1) and location()),"Could not establish baseline")
+            adb("shell","settings","put","secure","sysui_qs_tiles","cameratoggle,mictoggle,location,airplane,bt,flashlight")
+            adb("shell","settings","put","secure","enabled_accessibility_services",component)
+            adb("shell","settings","put","secure","accessibility_enabled","1")
+            adb("logcat","-c")
+            open_fixture()
+            time.sleep(3)
+            assert press("ON")=="ON_READBACK","Ghost ON did not verify via actual tiles"
+            assert sensor(2) and sensor(1) and not location(),"Independent system readback disagrees with app"
+            print("[PASS] production ADB-free accessibility path blocked both sensors and location")
+            assert press("OFF")=="OFF_READBACK","Ghost OFF did not verify restoration"
+            assert not sensor(2) and not sensor(1) and location(),"Original states not restored"
+            print("[PASS] production accessibility path restored previous states")
+            adb("shell","cmd","statusbar","collapse")
+            adb("shell","settings","put","secure","sysui_qs_tiles","location,airplane,bt,flashlight,dnd,rotation")
+            time.sleep(2)
+            result=press("ON")
+            assert result.startswith("MISSING:"),"Unknown/missing tiles must not trigger arbitrary clicks: "+result
+            assert not sensor(2) and not sensor(1) and location(),"Preflight failure mutated a setting"
+            print("[PASS] missing native tiles fail before any mutation")
+        finally:
+            adb("shell","cmd","statusbar","collapse")
+            restore_setting("sysui_qs_tiles",previous_tiles)
+            restore_setting("enabled_accessibility_services",previous_services)
+            restore_setting("accessibility_enabled",previous_enabled)
+            for name,old in (("camera",initial[0]),("microphone",initial[1])):
+                adb("shell","cmd","sensor_privacy","enable" if old else "disable","0",name)
+            adb("shell","cmd","location","set-location-enabled",str(initial[2]).lower(),"--user","0")
+            adb("uninstall",pkg)
+
+if __name__=="__main__":
+    if sys.argv[1:]==["--prepare"]:prepare()
+    elif sys.argv[1:]==["--device"]:device()
+    else:raise SystemExit("Use --prepare or --device")
