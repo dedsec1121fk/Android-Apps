@@ -192,6 +192,34 @@ def find_local_devices(cidr: str, *, timeout: float = .20,
     return [item for item in found if item is not None]
 
 
+def local_network_report() -> str:
+    """Read local interface/route state; never scan or change network settings."""
+    lines=["Local network diagnostics"]
+    try:
+        lines.append("Interfaces: "+", ".join(name for _,name in socket.if_nameindex()))
+    except (OSError, AttributeError):
+        lines.append("Interface names unavailable")
+    try:
+        addresses=sorted({entry[4][0] for entry in socket.getaddrinfo(socket.gethostname(),None)})
+        lines.append("Host addresses: "+", ".join(addresses))
+    except OSError:
+        lines.append("Hostname addresses unavailable")
+    if sys.platform.startswith("linux"):
+        for filename in ("/proc/net/route","/proc/net/ipv6_route"):
+            try:
+                rows=Path(filename).read_text(encoding="ascii").splitlines()[:25]
+                lines.extend([filename,*rows])
+            except OSError:
+                pass
+        for device in sorted(Path("/sys/class/net").glob("*")):
+            try:
+                state=(device/"operstate").read_text().strip()
+                mtu=(device/"mtu").read_text().strip()
+                lines.append(f"{device.name}: {state}, MTU {mtu}")
+            except OSError:
+                pass
+    return "\n".join(lines)
+
 def pc_report() -> str:
     lines = [
         "DedSec Desktop / Hardware & OS",
@@ -212,6 +240,10 @@ def pc_report() -> str:
             info = Path("/proc/meminfo").read_text(encoding="utf-8")
             item = next(x for x in info.splitlines() if x.startswith("MemTotal:"))
             lines.append("RAM: " + str(int(item.split()[1]) // 1024) + " MiB")
+            available=next((x for x in info.splitlines() if x.startswith("MemAvailable:")),None)
+            if available:lines.append("Available RAM: "+str(int(available.split()[1])//1024)+" MiB")
+            distro=platform.freedesktop_os_release()
+            lines.append("Distribution: "+distro.get("PRETTY_NAME","Linux"))
         except (OSError, StopIteration, ValueError, IndexError):
             pass
     elif sys.platform == "win32":
@@ -325,14 +357,14 @@ def _local_switch_generate(workspace: Path) -> Path:
     return workspace / "index.html"
 
 
-def launch_gui(initial: str | None = None) -> None:
+def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext, ttk
 
     class Desktop(tk.Tk):
         def __init__(self):
             super().__init__()
-            self.title("DedSec Desktop — Windows & Linux")
+            self.title(APP_NAMES[initial][0] if initial else "DedSec Desktop — Windows & Linux")
             self.geometry("1020x710")
             self.minsize(720, 520)
             self.configure(bg="#100b19")
@@ -397,6 +429,8 @@ def launch_gui(initial: str | None = None) -> None:
             tk.Button(self.side, text="EN / ΕΛ", command=self.change_language,
                       bg="#6f42bf", fg="white").pack(fill="x", padx=8, pady=(0, 8))
             for key, en, el, kind in APP_LIST:
+                if initial and key != initial:
+                    continue
                 caption = el if self.language == "el" else en
                 tk.Button(self.side, text=caption, anchor="w", bg="#33204a",
                           fg="white", wraplength=190,
@@ -532,6 +566,7 @@ def launch_gui(initial: str | None = None) -> None:
                 except ValueError as error:
                     self.log(str(error))
             self.button("Resolve hostname / IP", "Επίλυση ονόματος / IP", lookup)
+            self.button("Local interfaces and routes", "Τοπικές διεπαφές και διαδρομές", lambda:self.log(local_network_report()))
             self.button("Show PC details", "Στοιχεία υπολογιστή", lambda:self.log(pc_report()))
 
         def devices_panel(self):
@@ -774,13 +809,19 @@ def launch_gui(initial: str | None = None) -> None:
             self.destroy()
 
     root = Desktop()
+    if smoke:
+        root.update_idletasks()
+        root.after(350, root.close)
     root.mainloop()
+    if smoke:
+        print("GUI SMOKE OK:",initial or "suite")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="DedSec Windows/Linux desktop app suite")
     parser.add_argument("--list",action="store_true",help="List integrated desktop tools")
     parser.add_argument("--app", choices=APP_NAMES, help="Open one desktop module")
+    parser.add_argument("--gui-smoke",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--core-app",choices=ENGINE_FILES,help=argparse.SUPPRESS)
     parser.add_argument("--import-smoke",choices=ENGINE_FILES,help=argparse.SUPPRESS)
     args, additional = parser.parse_known_args(argv)
@@ -802,7 +843,7 @@ def main(argv: list[str] | None = None) -> int:
     if additional:
         parser.error("unrecognized arguments: " + " ".join(additional))
     try:
-        launch_gui(args.app)
+        launch_gui(args.app,smoke=args.gui_smoke)
     except ImportError as error:
         print("Tkinter is required for the graphical interface:",error,file=sys.stderr)
         return 2
