@@ -79,7 +79,7 @@ public final class QuickFixtureActivity extends Activity {
         layout.addView(button,new LinearLayout.LayoutParams(-1,150));
         button.setOnClickListener(v->{
             Log.i("GhostQuickQA","CLICK "+name);
-            boolean started=GhostAssistService.runQuick(on,new HashSet<>(Arrays.asList("camera","mic","location")),r->Log.i("GhostQuickQA","RESULT "+r));
+            boolean started=GhostAssistService.runQuick(on,new HashSet<>(Arrays.asList("camera","mic","location","airplane")),r->Log.i("GhostQuickQA","RESULT "+r));
             if(!started)Log.i("GhostQuickQA","RESULT NOT_CONNECTED");
         });return button;
     }
@@ -121,7 +121,11 @@ public static void main(String[] a)throws Exception{
             value=adb("shell","cmd","location","is-location-enabled","--user","0")
             assert value in ("true","false")
             return value=="true"
-        initial=(sensor(2),sensor(1),location())
+        def airplane():
+            return adb("shell","settings","get","global","airplane_mode_on")=="1"
+        def wifi():
+            return adb("shell","settings","get","global","wifi_on") in ("1","2")
+        initial=(sensor(2),sensor(1),location(),airplane(),wifi())
         def restore_setting(key,value):
             if value=="null":adb("shell","settings","delete","secure",key)
             else:adb("shell","settings put secure "+shlex.quote(key)+" "+shlex.quote(value))
@@ -162,7 +166,9 @@ public static void main(String[] a)throws Exception{
             adb("shell","cmd","sensor_privacy","disable","0","camera")
             adb("shell","cmd","sensor_privacy","disable","0","microphone")
             adb("shell","cmd","location","set-location-enabled","true","--user","0")
-            wait(lambda:(not sensor(2) and not sensor(1) and location()),"Could not establish baseline")
+            adb("shell","cmd","connectivity","airplane-mode","disable")
+            adb("shell","svc","wifi","disable")
+            wait(lambda:(not sensor(2) and not sensor(1) and location() and not airplane() and not wifi()),"Could not establish baseline")
             adb("shell","settings","put","secure","sysui_qs_tiles","cameratoggle,mictoggle,location,airplane,bt,flashlight")
             adb("shell","settings","put","secure","enabled_accessibility_services",component)
             adb("shell","settings","put","secure","accessibility_enabled","1")
@@ -183,17 +189,17 @@ public static void main(String[] a)throws Exception{
                 adb("shell","uiautomator","dump","/sdcard/ghost-qa-window.xml")
                 print(adb("shell","cat","/sdcard/ghost-qa-window.xml")[:30000],flush=True)
             assert on_result=="ON_READBACK","Ghost ON did not verify via actual tiles: "+on_result
-            assert sensor(2) and sensor(1) and not location(),"Independent system readback disagrees with app"
-            print("[PASS] production ADB-free accessibility path blocked both sensors and location")
+            assert sensor(2) and sensor(1) and not location() and airplane(),"Independent system readback disagrees with app"
+            print("[PASS] production ADB-free accessibility path blocked both sensors and location and enabled airplane mode")
             assert press("OFF")=="OFF_READBACK","Ghost OFF did not verify restoration"
-            assert not sensor(2) and not sensor(1) and location(),"Original states not restored"
+            assert not sensor(2) and not sensor(1) and location() and not airplane() and not wifi(),"Original states not restored"
             print("[PASS] production accessibility path restored previous states")
             adb("shell","cmd","statusbar","collapse")
             adb("shell","settings","put","secure","sysui_qs_tiles","location,airplane,bt,flashlight,dnd,rotation")
             time.sleep(2)
             result=press("ON")
             assert result.startswith("MISSING:"),"Unknown/missing tiles must not trigger arbitrary clicks: "+result
-            assert not sensor(2) and not sensor(1) and location(),"Preflight failure mutated a setting"
+            assert not sensor(2) and not sensor(1) and location() and not airplane(),"Preflight failure mutated a setting"
             print("[PASS] missing native tiles fail before any mutation")
         finally:
             adb("shell","cmd","statusbar","collapse")
@@ -203,6 +209,8 @@ public static void main(String[] a)throws Exception{
             for name,old in (("camera",initial[0]),("microphone",initial[1])):
                 adb("shell","cmd","sensor_privacy","enable" if old else "disable","0",name)
             adb("shell","cmd","location","set-location-enabled",str(initial[2]).lower(),"--user","0")
+            adb("shell","cmd","connectivity","airplane-mode","enable" if initial[3] else "disable")
+            adb("shell","svc","wifi","enable" if initial[4] else "disable")
             adb("uninstall",pkg)
 
 if __name__=="__main__":
