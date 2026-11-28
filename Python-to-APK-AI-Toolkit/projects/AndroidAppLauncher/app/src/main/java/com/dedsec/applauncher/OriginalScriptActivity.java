@@ -30,7 +30,7 @@ public final class OriginalScriptActivity extends Activity {
     private String gameFrame;
     private boolean frameScheduled;
     private EditText input;
-    private Button send,english,greek,importButton,exportButton,stop;
+    private Button send,importButton,exportButton,stop;
     private ScrollView scroll;
     private String key,language="en";
     private File home,exportFile;
@@ -38,7 +38,6 @@ public final class OriginalScriptActivity extends Activity {
     private volatile long inputGeneration;
     private volatile Thread worker;
     private boolean drainScheduled;
-    private String nextLanguage;
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private String t(String en,String el){return "el".equals(language)?el:en;}
     @Override protected void onCreate(Bundle state){
@@ -47,15 +46,12 @@ public final class OriginalScriptActivity extends Activity {
         if(key==null||!KEYS.contains(key)){finish();return;}
         if("password".equals(key))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        language=getSharedPreferences("original_script_languages",MODE_PRIVATE).getString(key,"en");
+        language=getIntent().getStringExtra("launcher_language");
         if(!"el".equals(language))language="en";
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff100e18);root.setPadding(dp(10),dp(6),dp(10),dp(8));
         TextView title=new TextView(this);title.setText(DedSecCatalog.byPackage("script."+key).name);
         title.setTextColor(0xffe9ddff);title.setTextSize(20);root.addView(title);
-        LinearLayout langs=new LinearLayout(this);
-        english=button(langs,"English",()->choose("en"));greek=button(langs,"Ελληνικά",()->choose("el"));
-        root.addView(langs);
         status=new TextView(this);status.setTextColor(0xffc4b5fd);root.addView(status);
         LinearLayout files=new LinearLayout(this);
         importButton=button(files,t("Import file","Εισαγωγή αρχείου"),this::pickImport);
@@ -82,16 +78,16 @@ public final class OriginalScriptActivity extends Activity {
             button(arrows,"↵",()->sendCommand("/enter"));
             root.addView(arrows);
             LinearLayout actions=new LinearLayout(this);
-            button(actions,"Save / Αποθ.",()->sendCommand("/save"));
+            button(actions,t("Save","Αποθ."),()->sendCommand("/save"));
             button(actions,"Esc",()->sendCommand("/esc"));
             button(actions,"⌫",()->sendCommand("/backspace"));
-            button(actions,"Cancel / Άκυρο",()->sendCommand("/cancel"));
+            button(actions,t("Cancel","Άκυρο"),()->sendCommand("/cancel"));
             root.addView(actions);
             output.setTextSize(11);
         }
         LauncherSafeInsets.apply(root);setContentView(root);setWaiting(false,false);
         showWorkspace();
-        status.setText(t("Choose language to start the original script.","Επίλεξε γλώσσα για εκκίνηση του αρχικού script."));
+        handler.post(()->start(language));
     }
     private Button button(LinearLayout parent,String label,Runnable action){
         Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setOnClickListener(v->action.run());
@@ -107,23 +103,15 @@ public final class OriginalScriptActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         String requested=intent.getStringExtra("script");
-        if(requested!=null&&!requested.equals(key))
+        if(requested!=null&&(!requested.equals(key)||!language.equals(intent.getStringExtra("launcher_language"))))
             Toast.makeText(this,t("Close this script before opening another.","Κλείσε αυτό το script πριν ανοίξεις άλλο."),Toast.LENGTH_LONG).show();
     }
     public boolean isCancelled(){return cancelled||closed;}
     public boolean isTimedGame(){return "petfriends".equals(key)||"terminalarcade".equals(key);}
-    private void choose(String lang){
-        if(running){
-            new AlertDialog.Builder(this).setMessage(t("Stop this session and open the selected original edition? Unsaved changes may be lost.","Να σταματήσει η συνεδρία και να ανοίξει η επιλεγμένη έκδοση; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))
-                .setPositiveButton(android.R.string.ok,(d,w)->{nextLanguage=lang;cancelSession();})
-                .setNegativeButton(android.R.string.cancel,null).show();return;
-        }
-        start(lang);
-    }
     private void start(String lang){
         if(running||closed)return;
-        language=lang;getSharedPreferences("original_script_languages",MODE_PRIVATE).edit().putString(key,lang).apply();
-        showWorkspace();clearOutput();inputs.clear();cancelled=false;running=true;nextLanguage=null;
+        language=lang;
+        showWorkspace();clearOutput();inputs.clear();cancelled=false;running=true;stop.setText(t("Stop","Διακοπή"));
         status.setText("smartnotes".equals(key)?t("Reminder notifications require permission; delivery may be delayed by Android.","Οι ειδοποιήσεις υπενθυμίσεων απαιτούν άδεια· το Android μπορεί να καθυστερήσει την παράδοση."):t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
         if("smartnotes".equals(key)&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},816);
         worker=new Thread(()->{
@@ -136,8 +124,8 @@ public final class OriginalScriptActivity extends Activity {
                 handler.post(()->{
                     releaseAudio(true);releaseAudio(false);
                     if(closed)return;setWaiting(false,false);
-                    status.setText(t("Session ended. Choose language to run again.","Η συνεδρία έληξε. Επίλεξε γλώσσα για νέα εκτέλεση."));
-                    if(nextLanguage!=null){String next=nextLanguage;nextLanguage=null;start(next);}
+                    status.setText(t("Session ended.","Η συνεδρία έληξε."));
+                    stop.setText(t("Restart","Επανεκκίνηση"));
                 });
             }
         },"dedsec-original-script");worker.start();
@@ -289,7 +277,7 @@ public final class OriginalScriptActivity extends Activity {
     }
     private void cancelSession(){cancelled=true;Thread w=worker;if(w!=null)w.interrupt();}
     private void requestStop(){
-        if(!running)return;
+        if(!running){start(language);return;}
         new AlertDialog.Builder(this).setMessage(t("Stop the original script? Unsaved changes may be lost.","Να σταματήσει το script; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))
             .setPositiveButton(android.R.string.ok,(d,w)->cancelSession()).setNegativeButton(android.R.string.cancel,null).show();
     }
