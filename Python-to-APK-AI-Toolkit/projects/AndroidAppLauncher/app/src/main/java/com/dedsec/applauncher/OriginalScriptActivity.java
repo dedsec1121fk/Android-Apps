@@ -35,6 +35,7 @@ public final class OriginalScriptActivity extends Activity {
     private String key,language="en";
     private File home,exportFile;
     private volatile boolean running,waiting,closed,cancelled;
+    private volatile long inputGeneration;
     private volatile Thread worker;
     private boolean drainScheduled;
     private String nextLanguage;
@@ -131,7 +132,7 @@ public final class OriginalScriptActivity extends Activity {
                 Python.getInstance().getModule("dedsec_script_console").callAttr("run",key,lang,home.getAbsolutePath(),this);
             }catch(Throwable error){if(!cancelled)write("\n"+error.getClass().getSimpleName()+": "+error.getMessage()+"\n");}
             finally{
-                running=false;waiting=false;worker=null;
+                running=false;waiting=false;++inputGeneration;worker=null;
                 handler.post(()->{
                     releaseAudio(true);releaseAudio(false);
                     if(closed)return;setWaiting(false,false);
@@ -172,16 +173,32 @@ public final class OriginalScriptActivity extends Activity {
     }
     public String readLine(int timeout,boolean secret){
         if(cancelled||closed)return null;
-        if(!waiting){waiting=true;handler.post(()->setWaiting(true,secret));}
+        boolean continuous=isTimedGame()&&timeout>0&&!secret;
+        if(!waiting){
+            if(!continuous)inputs.clear();
+            waiting=true;
+            final long generation=++inputGeneration;
+            handler.post(()->{if(waiting&&inputGeneration==generation&&!closed)setWaiting(true,secret);});
+        }
         try{return timeout>0?inputs.poll(timeout,TimeUnit.MILLISECONDS):inputs.take();}
         catch(InterruptedException interrupted){return null;}
-        finally{if(timeout<=0||cancelled||closed){waiting=false;handler.post(()->setWaiting(false,false));}}
+        finally{
+            if(!continuous||cancelled||closed){
+                waiting=false;
+                final long generation=++inputGeneration;
+                handler.post(()->{if(!waiting&&inputGeneration==generation&&!closed)setWaiting(false,false);});
+            }
+        }
+    }
+    private void acceptedInput(){
+        if(isTimedGame()){input.setText("");return;}
+        waiting=false;++inputGeneration;setWaiting(false,false);
     }
     private void sendCommand(String command){
-        if(waiting&&!cancelled&&inputs.offer(command)){waiting=false;setWaiting(false,false);}
+        if(waiting&&!cancelled&&inputs.offer(command))acceptedInput();
     }
     private void sendInput(){
-        if(waiting&&!cancelled){String text=input.getText().toString();if(inputs.offer(text)){waiting=false;setWaiting(false,false);}}
+        if(waiting&&!cancelled){String text=input.getText().toString();if(inputs.offer(text))acceptedInput();}
     }
     public void renderFrame(String value){
         synchronized(outputLock){

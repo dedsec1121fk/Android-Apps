@@ -97,7 +97,12 @@
         <activity android:name=".GhostModeActivity" android:exported="false" />
         <activity android:name=".OriginalScriptActivity" android:exported="false" android:launchMode="singleTask" android:process=":scriptconsole" android:configChanges="orientation|screenSize|keyboardHidden" />
         <receiver android:name=".GhostPairingNotification" android:exported="false" />
-        <receiver android:name=".SmartNotesReminderReceiver" android:exported="false" />
+        <receiver android:name=".SmartNotesReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".PhoneSpecsActivity" android:exported="false" />
         <activity android:name=".FKAssistantActivity" android:exported="false" />
         <activity android:name=".PreservationArchiveActivity" android:exported="false" />

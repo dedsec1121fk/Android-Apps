@@ -39,3 +39,14 @@ assert 'homePage=next;\n        showHomeApps(false);' in home
 assert 'sectionCache.clear()' in home and 'sectionCache.get(binding)' in home
 assert 'sectionList.setScrollingCacheEnabled(false)' in home
 assert 'boolean lowRam=memoryConstrained' in home
+
+assert 'drawerSearchHandler.postDelayed(refreshFiltered,90)' in home
+assert 'drawerSearchHandler.removeCallbacksAndMessages(null)' in home
+console=(java/'OriginalScriptActivity.java').read_text()
+assert 'boolean continuous=isTimedGame()&&timeout>0&&!secret;' in console
+assert 'inputGeneration==generation' in console
+reminders=(java/'SmartNotesReminderReceiver.java').read_text()
+assert 'Intent.ACTION_BOOT_COMPLETED' in reminders and 'Intent.ACTION_MY_PACKAGE_REPLACED' in reminders
+assert 'valid.contains(id)' in reminders and 'if(at<=now)' in reminders
+assert 'writeAlarm(c,lang,id,at)' in reminders
+print('[PASS] debounced drawer, timed input and persistent reminder source contracts')

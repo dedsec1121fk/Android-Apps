@@ -2061,10 +2061,12 @@ public final class HomeActivity extends Activity {
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(sectionList,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(pageBar,new LinearLayout.LayoutParams(-1,dp(46)));
+        final android.os.Handler drawerSearchHandler=new android.os.Handler(android.os.Looper.getMainLooper());
         find.addTextChangedListener(new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
             @Override public void onTextChanged(CharSequence s,int st,int before,int c){
-                refreshFiltered.run();
+                drawerSearchHandler.removeCallbacks(refreshFiltered);
+                drawerSearchHandler.postDelayed(refreshFiltered,90);
             }
             @Override public void afterTextChanged(Editable s){}
         });
@@ -2085,6 +2087,7 @@ public final class HomeActivity extends Activity {
             }
         }
         dialog.setOnDismissListener(d->{
+            drawerSearchHandler.removeCallbacksAndMessages(null);
             viewCache.clear();sectionCache.clear();
             grid.setAdapter(null);
             sectionList.setAdapter(null);

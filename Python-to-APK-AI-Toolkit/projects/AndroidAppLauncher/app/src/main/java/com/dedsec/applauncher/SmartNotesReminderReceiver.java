@@ -29,29 +29,84 @@ public final class SmartNotesReminderReceiver extends BroadcastReceiver {
             StringBuilder id=new StringBuilder();for(byte b:bytes)id.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return id.toString();
         }catch(Exception e){throw new IllegalStateException(e);}
     }
+    private static File registry(Context c,String lang,String id){
+        File dir=new File(c.getFilesDir(),"smartnotes_alarms/"+lang);
+        return new File(dir,id+".json");
+    }
+    private static boolean writeAlarm(Context c,String lang,String id,long at){
+        android.util.AtomicFile file=new android.util.AtomicFile(registry(c,lang,id));
+        java.io.FileOutputStream out=null;
+        try{
+            if(!file.getBaseFile().getParentFile().isDirectory()&&!file.getBaseFile().getParentFile().mkdirs())return false;
+            out=file.startWrite();
+            out.write(new JSONObject().put("at",at).toString().getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(out);return true;
+        }catch(Exception e){if(out!=null)file.failWrite(out);return false;}
+    }
+    private static JSONArray readNotes(Context c,String lang)throws Exception{
+        File file=new File(c.getFilesDir(),"original_scripts/smartnotes/"+lang+"/.smart_notes.json");
+        if(!file.isFile()||file.length()>8*1024*1024)return null;
+        return new JSONObject(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8)).optJSONArray("_reminders");
+    }
+    private static boolean arm(Context c,String lang,String id,long at){
+        AlarmManager alarms=c.getSystemService(AlarmManager.class);if(alarms==null)return false;
+        Intent intent=new Intent(c,SmartNotesReminderReceiver.class).setAction(ACTION)
+            .setData(Uri.parse("dedsec-notes://reminder/"+lang+"/"+id));
+        PendingIntent pending=PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pending);return true;
+    }
+    private static void restore(Context c){
+        if(!allowed(c))return;
+        long now=System.currentTimeMillis();
+        for(String lang:new String[]{"en","el"}){
+            try{
+                JSONArray notes=readNotes(c,lang);if(notes==null)continue;
+                java.util.HashSet<String> valid=new java.util.HashSet<>();
+                for(int i=0;i<notes.length();i++){
+                    JSONObject r=notes.optJSONObject(i);if(r!=null)valid.add(identity(lang,r.optString("title",""),r.optString("datetime",""),r.optString("text","")));
+                }
+                File directory=new File(c.getFilesDir(),"smartnotes_alarms/"+lang);
+                File[] records=directory.listFiles();if(records==null)continue;
+                for(File record:records){
+                    String name=record.getName();
+                    if(!name.matches("[0-9a-f]{64}\\.json"))continue;
+                    String id=name.substring(0,64);
+                    android.util.AtomicFile atomic=new android.util.AtomicFile(record);
+                    if(!valid.contains(id)){atomic.delete();continue;}
+                    try{
+                        long at=new JSONObject(new String(atomic.readFully(),StandardCharsets.UTF_8)).optLong("at",0L);
+                        if(at<=now){atomic.delete();continue;}
+                        arm(c,lang,id,at);
+                    }catch(Exception ignored){}
+                }
+            }catch(Exception ignored){}
+        }
+    }
     static boolean schedule(Context c,String lang,String title,String iso,String text,long at){
         if(!validLanguage(lang)||title==null||iso==null||text==null||at<=System.currentTimeMillis()||!allowed(c))return false;
         try{
             String id=identity(lang,title,iso,text);
-            AlarmManager alarms=c.getSystemService(AlarmManager.class);if(alarms==null)return false;
-            // The broadcast stores an identity only; private note text is read at delivery.
-            Intent intent=new Intent(c,SmartNotesReminderReceiver.class).setAction(ACTION)
-                .setData(Uri.parse("dedsec-notes://reminder/"+lang+"/"+id));
-            PendingIntent pending=PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pending);
-            return true;
+            if(!writeAlarm(c,lang,id,at))return false;
+            if(arm(c,lang,id,at))return true;
+            new android.util.AtomicFile(registry(c,lang,id)).delete();return false;
         }catch(RuntimeException e){return false;}
     }
     @Override public void onReceive(Context c,Intent intent){
-        if(!ACTION.equals(intent.getAction())||intent.getData()==null||!allowed(c))return;
+        if(Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())||Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())){
+            final PendingResult pending=goAsync();
+            Context app=c.getApplicationContext();
+            new Thread(()->{try{restore(app);}finally{pending.finish();}},"smart-notes-restore").start();
+            return;
+        }
+        if(!ACTION.equals(intent.getAction())||intent.getData()==null)return;
         java.util.List<String> segments=intent.getData().getPathSegments();
         if(segments.size()!=2||!validLanguage(segments.get(0)))return;
         String lang=segments.get(0),id=segments.get(1);
         if(!id.matches("[0-9a-f]{64}"))return;
+        new android.util.AtomicFile(registry(c,lang,id)).delete();
+        if(!allowed(c))return;
         try{
-            File file=new File(c.getFilesDir(),"original_scripts/smartnotes/"+lang+"/.smart_notes.json");
-            if(!file.isFile()||file.length()>8*1024*1024)return;
-            JSONArray reminders=new JSONObject(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8)).optJSONArray("_reminders");
+            JSONArray reminders=readNotes(c,lang);
             if(reminders==null)return;
             for(int i=0;i<reminders.length();i++){
                 JSONObject r=reminders.optJSONObject(i);if(r==null)continue;
