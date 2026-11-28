@@ -601,6 +601,14 @@ def stage_all()->None:
                     print(f"[EMBED] Python constraint conflict {base}: {pip_specs[base]} vs {spec}; using original first",flush=True)
                 pip_specs.setdefault(base,spec)
         print(f"[EMBED] Linked original source: {name} ({package})",flush=True)
+    # Additional original bilingual CLI scripts, checked against the uploaded archive.
+    import importlib.util
+    cli_spec=importlib.util.spec_from_file_location("prepare_original_cli",REPO/".github/scripts/prepare-original-cli-scripts.py")
+    cli_stage=importlib.util.module_from_spec(cli_spec)
+    cli_spec.loader.exec_module(cli_stage)
+    for base,spec in cli_stage.stage().items():
+        pip_specs.setdefault(base,spec)
+    source_python+=2*len(cli_stage.ROWS)
     # ButSystem's original Java ServerService invokes a native cloudflared
     # executable in nativeLibraryDir. Carry only this verified native code
     # dependency from the original signed APK, never the APK container.
