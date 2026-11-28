@@ -1,4 +1,2 @@
-DedSec Launcher 3.3.43 ARM64 TEST
-Automatic local TLS pairing and connection port discovery, explicit six-digit Android PIN, live sensor recheck on return, verified Android 13 sensor-state and restoration gate.
-
-Retry with corrected emulator disk allocation and the mandatory sensor test unchanged.
+DedSec Launcher 3.3.44 ARM64 TEST
+Research-based notification pairing workflow with one-time consent, locked-device detection, previous sensor state restoration, and Android 13 validation gate. Preserve RAM changes.
