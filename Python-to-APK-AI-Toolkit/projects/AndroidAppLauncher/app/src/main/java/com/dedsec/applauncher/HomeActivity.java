@@ -1256,8 +1256,7 @@ public final class HomeActivity extends Activity {
                 startActivity(new Intent(this,DedSecTransferActivity.class));
                 return;
             }
-            Class<?> main=Class.forName(packageName+".MainActivity");
-            startActivity(new Intent(this,main));
+            startActivity(new Intent().setClassName(getPackageName(),packageName+".MainActivity"));
         }catch(Exception error){
             new AlertDialog.Builder(this)
                 .setTitle(R.string.catalog)
