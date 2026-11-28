@@ -40,6 +40,7 @@ final class GhostLocalPrivacy {
     private SharedPreferences setup(){return context.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
     private SharedPreferences snapshot(){return context.getSharedPreferences(SNAP,Context.MODE_PRIVATE);}
     boolean configured(){return setup().getInt("port",0)>0;}
+    boolean pairedBefore(){return setup().getBoolean("paired_before",configured());}
     int port(){return setup().getInt("port",0);}
     boolean hasChanges(){return !snapshot().getAll().isEmpty();}
     interface Callback{void done(String result);}
@@ -51,8 +52,9 @@ final class GhostLocalPrivacy {
                     throw new IOException("Invalid pairing code or port");
                 try(Client client=new Client(context)){
                     if(!client.pair(HOST,pairPort,code))throw new IOException("Pairing rejected");
-                    connect(client,connectPort);
-                    requirePrimaryUser(client);
+                    if(!setup().edit().putBoolean("paired_before",true).commit())throw new IOException("Cannot store pairing status");
+                    try{connect(client,connectPort);requirePrimaryUser(client);}
+                    catch(Exception connectFailure){callback.done("PAIRED_CONNECT_FAILED");return;}
                 }
                 if(!setup().edit().putInt("port",connectPort).commit())throw new IOException("Cannot save connection port");
                 callback.done("PAIRED");
@@ -139,6 +141,10 @@ final class GhostLocalPrivacy {
             }catch(NumberFormatException invalid){return null;}
         }
         if(ambiguous||(recognizedSensor&&!found))return null;
+        // AOSP stores only explicitly changed sensor states. A fresh device
+        // can legitimately dump an empty, complete controller. The exact
+        // AOSP default is unblocked; never apply that inference to OEM text.
+        if(!recognizedUser&&!found&&dump.trim().matches("(?s)SENSOR PRIVACY MANAGER STATE \\(dumpsys sensor_privacy\\)\\s*\\{\\s*storage_implementation=com\\.android\\.server\\.sensorprivacy\\.SensorPrivacyStateControllerImpl\\s*\\}"))return Boolean.FALSE;
         // Only infer the AOSP default for a recognized primary-user state tree.
         // A vendor dump without a primary user cannot establish a restorable snapshot.
         return found?result:recognizedUser?Boolean.FALSE:null;
