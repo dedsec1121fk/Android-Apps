@@ -190,6 +190,29 @@ def open_built_in(name):
     print(shell("logcat -d -t 1500 -s DedSecDrawer:I ActivityTaskManager:I AndroidRuntime:E || true"),flush=True)
     raise AssertionError("Selected module did not resume: "+name)
 
+def stop_confirmation(nodes):
+    # Android's native AlertDialog may capitalize its positive button.
+    # Require the correct dialog title and message, then its enabled
+    # positive control (never the Stop button in the underlying list).
+    if not any(n.get("package")==PKG and n.get("text")=="Phone Specs" for n in nodes):return None
+    if not any(n.get("package")==PKG and (n.get("text") or "").startswith("Close this module and its supported background service?") for n in nodes):return None
+    return next((n for n in nodes if n.get("package")==PKG and n.get("resource-id")=="android:id/button1" and n.get("class")=="android.widget.Button" and (n.get("text") or "").strip().casefold()=="stop" and n.get("enabled")=="true"),None)
+
+def test_stop_confirmation_selector():
+    title=ET.Element("node",{"package":PKG,"text":"Phone Specs"})
+    message=ET.Element("node",{"package":PKG,"text":"Close this module and its supported background service? Unsaved work can be lost."})
+    button=ET.Element("node",{"package":PKG,"resource-id":"android:id/button1","class":"android.widget.Button","enabled":"true"})
+    for label in ("STOP","Stop","stop"):
+        button.set("text",label)
+        assert stop_confirmation([title,message,button]) is button
+    assert stop_confirmation([title,button]) is None
+    button.set("resource-id","android:id/button2")
+    assert stop_confirmation([title,message,button]) is None
+    button.set("resource-id","android:id/button1")
+    button.set("enabled","false")
+    assert stop_confirmation([title,message,button]) is None
+    print("[PASS] Stop confirmation selector handles Android capitalization and rejects wrong controls",flush=True)
+
 def check_monitor():
     # The default HOME role was established before fixture launch, so there
     # is no asynchronous role/wallpaper transition between placement and search.
@@ -213,10 +236,21 @@ def check_monitor():
     home_pid=shell("pidof "+PKG)
     x,y=visible_center(stop)
     shell(f"input tap {x} {y}")
-    confirmation=wait_nodes(lambda nodes: next((n for n in nodes if n.get("resource-id")=="android:id/button1" and n.get("text")=="Stop"),None),"Stop confirmation unavailable")
+    confirmation=wait_nodes(stop_confirmation,"Stop confirmation unavailable")
     x,y=visible_center(confirmation)
     shell(f"input tap {x} {y}")
-    wait_nodes(lambda nodes: nodes if not any(n.get("text")=="Phone Specs" for n in nodes) and any(n.get("text")=="App Monitor" for n in nodes) else None,"Stopped module remains active")
+    wait_nodes(lambda nodes: nodes if not any(n.get("text")=="Phone Specs" for n in nodes) and any(n.get("text")=="App Monitor" for n in nodes) else None,"Stopped module remains active",timeout=40)
+    # Independently confirm the session registry no longer contains this
+    # module; an empty or filtered monitor list alone is not proof of stop.
+    deadline=time.monotonic()+20
+    while time.monotonic()<deadline:
+        state=shell(f"run-as {PKG} sh -c 'if test -f no_backup/module-sessions/{home_pid}.json; then cat no_backup/module-sessions/{home_pid}.json; else echo {{}}; fi'")
+        try:
+            if "com.dedsec.phonespecs" not in json.loads(state):break
+        except json.JSONDecodeError:
+            pass
+        time.sleep(.5)
+    else:raise AssertionError("Phone Specs session remains registered after Stop")
     assert shell("pidof "+PKG)==home_pid,"HOME process changed during scoped stop"
     shell("input keyevent KEYCODE_BACK")
     print("[PASS] App Monitor lists retained built-in session and stops it without stopping HOME",flush=True)
@@ -235,6 +269,8 @@ def sample(label):
     return record
 
 def main():
+    test_stop_confirmation_selector()
+    if sys.argv[1:]==["--self-test"]:return
     assert len(sys.argv)==2,"Usage: test-launcher-home-memory.py x86_64-debug.apk"
     assert shell("getprop ro.kernel.qemu")=="1","This test must run on a disposable emulator"
     apk=Path(sys.argv[1])
