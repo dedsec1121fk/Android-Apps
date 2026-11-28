@@ -14,16 +14,18 @@ final class ButterflyWidget extends View {
     private final long started = SystemClock.uptimeMillis();
     private final int frameDelay;
     private boolean active=true;
+    private boolean frameScheduled=false;
+    private final Runnable nextFrame=()->{frameScheduled=false;if(shouldAnimate())invalidate();};
 
     private final boolean animate;
-    ButterflyWidget(Context context, int color) { this(context,color,true); }
-    ButterflyWidget(Context context, int color, boolean animate) {
+    ButterflyWidget(Context context, int color) { this(context,color,false); }
+    ButterflyWidget(Context context, int color, boolean economy) {
         super(context);
-        this.animate=animate;
+        this.animate=true;
         android.app.ActivityManager manager=context.getSystemService(android.app.ActivityManager.class);
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(manager!=null)manager.getMemoryInfo(memory);
-        frameDelay=(manager!=null&&(manager.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024))?125:66;
+        frameDelay=(economy|| (manager!=null&&(manager.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024)))?100:50;
         ink.setColor(color);
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeWidth(4.5f);
@@ -66,7 +68,7 @@ final class ButterflyWidget extends View {
         drawWing(canvas, -flap, -10 * (1 - flap));
         canvas.drawPath(body, ink);
         canvas.restore();
-        if (animate && active && isShown() && hasWindowFocus() && getWindowVisibility() == VISIBLE) postInvalidateDelayed(frameDelay);
+        if(shouldAnimate()&&!frameScheduled){frameScheduled=true;postDelayed(nextFrame,frameDelay);}
     }
 
     private void drawWing(Canvas canvas, float fold, float lift) {
@@ -79,9 +81,18 @@ final class ButterflyWidget extends View {
         canvas.restore();
     }
 
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);active=focused;if(focused)invalidate();}
-    @Override protected void onWindowVisibilityChanged(int visibility) {
-        super.onWindowVisibilityChanged(visibility);
-        if (visibility == VISIBLE) invalidate();
+    private boolean shouldAnimate(){
+        return animate && active && isAttachedToWindow() && isShown()
+            && getWindowVisibility()==VISIBLE;
     }
+    private void syncAnimation(){
+        if(nextFrame==null)return;
+        removeCallbacks(nextFrame);frameScheduled=false;
+        if(shouldAnimate())invalidate();
+    }
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();active=true;syncAnimation();}
+    @Override protected void onDetachedFromWindow(){active=false;removeCallbacks(nextFrame);frameScheduled=false;super.onDetachedFromWindow();}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)syncAnimation();}
+    @Override protected void onVisibilityChanged(View changedView,int visibility){super.onVisibilityChanged(changedView,visibility);syncAnimation();}
+    @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);syncAnimation();}
 }
