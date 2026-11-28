@@ -8,7 +8,14 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test -s "$apk"
 abi="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
 echo "Android advertised ABIs: $abi"
-echo "Native bridge: $(adb shell getprop ro.dalvik.vm.native.bridge)"
+sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+bridge="$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
+echo "Android API: $sdk; native bridge: $bridge"
+test "$sdk" = 30
+if [[ "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" != "arm64-v8a" && ( -z "$bridge" || "$bridge" == "0" ) ]]; then
+    echo "::error::ARM64 translation is not enabled on this test device."
+    exit 1
+fi
 if ! grep -Eq '(^|,)arm64-v8a(,|$)' <<< "$abi"; then
     echo "::error::This emulator cannot verify ARM64 installation. Do not publish an untested phone APK."
     exit 1
@@ -17,7 +24,9 @@ fi
 # on a real device. The release package must be accepted without -t,
 # downgrade flags, signature bypasses or install verification overrides.
 adb shell am force-stop "$pkg"
-adb uninstall "$pkg"
+if adb shell pm path "$pkg" | grep -q '^package:'; then
+    adb uninstall "$pkg"
+fi
 adb shell df -h /data
 install_checked() {
     local mode="$1"
@@ -40,5 +49,6 @@ install_checked() {
 install_checked "Fresh installation of exact signed ARM64 APK"
 install_checked "Replacement installation with persistent signature" -r
 sha256sum "$apk" > "$proof"
+printf 'Android API %s; native bridge %s\n' "$sdk" "$bridge" >> "$proof"
 echo 'PASS signed ARM64 install and same-certificate update' >> "$proof"
 cat "$proof"
