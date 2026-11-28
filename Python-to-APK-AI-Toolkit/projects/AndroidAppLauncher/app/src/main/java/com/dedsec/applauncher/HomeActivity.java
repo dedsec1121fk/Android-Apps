@@ -472,7 +472,7 @@ public final class HomeActivity extends Activity {
 
     private void buildHome() {
         FrameLayout background=new FrameLayout(this);
-        background.setBackgroundColor(backgroundColor);
+        background.setBackgroundColor(config.getBoolean("hardware_show_logo",true)?(wallpaper==1?Color.WHITE:LauncherHardwareSkin.BLACK):backgroundColor);
         wallpaperPreview=new ImageView(this);
         if(!hardware()||config.getBoolean("hardware_show_logo",true))wallpaperPreview.setImageBitmap(sampledLogo(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
         wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -2396,7 +2396,7 @@ public final class HomeActivity extends Activity {
         return min;
     }
     private boolean toggleDefault(int title){
-        return (title==R.string.performance_mode&&memoryConstrained)||title==R.string.hardware_skin||title==R.string.dashboard_butterfly
+        return (title==R.string.performance_mode&&memoryConstrained)||title==R.string.hardware_skin||title==R.string.hardware_logo||title==R.string.dashboard_butterfly
             ||title==R.string.dashboard_status||title==R.string.show_labels
             ||title==R.string.show_page_indicator||title==R.string.drawer_labels
             ||title==R.string.drawer_show_tabs||title==R.string.drawer_show_search
@@ -2670,7 +2670,7 @@ public final class HomeActivity extends Activity {
             config.edit().putBoolean("hardware_skin",enabled).apply();recreate();
         });
         toggle(body,R.string.hardware_logo,config.getBoolean("hardware_show_logo",true),enabled->{
-            config.edit().putBoolean("hardware_show_logo",enabled).apply();buildHome();showHomeApps();
+            config.edit().putBoolean("hardware_show_logo",enabled).apply();buildHome();showHomeApps();if(enabled)syncSystemWallpaper(false);
         });
         toggle(body,R.string.dashboard_butterfly,config.getBoolean("dashboard_butterfly",true),v->{
             config.edit().putBoolean("dashboard_butterfly",v).apply();buildHome();showHomeApps();
