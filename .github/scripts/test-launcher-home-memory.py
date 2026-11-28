@@ -104,14 +104,14 @@ def wait_nodes(predicate, message, timeout=25):
     while time.monotonic()<deadline:
         last=list(layout().iter("node"))
         found=predicate(last)
-        if found:return found
+        if found is not None:return found
         time.sleep(.5)
     print("[UI timeout]",message,[(n.get("package"),n.get("class"),n.get("text"),n.get("content-desc")) for n in last],flush=True)
     print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true"),flush=True)
     raise AssertionError(message)
 
 def visible_center(node):
-    x1,y1,x2,y2=map(int,re.findall(r"\\d+",node.get("bounds","")))
+    x1,y1,x2,y2=map(int,re.findall(r"\d+",node.get("bounds","")))
     assert x2>x1 and y2>y1,"Control has no visible bounds"
     return (x1+x2)//2,(y1+y2)//2
 
