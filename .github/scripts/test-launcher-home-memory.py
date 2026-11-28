@@ -33,8 +33,18 @@ def fixture():
     time.sleep(12)
 
 def layout():
-    shell("uiautomator dump /sdcard/dedsec-memory-window.xml")
-    return ET.fromstring(shell("cat /sdcard/dedsec-memory-window.xml"))
+    # A failed UIAutomator dump can return success while leaving an old XML
+    # file behind. Never inspect the previous window's hierarchy.
+    path="/sdcard/dedsec-memory-window.xml"
+    for attempt in range(3):
+        shell("rm -f "+path)
+        try:
+            shell("uiautomator dump "+path)
+            return ET.fromstring(shell("cat "+path))
+        except (RuntimeError, ET.ParseError) as error:
+            print("[UI dump retry]",attempt+1,str(error),flush=True)
+            time.sleep(.5)
+    raise AssertionError("Could not capture fresh UI hierarchy")
 
 def tap_description(description):
     for node in layout().iter("node"):
@@ -118,16 +128,29 @@ def visible_center(node):
 def wait_home():
     return wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("content-desc")=="Open app drawer"),None),"HOME drawer button unavailable")
 
+def drawer_search(nodes):
+    if not any(n.get("text")=="All apps" and n.get("package")==PKG for n in nodes):return None
+    return next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText"),None)
+
+def open_drawer():
+    # Only tap again when a fresh hierarchy confirms HOME is still visible;
+    # never tap blindly through a drawer that is in the process of opening.
+    for attempt in range(3):
+        node=wait_home()
+        x,y=visible_center(node)
+        shell(f"input tap {x} {y}")
+        try:
+            return wait_nodes(drawer_search,"Drawer did not acquire focus",timeout=20)
+        except AssertionError:
+            nodes=list(layout().iter("node"))
+            found=drawer_search(nodes)
+            if found is not None:return found
+            if not any(n.get("package")==PKG and n.get("content-desc")=="Open app drawer" for n in nodes):raise
+            print("[Drawer tap retry]",attempt+1,flush=True)
+    raise AssertionError("App drawer not displayed after three confirmed HOME taps")
+
 def open_built_in(name):
-    node=wait_home()
-    x,y=visible_center(node)
-    shell(f"input tap {x} {y}")
-    # UIAutomator may observe HOME or another transitioning window before
-    # the full-screen drawer acquires focus. Wait for the actual drawer.
-    def search_node(nodes):
-        if not any(n.get("text")=="All apps" and n.get("package")==PKG for n in nodes):return None
-        return next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText"),None)
-    search=wait_nodes(search_node,"Drawer search unavailable")
+    search=open_drawer()
     x,y=visible_center(search)
     shell(f"input tap {x} {y}")
     shell("input text "+name.replace(" ","%s"))
@@ -224,12 +247,14 @@ def main():
         for i in range(3):
             records.append(sample(f"idle-{i+1}"));time.sleep(4)
         for cycle in range(3):
-            tap_description("Open app drawer")
+            open_drawer()
             time.sleep(4)
-            assert any(n.get("text")=="All apps" for n in layout().iter("node")),"App drawer not displayed"
+            wait_nodes(drawer_search,"App drawer lost before memory sample")
             records.append(sample(f"drawer-{cycle+1}"))
             shell("input keyevent KEYCODE_BACK")
+            wait_home()
             time.sleep(5)
+            wait_home()
             records.append(sample(f"home-after-drawer-{cycle+1}"))
         check_placement()
         records.append(sample("home-after-move"))
