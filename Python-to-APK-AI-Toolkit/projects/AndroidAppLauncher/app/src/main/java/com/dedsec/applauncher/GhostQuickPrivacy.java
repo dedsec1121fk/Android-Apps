@@ -85,6 +85,11 @@ final class GhostQuickPrivacy {
         Map<String,Boolean> states=new LinkedHashMap<>();
         for(String key:wanted.keySet()){
             Boolean value=read(key),independent=publicState(key);
+            // Read-only snapshot of radios affected by airplane mode, or a radio
+            // already at its requested state, does not require a clickable tile.
+            // A real state change still requires an exact, unambiguous SystemUI tile.
+            Boolean desired=wanted.get(key);
+            if(value==null&&independent!=null&&(desired==null||desired.equals(independent)))value=independent;
             if(value==null||(independent!=null&&!independent.equals(value))){
                 if(SystemClock.elapsedRealtime()<stepDeadline){handler.postDelayed(this::preflight,200);return;}
                 finish("MISSING:"+key);return;
@@ -119,6 +124,8 @@ final class GhostQuickPrivacy {
         if(!active())return;
         AccessibilityNodeInfo tile=find(current);
         if(tile==null){
+            Boolean independent=publicState(current);
+            if(independent!=null&&independent.equals(wanted.get(current))){index++;handler.postDelayed(this::next,250);return;}
             if(SystemClock.elapsedRealtime()<stepDeadline){handler.postDelayed(this::tick,200);return;}
             finish("UNVERIFIED:"+current);return;
         }
@@ -144,6 +151,7 @@ final class GhostQuickPrivacy {
         if(!active())return;
         for(String key:wanted.keySet()){
             Boolean value=read(key),independent=publicState(key);
+            if(value==null&&independent!=null)value=independent;
             if(value==null||!value.equals(wanted.get(key))||(independent!=null&&!independent.equals(value))){
                 finish("UNVERIFIED:"+key);return;
             }
