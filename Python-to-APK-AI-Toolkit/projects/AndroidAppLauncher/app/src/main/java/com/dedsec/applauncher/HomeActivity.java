@@ -1952,6 +1952,7 @@ public final class HomeActivity extends Activity {
         root.addView(drawerHeader,new LinearLayout.LayoutParams(-1,dp(52)));
         EditText find=new EditText(this);
         find.setHint(R.string.search);
+        find.setContentDescription(getString(R.string.search));
         find.setTextColor(foregroundColor);
         find.setHintTextColor(hintTextColor);
         find.setSingleLine(true);
@@ -2303,9 +2304,13 @@ public final class HomeActivity extends Activity {
         }
         root.setBackgroundColor(Color.TRANSPARENT);
         drawerBackground.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        // Keep the drawer itself focused until the user explicitly taps search.
+        root.setFocusableInTouchMode(true);
         dialog.setContentView(drawerBackground);
+        dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         dialog.getWindow().setLayout(-1,-1);
         dialog.show();
+        root.requestFocus();
         dialog.getWindow().setLayout(-1,-1);
         ActivityManager memory=(ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
         boolean lowRam=memoryConstrained||(memory!=null&&memory.isLowRamDevice());
@@ -3741,6 +3746,11 @@ public final class HomeActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         setIntent(intent);
+        // A fresh system HOME request must not restore an obsolete drawer window.
+        if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
+            if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            if(movingApp!=null)cancelPlacement();
+        }
         if(search!=null){
             if(search.length()>0)search.setText("");
             search.clearFocus();
