@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Stage exact approved EN/EL editions from the user's supplied archive revision.
+No broad script discovery or runtime downloads. Only platform compatibility edits."""
+import ast, hashlib, urllib.parse, urllib.request, re, json
+from pathlib import Path
+
+REV="fa48d937707d2b66331593748982d8525e76c9ef"
+ROOT=Path(__file__).resolve().parents[2]
+PY=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/generated-embedded/python"
+# source blobs verified against the uploaded ZIP and official Git tree
+APPS={
+"detective":("Games/Detective.py","cdfa187cdea64e0e939c314991fe1567b32faf45","Παιχνίδια/Detective.py","7428b9bb6ad3b250bce47f8d80e4120578008eaf"),
+"tamagotchi":("Games/Tamagotchi.py","d7965a5274f19df7dac5b8de67c491a0c54c91ea","Παιχνίδια/Tamagotchi.py","500f47253ef7f003f3e23002c3b4dd86db1ce24e"),
+"buzz":("Games/Buzz.py","f82404c42f86b59991068020f436f8522f910a19","Παιχνίδια/Buzz.py","9ad1dc212e184b0fb84f10375a07e76bd6067add"),
+"qr":("Network Tools/QR Code Generator.py","bfce17ddc129288f80a897201e73c834be6cc99b","Εργαλεία Δικτύου/QR Code Generator.py","7e74c3611ca3be4d154ef402a586a062a5bec87d"),
+"ctfgod":("Games/CTF God.py","2fe7500c01833bd54472e427cb17aff4873e16c9","Παιχνίδια/CTF God.py","2be6233ff4b0c9ef6361f95a01a4069dc0354c30"),
+"filetype":("Developer Base/File Type Checker.py","bace12b63952d84b5bbded51b624048cff7de9d1","Βάση Προγραμματιστή/File Type Checker.py","ee050be6db4464155d80899dee60c2fee8c3328b"),
+"password":("Other Tools/Password Master.py","90e747cc744f8e1f80f087ea975a50e7f4f8d7db","Άλλα Εργαλεία/Password Master.py","f26cdc04cb043038aa47816699cbb0c3b8eea1bb"),
+}
+def replace_function(source,name,body):
+    tree=ast.parse(source)
+    node=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name==name)
+    lines=source.splitlines(keepends=True)
+    indent=" "*node.col_offset
+    replacement="\n".join(indent+l if l else "" for l in body.splitlines())+"\n"
+    return "".join(lines[:node.lineno-1])+replacement+"".join(lines[node.end_lineno:])
+def patch(key,source):
+    # retain original game rules, content, menus and storage formats
+    source=re.sub(r"os\.system\((?:\"clear\"|'clear')(?: if os\.name != (?:\"nt\"|'nt') else (?:\"cls\"|'cls'))?\)",'__import__("dedsec_script_host").clear()',source)
+    if key=="tamagotchi":
+        source=replace_function(source,"notify","def notify(title, text):\n    __import__('dedsec_script_host').notify(title, text)")
+    if key=="buzz":
+        source=replace_function(source,"timed_input","def timed_input(prompt, timeout):\n    return __import__('dedsec_script_host').timed_input(prompt, timeout)")
+    if key=="ctfgod":
+        source=re.sub(r"ANDROID_ROOT = [^\n]+",'ANDROID_ROOT = Path.home() / "Downloads" / "CTF God"',source,count=1)
+    if key=="qr":
+        source=replace_function(source,"install_and_import","def install_and_import(package):\n    __import__(package)")
+    if key=="filetype":
+        source=replace_function(source,"get_target_dir","def get_target_dir():\n    return os.path.join(os.path.expanduser('~'), 'Downloads', FOLDER_NAME)")
+        source=replace_function(source,"install_dependencies","def install_dependencies():\n    for lib in ('rich','requests','exifread'):\n        __import__(lib)")
+    if key=="password":
+        source=replace_function(source,"copy_clipboard","def copy_clipboard(text):\n    return __import__('dedsec_script_host').copy_clipboard(text)")
+        # Private backup folder; export only through the Android file picker.
+        source=re.sub(r'backup_dir = "/storage/emulated/0/Download/Password Master Backup"','backup_dir = os.path.join(os.path.expanduser("~"), "Downloads", "Password Master Backup")',source)
+        source=source.replace('getpass.getpass(', '__import__("dedsec_script_host").secret_input(')
+        source=source.replace('subprocess.check_call([sys.executable, "-m", "pip", "install", "--upgrade", "pip"])','raise RuntimeError("Packaged password dependencies missing")')
+    compile(source,key+".py","exec")
+    return source
+def stage():
+    dest=PY/"dedsec_original_scripts"
+    dest.mkdir(parents=True,exist_ok=True)
+    (dest/"__init__.py").write_text("",encoding="utf-8")
+    inventory=[]
+    for key,(en,enhash,el,elhash) in APPS.items():
+        for lang,path,expected in (("en",en,enhash),("el","Ελληνική Έκδοση/"+el,elhash)):
+            path="Scripts/"+path
+            url="https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+REV+"/"+urllib.parse.quote(path)
+            with urllib.request.urlopen(url,timeout=60) as response:
+                data=response.read(3_500_001)
+            actual=hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()
+            if actual!=expected:raise ValueError("Uploaded revision mismatch: "+path)
+            source=patch(key,data.decode("utf-8-sig"))
+            (dest/(key+"_"+lang+".py")).write_text(source,encoding="utf-8")
+            inventory.append({"app":key,"locale":lang,"source":path,"git_blob":actual})
+    (PY.parent/"script-app-inventory.json").write_text(json.dumps(inventory,ensure_ascii=False,indent=2),encoding="utf-8")
+    print("[SCRIPT APPS] verified",len(inventory),"original editions",flush=True)
+
+if __name__=="__main__":stage()
