@@ -51,11 +51,58 @@ def extension_bytes(name,limit,optional=False):
         if optional and error.code==404:return None
         raise
 
+def make_extracted_tree_writable(root):
+    """ISO Rock Ridge permissions are read-only; normalize only the private staging tree."""
+    import os, stat
+    root=pathlib.Path(root)
+    if not root.is_dir() or root.is_symlink():
+        raise ValueError("Invalid extracted extension directory")
+    root.chmod(root.stat().st_mode | stat.S_IRWXU)
+    def fail(error):
+        raise error
+    for directory, subdirs, files in os.walk(root, topdown=True, onerror=fail, followlinks=False):
+        for name in subdirs+files:
+            path=pathlib.Path(directory)/name
+            if path.is_symlink():
+                raise ValueError("Unexpected symlink in extension staging: "+str(path))
+            mode=path.stat().st_mode
+            if stat.S_ISDIR(mode):
+                path.chmod(mode | stat.S_IRWXU)
+            elif stat.S_ISREG(mode):
+                path.chmod(mode | stat.S_IRUSR | stat.S_IWUSR)
+            else:
+                raise ValueError("Unexpected filesystem object in extension staging: "+str(path))
+
+def test_extracted_permissions():
+    import stat
+    with tempfile.TemporaryDirectory(prefix="dedsec-iso-permissions-") as tmp:
+        root=pathlib.Path(tmp)/"cde"
+        optional=root/"optional"
+        optional.mkdir(parents=True)
+        dependency=optional/"fluff.tcz.dep"
+        onboot=root/"onboot.lst"
+        dependency.write_text("old\\n",encoding="ascii")
+        onboot.write_text("base.tcz\\n",encoding="ascii")
+        for file in (dependency,onboot):
+            file.chmod(0o444)
+        for directory in (optional,root):
+            directory.chmod(0o555)
+        make_extracted_tree_writable(root)
+        assert root.stat().st_mode & stat.S_IWUSR
+        assert optional.stat().st_mode & stat.S_IWUSR
+        assert dependency.stat().st_mode & stat.S_IWUSR
+        dependency.write_text("updated\\n",encoding="ascii")
+        onboot.write_text("base.tcz\\nfluff.tcz\\n",encoding="ascii")
+        (optional/"new.tcz").write_bytes(b"test")
+        assert dependency.read_text(encoding="ascii")=="updated\\n"
+    print("[PASS] Read-only ISO staging permissions normalized and tested")
+
 def bundle_desktop_apps(work):
     import re
     base=work/"tinycore.iso"
     cde=work/"cde"
     subprocess.run(["xorriso","-osirrox","on","-indev",str(base),"-extract","/cde",str(cde)],check=True,timeout=60)
+    make_extracted_tree_writable(cde)
     optional=cde/"optional"
     onboot=cde/"onboot.lst"
     if not optional.is_dir() or not onboot.is_file():raise RuntimeError("Tiny Core CD extension directory not found")
@@ -95,6 +142,7 @@ def bundle_desktop_apps(work):
     if not output.is_file() or output.stat().st_size>40*1024*1024:raise ValueError("Unexpected desktop ISO size")
     verify=work/"verify-cde"
     subprocess.run(["xorriso","-osirrox","on","-indev",str(output),"-extract","/cde",str(verify)],check=True,timeout=60)
+    make_extracted_tree_writable(verify)
     installed=(verify/"onboot.lst").read_text(encoding="ascii").splitlines()
     for name,checksum in EXTRA_APPS.items():
         payload=(verify/"optional"/name).read_bytes()
@@ -103,6 +151,7 @@ def bundle_desktop_apps(work):
     return added
 
 def main():
+    test_extracted_permissions()
     DEST.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="dedsec-linux-vm-") as tmp:
         work=pathlib.Path(tmp)
