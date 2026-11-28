@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 APP=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app"
 P=APP/"generated-embedded/python"
 records=json.loads((P/"dedsec_original_inventory.json").read_text(encoding="utf-8"))
-assert len(records)==24 and len({r["module"] for r in records})==24
+assert len(records)==26 and len({r["module"] for r in records})==26
 for r in records:
     p=P/(r["module"]+".py")
     assert p.is_file(),p
@@ -25,7 +25,7 @@ for r in records:
 # Validate the actual package used by dedsec_script_console, not only the flat files.
 package=P/"dedsec_original_scripts"
 for edition in ("en","el"):
-    for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends"):
+    for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends","terminalarcade"):
         path=package/(key+"_"+edition+".py")
         assert path.is_file(),path
         source=path.read_text(encoding="utf-8")
@@ -34,7 +34,7 @@ for edition in ("en","el"):
             db=next(ast.literal_eval(n.value) for n in ast.parse(source).body if isinstance(n,ast.Assign) and any(isinstance(k,ast.Name) and k.id=="_EMBEDDED_DB_B64" for k in n.targets))
             rows=[json.loads(x) for x in gzip.decompress(base64.b64decode(db,validate=True)).splitlines()]
             assert len(rows)==15000 and len({x["id"] for x in rows})==15000
-print("[PASS] 24 flat and 24 actual packaged original editions compile; Buzz record counts verified")
+print("[PASS] 26 flat and 26 actual packaged original editions compile; Buzz record counts verified")
 # Exercise the actual packaged Python bridge with safe local game startup/cancel.
 runner=r'''
 import pathlib,sys,tempfile
@@ -178,3 +178,13 @@ with tempfile.TemporaryDirectory() as home:
 for lang in ("en","el"):
     subprocess.run([sys.executable,"-c",pet_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=45)
     print("[PASS] Pet Friends original care actions, Unicode-capable input and persistent rename",lang,flush=True)
+
+for lang in ("en","el"):
+    import os
+    with tempfile.TemporaryDirectory() as home:
+        env=dict(os.environ,HOME=home)
+        arcade=P/"dedsec_original_scripts"/("terminalarcade_"+lang+".py")
+        subprocess.run([sys.executable,str(arcade),"--selftest"],env=env,check=True,timeout=30)
+        result=subprocess.run([sys.executable,str(arcade)],input="q\n",env=env,check=True,capture_output=True,text=True,timeout=20)
+        assert "Terminal Arcade" in result.stdout
+        print("[PASS] Terminal Arcade all 45 modules, 40 entrypoints, logic sanity and menu exit",lang,flush=True)

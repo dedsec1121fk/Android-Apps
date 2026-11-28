@@ -18,7 +18,7 @@ import java.util.concurrent.*;
 /** Original scripts run in a separate app-owned process, never in the launcher UI interpreter. */
 public final class OriginalScriptActivity extends Activity {
     private static final Set<String> KEYS=new HashSet<>(Arrays.asList(
-        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends"));
+        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends","terminalarcade"));
     private static final int IMPORT=814,EXPORT=815;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final LinkedBlockingQueue<String> inputs=new LinkedBlockingQueue<>(1);
@@ -110,7 +110,7 @@ public final class OriginalScriptActivity extends Activity {
             Toast.makeText(this,t("Close this script before opening another.","Κλείσε αυτό το script πριν ανοίξεις άλλο."),Toast.LENGTH_LONG).show();
     }
     public boolean isCancelled(){return cancelled||closed;}
-    public boolean isTimedGame(){return "petfriends".equals(key);}
+    public boolean isTimedGame(){return "petfriends".equals(key)||"terminalarcade".equals(key);}
     private void choose(String lang){
         if(running){
             new AlertDialog.Builder(this).setMessage(t("Stop this session and open the selected original edition? Unsaved changes may be lost.","Να σταματήσει η συνεδρία και να ανοίξει η επιλεγμένη έκδοση; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))

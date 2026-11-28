@@ -21,6 +21,7 @@ APPS={
 "smartnotes":("Developer Base/Smart Notes.py","4ca0fb61ad66cf4458ce52276896ae3548bc7b6a","Βάση Προγραμματιστή/Smart Notes.py","754755c0cc07dd8480c8180995805b955a960eab"),
 "fileconverter":("Developer Base/File Converter.py","1ec8d79b8d796bdfe8976763eed70603508c9803","Βάση Προγραμματιστή/File Converter.py","898f20b14b3f63541a2c501942a79f9d73b53a23"),
 "petfriends":("Games/Pet Friends.py","7411959c971fbe16c7c416ee4aea9c8fe4b29622","Παιχνίδια/Pet Friends.py","61fe49ca818fc6831f40f691f50b7e7feb9f5508"),
+"terminalarcade":("Games/Terminal Arcade.py","0a54c15855fdc4ed8e60cebdc7be62e4d77420fc","Παιχνίδια/Terminal Arcade.py","56c55938f9ebc4cec7b480abc0ccb6181bcb6f65"),
 }
 def replace_function(source,name,body):
     tree=ast.parse(source)
@@ -100,7 +101,12 @@ def stage():
                 data=response.read(3_500_001)
             actual=hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()
             if actual!=expected:raise ValueError("Uploaded revision mismatch: "+path)
-            source=patch(key,data.decode("utf-8-sig"))
+            raw=data.decode("utf-8-sig")
+            if key=="terminalarcade":
+                from adapt_arcade import adapt as arcade
+                if lang=="en":english_arcade=raw
+                source=arcade(raw,english_arcade if lang=="el" else None)
+            else:source=patch(key,raw)
             (dest/(key+"_"+lang+".py")).write_text(source,encoding="utf-8")
             inventory.append({"app":key,"locale":lang,"source":path,"git_blob":actual})
     (PY.parent/"script-app-inventory.json").write_text(json.dumps(inventory,ensure_ascii=False,indent=2),encoding="utf-8")

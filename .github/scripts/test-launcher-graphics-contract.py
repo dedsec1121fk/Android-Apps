@@ -23,11 +23,11 @@ perms=read("LauncherPermissionsActivity.java")
 # All built-ins have unique first-party icon IDs; never display a legacy
 # signed APK's duplicate bundled artwork instead.
 entries=re.findall(r'new Item\("([^"]+)",\s*"([^"]+)"[\s\S]*?0xFF[0-9A-Fa-f]{6},\s*(\d+)\)',catalog)
-assert len(entries)==28,f"Catalog unexpectedly contains {len(entries)} icon entries"
+assert len(entries)==29,f"Catalog unexpectedly contains {len(entries)} icon entries"
 ids=[int(entry[2]) for entry in entries]
-assert sorted(ids)==[i for i in range(29) if i!=14], f"Built-in icon IDs are duplicated: {ids}"
+assert sorted(ids)==[i for i in range(30) if i!=14], f"Built-in icon IDs are duplicated: {ids}"
 cases=[int(number) for number in re.findall(r'case\s+(\d+)\s*:',icons)]
-assert sorted(cases)==list(range(29)),f"Missing original glyphs: {cases}"
+assert sorted(cases)==list(range(30)),f"Missing original glyphs: {cases}"
 
 # The current frame must use original artwork and must not start bitmap
 # scans on the UI thread, which caused plain violet squares and stutter.
@@ -89,7 +89,7 @@ assert version and tuple(map(int,version.groups())) >= (3,3,17), "Launcher versi
 code=re.search(r"versionCode\s+(\d+)",build)
 assert code and int(code.group(1)) >= 37, "Launcher versionCode must be at least 37"
 print("[PASS] original uploaded icon checksum and Android icon wiring; "
-      "28 distinct catalog glyphs; external artwork; icon frame performance; "
+      "29 distinct catalog glyphs; external artwork; icon frame performance; "
       "compact settings gear; explicit permission onboarding")
 
 assert 'com.dedsec.os' not in catalog

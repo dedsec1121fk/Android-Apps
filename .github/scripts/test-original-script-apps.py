@@ -8,7 +8,7 @@ java=app/"src/main/java/com/dedsec/applauncher"
 stage=app/"generated-embedded"
 data=json.loads((stage/"script-app-inventory.json").read_text())
 keys={x["app"] for x in data}
-assert len(keys)==12 and len(data)==24
+assert len(keys)==13 and len(data)==26
 catalog=(java/"DedSecCatalog.java").read_text()
 activity=(java/"OriginalScriptActivity.java").read_text()
 host=(app/"src/main/python/dedsec_script_console.py").read_text()
@@ -31,4 +31,4 @@ node=next(x for x in manifest.iter("activity") if x.get(ns+"name")==".OriginalSc
 assert node.get(ns+"exported")=="false" and node.get(ns+"process")==":scriptconsole"
 assert "getSharedPreferences(\"original_script_languages\"" in activity
 assert "ACTION_OPEN_DOCUMENT" in activity and "ACTION_CREATE_DOCUMENT" in activity
-print("[PASS] twelve built-ins, 24 exact bilingual editions, Java catalog and console bridge agree")
+print("[PASS] thirteen built-ins, 26 exact bilingual editions, Java catalog and console bridge agree")

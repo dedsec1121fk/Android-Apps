@@ -1,2 +1,2 @@
 DedSec Launcher 3.3.46 ARM64 TEST
-Pure black icons, original bilingual File Converter portable formats, tested Smart Notes reminder bridge, reduced redundant home and drawer rendering, bounded caches and lower animation cost. Ghost checks actual SystemUI windows only during explicit privacy operations; keep real Android 13 verification gate. No standalone rebuild in this job.
+Original Pet Friends and Terminal Arcade source ports, repaired Greek executable tokens, 40 arcade game entrypoints, previous performance improvements and pure black icons. Ghost ON passed actual Android 13 sensor/location readback; require independently verified restoration and missing-tile behavior. QA fixture verifies focus and click delivery.

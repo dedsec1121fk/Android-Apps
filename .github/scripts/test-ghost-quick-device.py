@@ -52,16 +52,22 @@ import android.widget.LinearLayout;
 import java.util.Arrays;
 import java.util.HashSet;
 public final class QuickFixtureActivity extends Activity {
+    private Button on,off;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         LinearLayout layout=new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         setContentView(layout);
-        Button on=button(layout,"ON",true),off=button(layout,"OFF",false);
+        on=button(layout,"ON",true);off=button(layout,"OFF",false);
         layout.postDelayed(()->{
             bounds(on,"ON");bounds(off,"OFF");
             reportServiceReady(layout,0);
         },500);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        Log.i("GhostQuickQA","FOCUS "+focused);
+        if(focused&&on!=null&&off!=null)on.post(()->{bounds(on,"ON");bounds(off,"OFF");});
     }
     private void reportServiceReady(LinearLayout layout,int attempts){
         if(GhostAssistService.isConnected()){Log.i("GhostQuickQA","SERVICE_READY");return;}
@@ -72,6 +78,7 @@ public final class QuickFixtureActivity extends Activity {
         Button button=new Button(this);button.setText("QA GHOST "+name);
         layout.addView(button,new LinearLayout.LayoutParams(-1,150));
         button.setOnClickListener(v->{
+            Log.i("GhostQuickQA","CLICK "+name);
             boolean started=GhostAssistService.runQuick(on,new HashSet<>(Arrays.asList("camera","mic","location")),r->Log.i("GhostQuickQA","RESULT "+r));
             if(!started)Log.i("GhostQuickQA","RESULT NOT_CONNECTED");
         });return button;
@@ -129,15 +136,26 @@ public static void main(String[] a)throws Exception{
             return wait(lambda:re.findall(r"BOUNDS (ON|OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
         def press(name):
             adb("shell","cmd","statusbar","collapse")
-            adb("shell","am","start","-n",activity)
+            adb("shell","am","start","-W","-n",activity)
+            def focused():
+                events=re.findall(r"FOCUS (true|false)",logs())
+                return events and events[-1]=="true"
+            wait(focused,"Fixture did not regain window focus",20)
             entries=wait(lambda:re.findall(r"BOUNDS (ON|OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
-            x,y=next((x,y) for n,x,y in entries if n==name)
+            x,y=next((x,y) for n,x,y in reversed(entries) if n==name)
             count=len(re.findall(r"RESULT ([A-Z_:]+[a-z]*)",logs()))
+            clicks=logs().count("CLICK "+name)
             adb("shell","input","tap",x,y)
+            try:
+                wait(lambda:logs().count("CLICK "+name)>clicks,"Fixture button did not receive tap",8)
+            except AssertionError:
+                print(adb("shell","dumpsys","window")[-12000:],flush=True)
+                print(logs()[-6000:],flush=True)
+                raise
             def newest():
                 results=re.findall(r"RESULT ([A-Z_:]+[a-z]*)",logs())
                 return results[-1] if len(results)>count else None
-            return wait(newest,"No app-side completion result",48)
+            return wait(newest,"No app-side completion result after confirmed button click",55)
         try:
             adb("install","-r",str(apk))
             adb("shell","input","keyevent","82")

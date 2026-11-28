@@ -7,7 +7,7 @@ import runpy
 import sys
 import time
 
-KEYS={"ctfgod","detective","tamagotchi","buzz","qr","filetype","password","tree","linkshield","smartnotes","fileconverter","petfriends"}
+KEYS={"ctfgod","detective","tamagotchi","buzz","qr","filetype","password","tree","linkshield","smartnotes","fileconverter","petfriends","terminalarcade"}
 _bridge=None
 
 class Output(io.TextIOBase):

@@ -21,6 +21,7 @@ ROWS=[
 ("smartnotes","Developer Base","Βάση Προγραμματιστή","Smart Notes","8f935b52b4327bd2b2c7e7df7dd62ca123392212732e98e2414da49f23fecb44","681270be6c20586124d0fe0b0bbb5c90d15f360d420294655c003f60ab7d561b"),
 ("fileconverter","Developer Base","Βάση Προγραμματιστή","File Converter","6730a9421925074637275044fa2ee2dc954c90a67ffac4adaf3167456c599e7d","15663375664cd5d61781234b4e9a36c2a8b091b9935a4f13fb148fa416d203b3"),
 ("petfriends","Games","Παιχνίδια","Pet Friends","9685b5bdcc498022e97ec8a340013dc823302c61f9b3ea31b46796ceae2f9de8","62ed11949a5ac71a53385ea741db3db86cfd602121c2564a62c24548cc23500c"),
+("terminalarcade","Games","Παιχνίδια","Terminal Arcade","fcda2987977122a018e1aeb9e0476d9d45af2b83d9cf2af026a5969b38a8d95a","ef5479f0169b8936ecbd78893bc14719a2116dbeb33faefab4f4ce61ca63e314"),
 ]
 # These are the only modules the Android console can run.
 PACKAGES={"qrcode":"qrcode","pillow":"Pillow","requests":"requests","rich":"rich","exifread":"ExifRead","colorama":"colorama","zxcvbn":"zxcvbn","cryptography":"cryptography"}
@@ -101,7 +102,12 @@ def stage():
             url="https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+REV+"/"+urllib.parse.quote(path)
             with urllib.request.urlopen(url,timeout=45) as resp:data=resp.read(4_000_001)
             if hashlib.sha256(data).hexdigest()!=expected:raise ValueError("Uploaded ZIP source mismatch: "+path)
-            source=adapt(key,data.decode("utf-8-sig"))
+            raw=data.decode("utf-8-sig")
+            if key=="terminalarcade":
+                from adapt_arcade import adapt as arcade
+                if lang=="en":english_arcade=raw
+                source=arcade(raw,english_arcade if lang=="el" else None)
+            else:source=adapt(key,raw)
             module="dedsec_original_"+key+"_"+lang
             compile(source,module+".py","exec")
             (OUT/(module+".py")).write_text(source,encoding="utf-8")

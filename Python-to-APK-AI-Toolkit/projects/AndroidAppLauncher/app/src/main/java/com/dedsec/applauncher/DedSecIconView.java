@@ -26,7 +26,7 @@ final class DedSecIconView extends View {
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
             "DedSec Project Website","Offline Survival Project","Ghost-Mode",
-            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes","File Converter","Pet Friends"};
+            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes","File Converter","Pet Friends","Terminal Arcade"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
@@ -216,6 +216,10 @@ final class DedSecIconView extends View {
             case 28: // pet paw
                 canvas.drawOval(new RectF(30,48,70,81),p);
                 canvas.drawOval(new RectF(17,28,35,49),p);canvas.drawOval(new RectF(36,15,49,37),p);canvas.drawOval(new RectF(51,15,64,37),p);canvas.drawOval(new RectF(65,28,83,49),p);break;
+            case 29: // arcade joystick
+                canvas.drawRoundRect(new RectF(13,58,87,84),6,6,p);
+                canvas.drawLine(47,60,47,34,p);canvas.drawCircle(47,24,10,p);
+                canvas.drawCircle(69,70,5,p);canvas.drawLine(22,70,33,70,p);break;
             default: canvas.drawCircle(50,50,25,p);
         }
         canvas.restoreToCount(save);
