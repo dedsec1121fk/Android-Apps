@@ -3321,11 +3321,29 @@ public final class HomeActivity extends Activity {
     private static final java.util.concurrent.ExecutorService WALLPAPER_WORKER=
         java.util.concurrent.Executors.newSingleThreadExecutor(task->{Thread t=new Thread(task,"dedsec-wallpaper");t.setDaemon(true);return t;});
     private static volatile int requestedWallpaper=-1;
+    private static volatile long wallpaperRetryAfter;
+    private final android.os.Handler wallpaperHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable automaticWallpaper=()->{
+        if(!isFinishing()&&!isDestroyed()&&hasWindowFocus()&&!languageRequired&&fkWakeResumed)
+            applySystemWallpaper(false);
+    };
     private void syncSystemWallpaper(boolean explicit){
+        wallpaperHandler.removeCallbacks(automaticWallpaper);
+        if(explicit){applySystemWallpaper(true);return;}
+        // Avoid making wallpaper rendering and the system service compete
+        // with HOME cold startup, role changes and initial window layout.
+        if(!languageRequired&&fkWakeResumed&&hasWindowFocus()&&defaultHomeActive()
+            &&config.getBoolean("hardware_show_logo",true)
+            &&config.getInt("wallpaper_applied_choice",-1)!=wallpaper
+            &&requestedWallpaper!=wallpaper
+            &&android.os.SystemClock.elapsedRealtime()>=wallpaperRetryAfter)
+            wallpaperHandler.postDelayed(automaticWallpaper,5000);
+    }
+    private void applySystemWallpaper(boolean explicit){
         if(!explicit&&!defaultHomeActive())return;
         if(!config.getBoolean("hardware_show_logo",true)&&!explicit)return;
         int choice=wallpaper;
-        if(!explicit&&(config.getInt("wallpaper_applied_choice",-1)==choice||requestedWallpaper==choice))return;
+        if(!explicit&&(config.getInt("wallpaper_applied_choice",-1)==choice||requestedWallpaper==choice||android.os.SystemClock.elapsedRealtime()<wallpaperRetryAfter))return;
         requestedWallpaper=choice;
         android.content.Context app=getApplicationContext();
         WALLPAPER_WORKER.execute(()->{
@@ -3336,11 +3354,11 @@ public final class HomeActivity extends Activity {
                 if(!manager.isWallpaperSupported()||!manager.isSetWallpaperAllowed())
                     throw new IllegalStateException("Android does not allow changing wallpaper");
                 DisplayMetrics display=getResources().getDisplayMetrics();
-                int width=clamp(display.widthPixels,720,1440);
-                int height=clamp(display.heightPixels,1280,2560);
+                int width=clamp(display.widthPixels,720,memoryConstrained?900:1440);
+                int height=clamp(display.heightPixels,1280,memoryConstrained?1600:2560);
                 if(width>height){int swap=width;width=height;height=swap;}
                 bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565);
-                logo=sampledLogo(choice==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1440);
+                logo=sampledLogo(choice==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,memoryConstrained?900:1440);
                 if(logo==null)throw new IllegalStateException("Wallpaper logo unavailable");
                 Canvas canvas=new Canvas(bitmap);
                 canvas.drawColor(choice==1?Color.WHITE:LauncherHardwareSkin.BLACK);
@@ -3351,8 +3369,10 @@ public final class HomeActivity extends Activity {
                 if(requestedWallpaper!=choice)return;
                 manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM|WallpaperManager.FLAG_LOCK);
                 config.edit().putInt("wallpaper_applied_choice",choice).apply();
+                wallpaperRetryAfter=0;
                 if(explicit)runOnUiThread(()->Toast.makeText(this,R.string.wallpaper_saved,Toast.LENGTH_SHORT).show());
             }catch(Exception error){
+                wallpaperRetryAfter=android.os.SystemClock.elapsedRealtime()+60000;
                 android.util.Log.w("DedSecWallpaper","Unable to apply system/lock wallpaper",error);
                 if(explicit)runOnUiThread(()->Toast.makeText(this,getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show());
             }finally{
@@ -3426,6 +3446,7 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
+        wallpaperHandler.removeCallbacksAndMessages(null);
         refreshGeneration++;
         packageHandler.removeCallbacksAndMessages(null);
         if(packageReceiverRegistered){unregisterReceiver(packageReceiver);packageReceiverRegistered=false;}
@@ -3723,9 +3744,11 @@ public final class HomeActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);
         FKWakeSession.setHomeVisible(hasFocus&&fkWakeResumed&&!languageRequired);
-        if(hasFocus&&!languageRequired){refreshFkWakeButton();startPendingFkWake();}
+        if(hasFocus&&!languageRequired){refreshFkWakeButton();startPendingFkWake();syncSystemWallpaper(false);}
+        else wallpaperHandler.removeCallbacks(automaticWallpaper);
     }
     @Override protected void onPause(){
+        wallpaperHandler.removeCallbacks(automaticWallpaper);
         if(languageRequired){super.onPause();return;}
         if(movingApp!=null)cancelPlacement();
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
