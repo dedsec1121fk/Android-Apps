@@ -99,6 +99,23 @@ jobs:
             done
           fi
           python -c "from pathlib import Path; p=Path('dist/release'); assert len(list(p.glob('*.sha256')))==1; print([(x.name,x.stat().st_size) for x in p.iterdir()])"
+      - name: Check Debian-family compatibility in Ubuntu 24.04 and Kali rolling
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for image in ubuntu:24.04 kalilinux/kali-rolling; do
+            echo "Testing $image"
+            docker run --rm -v "$PWD/dist/release:/packages:ro" "$image" bash -ec '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq xvfb xauth /packages/*.deb
+              useradd -m -s /bin/bash dedsectest
+              for app in desktop network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer; do
+                runuser -u dedsectest -- xvfb-run -a timeout 30 "dedsec-$app" --gui-smoke
+              done
+            '
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: DedSecDesktop-${{ runner.os }}-TEST
@@ -113,4 +130,4 @@ jobs:
         run: |
           set -euo pipefail
           tag="dedsec-desktop-linux-v0.2.0-test-${GITHUB_RUN_ID}"
-          gh release create "$tag" dist/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Desktop Linux 0.2.0 TEST" --notes "Ubuntu 22.04 CI package installation and GUI startup tested for every app. Kali and Linux Mint runtime compatibility and full original Android feature parity remain unverified."
+          gh release create "$tag" dist/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Desktop Linux 0.2.0 TEST" --notes "Ubuntu 22.04, Ubuntu 24.04 and Kali rolling package installation and GUI startup tested for every app. Linux Mint actual desktop testing and full original Android feature parity remain unverified."
