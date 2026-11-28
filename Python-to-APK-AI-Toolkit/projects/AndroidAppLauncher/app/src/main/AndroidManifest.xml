@@ -95,7 +95,7 @@
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".OfflineContentActivity" android:exported="false" />
         <activity android:name=".GhostModeActivity" android:exported="false" />
-        <activity android:name=".OriginalScriptActivity" android:exported="false" android:process=":scriptconsole" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".OriginalScriptActivity" android:exported="false" android:launchMode="singleTask" android:process=":scriptconsole" android:configChanges="orientation|screenSize|keyboardHidden" />
         <receiver android:name=".GhostPairingNotification" android:exported="false" />
         <activity android:name=".PhoneSpecsActivity" android:exported="false" />
         <activity android:name=".FKAssistantActivity" android:exported="false" />
