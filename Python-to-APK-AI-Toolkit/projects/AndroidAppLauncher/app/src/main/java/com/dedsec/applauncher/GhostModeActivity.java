@@ -491,13 +491,13 @@ public final class GhostModeActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20),dp(12),dp(20),0);
         TextView info=new TextView(this);info.setText(t(
-            "Open Android Developer options > Wireless debugging > Pair device with pairing code. Use split screen. Enter the pairing port and six-digit code. Leave the connection port empty for automatic local discovery. Only this phone is supported. Keep Wi-Fi enabled for restoration.",
-            "Άνοιξε Επιλογές προγραμματιστή > Ασύρματος εντοπισμός σφαλμάτων > Σύζευξη με κωδικό. Χρησιμοποίησε διαιρεμένη οθόνη. Εισήγαγε θύρα σύζευξης και εξαψήφιο κωδικό. Άφησε κενή τη θύρα σύνδεσης για αυτόματο τοπικό εντοπισμό. Μόνο αυτή η συσκευή υποστηρίζεται. Διατήρησε το Wi-Fi για επαναφορά."));
+            "Open Android Developer options > Wireless debugging > Pair device with pairing code. Use split screen. Keep the system pairing dialog open in split screen. Enter its six-digit code. Both ports are optional; enter the pairing port manually if discovery fails. Only this phone is supported. Keep Wi-Fi enabled for restoration.",
+            "Άνοιξε Επιλογές προγραμματιστή > Ασύρματος εντοπισμός σφαλμάτων > Σύζευξη με κωδικό. Χρησιμοποίησε διαιρεμένη οθόνη. Διατήρησε ανοιχτό το παράθυρο σύζευξης σε διαιρεμένη οθόνη. Εισήγαγε τον εξαψήφιο κωδικό. Οι θύρες είναι προαιρετικές· εισήγαγε χειροκίνητα τη θύρα σύζευξης αν αποτύχει ο εντοπισμός. Μόνο αυτή η συσκευή υποστηρίζεται. Διατήρησε το Wi-Fi για επαναφορά."));
         panel.addView(info);
         if(localPrivacy.pairedBefore()){TextView paired=new TextView(this);paired.setText(t("Previously paired? Enter the current connection port and choose Connect only. Pair again only if Android forgot the device.","Έχει γίνει σύζευξη; Εισήγαγε την τρέχουσα θύρα σύνδεσης και επίλεξε Μόνο σύνδεση. Νέα σύζευξη μόνο αν το Android ξέχασε τη συσκευή."));panel.addView(paired);}
         Button settingsLink=new Button(this);settingsLink.setText(t("Open Developer options","Άνοιγμα επιλογών προγραμματιστή"));settingsLink.setOnClickListener(v->open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));panel.addView(settingsLink);
         android.widget.EditText pairingPort=new android.widget.EditText(this),code=new android.widget.EditText(this),connectionPort=new android.widget.EditText(this);
-        pairingPort.setHint(t("Pairing port","Θύρα σύζευξης"));pairingPort.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        pairingPort.setHint(t("Pairing port (optional)","Θύρα σύζευξης (προαιρετική)"));pairingPort.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         code.setHint(t("Six-digit pairing code","Εξαψήφιος κωδικός"));code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         connectionPort.setHint(t("Connection port (optional)","Θύρα σύνδεσης (προαιρετική)"));connectionPort.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         // An empty port uses local service discovery; stale ports are not prefilled.
@@ -511,11 +511,12 @@ public final class GhostModeActivity extends Activity {
         dialog.setOnShowListener(d->{
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
                 try{
-                    int pair=Integer.parseInt(pairingPort.getText().toString().trim());
+                    String pairText=pairingPort.getText().toString().trim();
+                    int pair=pairText.isEmpty()?0:Integer.parseInt(pairText);
                     String portText=connectionPort.getText().toString().trim();
                     int port=portText.isEmpty()?0:Integer.parseInt(portText);
                     String pin=code.getText().toString();
-                    if(pair<1024||pair>65535||(port!=0&&(port<1024||port>65535))||!pin.matches("[0-9]{6}"))throw new IllegalArgumentException();
+                    if((pair!=0&&(pair<1024||pair>65535))||(port!=0&&(port<1024||port>65535))||!pin.matches("[0-9]{6}"))throw new IllegalArgumentException();
                     code.setText("");dialog.dismiss();setAdvancedBusy(true);
                     localPrivacy.submitPair(pair,pin,port,result->runOnUiThread(()->finishSetup(result)));
                 }catch(RuntimeException ex){Toast.makeText(this,t("Enter valid ports and pairing code","Εισήγαγε έγκυρες θύρες και κωδικό"),Toast.LENGTH_LONG).show();}
@@ -541,6 +542,7 @@ public final class GhostModeActivity extends Activity {
         setAdvancedBusy(false);
         lastAdvanced="PAIRED".equals(result)?
             t("Advanced privacy authorized. Tap Ghost ON.","Εξουσιοδοτήθηκε προηγμένη προστασία. Πάτησε Ghost ON."):
+            "PAIR_PORT_NOT_FOUND".equals(result)?t("Pairing dialog not discovered. Keep it open in split screen, then enter the displayed port and code manually.","Δεν εντοπίστηκε το παράθυρο σύζευξης. Διατήρησέ το ανοιχτό σε διαιρεμένη οθόνη και εισήγαγε χειροκίνητα τη θύρα και τον κωδικό."):
             "PAIRED_CONNECT_FAILED".equals(result)?t("Pairing succeeded; connection failed. Use Connect only with the current connection port.","Η σύζευξη πέτυχε· η σύνδεση απέτυχε. Επίλεξε Μόνο σύνδεση με την τρέχουσα θύρα."):
             t("Pairing/connection failed. Check both ports and Wireless debugging.","Αποτυχία σύζευξης/σύνδεσης. Έλεγξε τις θύρες και τον εντοπισμό σφαλμάτων.");
         refresh(lastAdvanced);
@@ -664,6 +666,6 @@ public final class GhostModeActivity extends Activity {
             +"\n"+t("Advanced connection: ","Προηγμένη σύνδεση: ")+(localPrivacy.configured()?t("configured; verify on use","ρυθμισμένη· έλεγχος κατά τη χρήση"):t("not configured","χωρίς ρύθμιση"))
             +(result.isEmpty()?"":"\n\n"+result));
     }
-    @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy&&!workingAdvanced){sensorBlockVerified=false;refresh("");}}
+    @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy&&!workingAdvanced){sensorBlockVerified=false;refresh("");if(ghostRequested&&localPrivacy.configured())verifySensors();}}
     @Override protected void onDestroy(){radioHandler.removeCallbacksAndMessages(null);super.onDestroy();}
 }
