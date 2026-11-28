@@ -21,8 +21,10 @@ class Output(io.TextIOBase):
     def flush(self):pass
 
 def read(prompt="",timeout=0,secret=False):
+    if _bridge.isCancelled():raise KeyboardInterrupt()
     if prompt:print(prompt,end="",flush=True)
     result=_bridge.readLine(int(timeout*1000),bool(secret))
+    if _bridge.isCancelled():raise KeyboardInterrupt()
     if result is None:return None
     return str(result)
 
