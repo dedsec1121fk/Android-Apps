@@ -81,8 +81,8 @@ def test_extracted_permissions():
         optional.mkdir(parents=True)
         dependency=optional/"fluff.tcz.dep"
         onboot=root/"onboot.lst"
-        dependency.write_text("old\\n",encoding="ascii")
-        onboot.write_text("base.tcz\\n",encoding="ascii")
+        dependency.write_text("old\n",encoding="ascii")
+        onboot.write_text("base.tcz\n",encoding="ascii")
         for file in (dependency,onboot):
             file.chmod(0o444)
         for directory in (optional,root):
@@ -91,10 +91,10 @@ def test_extracted_permissions():
         assert root.stat().st_mode & stat.S_IWUSR
         assert optional.stat().st_mode & stat.S_IWUSR
         assert dependency.stat().st_mode & stat.S_IWUSR
-        dependency.write_text("updated\\n",encoding="ascii")
-        onboot.write_text("base.tcz\\nfluff.tcz\\n",encoding="ascii")
+        dependency.write_text("updated\n",encoding="ascii")
+        onboot.write_text("base.tcz\nfluff.tcz\n",encoding="ascii")
         (optional/"new.tcz").write_bytes(b"test")
-        assert dependency.read_text(encoding="ascii")=="updated\\n"
+        assert dependency.read_text(encoding="ascii")=="updated\n"
     print("[PASS] Read-only ISO staging permissions normalized and tested")
 
 def bundle_desktop_apps(work):
