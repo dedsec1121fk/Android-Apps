@@ -61,14 +61,16 @@ def tap_description(description):
             return
     raise AssertionError("Missing launcher control: "+description)
 
-def center_of(label, attribute="content-desc"):
-    for n in layout().iter("node"):
-        if n.get(attribute)==label:
+def center_of(label, attribute="content-desc", timeout=25):
+    def match(nodes):
+        for n in nodes:
+            if n.get("package")!=PKG or n.get(attribute)!=label:continue
             coords=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
             if len(coords)==4:
                 x1,y1,x2,y2=coords
                 if x2>x1 and y2>y1:return (x1+x2)//2,(y1+y2)//2
-    raise AssertionError("Missing visible control: "+label)
+        return None
+    return wait_nodes(match,"Missing visible control: "+label,timeout=timeout)
 
 def tap_text(label):
     x,y=center_of(label,"text")
@@ -79,8 +81,7 @@ def hold_app(label):
     x,y=center_of(label)
     shell(f"input swipe {x} {y} {x} {y} 850")
     time.sleep(.8)
-    labels={n.get("text") for n in layout().iter("node")}
-    assert {"Move","All Options"}<=labels,"Long press must offer Move and All Options"
+    wait_nodes(lambda nodes: nodes if {"Move","All Options"}<={n.get("text") for n in nodes if n.get("package")==PKG} else None,"Long press must offer Move and All Options")
 
 def workspace_slots():
     xml=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
@@ -92,7 +93,7 @@ def check_placement():
     # ButSystem is the first alphabetical built-in on the default HOME.
     hold_app("ButSystem")
     tap_text("All Options")
-    assert any(n.get("text")=="Rename app" for n in layout().iter("node")),"Full context menu lost"
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Rename app"),None),"Full context menu lost")
     shell("input keyevent KEYCODE_BACK")
     time.sleep(.5)
     hold_app("ButSystem")
@@ -103,14 +104,18 @@ def check_placement():
     time.sleep(.5)
     # The following page can contain other favorites; navigate to a blank
     # page when necessary, then tap a visible empty cell.
-    try:x,y=center_of("Empty home grid slot")
+    try:x,y=center_of("Empty home grid slot",timeout=8)
     except AssertionError:
         tap_text("Page ›");time.sleep(.5);x,y=center_of("Empty home grid slot")
     shell(f"input tap {x} {y}")
     time.sleep(1)
-    after=workspace_slots()
     key="embedded:com.dedsec.butsystem"
-    assert after[key]!=before[key],"Move did not persist the new slot"
+    deadline=time.monotonic()+15
+    after=workspace_slots()
+    while after.get(key)==before[key] and time.monotonic()<deadline:
+        time.sleep(.5)
+        after=workspace_slots()
+    assert key in after and after[key]!=before[key],"Move did not persist the new slot"
     assert set(after)==set(before),"Move lost another icon"
     assert len(set(after.values()))==len(after),"Overlapping workspace icons"
     print("[PASS] Long press options, explicit placement on another page, persisted positions",flush=True)
