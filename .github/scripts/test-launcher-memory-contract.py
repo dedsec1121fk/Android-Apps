@@ -31,3 +31,7 @@ assert 'if(!notificationDots)return;' in home
 mascot=(java/'ButterflyWidget.java').read_text()
 assert 'hasWindowFocus()' in mascot and 'postInvalidateDelayed(frameDelay)' in mascot
 print('[PASS] launcher redundant refresh and animation work source guards')
+
+assert 'import java.util.HashMap;' in home
+assert 'homeRenderVersion' in home and 'binding.equals(old.getTag())' in home
+assert 'homePage=next;\n        showHomeApps(false);' in home

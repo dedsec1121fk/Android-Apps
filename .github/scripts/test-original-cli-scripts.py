@@ -115,3 +115,35 @@ print("[PASS] Smart Notes reminder bridge Unicode and epoch",flush=True)
 for lang in ("en","el"):
     subprocess.run([sys.executable,"-c",runner,str(P),str(APP/"src/main/python"),"fileconverter",lang],check=True,timeout=30)
     print("[PASS] File Converter original menu startup",lang,flush=True)
+
+# Exercise the exact packaged converter functions using synthetic local files.
+converter_runner=r'''
+import csv, importlib, json, os, pathlib, sys, tempfile
+from PIL import Image
+sys.path[:0]=[sys.argv[1],sys.argv[2]]
+with tempfile.TemporaryDirectory() as directory:
+    os.environ["HOME"]=directory
+    module=importlib.import_module("dedsec_original_scripts.fileconverter_"+sys.argv[3])
+    module.setup_folders()
+    root=pathlib.Path(module.BASE_CONVERTER_PATH)
+    source=root/"PNG"/"sample.png"
+    Image.new("RGB",(8,8),(201,158,241)).save(source)
+    assert module.convert_file(None,str(source),"JPG")[0]
+    assert Image.open(root/"JPG"/"sample.jpg").size==(8,8)
+    assert module.convert_file(None,str(source),"PDF")[0]
+    assert (root/"PDF"/"sample.pdf").read_bytes().startswith(b"%PDF")
+    csvfile=root/"CSV"/"data.csv"
+    csvfile.write_text("name,value\nexample,42\n",encoding="utf-8")
+    assert module.convert_file(None,str(csvfile),"JSON")[0]
+    result=root/"JSON"/"data.json"
+    assert json.loads(result.read_text())==[{"name":"example","value":"42"}]
+    csvfile.unlink()
+    assert module.convert_file(None,str(result),"CSV")[0]
+    with csvfile.open() as f: assert list(csv.DictReader(f))==[{"name":"example","value":"42"}]
+    assert module.convert_file(None,str(csvfile),"TXT")[0]
+    assert "example" in (root/"TXT"/"data.txt").read_text()
+    assert not module.convert_file(None,str(csvfile),"MP4")[0]
+'''
+for lang in ("en","el"):
+    subprocess.run([sys.executable,"-c",converter_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=30)
+    print("[PASS] File Converter image/PDF/CSV/JSON/text round trip and unsupported format gate",lang,flush=True)

@@ -34,3 +34,5 @@ Coalesce concurrent app discovery and ignore unchanged package/label/activity in
 
 ## File Converter source port
 Both exact original language editions are included with their original conversion router, menus and Pillow/CSV/JSON functions. Android imports are routed into the original format folders. Images and image-to-PDF, CSV/JSON and TXT extraction are the portable scope; archive, audio/video, external document libraries and text-to-PDF remain explicitly unsupported. Long menus scroll in the text console. No package installation at runtime. Device and complete feature validation still pending.
+
+The original English and Greek File Converter image conversion, image PDF, CSV/JSON round trip and CSV text extraction functions passed isolated host checks with synthetic files. The CI now additionally tests the adapted package and the original menu startup. Home view recycling uses a render generation to prevent stale settings or badges, ordinary swipe page changes keep the dock intact, and bounded icon caches survive normal app switching.

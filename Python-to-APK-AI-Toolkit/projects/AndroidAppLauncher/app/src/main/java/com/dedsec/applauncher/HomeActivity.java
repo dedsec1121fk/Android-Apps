@@ -65,6 +65,7 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -129,6 +130,7 @@ public final class HomeActivity extends Activity {
     private boolean multiGestureTriggered=false;
     private long lastAppRefreshAtMs=0L;
     private boolean appRefreshRunning;
+    private int homeRenderVersion;
     private final HashMap<String,LaunchEntry> installedByPackage=new HashMap<>();
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283;
@@ -137,6 +139,7 @@ public final class HomeActivity extends Activity {
     private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
             if(!notificationDots)return;
+            homeRenderVersion++;
             if(gridAdapter!=null)gridAdapter.notifyDataSetChanged();
             renderDock();
         }
@@ -525,7 +528,11 @@ public final class HomeActivity extends Activity {
             @Override public long getItemId(int position){return position;}
             @Override public View getView(int position,View old,ViewGroup parent){
                 LaunchEntry entry=visible.get(position);
-                return tile(entry, false,position);
+                String binding=homeRenderVersion+":"+position+":"+entry.pkg;
+                if(old!=null&&binding.equals(old.getTag()))return old;
+                View result=tile(entry,false,position);
+                result.setTag(binding);
+                return result;
             }
         };
         homeGrid.setAdapter(gridAdapter);
@@ -1127,6 +1134,7 @@ public final class HomeActivity extends Activity {
         homeGrid.setNumColumns(columns);
         homeGrid.setHorizontalSpacing(dp(gridGap));
         homeGrid.setVerticalSpacing(dp(gridGap));
+        homeRenderVersion++;
         gridAdapter.notifyDataSetChanged();
         // Search typing never changes the dock. Rebuilding all dock views on
         // every character caused avoidable relayout/jank on low-end phones.
@@ -3126,7 +3134,7 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onStop(){
         if(widgetHost!=null)widgetHost.stopListening();
-        if(memoryConstrained)trimArtwork();
+        // Bounded caches survive ordinary app switches; trim only on OS memory pressure.
         super.onStop();
     }
     @Override public void onTrimMemory(int level){
@@ -3222,7 +3230,7 @@ public final class HomeActivity extends Activity {
         else next=clamp(next,0,homePageCount-1);
         if(next==homePage)return false;
         homePage=next;
-        showHomeApps();
+        showHomeApps(false);
         return true;
     }
 

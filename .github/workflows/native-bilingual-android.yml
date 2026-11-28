@@ -93,6 +93,7 @@ jobs:
       - name: Validate additional original script editions before device testing
         if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-ghost-api33')
         run: |
+          python3 -m pip install --disable-pip-version-check Pillow==11.3.0
           python3 .github/scripts/prepare-original-cli-scripts.py
           python3 .github/scripts/test-original-cli-scripts.py
 
@@ -165,6 +166,7 @@ jobs:
             python3 .github/scripts/test-launcher-memory-contract.py
             python3 -m py_compile .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/prepare-integrated-launcher.py
+            python3 -m pip install --disable-pip-version-check Pillow==11.3.0
             python3 .github/scripts/test-original-cli-scripts.py
             python3 .github/scripts/test-original-script-apps.py
             python3 .github/scripts/audit-integrated-app-parity.py "$RUNNER_TEMP/native-apks/source-parity.json"

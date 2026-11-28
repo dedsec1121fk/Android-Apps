@@ -8,6 +8,7 @@ def adapt(source):
     greek="Κύριο Μενού" in source
     source=source.replace("import curses","import dedsec_curses_compat as curses",1)
     source=source.replace("32 <= key <= 126","32 <= key <= 0x10ffff")
+    source=source.replace("'.tiff', '.gif'","\x27.tiff\x27, \x27.tif\x27, \x27.gif\x27")
     # No runtime package installs, Termux private storage, shell converters or
     # unrestricted archive extraction. Only the prepackaged Pillow/stdlib path.
     source=replace_function(source,"install_termux_system_deps","def install_termux_system_deps():\n    return")
