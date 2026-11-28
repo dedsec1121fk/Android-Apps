@@ -29,7 +29,9 @@ assert 'installedByPackage.get(key)' in home and 'installedByPackage.get(pkg)' i
 assert 'if(!searching&&refreshDock)renderDock();' in home
 assert 'if(!notificationDots)return;' in home
 mascot=(java/'ButterflyWidget.java').read_text()
-assert 'hasWindowFocus()' in mascot and 'postInvalidateDelayed(frameDelay)' in mascot
+assert 'postDelayed(nextFrame,frameDelay)' in mascot and 'onDetachedFromWindow()' in mascot
+assert 'this.animate=true' in mascot and 'hasWindowFocus()' not in mascot
+assert 'isAttachedToWindow() && isShown()' in mascot and 'onVisibilityChanged' in mascot
 print('[PASS] launcher redundant refresh and animation work source guards')
 
 assert 'import java.util.HashMap;' in home
@@ -75,10 +77,45 @@ assert components[".HomeActivity"].get(ns+"process") is None
 assert components[".LauncherLanguageProvider"].get(ns+"exported")=="false"
 assert 'setClassName(getPackageName(),packageName+".MainActivity")' in home
 assert 'final boolean pageOnly=!refreshDock&&!searching;' in home
-assert 'homeGrid.setSelection(0)' in home
+assert 'if(homeGrid!=null)homeGrid.setSelection(0)' not in home
 assert 'homePageCount>1&&config.getBoolean("show_page_indicator",true)' in home
 assert 'if(!dockVisible)return;' in home and 'show_dock_apps' in home
 for gesture in ("gesture_left","gesture_right","gesture_two_finger_up"):
     assert gesture in home
 assert 'animate && active' in mascot
 print("[PASS] isolated heavy workspaces, page-only rendering, low-memory mascot and configurable gestures/dock")
+
+# Package discovery must be driven by actual package changes, not navigation or
+# notification churn. Badges update their individual views without grid resets.
+resume=home.split('protected void onResume(){',1)[1].split('private void refreshFkWakeButton()',1)[0]
+assert 'refreshApps()' not in resume
+assert 'observePackages();' in home and 'unregisterReceiver(packageReceiver)' in home
+for event in ('ACTION_PACKAGE_ADDED','ACTION_PACKAGE_REMOVED','ACTION_PACKAGE_REPLACED','ACTION_PACKAGE_CHANGED'):
+    assert event in home
+assert 'dirtyPackages.isEmpty()' in home and 'packageHandler.postDelayed(discoverChangedApps,350)' in home
+assert 'refreshVisibleBadges();' in home and 'class BadgeFrame extends FrameLayout' in home
+dots=(java/'LauncherNotificationDots.java').read_text()
+assert 'if(counts.equals(changed))return;' in dots
+workspace=(java/'LauncherWorkspace.java').read_text()
+assert 'if(removed)result=compact(result);' in workspace
+assert 'if(changed)save(preferences,result);' in workspace
+assert 'ordered.sort(Map.Entry.comparingByValue());' in workspace
+# Execute the actual pure Java compaction method from production code.
+import subprocess,tempfile
+method=workspace[workspace.index('    static LinkedHashMap<String,Integer> compact('):workspace.index('    static void save(')]
+with tempfile.TemporaryDirectory() as tmp:
+    source=Path(tmp)/'SlotTest.java'
+    source.write_text('import java.util.*; class SlotTest {\n'+method+'''
+    public static void main(String[] args){
+        Map<String,Integer> positions=new LinkedHashMap<>();
+        positions.put("third",7);positions.put("first",0);positions.put("fourth",9);
+        Map<String,Integer> packed=compact(positions);
+        if(!new ArrayList<>(packed.keySet()).equals(List.of("first","third","fourth")))
+            throw new AssertionError("Visual order changed");
+        if(!new ArrayList<>(packed.values()).equals(List.of(0,1,2)))
+            throw new AssertionError("Removal gap remained");
+        if(!compact(Collections.emptyMap()).isEmpty())throw new AssertionError("Empty grid");
+    }
+}''')
+    subprocess.run(['java',str(source)],check=True,timeout=20)
+print('[PASS] visible butterfly, package-event discovery, in-place badges and executable workspace compaction regression')
