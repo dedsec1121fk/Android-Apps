@@ -351,8 +351,7 @@ jobs:
           disk-size: 4G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
-          script: |
-            python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" && bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
+          script: python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
 
       - name: Classify HOME validation result and preserve first-attempt evidence
         if: steps.home_memory.outcome == 'failure'
@@ -385,10 +384,9 @@ jobs:
           disk-size: 4G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
-          script: |
-            python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" && bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
+          script: python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
 
-      - name: Enforce successful full HOME validation before signing
+      - name: Enforce successful full HOME validation
         if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
         shell: bash
         run: |
@@ -397,8 +395,6 @@ jobs:
             echo "::error::No complete successful HOME emulator test."
             exit 1
           fi
-          test -s "$RUNNER_TEMP/launcher-arm64-install-proof.txt"
-          grep -Fx 'PASS signed ARM64 install and same-certificate update' "$RUNNER_TEMP/launcher-arm64-install-proof.txt"
           python3 - "$RUNNER_TEMP/launcher-home-memory.json" <<'PY'
           import json,sys
           data=json.load(open(sys.argv[1]))
@@ -408,6 +404,44 @@ jobs:
           assert len({s["pid"] for s in samples})==1
           assert all(0<s["pss_kib"]*1024<=150_000_000 for s in samples)
           PY
+
+      - name: Release Android 13 AVD and reserve space for ARM64 installation test
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "$HOME/.android/avd/test.avd" "$HOME/.android/avd/test.ini"
+          # API 30 Google APIs x86_64 includes ARM64 translation. The API 33
+          # image on the previous run advertised only x86_64, bridge=0.
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --uninstall 'system-images;android-33;google_apis;x86_64'
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'system-images;android-30;google_apis;x86_64'
+          df -h "$HOME" "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP/native-apks" && sha256sum -c SHA256SUMS.txt)
+
+      - name: Install exact signed ARM64 release on Android 11 ARM-translating emulator
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 4G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
+
+      - name: Enforce exact signed ARM64 install evidence
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/launcher-arm64-install-proof.txt"
+          test -s "$proof"
+          grep -Fx 'PASS signed ARM64 install and same-certificate update' "$proof"
+          head -n 1 "$proof" | sha256sum -c -
+          (cd "$RUNNER_TEMP/native-apks" && sha256sum -c SHA256SUMS.txt)
 
       - name: Retain measured launcher memory evidence
         if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
@@ -421,7 +455,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Release HOME emulator userdata before signing
+      - name: Release device-test emulator userdata before upload
         if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
         shell: bash
         run: |
@@ -491,7 +525,7 @@ jobs:
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber || true
             else
-              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.54 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. CI verification passed; physical device performance, the 50 MB idle HOME target and the 600 MB total Linux target are unverified. Not a stable auto-update release." || true
+              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.54 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. Android 13 x86 HOME tests and Android 11 translated ARM64 installation passed; physical Samsung installation, physical device performance, the 50 MB idle HOME target and the 600 MB total Linux target are unverified. Not a stable auto-update release." || true
             fi
             if verify_assets; then
               echo "Signed ARM64 APK release asset verified: $expected_size bytes"
