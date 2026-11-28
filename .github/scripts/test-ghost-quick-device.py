@@ -36,6 +36,7 @@ def prepare():
     (strings/"strings.xml").write_text('<resources><string name="ghost_accessibility_description">Disposable test fixture for explicit Quick Settings control</string></resources>',encoding="utf-8")
     (fixture/"src/main/AndroidManifest.xml").write_text('''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <application android:label="Ghost Quick QA" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".QuickFixtureActivity" android:exported="true"/>
         <service android:name=".GhostAssistService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -125,7 +126,11 @@ public static void main(String[] a)throws Exception{
             return adb("shell","settings","get","global","airplane_mode_on")=="1"
         def wifi():
             return adb("shell","settings","get","global","wifi_on") in ("1","2")
-        initial=(sensor(2),sensor(1),location(),airplane(),wifi())
+        def bluetooth():
+            value=adb("shell","settings","get","global","bluetooth_on")
+            assert value in ("0","1","2","null"),"Unexpected Bluetooth setting: "+value
+            return value=="1"
+        initial=(sensor(2),sensor(1),location(),airplane(),wifi(),bluetooth())
         def restore_setting(key,value):
             if value=="null":adb("shell","settings","delete","secure",key)
             else:adb("shell","settings put secure "+shlex.quote(key)+" "+shlex.quote(value))
@@ -161,7 +166,7 @@ public static void main(String[] a)throws Exception{
                 return results[-1] if len(results)>count else None
             return wait(newest,"No app-side completion result after confirmed button click",55)
         try:
-            adb("install","-r",str(apk))
+            adb("install","-r","-g",str(apk))
             adb("shell","input","keyevent","82")
             adb("shell","cmd","sensor_privacy","disable","0","camera")
             adb("shell","cmd","sensor_privacy","disable","0","microphone")
@@ -169,6 +174,7 @@ public static void main(String[] a)throws Exception{
             adb("shell","cmd","connectivity","airplane-mode","disable")
             adb("shell","svc","wifi","disable")
             wait(lambda:(not sensor(2) and not sensor(1) and location() and not airplane() and not wifi()),"Could not establish baseline")
+            baseline_bt=bluetooth()
             adb("shell","settings","put","secure","sysui_qs_tiles","cameratoggle,mictoggle,location,airplane,bt,flashlight")
             adb("shell","settings","put","secure","enabled_accessibility_services",component)
             adb("shell","settings","put","secure","accessibility_enabled","1")
@@ -193,6 +199,7 @@ public static void main(String[] a)throws Exception{
             print("[PASS] production ADB-free accessibility path blocked both sensors and location and enabled airplane mode")
             assert press("OFF")=="OFF_READBACK","Ghost OFF did not verify restoration"
             assert not sensor(2) and not sensor(1) and location() and not airplane() and not wifi(),"Original states not restored"
+            assert bluetooth()==baseline_bt,"Original Bluetooth state not restored"
             print("[PASS] production accessibility path restored previous states")
             adb("shell","cmd","statusbar","collapse")
             adb("shell","settings","put","secure","sysui_qs_tiles","location,airplane,bt,flashlight,dnd,rotation")
@@ -211,6 +218,8 @@ public static void main(String[] a)throws Exception{
             adb("shell","cmd","location","set-location-enabled",str(initial[2]).lower(),"--user","0")
             adb("shell","cmd","connectivity","airplane-mode","enable" if initial[3] else "disable")
             adb("shell","svc","wifi","enable" if initial[4] else "disable")
+            if bluetooth()!=initial[5]:
+                adb("shell","svc","bluetooth","enable" if initial[5] else "disable")
             adb("uninstall",pkg)
 
 if __name__=="__main__":
