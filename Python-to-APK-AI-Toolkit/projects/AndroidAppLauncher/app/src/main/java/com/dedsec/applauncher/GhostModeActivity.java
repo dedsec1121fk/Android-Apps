@@ -38,6 +38,8 @@ public final class GhostModeActivity extends Activity {
     private boolean workingAdvanced;
     private boolean enableAfterSetup,restoreAfterSetup;
     private boolean sensorBlockVerified;
+    private boolean workingQuick;
+    private String lastQuickResult="";
     private boolean selected(String key){return options.getBoolean(key,true);}
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLanguage.wrap(base));
@@ -65,29 +67,11 @@ public final class GhostModeActivity extends Activity {
         guidedButton=button(t("Complete remaining protections","Ολοκλήρωση υπόλοιπων προστασιών"),this::showRemainingControls);
         status=label("",13);
         if(Build.VERSION.SDK_INT>=31)button(t("Open Android camera and microphone switches","Διακόπτες κάμερας και μικροφώνου Android"),()->showSystemSensorControls(true));
-        if(Build.VERSION.SDK_INT>=30){
-            button(t("Verify actual system sensor state","Έλεγχος πραγματικής κατάστασης αισθητήρων"),this::verifySensors);
-            button(t("Pair using notification (recommended)","Σύζευξη μέσω ειδοποίησης (προτείνεται)"),this::startPairNotification);
-            button(t("Built-in advanced privacy setup","Ρύθμιση ενσωματωμένης προηγμένης προστασίας"),this::configureLocalPrivacy);
-            label(t("Requires Android Wireless debugging authorization. No separate app. Keep Wi-Fi and debugging on for restoration.",
-                "Απαιτείται εξουσιοδότηση ασύρματου εντοπισμού σφαλμάτων Android. Χωρίς άλλη εφαρμογή. Διατήρησε Wi-Fi και εντοπισμό σφαλμάτων για επαναφορά."),12);
-        }
+        button(t("Enable Ghost accessibility assistance","Ενεργοποίηση βοήθειας προσβασιμότητας Ghost"),this::openQuickAuthorization);
+        label(t("No ADB, root or Shizuku. Add Camera access, Microphone access, Location, Airplane mode, Wi-Fi and Bluetooth to the first expanded Quick Settings page. Ghost only clicks supported, readable tiles. Missing or ambiguous switches stop the operation.","Χωρίς ADB, root ή Shizuku. Πρόσθεσε Πρόσβαση κάμερας, Πρόσβαση μικροφώνου, Τοποθεσία, Λειτουργία πτήσης, Wi-Fi και Bluetooth στην πρώτη πλήρη σελίδα γρήγορων ρυθμίσεων. Το Ghost αλλάζει μόνο αναγνωρίσιμους διακόπτες. Άγνωστος διακόπτης διακόπτει τη διαδικασία."),12);
+        button(t("Cancel current Ghost operation","Ακύρωση τρέχουσας λειτουργίας Ghost"),GhostAssistService::cancelQuick);
         label(t("Choose protections for Ghost ON","Επίλεξε προστασίες για το Ghost ON"),17);
         choice("camera",t("Block camera","Αποκλεισμός κάμερας"));
-        button(t("Camera reservation (optional)","Δέσμευση κάμερας (προαιρετική)"),()->{
-            boolean enabled=options.getBoolean("reserve_camera",false);
-            if(enabled){
-                options.edit().putBoolean("reserve_camera",false).apply();
-                stopService(new Intent(this,GhostCameraReservationService.class));refresh("");return;
-            }
-            new android.app.AlertDialog.Builder(this)
-                .setTitle(t("Experimental camera reservation","Πειραματική δέσμευση κάμερας"))
-                .setMessage(t("On ordinary phones Ghost can reserve one camera using a visible foreground service. No pictures or video are captured. Android can revoke this reservation; other cameras may remain available. Use the Android camera privacy switch for an actual device-wide block. The notification lets you release the camera.",
-                    "Σε κοινά κινητά το Ghost μπορεί να δεσμεύσει μία κάμερα με ορατή υπηρεσία. Δεν λαμβάνονται εικόνες ή βίντεο. Το Android μπορεί να διακόψει τη δέσμευση και άλλες κάμερες μπορεί να παραμείνουν διαθέσιμες. Για καθολικό αποκλεισμό χρησιμοποίησε τον διακόπτη απορρήτου Android. Η ειδοποίηση επιτρέπει την αποδέσμευση."))
-                .setPositiveButton(t("Enable reservation","Ενεργοποίηση δέσμευσης"),(d,w)->{
-                    options.edit().putBoolean("reserve_camera",true).apply();refresh("");
-                }).setNegativeButton(android.R.string.cancel,null).show();
-        });
         choice("mic",t("Block microphone","Αποκλεισμός μικροφώνου"));
         choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
         choice("wifi",t("Disable Wi-Fi","Απενεργοποίηση Wi-Fi"));
@@ -611,21 +595,58 @@ public final class GhostModeActivity extends Activity {
             }else if(on&&((selected("camera")&&!raw.contains("camera:PROTECTED")&&!raw.contains("camera:UNCHANGED"))||(selected("mic")&&!raw.contains("microphone:PROTECTED")&&!raw.contains("microphone:UNCHANGED"))))showSystemSensorControls(true);
         }));
     }
+    private void openQuickAuthorization(){
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(t("Ghost accessibility assistance","Βοήθεια προσβασιμότητας Ghost"))
+            .setMessage(t("After you press Ghost ON or OFF, the service reads only visible Android Quick Settings switches and clicks the selected controls. It stops after the operation, never approves Android permission dialogs, and does not record camera or microphone data. Enable the service yourself in Android Accessibility, then return here.","Μετά το πάτημα Ghost ON ή OFF, η υπηρεσία διαβάζει μόνο ορατούς διακόπτες γρήγορων ρυθμίσεων Android και αλλάζει τους επιλεγμένους. Σταματά μετά τη διαδικασία, δεν εγκρίνει δικαιώματα και δεν καταγράφει κάμερα ή μικρόφωνο. Ενεργοποίησε την υπηρεσία στις Ρυθμίσεις προσβασιμότητας και επέστρεψε."))
+            .setPositiveButton(t("Open Accessibility settings","Άνοιγμα προσβασιμότητας"),(d,w)->open(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
     private void apply(boolean on){
-        if(radiosBusy||workingAdvanced)return;
-        if(localPrivacy.configured()||(!on&&localPrivacy.hasChanges())){
-            applyLocal(on);return;
+        if(radiosBusy||workingAdvanced||workingQuick)return;
+        if(!GhostAssistService.isConnected()){openQuickAuthorization();return;}
+        if(on&&Build.VERSION.SDK_INT<31&&(selected("camera")||selected("mic"))){
+            refresh(t("Native camera/microphone access tiles need Android 12+. Deselect them to use other controls.","Οι διακόπτες κάμερας/μικροφώνου απαιτούν Android 12+. Αποεπίλεξέ τους για τους υπόλοιπους ελέγχους."));return;
         }
-        if(on&&Build.VERSION.SDK_INT>=30&&!owner()){
-            new android.app.AlertDialog.Builder(this).setTitle(t("Choose protection mode","Επίλεξε λειτουργία προστασίας"))
-                .setMessage(t("Advanced mode uses authorized Android wireless debugging for system sensor and location protection. Basic mode cannot guarantee these blocks.",
-                    "Η προηγμένη λειτουργία χρησιμοποιεί εξουσιοδοτημένο εντοπισμό σφαλμάτων για προστασία αισθητήρων και τοποθεσίας. Η βασική λειτουργία δεν εγγυάται αποκλεισμό."))
-                .setPositiveButton(t("Set up advanced privacy","Ρύθμιση προηγμένης προστασίας"),(d,w)->{enableAfterSetup=true;restoreAfterSetup=false;configureLocalPrivacy();})
-                .setNegativeButton(t("Use Android privacy switches","Διακόπτες απορρήτου Android"),(d,w)->showSystemSensorControls(true))
-                .setNeutralButton(android.R.string.cancel,null).show();return;
+        if(on&&selected("airplane")){
+            new android.app.AlertDialog.Builder(this).setTitle(t("Enable Ghost Mode?","Ενεργοποίηση Ghost Mode;"))
+                .setMessage(t("Airplane mode can interrupt calls and mobile connectivity. Ghost will change the selected Android switches and remember their previous states. You can always restore them in Android Quick Settings.","Η λειτουργία πτήσης μπορεί να διακόψει κλήσεις και σύνδεση κινητής. Το Ghost θα αλλάξει τους επιλεγμένους διακόπτες και θα αποθηκεύσει τις αρχικές καταστάσεις. Μπορείς πάντα να τις επαναφέρεις από τις γρήγορες ρυθμίσεις."))
+                .setPositiveButton(t("Ghost ON","Ghost ON"),(d,w)->runQuick(true))
+                .setNegativeButton(android.R.string.cancel,null).show();return;
         }
-        if(!on&&!owner()&&saved.getAll().isEmpty()&&Build.VERSION.SDK_INT>=31){showSystemSensorControls(false);return;}
-        applyLegacy(on);
+        runQuick(on);
+    }
+    private void runQuick(boolean on){
+        if(radiosBusy||workingAdvanced||workingQuick)return;
+        java.util.Set<String> keys=new java.util.HashSet<>();
+        for(String key:new String[]{"camera","mic","location","wifi","bluetooth","airplane"})if(selected(key))keys.add(key);
+        if(on&&keys.isEmpty()){refresh(t("Select at least one control.","Επίλεξε τουλάχιστον έναν διακόπτη."));return;}
+        stopService(new Intent(this,GhostCameraReservationService.class));
+        options.edit().putBoolean("reserve_camera",false).apply();
+        workingQuick=true;sensorBlockVerified=false;
+        onButton.setEnabled(false);offButton.setEnabled(false);
+        lastQuickResult=t("Reading Android Quick Settings…","Ανάγνωση γρήγορων ρυθμίσεων Android…");refresh("");
+        boolean started=GhostAssistService.runQuick(on,keys,raw->runOnUiThread(()->{
+            workingQuick=false;
+            if(isFinishing()||isDestroyed())return;
+            onButton.setEnabled(true);offButton.setEnabled(true);
+            if("ON_READBACK".equals(raw)){
+                ghostRequested=true;
+                lastQuickResult=t("Selected system switch states confirmed at last check.","Οι επιλεγμένες καταστάσεις διακοπτών επιβεβαιώθηκαν στον τελευταίο έλεγχο.");
+            }else if("OFF_READBACK".equals(raw)){
+                ghostRequested=false;
+                lastQuickResult=t("Saved switch states restored and checked.","Οι αποθηκευμένες καταστάσεις επανήλθαν και ελέγχθηκαν.");
+            }else if("NO_CHANGES".equals(raw)){
+                ghostRequested=false;
+                lastQuickResult=t("No saved Quick Settings changes.","Δεν υπάρχουν αποθηκευμένες αλλαγές γρήγορων ρυθμίσεων.");
+            }else{
+                String key=raw.contains(":")?raw.substring(raw.indexOf(':')+1):"";
+                String control="mic".equals(key)?t("microphone","μικρόφωνο"):"camera".equals(key)?t("camera","κάμερα"):"location".equals(key)?t("location","τοποθεσία"):"airplane".equals(key)?t("airplane mode","λειτουργία πτήσης"):key;
+                lastQuickResult=t("NOT CONFIRMED — operation stopped. Unlock phone, expose the selected tiles on the first expanded page, and retry or finish manually. Original states retained if saved.","ΜΗ ΕΠΙΒΕΒΑΙΩΜΕΝΟ — η διαδικασία σταμάτησε. Ξεκλείδωσε τη συσκευή, εμφάνισε τους διακόπτες στην πρώτη πλήρη σελίδα, δοκίμασε ξανά ή ολοκλήρωσε χειροκίνητα. Διατηρούνται οι αποθηκευμένες αρχικές καταστάσεις.")+(control.isEmpty()?"":" ("+control+")");
+            }
+            refresh("");Toast.makeText(this,lastQuickResult,Toast.LENGTH_LONG).show();
+        }));
+        if(!started){workingQuick=false;onButton.setEnabled(true);offButton.setEnabled(true);openQuickAuthorization();}
     }
     private void applyLegacy(boolean on){
         if(radiosBusy||workingAdvanced)return;
@@ -673,7 +694,7 @@ public final class GhostModeActivity extends Activity {
             if(audio!=null&&audio.isMicrophoneMute())mic=t("audio mute ON; sensor state separate","σίγαση ON· ξεχωριστή κατάσταση αισθητήρα");
         }catch(RuntimeException ignored){}
         try{if(owner()&&policy.getUserRestrictions(admin).getBoolean(UserManager.DISALLOW_UNMUTE_MICROPHONE))mic=t("mute policy active","ενεργή πολιτική σίγασης");}catch(RuntimeException ignored){}
-        status.setText((sensorBlockVerified?t("Last check: both sensor blocks verified","Τελευταίος έλεγχος: και οι δύο αποκλεισμοί επαληθεύτηκαν"):t("Camera/mic system protection NOT verified","ΜΗ επαληθευμένη προστασία κάμερας/μικροφώνου"))+"\n"+t("Device management: ","Διαχείριση συσκευής: ")+(owner()?"Device Owner":active()?t("Device Admin","Διαχειριστής"):t("not enabled","ανενεργή"))
+        status.setText((lastQuickResult.isEmpty()?t("ADB-free Quick Settings mode — sensor states not checked yet","Λειτουργία γρήγορων ρυθμίσεων χωρίς ADB — οι αισθητήρες δεν έχουν ελεγχθεί"):lastQuickResult)+"\n"+t("Device management: ","Διαχείριση συσκευής: ")+(owner()?"Device Owner":active()?t("Device Admin","Διαχειριστής"):t("not enabled","ανενεργή"))
             +"\n"+t("Airplane mode: ","Λειτουργία πτήσης: ")+(airplane?"ON":"OFF")
             +"\n"+t("Location: ","Τοποθεσία: ")+(locationEnabled()?"ON":"OFF")
             +"\n"+t("Camera: ","Κάμερα: ")+camera
@@ -682,9 +703,11 @@ public final class GhostModeActivity extends Activity {
             +"\nWi-Fi: "+stateText("wifi")+"\nBluetooth: "+stateText("bluetooth")
             +"\n"+t("Selected apps: ","Επιλεγμένες εφαρμογές: ")+options.getStringSet("protected_apps",java.util.Collections.emptySet()).size()
             +"\n"+t("Saved policy changes: ","Αποθηκευμένες αλλαγές πολιτικής: ")+saved.getAll().size()
-            +"\n"+t("Advanced connection: ","Προηγμένη σύνδεση: ")+(localPrivacy.configured()?t("configured; verify on use","ρυθμισμένη· έλεγχος κατά τη χρήση"):t("not configured","χωρίς ρύθμιση"))
+            +"\n"+t("Accessibility: ","Προσβασιμότητα: ")+(GhostAssistService.isConnected()?t("authorized","εξουσιοδοτημένη"):t("not authorized","χωρίς εξουσιοδότηση"))
+            +"\n"+t("Saved Quick Settings session: ","Αποθηκευμένη συνεδρία γρήγορων ρυθμίσεων: ")+(GhostQuickPrivacy.hasSnapshot(this)?t("restorable","με δυνατότητα επαναφοράς"):t("none","καμία"))
+            +(localPrivacy.hasChanges()? "\n"+t("Older ADB session has saved changes. Restore those manually in system settings; this mode never connects to ADB.","Παλιά συνεδρία ADB έχει αποθηκευμένες αλλαγές. Επανέφερε χειροκίνητα από τις ρυθμίσεις· η λειτουργία αυτή δεν συνδέεται με ADB."):"")
             +(result.isEmpty()?"":"\n\n"+result));
     }
-    @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy&&!workingAdvanced){sensorBlockVerified=false;String paired=GhostPairingNotification.consumeResult(this);refresh("PAIR_ONLY_OK".equals(paired)?t("Pairing succeeded. Press Ghost ON to apply.","Η σύζευξη πέτυχε. Πάτησε Ghost ON."):"PAIR_FAILED".equals(paired)?t("Pairing failed. Retry or enter the port manually.","Αποτυχία σύζευξης. Δοκίμασε ξανά ή εισήγαγε τη θύρα."):"");if(ghostRequested&&localPrivacy.configured())verifySensors();}}
-    @Override protected void onDestroy(){radioHandler.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy&&!workingAdvanced&&!workingQuick)refresh("");}
+    @Override protected void onDestroy(){if(workingQuick)GhostAssistService.cancelQuick();radioHandler.removeCallbacksAndMessages(null);super.onDestroy();}
 }
