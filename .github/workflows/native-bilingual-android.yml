@@ -135,6 +135,7 @@ jobs:
           restore-keys: dedsec-preservation-v2-
 
       - name: Build only selected independent APKs
+        id: build_apks
         shell: bash
         env:
           SELECTED: ${{ inputs.application || 'AndroidAppLauncher' }}
@@ -266,11 +267,24 @@ jobs:
           key: dedsec-preservation-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Sign launcher APKs with persistent TEST certificate
+        id: sign_apks
         if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         env:
           TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
+          EXPECTED_LAUNCHER_VERSION: '3.3.48'
         shell: bash
         run: bash .github/scripts/sign-launcher-test.sh "$RUNNER_TEMP/native-apks"
+
+      - name: Preserve compiled launcher for signing diagnostics if signing fails
+        if: failure() && steps.build_apks.outcome == 'success' && steps.sign_apks.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-signing-diagnostics-NOT-FOR-INSTALLATION
+          path: |
+            ${{ runner.temp }}/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
 
       - name: Upload selected independent application APKs
         uses: actions/upload-artifact@v4
