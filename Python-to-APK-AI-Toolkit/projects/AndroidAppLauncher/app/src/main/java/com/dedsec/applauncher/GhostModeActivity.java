@@ -29,6 +29,7 @@ public final class GhostModeActivity extends Activity {
     private Button onButton,offButton;
     private static final int BT_PERMISSION=710;
     private static final int CAMERA_PERMISSION=711;
+    private static final int PAIR_NOTIFICATION_PERMISSION=712;
     private boolean pendingCameraEnable;
     private boolean ghostRequested;
     private Button guidedButton;
@@ -66,6 +67,7 @@ public final class GhostModeActivity extends Activity {
         if(Build.VERSION.SDK_INT>=31)button(t("Open Android camera and microphone switches","Διακόπτες κάμερας και μικροφώνου Android"),()->showSystemSensorControls(true));
         if(Build.VERSION.SDK_INT>=30){
             button(t("Verify actual system sensor state","Έλεγχος πραγματικής κατάστασης αισθητήρων"),this::verifySensors);
+            button(t("Pair using notification (recommended)","Σύζευξη μέσω ειδοποίησης (προτείνεται)"),this::startPairNotification);
             button(t("Built-in advanced privacy setup","Ρύθμιση ενσωματωμένης προηγμένης προστασίας"),this::configureLocalPrivacy);
             label(t("Requires Android Wireless debugging authorization. No separate app. Keep Wi-Fi and debugging on for restoration.",
                 "Απαιτείται εξουσιοδότηση ασύρματου εντοπισμού σφαλμάτων Android. Χωρίς άλλη εφαρμογή. Διατήρησε Wi-Fi και εντοπισμό σφαλμάτων για επαναφορά."),12);
@@ -486,6 +488,17 @@ public final class GhostModeActivity extends Activity {
             lastAdvanced=localResult(raw);refresh(lastAdvanced);
         }));
     }
+    private void startPairNotification(){
+        if(workingAdvanced||radiosBusy)return;
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},PAIR_NOTIFICATION_PERMISSION);return;
+        }
+        if(!GhostPairingNotification.start(this)){configureLocalPrivacy();return;}
+        new android.app.AlertDialog.Builder(this).setTitle(t("Pair through notification","Σύζευξη μέσω ειδοποίησης"))
+            .setMessage(t("Open Developer options > Wireless debugging > Pair device with pairing code. Keep the code dialog open. Pull down the notification shade and reply to Ghost Mode with the six-digit code. Return to Ghost Mode and press ON after pairing.","Άνοιξε Επιλογές προγραμματιστή > Ασύρματος εντοπισμός σφαλμάτων > Σύζευξη με κωδικό. Διατήρησε ανοιχτό το παράθυρο, άνοιξε τις ειδοποιήσεις και απάντησε με τον εξαψήφιο κωδικό. Επέστρεψε στο Ghost Mode και πάτησε ON."))
+            .setPositiveButton(t("Open Developer options","Άνοιγμα επιλογών προγραμματιστή"),(d,w)->open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
     private void configureLocalPrivacy(){
         if(radiosBusy||workingAdvanced||Build.VERSION.SDK_INT<30)return;
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
@@ -565,6 +578,7 @@ public final class GhostModeActivity extends Activity {
                 case "RESTORED":phrase=t("previous state restored","επανήλθε η προηγούμενη κατάσταση");break;
                 case "UNCHANGED":phrase=t("already protected; unchanged","ήδη προστατευμένο· χωρίς αλλαγή");break;
                 case "CONNECTION_FAILED":phrase=t("Connection failed. Update the connection port. Saved states retained.","Αποτυχία σύνδεσης. Ενημέρωσε τη θύρα. Διατηρούνται οι αποθηκευμένες καταστάσεις.");break;
+                case "DEVICE_LOCKED":case "LOCKED":phrase=t("Unlock the phone and retry; Android ignores sensor changes while locked","Ξεκλείδωσε τη συσκευή και δοκίμασε ξανά· το Android αγνοεί αλλαγές αισθητήρων όταν είναι κλειδωμένο");break;
                 case "ACCESS_ALLOWED":phrase=t("ACCESS STILL ALLOWED — not protected","Η ΠΡΟΣΒΑΣΗ ΕΠΙΤΡΕΠΕΤΑΙ — χωρίς προστασία");break;
                 case "NO_CHANGES":phrase=t("No saved changes to restore","Δεν υπάρχουν αλλαγές για επαναφορά");break;
                 default:phrase=t("Not verified — use Android settings","Μη επαληθευμένο — χρησιμοποίησε τις ρυθμίσεις Android");break;
@@ -666,6 +680,6 @@ public final class GhostModeActivity extends Activity {
             +"\n"+t("Advanced connection: ","Προηγμένη σύνδεση: ")+(localPrivacy.configured()?t("configured; verify on use","ρυθμισμένη· έλεγχος κατά τη χρήση"):t("not configured","χωρίς ρύθμιση"))
             +(result.isEmpty()?"":"\n\n"+result));
     }
-    @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy&&!workingAdvanced){sensorBlockVerified=false;refresh("");if(ghostRequested&&localPrivacy.configured())verifySensors();}}
+    @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy&&!workingAdvanced){sensorBlockVerified=false;String paired=GhostPairingNotification.consumeResult(this);refresh("PAIR_ONLY_OK".equals(paired)?t("Pairing succeeded. Press Ghost ON to apply.","Η σύζευξη πέτυχε. Πάτησε Ghost ON."):"PAIR_FAILED".equals(paired)?t("Pairing failed. Retry or enter the port manually.","Αποτυχία σύζευξης. Δοκίμασε ξανά ή εισήγαγε τη θύρα."):"");if(ghostRequested&&localPrivacy.configured())verifySensors();}}
     @Override protected void onDestroy(){radioHandler.removeCallbacksAndMessages(null);super.onDestroy();}
 }
