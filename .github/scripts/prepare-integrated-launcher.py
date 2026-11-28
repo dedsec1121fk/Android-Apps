@@ -659,6 +659,11 @@ def stage_all()->None:
                     raise ValueError(f"Duplicate Android resource {key} in {claimed[key]} and {file}")
                 claimed[key]=str(file)
     print("[EMBED] Android resources have no conflicting IDs",flush=True)
+    # Materialize only explicitly supported original editions from the verified revision.
+    subprocess.run([sys.executable,str(REPO/".github/scripts/prepare-script-apps.py")],check=True)
+    for spec in ("qrcode==8.2","Pillow","rich","ExifRead","colorama","zxcvbn","cryptography"):
+        base=re.split(r'(?=[<>=!~])',spec)[0].strip().lower().replace("_","-")
+        pip_specs.setdefault(base,spec)
     # Extras: these packaged resources are used by directly embedded Java WebViews.
     # A single Python runtime serves every Python-based module.
     dependencies=["implementation 'androidx.biometric:biometric:1.1.0'",
