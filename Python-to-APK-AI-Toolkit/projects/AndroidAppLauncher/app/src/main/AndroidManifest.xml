@@ -93,7 +93,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".MainActivity" android:exported="false" />
-        <activity android:name=".OfflineContentActivity" android:exported="false" />
+        <activity android:name=".OfflineContentActivity" android:process=":workspace" android:exported="false" />
         <activity android:name=".GhostModeActivity" android:exported="false" />
         <activity android:name=".OriginalScriptActivity" android:exported="false" android:launchMode="singleTask" android:process=":scriptconsole" android:configChanges="orientation|screenSize|keyboardHidden" />
         <receiver android:name=".GhostPairingNotification" android:exported="false" />
@@ -111,7 +111,7 @@
         <activity android:name=".DedSecTransferActivity" android:exported="false" />
         <activity android:name=".LinuxEnvironmentActivity" android:exported="false" />
         <activity android:name=".LocalTerminalActivity" android:exported="false" />
-        <activity android:name=".LinuxVirtualMachineActivity" android:windowSoftInputMode="adjustResize" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".LinuxVirtualMachineActivity" android:process=":workspace" android:windowSoftInputMode="adjustResize" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".LauncherNotificationDots"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true"
@@ -141,20 +141,20 @@
         </service>
         <!-- Each launch target is original Android Activity source, compiled into
              com.dedsec.applauncher; no nested APK installers or external packages. -->
-        <activity android:name="com.dedsec.network.MainActivity" android:exported="false" />
-        <activity android:name="com.dedsec.devicesfinder.MainActivity" android:exported="false" />
-        <activity android:name="com.dedsec.webcreator.MainActivity" android:exported="false" />
-        <activity android:name="com.dedsec.connections.MainActivity" android:exported="false" />
-        <activity android:name="com.dedsec.server.MainActivity" android:exported="false" />
-        <activity android:name="com.dedsec.digitalfootprint.MainActivity" android:exported="false" />
-        <activity android:name="com.dedsec.deadmansswitch.MainActivity" android:exported="false" />
-        <activity android:name="com.dedsec.butsystem.MainActivity" android:exported="false"
+        <activity android:name="com.dedsec.network.MainActivity" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.devicesfinder.MainActivity" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.webcreator.MainActivity" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.connections.MainActivity" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.server.MainActivity" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.digitalfootprint.MainActivity" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.deadmansswitch.MainActivity" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.butsystem.MainActivity" android:process=":workspace" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
-        <service android:name="com.dedsec.butsystem.ServerService" android:exported="false"
+        <service android:name="com.dedsec.butsystem.ServerService" android:process=":workspace" android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
-        <service android:name="com.dedsec.deadmansswitch.EmergencyService" android:exported="false"
+        <service android:name="com.dedsec.deadmansswitch.EmergencyService" android:process=":workspace" android:exported="false"
             android:foregroundServiceType="camera|microphone|location" />
-        <receiver android:name="com.dedsec.deadmansswitch.DeadSwitchWidget"
+        <receiver android:name="com.dedsec.deadmansswitch.DeadSwitchWidget" android:process=":workspace"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -178,6 +178,7 @@
                 <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
             </intent-filter>
         </receiver>
+        <provider android:name=".LauncherLanguageProvider" android:authorities="${applicationId}.language" android:exported="false" />
         <provider android:name=".OfflineApkProvider"
             android:authorities="com.dedsec.applauncher.offline"
             android:exported="false" android:grantUriPermissions="true" />
