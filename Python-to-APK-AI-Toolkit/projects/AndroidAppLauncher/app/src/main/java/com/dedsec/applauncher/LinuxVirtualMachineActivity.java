@@ -29,8 +29,28 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private volatile boolean disposed;private boolean greek;private boolean foreground;
     private static final long MIB=1024L*1024;
     private boolean constrainedDevice(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return am.isLowRamDevice()||info.totalMem<5L*1024*MIB;}
-    private boolean hasHeadroom(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return !info.lowMemory && info.availMem>=Math.max(600*MIB,info.threshold+256*MIB);}
-    private void closeForMemory(){if(disposed||web==null)return;Toast.makeText(this,t("Linux closed due to Android memory pressure. Unsaved changes may be lost.","Το Linux έκλεισε λόγω χαμηλής μνήμης. Μη αποθηκευμένες αλλαγές μπορεί να χαθούν."),Toast.LENGTH_LONG).show();finish();}
+    private boolean hasHeadroom(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return !info.lowMemory && info.availMem>=Math.max(350*MIB,info.threshold+128*MIB);}
+    private long lastMemoryWarning;
+    private void handleMemoryPressure(){
+        if(disposed||web==null)return;
+        // A trim callback is advisory, not an indication of a renderer death.
+        // Keep the live VM in the foreground; do not discard unsaved work.
+        if(!foreground){web.evaluateJavascript("window.dedsecPause && window.dedsecPause()",null);return;}
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(lastMemoryWarning!=0&&now-lastMemoryWarning<30000)return;
+        lastMemoryWarning=now;
+        web.evaluateJavascript("window.dedsecMemoryWarning && window.dedsecMemoryWarning()",null);
+    }
+    private void rotateGuest(){
+        boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        setRequestedOrientation(landscape?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+    @Override public void onConfigurationChanged(android.content.res.Configuration configuration){
+        super.onConfigurationChanged(configuration);
+        body.requestLayout();
+        if(web!=null)web.post(()->{if(web!=null)web.evaluateJavascript("window.dedsecFit && window.dedsecFit()",null);});
+    }
     private String t(String en,String el){return greek?el:en;}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
@@ -54,11 +74,16 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private void openVm(){
         if(disposed||web!=null)return;
         web=new WebView(this);web.setBackgroundColor(LauncherHardwareSkin.BLACK);
-        if(android.os.Build.VERSION.SDK_INT>=26)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND,true);
+        if(android.os.Build.VERSION.SDK_INT>=26)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,true);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);
-        web.setWebChromeClient(new WebChromeClient(){ @Override public boolean onConsoleMessage(ConsoleMessage m){if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}return super.onConsoleMessage(m);} });
+        web.setWebChromeClient(new WebChromeClient(){ @Override public boolean onConsoleMessage(ConsoleMessage m){if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}if("DEDSEC_VM_ROTATE".equals(m.message())){rotateGuest();return true;}return super.onConsoleMessage(m);} });
         web.setWebViewClient(new WebViewClient(){
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){if(v==web){body.removeView(v);v.destroy();web=null;}Toast.makeText(LinuxVirtualMachineActivity.this,t("Linux renderer stopped. Restore your saved session after reopening.","Το Linux σταμάτησε. Επαναφορά αποθηκευμένης συνεδρίας μετά το άνοιγμα."),Toast.LENGTH_LONG).show();finish();return true;}
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){if(v==web){body.removeView(v);v.destroy();web=null;}if(!disposed&&!isFinishing())new android.app.AlertDialog.Builder(LinuxVirtualMachineActivity.this)
+                .setTitle(t("Linux renderer stopped","Το Linux σταμάτησε"))
+                .setMessage(t(detail.didCrash()?"The renderer crashed. Unsaved changes may be lost. Reopen to restore a saved session.":"Android reclaimed the renderer. Unsaved changes may be lost. Close other apps and reopen to restore a saved session.","Ο renderer σταμάτησε. Μη αποθηκευμένες αλλαγές μπορεί να χαθούν. Άνοιξε ξανά για επαναφορά."))
+                .setPositiveButton(t("Reopen","Άνοιγμα"),(d,w)->{if(hasHeadroom()){openVm();if(expanded)setExpanded(false);}else finish();})
+                .setNegativeButton(t("Close","Κλείσιμο"),(d,w)->finish()).setCancelable(false).show();
+                return true;}
             private boolean local(Uri u){return "https".equals(u.getScheme())&&"dedsec-vm.invalid".equals(u.getHost())&&u.getPort()==-1;}
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){return !local(req.getUrl());}
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){
@@ -113,7 +138,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
     }
     @Override protected void onPause(){foreground=false;if(web!=null){web.evaluateJavascript("window.dedsecPause && window.dedsecPause()",null);web.onPause();}super.onPause();}
     @Override protected void onResume(){super.onResume();foreground=true;if(web!=null){web.onResume();web.evaluateJavascript("window.dedsecResume && window.dedsecResume()",null);}}
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level==ComponentCallbacks2.TRIM_MEMORY_COMPLETE||(!foreground&&level==ComponentCallbacks2.TRIM_MEMORY_MODERATE))closeForMemory();}
-    @Override public void onLowMemory(){super.onLowMemory();closeForMemory();}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level==ComponentCallbacks2.TRIM_MEMORY_COMPLETE||(!foreground&&level==ComponentCallbacks2.TRIM_MEMORY_MODERATE))handleMemoryPressure();}
+    @Override public void onLowMemory(){super.onLowMemory();handleMemoryPressure();}
     @Override protected void onDestroy(){disposed=true;if(web!=null){web.stopLoading();body.removeView(web);web.destroy();web=null;}super.onDestroy();}
 }
