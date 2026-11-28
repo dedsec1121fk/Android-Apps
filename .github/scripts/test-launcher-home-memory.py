@@ -28,9 +28,16 @@ def fixture():
         "launcher":'<map><boolean name="performance_mode" value="true"/><boolean name="home_refresh_v334" value="true"/><boolean name="drawer" value="true"/><boolean name="show_dock" value="true"/><boolean name="show_drawer_button" value="true"/><boolean name="dashboard_butterfly" value="true"/></map>',
     }.items():
         shell(f"run-as {PKG} sh -c 'cat > shared_prefs/{name}.xml'",data='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>'+xml)
-    shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity")
-    shell(f"am start -W -n {PKG}/.HomeActivity")
-    time.sleep(12)
+    # Verify the seeded files before the first Activity creates its own
+    # SharedPreferences cache. The emulator can still be settling after boot.
+    for name in ("ui","launcher"):
+        saved=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/{name}.xml"))
+        assert saved.tag=="map","Invalid fixture preferences: "+name
+    shell("input keyevent KEYCODE_WAKEUP")
+    shell("wm dismiss-keyguard")
+    print("[HOME role]",shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity"),flush=True)
+    print("[HOME launch]",shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {PKG}/.HomeActivity"),flush=True)
+    wait_nodes(home_ready,"HOME startup did not reach butterfly and drawer",timeout=90)
 
 def layout():
     # A failed UIAutomator dump can return success while leaving an old XML
@@ -112,12 +119,17 @@ def wait_nodes(predicate, message, timeout=25):
     deadline=time.monotonic()+timeout
     last=[]
     while time.monotonic()<deadline:
-        last=list(layout().iter("node"))
+        try:
+            last=list(layout().iter("node"))
+        except AssertionError as error:
+            print("[Transient hierarchy unavailable]",str(error),flush=True)
+            continue
         found=predicate(last)
         if found is not None:return found
         time.sleep(.5)
     print("[UI timeout]",message,[(n.get("package"),n.get("class"),n.get("text"),n.get("content-desc")) for n in last],flush=True)
     print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true"),flush=True)
+    print(shell("logcat -d -t 1000 -s ActivityTaskManager:I AndroidRuntime:E || true"),flush=True)
     raise AssertionError(message)
 
 def visible_center(node):
@@ -125,8 +137,13 @@ def visible_center(node):
     assert x2>x1 and y2>y1,"Control has no visible bounds"
     return (x1+x2)//2,(y1+y2)//2
 
+def home_ready(nodes):
+    own=[n for n in nodes if n.get("package")==PKG]
+    if not any(n.get("content-desc")=="DedSec butterfly" for n in own):return None
+    return next((n for n in own if n.get("content-desc")=="Open app drawer" and n.get("enabled")=="true"),None)
+
 def wait_home():
-    return wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("content-desc")=="Open app drawer"),None),"HOME drawer button unavailable")
+    return wait_nodes(home_ready,"HOME butterfly or drawer button unavailable",timeout=45)
 
 def drawer_search(nodes):
     if not any(n.get("text")=="All apps" and n.get("package")==PKG for n in nodes):return None
@@ -252,7 +269,9 @@ def check_monitor():
         time.sleep(.5)
     else:raise AssertionError("Phone Specs session remains registered after Stop")
     assert shell("pidof "+PKG)==home_pid,"HOME process changed during scoped stop"
-    shell("input keyevent KEYCODE_BACK")
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+    assert shell("pidof "+PKG)==home_pid,"HOME process restarted after returning from monitor"
     print("[PASS] App Monitor lists retained built-in session and stops it without stopping HOME",flush=True)
 
 def sample(label):
@@ -276,11 +295,12 @@ def main():
     apk=Path(sys.argv[1])
     assert apk.is_file()
     print(adb("install","--no-streaming","-r",str(apk),timeout=240))
-    fixture()
     records=[]
     try:
-        assert any(n.get("content-desc")=="DedSec butterfly" for n in layout().iter("node")),"HOME butterfly missing"
+        fixture()
+        wait_home()
         for i in range(3):
+            wait_home()
             records.append(sample(f"idle-{i+1}"));time.sleep(4)
         for cycle in range(3):
             open_drawer()
