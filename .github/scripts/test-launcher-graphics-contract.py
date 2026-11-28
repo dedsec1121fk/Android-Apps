@@ -101,3 +101,22 @@ assert 'drawWing(canvas, flap,' in mascot and 'drawWing(canvas, -flap,' in masco
 assert 'canvas.drawPath(body, ink)' in mascot
 vm=(ANDROID/"assets/linux-vm/vm.js").read_text()
 assert 'screen_set_scale' in vm and 'setVmExpanded' in vm and 'keyboard_send_text' in vm
+
+# Settings changes must be independently persisted and reversible.
+assert 'config.getBoolean("hardware_tile_frames",true)' in home
+assert 'putBoolean("hardware_tile_frames",on)' in home
+assert 'putBoolean("show_fk_bar",on)' in home
+assert 'config.getBoolean("show_fk_bar",true)?View.VISIBLE:View.GONE' in home
+assert 'settingRow(content,bar' in home and 'settingRow(content,box' in home
+assert 'settingRow(body,choice' in home
+assert 'gridPreview.setGrid(next,rows)' in home and 'gridPreview.setGrid(columns,next)' in home
+preview=read("LauncherGridPreview.java")
+assert 'row<rows' in preview and 'col<columns' in preview
+assert 'accent=LauncherHardwareSkin.LAVENDER' in icons and 'p.setColor(LauncherHardwareSkin.BLACK)' in icons
+assert 'if(borders)' in icons
+assert all(color=="C99EF1" for color in re.findall(r'0xFF([0-9A-Fa-f]{6}),\s*\d+\)',catalog))
+assert 'case 1:' in icons and 'case 3:' in icons
+status=read("LauncherStatusStrip.java")
+for field in ("UPTIME","ANDROID","DISPLAY","RADIOS"):
+    assert field in status
+print("[PASS] independent borders/FK preferences, grid preview, reset controls, fixed palette, extended telemetry source contracts")

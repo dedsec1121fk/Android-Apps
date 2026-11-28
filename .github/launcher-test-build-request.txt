@@ -1,2 +1,2 @@
 DedSec Launcher 3.3.46 ARM64 TEST
-Ten original bilingual script apps. Correct runtime-package preflight, validated Greek Buzz database, Smart Notes original terminal UI adapter with Greek Unicode, and preserved Ghost validation gate. Android scheduled note notifications are not implemented.
+Home icon-border and FK visibility controls, live columns × rows preview, per-control reset, consistent #C99EF1/#29292B built-in branding, extended system details, Smart Notes bilingual script and revised Ghost native tile discovery. Preserve mandatory Android 13 privacy and source checks. Standalone APK icons require separate rebuilds.

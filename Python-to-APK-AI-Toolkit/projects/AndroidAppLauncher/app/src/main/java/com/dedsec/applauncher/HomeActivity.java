@@ -2306,7 +2306,7 @@ public final class HomeActivity extends Activity {
                     }else onSelect.accept(index);
                 })
             .setNegativeButton(android.R.string.cancel,null).show());
-        settingRow(body,choice,()->{int v=clamp(choiceDefault(titleResource),0,options.length-1);current[0]=v;choice.setText(getString(titleResource)+" · "+options[v]);onSelect.accept(v);});
+        settingRow(body,choice,()->{int v=clamp(choiceDefault(titleResource),0,options.length-1);current[0]=v;choice.setText(getString(titleResource)+" · "+options[v]);if(titleResource==R.string.appearance_theme){config.edit().putInt("theme_mode",v).apply();if(settingsDialog!=null)settingsDialog.dismiss();settingsDialog=null;recreate();}else onSelect.accept(v);});
     }
 
     private void addGestureSetting(LinearLayout body,int title,String key,int fallback){
@@ -2524,7 +2524,6 @@ public final class HomeActivity extends Activity {
         });
         toggle(body,R.string.fk_bar_visible,config.getBoolean("show_fk_bar",true),on->{
             config.edit().putBoolean("show_fk_bar",on).apply();
-            if(!on&&fkWake!=null&&fkWake.active())fkWake.stop();
             refreshFkWakeButton();
         });
         toggle(body,R.string.show_labels,labelsVisible,on->{
@@ -2620,7 +2619,7 @@ public final class HomeActivity extends Activity {
             drawerSort=v;config.edit().putInt("drawer_sort",v).apply();
         });
         slider(body,R.string.drawer_item_spacing,0,24,
-            clamp(config.getInt("drawer_gap",5),0,24),value->{
+            clamp(config.getInt("drawer_gap",8),0,24),value->{
                 config.edit().putInt("drawer_gap",value).apply();
             });
         toggle(body,R.string.drawer_show_tabs,
