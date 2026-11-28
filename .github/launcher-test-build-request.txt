@@ -1,2 +1,2 @@
-DedSec Launcher 3.3.40 ARM64 TEST
-Embedded Ghost privacy backend plus memory-bounded on-demand app icons, drawer cleanup, Linux restore buffer release and source regression gates.
+DedSec Launcher 3.3.41 ARM64 TEST
+Real Android camera and microphone privacy switch fallback, apply immediately after authorized pairing, independently verify actual system state, reject ambiguous OEM dumps, retain existing RAM optimizations.
