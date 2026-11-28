@@ -15,8 +15,11 @@ final class ButterflyWidget extends View {
     private final int frameDelay;
     private boolean active=true;
 
-    ButterflyWidget(Context context, int color) {
+    private final boolean animate;
+    ButterflyWidget(Context context, int color) { this(context,color,true); }
+    ButterflyWidget(Context context, int color, boolean animate) {
         super(context);
+        this.animate=animate;
         android.app.ActivityManager manager=context.getSystemService(android.app.ActivityManager.class);
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(manager!=null)manager.getMemoryInfo(memory);
@@ -48,7 +51,7 @@ final class ButterflyWidget extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        float time = (SystemClock.uptimeMillis() - started) / 1000f;
+        float time = animate?(SystemClock.uptimeMillis() - started) / 1000f:0f;
         float size = Math.min(getHeight() * .76f, getWidth() * .65f);
         float travel = (getWidth() - size) * .28f;
         float drift = (float)Math.sin(time * .83f);
@@ -63,7 +66,7 @@ final class ButterflyWidget extends View {
         drawWing(canvas, -flap, -10 * (1 - flap));
         canvas.drawPath(body, ink);
         canvas.restore();
-        if (active && isShown() && hasWindowFocus() && getWindowVisibility() == VISIBLE) postInvalidateDelayed(frameDelay);
+        if (animate && active && isShown() && hasWindowFocus() && getWindowVisibility() == VISIBLE) postInvalidateDelayed(frameDelay);
     }
 
     private void drawWing(Canvas canvas, float fold, float lift) {
