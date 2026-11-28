@@ -1,2 +1,2 @@
-DedSec Launcher 3.3.45 ARM64 TEST
-ADB-free native Quick Settings Ghost ON/OFF, camera/mic/location/airplane/Wi-Fi/Bluetooth, explicit accessibility authorization, original-state recovery, actual accessibility fixture test before APK publication.
+DedSec Launcher 3.3.46 ARM64 TEST
+Nine additional source-integrated bilingual script apps, 18 exact hash-verified editions from the uploaded revision, distinct icons, Android input/storage adapters, no changes to game rules. Preserve existing Ghost validation gate.
