@@ -15,14 +15,24 @@ SYSTEM_UI_FAILURE=RESULT.with_name("launcher-system-ui-failure.json")
 class SystemUiNotResponding(RuntimeError):
     pass
 
+def platform_anr_focus(focus):
+    return bool(re.search(r"mCurrentFocus=.*Application Not Responding: com\.android\.systemui(?:[ }]|$)",focus))
+
 def check_system_ui_anr(nodes):
     # Only classify an actual platform System UI ANR, never a launcher ANR
     # or an arbitrary missing control, as eligible for a clean emulator retry.
     if not any(n.get("package")=="android" and n.get("text")=="System UI isn't responding" for n in nodes):return
     focus=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")
-    if re.search(r"Application Not Responding: com\.android\.systemui(?:[ }]|$)",focus):
+    if platform_anr_focus(focus):
         print("[PLATFORM ANR]",focus,flush=True)
         raise SystemUiNotResponding(focus)
+
+def test_platform_anr_classifier():
+    assert platform_anr_focus("mCurrentFocus=Window{73e9633 u0 Application Not Responding: com.android.systemui}")
+    assert not platform_anr_focus("mCurrentFocus=Window{73e9633 u0 Application Not Responding: com.dedsec.applauncher}")
+    assert not platform_anr_focus("mCurrentFocus=Window{73e9633 u0 Application Not Responding: com.android.systemui.other}")
+    assert not platform_anr_focus("mFocusedApp=Application Not Responding: com.android.systemui")
+    print("[PASS] Platform ANR classifier distinguishes System UI from launcher failure",flush=True)
 
 def wait_android_ready():
     deadline=time.monotonic()+120
@@ -34,7 +44,7 @@ def wait_android_ready():
             unlocked=shell("am get-started-user-state 0")
             packages=shell("cmd package path com.android.systemui")
             focus=shell("dumpsys window | grep mCurrentFocus || true")
-            if "Application Not Responding: com.android.systemui" in focus:
+            if platform_anr_focus(focus):
                 raise SystemUiNotResponding(focus)
             if boot=="1" and ui and unlocked=="RUNNING_UNLOCKED" and packages.startswith("package:") and focus and "null" not in focus:
                 consecutive+=1
@@ -334,6 +344,7 @@ def sample(label):
 
 def main():
     test_stop_confirmation_selector()
+    test_platform_anr_classifier()
     if sys.argv[1:]==["--self-test"]:return
     assert len(sys.argv)==2,"Usage: test-launcher-home-memory.py x86_64-debug.apk"
     assert shell("getprop ro.kernel.qemu")=="1","This test must run on a disposable emulator"
