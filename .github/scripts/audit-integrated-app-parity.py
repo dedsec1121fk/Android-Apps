@@ -130,7 +130,7 @@ def main():
     for name,prefix,pkg in MODULES:
         if ('"'+pkg+'"') not in catalog:
             issues.append(name+": missing launcher catalog entry")
-    if 'Class.forName(packageName+".MainActivity")' not in home:
+    if 'setClassName(getPackageName(),packageName+".MainActivity")' not in home:
         issues.append("Missing integrated activity routing")
     connections=GENERATED/"java/com/dedsec/connections/MainActivity.java"
     dead=GENERATED/"assets/index.html"
