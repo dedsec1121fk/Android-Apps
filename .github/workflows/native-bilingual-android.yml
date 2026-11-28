@@ -268,6 +268,48 @@ jobs:
           path: .cache/dedsec-preservation-v2
           key: dedsec-preservation-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Reclaim APK build intermediates and reserve emulator userdata space
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        shell: bash
+        run: |
+          set -euo pipefail
+          # All APKs are copied and checksum-verified before deleting intermediates.
+          out="$RUNNER_TEMP/native-apks"
+          test -s "$out/AndroidAppLauncher-debug.apk"
+          test -s "$out/AndroidAppLauncher-arm64-v8a-debug.apk"
+          (cd "$out" && sha256sum -c SHA256SUMS.txt)
+          df -h "$HOME" "$RUNNER_TEMP"
+          # No more Gradle compilation is performed in this job after this step.
+          # Keep the compiled APKs, QA fixtures, source tree and Android signing tools.
+          launcher="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
+          rm -rf "$launcher/app/build" "$launcher/build" "$launcher/.gradle"
+          rm -rf QA/AndroidIconPackFixtures/externalapp/build QA/AndroidIconPackFixtures/iconpack/build QA/AndroidIconPackFixtures/.gradle
+          rm -rf "$HOME/.android/avd/test.avd" "$HOME/.android/avd/test.ini"
+          # The preservation cache was uploaded already and is not needed for tests/signing.
+          rm -rf .cache/dedsec-preservation-v2
+          free_kib() { df -Pk "$HOME" | awk 'NR==2 {print $4}'; }
+          # NDK is required during compilation, not by emulator or signing.
+          # Delete it only on this disposable CI runner if storage is still tight.
+          if (( $(free_kib) < 15*1024*1024 )); then
+            rm -rf "$ANDROID_HOME/ndk" "$ANDROID_HOME/ndk-bundle"
+          fi
+          # Preinstall the exact device image before assessing free userdata space.
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'emulator' 'system-images;android-33;google_apis;x86_64'
+          if (( $(free_kib) < 10*1024*1024 )); then
+            # Cached Gradle transforms may include large unpacked APK dependencies.
+            find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches" -maxdepth 2 -type d \( -name transforms -o -name 'transforms-*' \) -prune -exec rm -rf {} + || true
+          fi
+          df -h "$HOME" "$RUNNER_TEMP"
+          available="$(free_kib)"
+          if (( available < 10*1024*1024 )); then
+            echo "::error::Insufficient free storage for the 3 GB emulator's userdata and APK installation: ${available} KiB"
+            exit 1
+          fi
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          (cd "$out" && sha256sum -c SHA256SUMS.txt)
+          echo "Reserved at least 10 GiB after Android 13 image installation; verified APKs retained."
+
       - name: Verify actual launcher HOME memory on a 3 GB Android 13 emulator
         if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -289,6 +331,13 @@ jobs:
           path: ${{ runner.temp }}/launcher-home-memory.json
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Release HOME emulator userdata before signing
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        shell: bash
+        run: |
+          rm -rf "$HOME/.android/avd/test.avd" "$HOME/.android/avd/test.ini"
+          df -h "$HOME" "$RUNNER_TEMP"
 
       - name: Sign launcher APKs with persistent TEST certificate
         id: sign_apks
