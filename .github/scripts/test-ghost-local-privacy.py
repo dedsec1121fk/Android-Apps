@@ -35,7 +35,11 @@ java="""public class GhostParserTest {
         check(parseSensor("unknown OEM output",1),null);
         check(parseSensor(head,1),null);
         check(parseSensor(head+user+"sensor=1\\n toggle_type=1\\n",1),null);
-        System.out.println("Ghost sensor state parsing: 9 assertions passed");
+        String empty="SENSOR PRIVACY MANAGER STATE (dumpsys sensor_privacy)\\n{\\n  storage_implementation=com.android.server.sensorprivacy.SensorPrivacyStateControllerImpl\\n}\\n";
+        check(parseSensor(empty,1),false);
+        check(parseSensor(empty,2),false);
+        check(parseSensor(empty.substring(0,empty.lastIndexOf('}')),1),null);
+        System.out.println("Ghost sensor state parsing: 12 assertions passed");
     }
 }
 """
