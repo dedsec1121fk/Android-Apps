@@ -471,7 +471,7 @@ public final class HomeActivity extends Activity {
             }
         }
         if(config.getBoolean("dashboard_butterfly",true)){
-            ButterflyWidget butterfly=new ButterflyWidget(this,accentColor);
+            ButterflyWidget butterfly=new ButterflyWidget(this,accentColor,!config.getBoolean("performance_mode",memoryConstrained));
             clockPanel.addView(butterfly,new LinearLayout.LayoutParams(-1,dp(config.getInt("butterfly_height",87))));
         }
         root.addView(clockPanel,new LinearLayout.LayoutParams(-1,-2));
@@ -750,7 +750,7 @@ public final class HomeActivity extends Activity {
             title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
             title.setEllipsize(TextUtils.TruncateAt.END);
             if(config.getBoolean("icon_label_shadows",false) &&
-                    !config.getBoolean("performance_mode",false))
+                    !config.getBoolean("performance_mode",memoryConstrained))
                 title.setShadowLayer(lightTheme?0f:3f,0,1,0xFF000000);
             LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(-1,labelHeight);
             labelParams.topMargin=cellGap;
@@ -987,8 +987,9 @@ public final class HomeActivity extends Activity {
     private void renderDock(){
         if(dockContent==null || config==null)return;
         dockContent.removeAllViews();
+        if(!dockVisible)return;
         ArrayList<LaunchEntry> items=new ArrayList<>();
-        for(String pkg:LauncherAdvanced.dock(this)){
+        if(config.getBoolean("show_dock_apps",true))for(String pkg:LauncherAdvanced.dock(this)){
             if(pkg.startsWith("folder:")){
                 String name=pkg.substring(7);
                 if(LauncherFolders.read(this).containsKey(name))
@@ -1162,7 +1163,7 @@ public final class HomeActivity extends Activity {
                 visible.addAll(allHome.subList(start,end));
             }
             if(pageStatus!=null){
-                pageStatus.setVisibility(homePageCount>1?View.VISIBLE:View.GONE);
+                pageStatus.setVisibility(homePageCount>1&&config.getBoolean("show_page_indicator",true)?View.VISIBLE:View.GONE);
                 pageStatus.setText((homePage+1)+" / "+homePageCount);
             }
         }
@@ -2112,7 +2113,7 @@ public final class HomeActivity extends Activity {
         dialog.getWindow().setLayout(-1,-1);
         ActivityManager memory=(ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
         boolean lowRam=memoryConstrained||(memory!=null&&memory.isLowRamDevice());
-        if(!lowRam && !config.getBoolean("performance_mode",false) &&
+        if(!lowRam && !config.getBoolean("performance_mode",memoryConstrained) &&
                 config.getBoolean("drawer_animations",true)){
             int duration=clamp(config.getInt("drawer_animation_duration",115),
                 0,300);
@@ -2199,17 +2200,19 @@ public final class HomeActivity extends Activity {
         return min;
     }
     private boolean toggleDefault(int title){
-        return title==R.string.hardware_skin||title==R.string.dashboard_butterfly
+        return (title==R.string.performance_mode&&memoryConstrained)||title==R.string.hardware_skin||title==R.string.dashboard_butterfly
             ||title==R.string.dashboard_status||title==R.string.show_labels
             ||title==R.string.show_page_indicator||title==R.string.drawer_labels
             ||title==R.string.drawer_show_tabs||title==R.string.drawer_show_search
             ||title==R.string.drawer_animations||title==R.string.show_dock
-            ||title==R.string.show_drawer_button||title==R.string.drawer_sections
+            ||title==R.string.show_drawer_button||title==R.string.show_dock_apps||title==R.string.drawer_sections
             ||title==R.string.icon_borders||title==R.string.fk_bar_visible;
     }
     private int choiceDefault(int title){
         if(title==R.string.dashboard_style||title==R.string.home_label_lines||title==R.string.drawer_label_lines)return 1;
         if(title==R.string.gesture_up)return LauncherPersonalization.DRAWER;
+        if(title==R.string.gesture_left)return LauncherPersonalization.NEXT_PAGE;
+        if(title==R.string.gesture_right)return LauncherPersonalization.PREVIOUS_PAGE;
         return 0;
     }
     private Button resetSetting(Runnable reset){
@@ -2565,10 +2568,10 @@ public final class HomeActivity extends Activity {
             showHomeApps();
         });
         toggle(body,R.string.performance_mode,
-            config.getBoolean("performance_mode",false),on->{
+            config.getBoolean("performance_mode",memoryConstrained),on->{
                 config.edit().putBoolean("performance_mode",on).apply();
                 if(on && drawer!=null && drawer.isShowing())drawer.dismiss();
-                showHomeApps();
+                trimArtwork();buildHome();showHomeApps();
             });
         toggle(body,R.string.icon_label_shadows,
             config.getBoolean("icon_label_shadows",false),on->{
@@ -2622,7 +2625,7 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.show_page_indicator,
             config.getBoolean("show_page_indicator",true),on->{
                 config.edit().putBoolean("show_page_indicator",on).apply();
-                if(pageStatus!=null)pageStatus.setVisibility(on?View.VISIBLE:View.GONE);
+                if(pageStatus!=null)pageStatus.setVisibility(on&&homePageCount>1?View.VISIBLE:View.GONE);
             });
         transferSettings(body,homeSection);
         toggle(body,R.string.show_search,searchVisible,on->{
@@ -2715,6 +2718,9 @@ public final class HomeActivity extends Activity {
         addGestureSetting(body,R.string.gesture_down,"gesture_down",
             swipeDownAction==1?LauncherPersonalization.SEARCH:
             swipeDownAction==2?LauncherPersonalization.SETTINGS:LauncherPersonalization.NONE);
+        addGestureSetting(body,R.string.gesture_left,"gesture_left",LauncherPersonalization.NEXT_PAGE);
+        addGestureSetting(body,R.string.gesture_right,"gesture_right",LauncherPersonalization.PREVIOUS_PAGE);
+        addGestureSetting(body,R.string.gesture_two_finger_up,"gesture_two_finger_up",LauncherPersonalization.NONE);
         addGestureSetting(body,R.string.gesture_double_tap,"gesture_double_tap",
             LauncherPersonalization.NONE);
         addGestureSetting(body,R.string.gesture_pinch_in,"gesture_pinch_in",
@@ -2728,6 +2734,10 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.show_dock,dockVisible,on->{
             dockVisible=on;config.edit().putBoolean("show_dock",on).apply();
             if(dockView!=null)dockView.setVisibility(on?View.VISIBLE:View.GONE);
+            renderDock();
+        });
+        toggle(body,R.string.show_dock_apps,config.getBoolean("show_dock_apps",true),on->{
+            config.edit().putBoolean("show_dock_apps",on).apply();renderDock();
         });
         toggle(body,R.string.show_drawer_button,drawerButtonVisible,on->{
             drawerButtonVisible=on;
@@ -3281,6 +3291,7 @@ public final class HomeActivity extends Activity {
         if(next==homePage)return false;
         homePage=next;
         showHomeApps(false);
+        if(homeGrid!=null)homeGrid.setSelection(0);
         return true;
     }
 
@@ -3347,9 +3358,9 @@ public final class HomeActivity extends Activity {
             if(Math.abs(span-gesturePinchStart)>dp(68)){
                 action=config.getInt(span<gesturePinchStart?
                     "gesture_pinch_in":"gesture_pinch_out",0);
-            }else if(center-gestureTwoFingerY>dp(95) &&
+            }else if(Math.abs(center-gestureTwoFingerY)>dp(95) &&
                 Math.abs(span-gesturePinchStart)<dp(50)){
-                action=config.getInt("gesture_two_finger_down",0);
+                action=config.getInt(center>gestureTwoFingerY?"gesture_two_finger_down":"gesture_two_finger_up",0);
             }
             if(action!=LauncherPersonalization.NONE){
                 multiGestureTriggered=true;
@@ -3377,10 +3388,13 @@ public final class HomeActivity extends Activity {
                     lastEmptyX=event.getRawX();lastEmptyY=event.getRawY();
                 }
             }
-            if(Math.abs(dx)>dp(110) && Math.abs(dy)<dp(85) &&
-                homePageCount>1 && gestureStartY>
-                getResources().getDisplayMetrics().heightPixels*0.28f){
-                if(moveHomePage(dx>0?1:-1))return true;
+            if(Math.abs(dx)>dp(70) && Math.abs(dx)>1.5f*Math.abs(dy) &&
+                gestureStartY>getResources().getDisplayMetrics().heightPixels*0.20f){
+                int action=config.getInt(dx>0?"gesture_left":"gesture_right",dx>0?LauncherPersonalization.NEXT_PAGE:LauncherPersonalization.PREVIOUS_PAGE);
+                if(action!=LauncherPersonalization.NONE){
+                    MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
+                    if(performHomeGesture(action))return true;
+                }
             }
             if(Math.abs(dx)<dp(100)){
                 if(gestureStartY>getResources().getDisplayMetrics().heightPixels*0.75f
@@ -3513,7 +3527,7 @@ public final class HomeActivity extends Activity {
             if(keyboard!=null && search.getWindowToken()!=null)
                 keyboard.hideSoftInputFromWindow(search.getWindowToken(),0);
         }
-        if(homeGrid!=null)homeGrid.smoothScrollToPosition(0);
+        if(homeGrid!=null)homeGrid.setSelection(0);
         processFkNavigation(intent);
     }
     @Override public void onBackPressed(){
