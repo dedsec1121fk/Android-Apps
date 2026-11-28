@@ -97,34 +97,61 @@ def check_placement():
     assert len(set(after.values()))==len(after),"Overlapping workspace icons"
     print("[PASS] Long press options, explicit placement on another page, persisted positions",flush=True)
 
+def wait_nodes(predicate, message, timeout=25):
+    deadline=time.monotonic()+timeout
+    last=[]
+    while time.monotonic()<deadline:
+        last=list(layout().iter("node"))
+        found=predicate(last)
+        if found:return found
+        time.sleep(.5)
+    print("[UI timeout]",message,[(n.get("package"),n.get("class"),n.get("text"),n.get("content-desc")) for n in last],flush=True)
+    print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true"),flush=True)
+    raise AssertionError(message)
+
+def visible_center(node):
+    x1,y1,x2,y2=map(int,re.findall(r"\\d+",node.get("bounds","")))
+    assert x2>x1 and y2>y1,"Control has no visible bounds"
+    return (x1+x2)//2,(y1+y2)//2
+
+def wait_home():
+    return wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("content-desc")=="Open app drawer"),None),"HOME drawer button unavailable")
+
 def open_built_in(name):
-    tap_description("Open app drawer")
-    time.sleep(.6)
-    for n in layout().iter("node"):
-        if n.get("class")=="android.widget.EditText":
-            x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
-            shell(f"input tap {(x1+x2)//2} {(y1+y2)//2}")
-            shell("input text "+name.replace(" ","%s"))
-            time.sleep(1)
-            tap_description(name)
-            time.sleep(1)
-            return
-    raise AssertionError("Drawer search unavailable")
+    node=wait_home()
+    x,y=visible_center(node)
+    shell(f"input tap {x} {y}")
+    # UIAutomator may observe HOME or another transitioning window before
+    # the full-screen drawer acquires focus. Wait for the actual drawer.
+    def search_node(nodes):
+        if not any(n.get("text")=="All apps" and n.get("package")==PKG for n in nodes):return None
+        return next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText"),None)
+    search=wait_nodes(search_node,"Drawer search unavailable")
+    x,y=visible_center(search)
+    shell(f"input tap {x} {y}")
+    shell("input text "+name.replace(" ","%s"))
+    # Use the explicit unique-result launch action, not a possibly obscured tile.
+    result=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")==name),None),"Search did not yield unique result: "+name)
+    x,y=visible_center(result)
+    shell(f"input tap {x} {y}")
+    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity"}[name]
+    deadline=time.monotonic()+20
+    while time.monotonic()<deadline:
+        focus=shell("dumpsys activity activities | grep mResumedActivity || true")
+        if expected in focus:return
+        time.sleep(.5)
+    raise AssertionError("Selected module did not resume: "+name)
 
 def check_monitor():
-    # Only on a disposable emulator: give our HOME its own default role.
-    shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity")
+    # The default HOME role was established before fixture launch, so there
+    # is no asynchronous role/wallpaper transition between placement and search.
     shell("input keyevent KEYCODE_HOME")
-    time.sleep(2)
+    wait_home()
     open_built_in("Phone Specs")
-    # HOME must no longer destroy a separately launched built-in task.
     shell("input keyevent KEYCODE_HOME")
-    time.sleep(1)
+    wait_home()
     open_built_in("App Monitor")
-    time.sleep(2)
-    nodes=list(layout().iter("node"))
-    assert any(n.get("text")=="Phone Specs" for n in nodes),"Monitor did not list retained Phone Specs"
-    assert any(n.get("text")=="Background session" for n in nodes),"Retained session not identified"
+    nodes=wait_nodes(lambda nodes: nodes if any(n.get("text")=="Phone Specs" for n in nodes) and any(n.get("text")=="Background session" for n in nodes) else None,"Monitor did not list retained Phone Specs background session")
     tap_text("Stop")
     time.sleep(.5)
     tap_text("Stop")
@@ -153,6 +180,7 @@ def main():
     apk=Path(sys.argv[1])
     assert apk.is_file()
     print(adb("install","--no-streaming","-r",str(apk),timeout=240))
+    shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity")
     fixture()
     records=[]
     try:
