@@ -29,6 +29,9 @@ manifest=ET.parse(app/"src/main/AndroidManifest.xml")
 ns="{http://schemas.android.com/apk/res/android}"
 node=next(x for x in manifest.iter("activity") if x.get(ns+"name")==".OriginalScriptActivity")
 assert node.get(ns+"exported")=="false" and node.get(ns+"process")==":scriptconsole"
-assert "getSharedPreferences(\"original_script_languages\"" in activity
+assert 'getIntent().getStringExtra("launcher_language")' in activity
+assert "original_script_languages" not in activity
+assert 'putExtra("launcher_language",greek()?"el":"en")' in (java/"HomeActivity.java").read_text()
+assert "handler.post(()->start(language))" in activity
 assert "ACTION_OPEN_DOCUMENT" in activity and "ACTION_CREATE_DOCUMENT" in activity
 print("[PASS] fourteen built-ins, 28 exact bilingual editions, Java catalog and console bridge agree")
