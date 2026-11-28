@@ -1,0 +1,79 @@
+// Exercise the production HTML/CSS/JS in Chromium with a deterministic v86
+// screen adapter fixture (the real guest boot is tested independently).
+import {createRequire} from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+import http from "node:http";
+const require=createRequire(import.meta.url);
+const {chromium}=require("/tmp/dedsec-vm-browser/node_modules/playwright-core");
+const root=path.resolve("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/assets/linux-vm");
+const fake=`
+window.V86=class {
+ constructor(options){
+  this.listeners={};this.screen=options.screen_container;
+  window.fixture=this;
+  this.text(80,25);
+  setTimeout(()=>this.emit("emulator-ready"),50);
+ }
+ emit(name,value){this.listeners[name]?.(value);}
+ add_listener(name,cb){this.listeners[name]=cb;}
+ async run(){} async stop(){}
+ screen_set_scale(x,y){
+  const text=this.screen.firstElementChild,canvas=this.screen.querySelector("canvas");
+  text.style.transform=x===1&&y===1?"":"scale("+x+","+y+")";
+  canvas.style.width=canvas.width*this.base*x+"px";canvas.style.height=canvas.height*this.base*y+"px";
+ }
+ text(cols,rows){
+  this.base=1;const text=this.screen.firstElementChild,canvas=this.screen.querySelector("canvas");
+  canvas.style.display="none";text.style.display="block";
+  text.replaceChildren(...Array.from({length:rows},()=>{const row=document.createElement("div");row.textContent="X".repeat(cols);return row;}));
+  this.emit("screen-set-size",[cols,rows,0]);
+ }
+ graphics(w,h,base=1){
+  this.base=base;const text=this.screen.firstElementChild,canvas=this.screen.querySelector("canvas");
+  text.style.display="none";canvas.style.display="block";canvas.width=w;canvas.height=h;
+  this.screen_set_scale(1,1);this.emit("screen-set-size",[w,h,32]);
+ }
+};
+`;
+const server=http.createServer((req,res)=>{
+ const name=new URL(req.url,"http://localhost").pathname.slice(1)||"index.html";
+ if(name==="libv86.js"){res.setHeader("Content-Type","application/javascript");res.end(fake);return;}
+ if(!["index.html","vm.js","vm.css"].includes(name)){res.writeHead(404);res.end();return;}
+ res.setHeader("Content-Type",name.endsWith(".js")?"application/javascript":name.endsWith(".css")?"text/css":"text/html");
+ res.end(fs.readFileSync(path.join(root,name)));
+});
+await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+let browser;
+try{
+ const executablePath=["/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/usr/bin/chromium"].find(x=>fs.existsSync(x));
+ if(!executablePath)throw Error("Chromium binary unavailable");
+ browser=await chromium.launch({executablePath,headless:true,args:["--no-sandbox"]});
+ const page=await browser.newPage({viewport:{width:390,height:800},deviceScaleFactor:2});
+ const errors=[],messages=[];
+ page.on("pageerror",e=>errors.push(String(e)));
+ page.on("console",m=>messages.push(m.text()));
+ await page.goto("http://127.0.0.1:"+server.address().port+"/?low=1");
+ await page.locator("#boot").click();
+ await page.waitForFunction(()=>!document.getElementById("pause").disabled);
+ async function verify(label){
+  await page.waitForTimeout(200);
+  const bounds=await page.evaluate(()=>{
+   const box=document.getElementById("display"),screen=document.getElementById("screen"),canvas=screen.querySelector("canvas"),child=getComputedStyle(canvas).display==="none"?screen.firstElementChild:canvas;
+   const b=box.getBoundingClientRect(),c=child.getBoundingClientRect();
+   return {dx:(c.left+c.right-b.left-b.right)/2,dy:(c.top+c.bottom-b.top-b.bottom)/2,w:c.width,h:c.height,bw:box.clientWidth,bh:box.clientHeight};
+  });
+  if(Math.abs(bounds.dx)>2||Math.abs(bounds.dy)>2||bounds.w>bounds.bw+2||bounds.h>bounds.bh+2||bounds.w<50||bounds.h<30)throw Error(label+" not centered/fitted "+JSON.stringify(bounds));
+  console.log("[PASS] "+label+" "+JSON.stringify(bounds));
+ }
+ await verify("portrait BIOS text");
+ await page.locator("#expand").click();await verify("portrait full screen BIOS text");
+ await page.evaluate(()=>window.fixture.graphics(640,480,2));await verify("double-scaled VGA");
+ await page.evaluate(()=>window.fixture.graphics(1024,768));await verify("graphical desktop");
+ await page.setViewportSize({width:844,height:390});await verify("landscape full screen");
+ await page.locator("#rotate").click();
+ if(!messages.includes("DEDSEC_VM_ROTATE"))throw Error("Native rotate action not emitted");
+ await page.locator("#expand").click();await verify("landscape normal display");
+ await page.setViewportSize({width:390,height:800});await verify("portrait restored");
+ if(errors.length)throw Error(errors.join("\n"));
+}finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
