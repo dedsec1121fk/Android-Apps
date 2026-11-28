@@ -224,6 +224,10 @@ final class DedSecIconView extends View {
                 canvas.drawRoundRect(new RectF(15,18,85,82),6,6,p);
                 canvas.drawLine(15,35,85,35,p);canvas.drawLine(26,46,38,56,p);canvas.drawLine(38,56,26,66,p);
                 canvas.drawLine(45,68,73,68,p);canvas.drawLine(45,58,63,58,p);break;
+            case 31: // App Monitor: process graph and stop control
+                canvas.drawRoundRect(new RectF(12,19,88,74),5,5,p);
+                Path trace=new Path();trace.moveTo(19,49);trace.lineTo(32,49);trace.lineTo(40,33);trace.lineTo(50,62);trace.lineTo(60,45);trace.lineTo(79,45);canvas.drawPath(trace,p);
+                canvas.drawLine(38,84,62,84,p);canvas.drawLine(50,74,50,84,p);break;
             default: canvas.drawCircle(50,50,25,p);
         }
         canvas.restoreToCount(save);
