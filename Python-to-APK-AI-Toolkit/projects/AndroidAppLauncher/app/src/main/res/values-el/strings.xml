@@ -337,7 +337,7 @@
     <string name="generated_icon_shape">Σχήμα αυτόματων εικονιδίων εφαρμογών</string>
     <string name="home_label_lines">Γραμμές ονομάτων αρχικής οθόνης</string>
     <string name="drawer_label_lines">Γραμμές ονομάτων στο συρτάρι εφαρμογών</string>
-    <string name="performance_mode">Λειτουργία χαμηλής καθυστέρησης (λιγότερα εφέ και σκιές)</string>
+    <string name="performance_mode">Λειτουργία χαμηλής κατανάλωσης</string>
     <string name="infinite_home_scroll">Κυκλική εναλλαγή σελίδων αρχικής</string>
     <string name="dock_background_opacity">Αδιαφάνεια φόντου dock (%)</string>
     <string name="drawer_animation_duration">Διάρκεια κίνησης συρταριού (χιλιοστά δευτερολέπτου)</string>
@@ -354,4 +354,8 @@
     <string name="icon_borders">Εμφάνιση πλαισίων εικονιδίων</string>
     <string name="fk_bar_visible">Εμφάνιση μπάρας FK στην αρχική</string>
     <string name="dashboard_extended">Εκτεταμένες πληροφορίες συστήματος</string>
+    <string name="gesture_left">Σύρσιμο προς τα αριστερά</string>
+    <string name="gesture_right">Σύρσιμο προς τα δεξιά</string>
+    <string name="gesture_two_finger_up">Σύρσιμο δύο δαχτύλων προς τα πάνω</string>
+    <string name="show_dock_apps">Εμφάνιση εφαρμογών dock</string>
 </resources>
