@@ -351,4 +351,7 @@
     <string name="hardware_skin">Στυλ υλικού DedSec</string>
     <string name="hardware_logo">Εμφάνιση αρχικής ταπετσαρίας λογότυπου</string>
     <string name="dashboard_butterfly">Κινούμενη πεταλούδα</string>
+    <string name="icon_borders">Εμφάνιση πλαισίων εικονιδίων</string>
+    <string name="fk_bar_visible">Εμφάνιση μπάρας FK στην αρχική</string>
+    <string name="dashboard_extended">Εκτεταμένες πληροφορίες συστήματος</string>
 </resources>

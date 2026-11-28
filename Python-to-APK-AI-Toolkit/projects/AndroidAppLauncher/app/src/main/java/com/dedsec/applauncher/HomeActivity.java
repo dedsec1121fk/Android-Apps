@@ -432,7 +432,7 @@ public final class HomeActivity extends Activity {
                 clockPanel.addView(brandRow,new LinearLayout.LayoutParams(-1,dp(40)));
                 LauncherStatusStrip telemetry=new LauncherStatusStrip(this,ink);
                 telemetry.setOnClickListener(v->startActivity(new Intent(this,PhoneSpecsActivity.class)));
-                clockPanel.addView(telemetry,new LinearLayout.LayoutParams(-1,dp(125)));
+                clockPanel.addView(telemetry,new LinearLayout.LayoutParams(-1,dp(config.getBoolean("dashboard_extended",false)?205:125)));
             }
         }
         if(config.getBoolean("dashboard_butterfly",true)){
@@ -592,17 +592,9 @@ public final class HomeActivity extends Activity {
     }
 
     private View builtInIcon(DedSecCatalog.Item item,int iconSizeDp){
-        // Preserve the same authored artwork as the standalone APK. Generated
-        // embedded resources are copied from the original source archives.
-        String[] prefixes={"net","butsystem","connections","dead","server","devices","footprint","webcreator"};
-        Drawable original=null;
-        if(item.iconId<prefixes.length){
-            int id=getResources().getIdentifier("original_"+prefixes[item.iconId]+"_icon","drawable",getPackageName());
-            if(id!=0)try{original=getDrawable(id);}catch(Exception ignored){}
-        }
-        if(original==null)try{original=getPackageManager().getApplicationIcon(item.packageName);}catch(Exception ignored){}
-        if(original!=null){ImageView icon=new ImageView(this);icon.setImageDrawable(original);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);return icon;}
-        return new DedSecIconView(this,item.iconId,hardware()?LauncherHardwareSkin.line(lightTheme):item.accent,false,lightTheme);
+        // Fixed two-color artwork for first-party apps; user-installed icons remain unchanged.
+        return new DedSecIconView(this,item.iconId,LauncherHardwareSkin.LAVENDER,
+            hardware(),false,config.getBoolean("hardware_tile_frames",true));
     }
 
     private View tile(LaunchEntry entry,boolean isDrawer){
@@ -649,7 +641,7 @@ public final class HomeActivity extends Activity {
         int available=getResources().getDisplayMetrics().widthPixels-dp(28+(isDrawer?0:clamp(config.getInt("home_side_padding",6),0,24)*2))-dp(gap)*(cellColumns-1);
         int cellWidth=Math.max(dp(36),available/cellColumns);
         if(!isDrawer && homeGrid!=null && homeGrid.getColumnWidth()>0)cellWidth=homeGrid.getColumnWidth();
-        boolean square=hardware()&&config.getBoolean("hardware_tile_frames",true);
+        boolean square=hardware();
         int cellGap=dp(clamp(config.getInt("icon_label_gap",3),0,12));
         int labelHeight=showLabels?(int)Math.ceil(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,labelSp,getResources().getDisplayMetrics())*1.15f*labelLines)+dp(2):0;
         boolean showMarker=markersVisible&&entry.pkg.startsWith("embedded:");
@@ -682,10 +674,7 @@ public final class HomeActivity extends Activity {
             // an external icon pack maps several legacy package names to the
             // same bundled icon. An explicit user override still wins.
             artwork=builtInIcon(companion,iconDp);
-            LauncherBuiltInIconStyles.decorate(artwork,iconDp,
-                config.getString("icon_pack",""),entry.pkg);
-            if(LauncherBuiltInIconStyles.style(config.getString("icon_pack",""))==0)
-                LauncherThemeIconGenerator.decorate(this,config,artwork,iconDp,entry.pkg);
+            // First-party artwork keeps the fixed lavender palette.
         }else{
             ImageView icon=new ImageView(this);
             Drawable original=chosen==null?originalIcon(entry):null;
@@ -924,10 +913,7 @@ public final class HomeActivity extends Activity {
         Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
         if(chosen==null && item!=null){
             content=builtInIcon(item,size);
-            LauncherBuiltInIconStyles.decorate(content,size,
-                config.getString("icon_pack",""),app.pkg);
-            if(LauncherBuiltInIconStyles.style(config.getString("icon_pack",""))==0)
-                LauncherThemeIconGenerator.decorate(this,config,content,size,app.pkg);
+            // First-party artwork keeps the fixed lavender palette.
         }else{
             ImageView icon=new ImageView(this);
             Drawable original=chosen==null?originalIcon(app):null;
@@ -2122,6 +2108,50 @@ public final class HomeActivity extends Activity {
         dialog.getWindow().setLayout(-1,-1);
     }
 
+    private LauncherGridPreview gridPreview;
+    private int sliderDefault(int title,int min){
+        if(title==R.string.icon_size)return min==40?87:54;
+        if(title==R.string.dashboard_opacity)return 85;
+        if(title==R.string.grid_gap)return 8;
+        if(title==R.string.home_side_padding)return 6;
+        if(title==R.string.wallpaper_dimming)return 52;
+        if(title==R.string.text_size||title==R.string.drawer_label_size)return 12;
+        if(title==R.string.columns||title==R.string.drawer_columns)return 4;
+        if(title==R.string.rows)return 5;
+        if(title==R.string.icon_label_gap)return 3;
+        if(title==R.string.dock_icon_size)return 42;
+        if(title==R.string.dock_height)return 58;
+        if(title==R.string.drawer_icon_size)return 54;
+        if(title==R.string.drawer_item_spacing)return 8;
+        if(title==R.string.drawer_animation_duration)return 115;
+        if(title==R.string.widget_corner_radius)return 12;
+        return min;
+    }
+    private boolean toggleDefault(int title){
+        return title==R.string.hardware_skin||title==R.string.dashboard_butterfly
+            ||title==R.string.dashboard_status||title==R.string.show_labels
+            ||title==R.string.show_page_indicator||title==R.string.drawer_labels
+            ||title==R.string.drawer_show_tabs||title==R.string.drawer_show_search
+            ||title==R.string.drawer_animations||title==R.string.show_dock
+            ||title==R.string.show_drawer_button||title==R.string.drawer_sections
+            ||title==R.string.icon_borders||title==R.string.fk_bar_visible;
+    }
+    private int choiceDefault(int title){
+        if(title==R.string.dashboard_style||title==R.string.home_label_lines||title==R.string.drawer_label_lines)return 1;
+        if(title==R.string.gesture_up)return LauncherPersonalization.DRAWER;
+        return 0;
+    }
+    private Button resetSetting(Runnable reset){
+        Button b=button(greek()?"Επαναφορά":"Reset");
+        b.setContentDescription(greek()?"Επαναφορά προεπιλογής":"Reset to default");
+        b.setOnClickListener(v->reset.run());return b;
+    }
+    private void settingRow(LinearLayout content,View control,Runnable reset){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(control,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(resetSetting(reset),new LinearLayout.LayoutParams(-2,dp(44)));
+        content.addView(row,new LinearLayout.LayoutParams(-1,-2));
+    }
     private void slider(LinearLayout content,int title,int min,int max,int value,
                         java.util.function.IntConsumer change){
         TextView text=text(getString(title)+": "+value,15,false);
@@ -2134,6 +2164,7 @@ public final class HomeActivity extends Activity {
             @Override public void onProgressChanged(SeekBar b,int progress,boolean fromUser){
                 int next=progress+min;
                 text.setText(getString(title)+": "+next);
+                if(gridPreview!=null){if(title==R.string.columns)gridPreview.setGrid(next,rows);else if(title==R.string.rows)gridPreview.setGrid(columns,next);}
                 // Updating GridView and all icon Drawables for each drag pixel
                 // made Settings and home gestures noticeably stutter.
                 if(fromUser&&!dragging)change.accept(next);
@@ -2144,7 +2175,7 @@ public final class HomeActivity extends Activity {
                 change.accept(b.getProgress()+min);
             }
         });
-        content.addView(bar);
+        settingRow(content,bar,()->{int v=clamp(sliderDefault(title,min),min,max);bar.setProgress(v-min);change.accept(v);});
     }
 
     private CheckBox toggle(LinearLayout content,int title,boolean initial,
@@ -2155,7 +2186,7 @@ public final class HomeActivity extends Activity {
         box.setTextSize(14);
         box.setChecked(initial);
         box.setOnCheckedChangeListener((v,value)->apply.accept(value));
-        content.addView(box,new LinearLayout.LayoutParams(-1,-2));
+        settingRow(content,box,()->box.setChecked(toggleDefault(title)));
         return box;
     }
 
@@ -2275,7 +2306,7 @@ public final class HomeActivity extends Activity {
                     }else onSelect.accept(index);
                 })
             .setNegativeButton(android.R.string.cancel,null).show());
-        body.addView(choice,new LinearLayout.LayoutParams(-1,dp(49)));
+        settingRow(body,choice,()->{int v=clamp(choiceDefault(titleResource),0,options.length-1);current[0]=v;choice.setText(getString(titleResource)+" · "+options[v]);onSelect.accept(v);});
     }
 
     private void addGestureSetting(LinearLayout body,int title,String key,int fallback){
@@ -2398,7 +2429,7 @@ public final class HomeActivity extends Activity {
         transferSettings(body,notificationSection);
         Button iconPacks=button(getString(R.string.choose_icon_pack));
         iconPacks.setOnClickListener(v->selectIconPack());
-        body.addView(iconPacks,new LinearLayout.LayoutParams(-1,dp(48)));
+        settingRow(body,iconPacks,()->{config.edit().putString("icon_pack","").putBoolean(LauncherThemeIconGenerator.ENABLED,false).apply();if(automaticThemeIconsCheck!=null)automaticThemeIconsCheck.setChecked(false);loadIconPack("");showHomeApps();renderDock();});
         automaticThemeIconsCheck=toggle(body,R.string.auto_theme_app_icons,
             LauncherThemeIconGenerator.enabled(config),enabled->{
                 config.edit().putBoolean(LauncherThemeIconGenerator.ENABLED,enabled).apply();
@@ -2424,6 +2455,7 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.dashboard_status,config.getBoolean("dashboard_status",true),v->{
             config.edit().putBoolean("dashboard_status",v).apply();buildHome();showHomeApps();
         });
+        toggle(body,R.string.dashboard_extended,config.getBoolean("dashboard_extended",false),v->{config.edit().putBoolean("dashboard_extended",v).apply();buildHome();showHomeApps();});
         transferSettings(body,lookSection);
         // Home presentation controls remain together instead of a long mixed dialog.
         slider(body,R.string.icon_size,32,76,iconSize,v->{
@@ -2476,11 +2508,24 @@ public final class HomeActivity extends Activity {
         slider(body,R.string.text_size,10,20,labelSize,v->{
             labelSize=v;config.edit().putInt("text",v).apply();showHomeApps();
         });
+        body.addView(text(greek()?"Προεπισκόπηση πλέγματος (στήλες × σειρές)":"Live grid preview (columns × rows)",15,true));
+        gridPreview=new LauncherGridPreview(this,columns,rows,config.getBoolean("hardware_tile_frames",true));
+        body.addView(gridPreview,new LinearLayout.LayoutParams(-1,dp(245)));
         slider(body,R.string.columns,3,7,columns,v->{
-            columns=v;config.edit().putInt("columns",v).apply();showHomeApps();
+            columns=v;config.edit().putInt("columns",v).apply();if(gridPreview!=null)gridPreview.setGrid(columns,rows);showHomeApps();
         });
         slider(body,R.string.rows,3,8,rows,v->{
-            rows=v;config.edit().putInt("rows",v).apply();showHomeApps();
+            rows=v;config.edit().putInt("rows",v).apply();if(gridPreview!=null)gridPreview.setGrid(columns,rows);showHomeApps();
+        });
+        toggle(body,R.string.icon_borders,config.getBoolean("hardware_tile_frames",true),on->{
+            config.edit().putBoolean("hardware_tile_frames",on).apply();
+            if(gridPreview!=null)gridPreview.setBorders(on);
+            showHomeApps();renderDock();if(drawer!=null&&drawer.isShowing())drawer.dismiss();
+        });
+        toggle(body,R.string.fk_bar_visible,config.getBoolean("show_fk_bar",true),on->{
+            config.edit().putBoolean("show_fk_bar",on).apply();
+            if(!on&&fkWake!=null&&fkWake.active())fkWake.stop();
+            refreshFkWakeButton();
         });
         toggle(body,R.string.show_labels,labelsVisible,on->{
             labelsVisible=on;config.edit().putBoolean("show_labels",on).apply();
@@ -2729,7 +2774,7 @@ public final class HomeActivity extends Activity {
             mode.setText(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
             showHomeApps();
         });
-        body.addView(mode,new LinearLayout.LayoutParams(-1,dp(51)));
+        settingRow(body,mode,()->{drawerMode=true;config.edit().putBoolean("drawer",true).apply();mode.setText(getString(R.string.mode_drawer));showHomeApps();});
         transferSettings(body,homeSection);
         Button hiddenApps=button(getString(R.string.manage_hidden_apps));
         hiddenApps.setOnClickListener(v->manageHiddenApps());
@@ -3314,7 +3359,7 @@ public final class HomeActivity extends Activity {
     private void refreshFkWakeButton(){
         if(fkWakeButton==null)return;
         boolean on=fkWake!=null && fkWake.active();
-        fkWakeButton.setVisibility(View.VISIBLE);
+        fkWakeButton.setVisibility(config.getBoolean("show_fk_bar",true)?View.VISIBLE:View.GONE);
         fkWakeButton.setText(on?"FK ●":"FK");
         fkWakeButton.setContentDescription(on?
             (greek()?"Διακοπή ακρόασης FK":"Stop FK listening"):

@@ -351,4 +351,7 @@
     <string name="hardware_skin">DedSec hardware styling</string>
     <string name="hardware_logo">Show original logo wallpaper</string>
     <string name="dashboard_butterfly">Animated butterfly</string>
+    <string name="icon_borders">Show icon borders</string>
+    <string name="fk_bar_visible">Show FK bar on home</string>
+    <string name="dashboard_extended">Extended system information</string>
 </resources>

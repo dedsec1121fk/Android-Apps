@@ -162,10 +162,19 @@ public final class PhoneSpecsActivity extends Activity {
         row(label(R.string.phone_specs_cpu_cores),
             String.valueOf(Runtime.getRuntime().availableProcessors()));
 
+        row(greek?"Προϊόν":"Product",Build.PRODUCT);
+        row(greek?"Συσκευή":"Device",Build.DEVICE);
+        row("SoC",Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:Build.HARDWARE);
+        row(greek?"Κατασκευαστής SoC":"SoC manufacturer",Build.VERSION.SDK_INT>=31?Build.SOC_MANUFACTURER:"—");
+        row(greek?"Έκδοση πυρήνα":"Kernel version",System.getProperty("os.version","—"));
+        long minutes=android.os.SystemClock.elapsedRealtime()/60000L;
+        row(greek?"Χρόνος λειτουργίας":"Uptime",String.format(Locale.ROOT,"%dd %02dh %02dm",minutes/1440,(minutes/60)%24,minutes%60));
         section(label(R.string.phone_specs_memory));
         if(activity!=null){
             row(label(R.string.phone_specs_total_ram),capacity(info.totalMem));
             row(label(R.string.phone_specs_available_ram),capacity(info.availMem));
+            row(greek?"RAM σε χρήση":"RAM used",capacity(info.totalMem-info.availMem));
+            row(greek?"Όριο χαμηλής μνήμης":"Low memory threshold",capacity(info.threshold));
             row(label(R.string.phone_specs_low_ram),yesNo(activity.isLowRamDevice()));
             row(label(R.string.phone_specs_heap_limit),
                 activity.getMemoryClass()+" MiB");
@@ -191,6 +200,7 @@ public final class PhoneSpecsActivity extends Activity {
             String.format(Locale.ROOT,"%.2f × / %d dpi",display.density,
                 display.densityDpi));
 
+        row(greek?"Ρυθμός ανανέωσης":"Refresh rate",String.format(Locale.ROOT,"%.1f Hz",getWindowManager().getDefaultDisplay().getRefreshRate()));
         section(label(R.string.phone_specs_battery));
         Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if(battery!=null){
@@ -198,6 +208,9 @@ public final class PhoneSpecsActivity extends Activity {
             int scale=battery.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
             row(label(R.string.phone_specs_charge),scale>0&&level>=0?
                 Math.round(level*100f/scale)+"%":"—");
+            int voltage=battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1);
+            row(greek?"Τάση":"Voltage",voltage>0?String.format(Locale.ROOT,"%.3f V",voltage/1000.0):"—");
+            row(greek?"Τεχνολογία":"Technology",battery.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY));
             int temperature=battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-1);
             row(label(R.string.phone_specs_temperature),temperature>=0?
                 String.format(Locale.ROOT,"%.1f °C",temperature/10.0):"—");

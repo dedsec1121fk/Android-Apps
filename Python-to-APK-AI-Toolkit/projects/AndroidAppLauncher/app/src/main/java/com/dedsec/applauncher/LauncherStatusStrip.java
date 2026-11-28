@@ -20,7 +20,7 @@ import java.util.Locale;
 final class LauncherStatusStrip extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int ink;
-    private String[] lines={"BATTERY --","NETWORK --","RAM --","STORAGE --","PROCESSOR --","CPU --"};
+    private String[] lines={"BATTERY --","NETWORK --","RAM --","STORAGE --","PROCESSOR --","CPU --","ANDROID --","UPTIME --","DISPLAY --","RADIOS --"};
     private final Runnable tick=new Runnable(){public void run(){if(isShown()&&getWindowVisibility()==VISIBLE){refresh();postDelayed(this,5000);}}};
     LauncherStatusStrip(Context c,int ink){super(c);this.ink=ink;paint.setTypeface(Typeface.MONOSPACE);}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();restart();}
@@ -40,13 +40,20 @@ final class LauncherStatusStrip extends View {
         try{ActivityManager am=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();am.getMemoryInfo(m);ram=gb(m.totalMem-m.availMem)+" / "+gb(m.totalMem)+" USED";}catch(Exception ignored){}
         try{StatFs fs=new StatFs(Environment.getDataDirectory().getPath());disk=gb(fs.getAvailableBytes())+" / "+gb(fs.getTotalBytes())+" FREE";}catch(Exception ignored){}
         try{String chip=Build.VERSION.SDK_INT>=31?Build.SOC_MODEL:Build.HARDWARE;if(chip==null||chip.isEmpty()||chip.equals("unknown"))chip=Build.HARDWARE;processor=chip;cpu=Runtime.getRuntime().availableProcessors()+" CORES • "+(Build.SUPPORTED_ABIS.length>0?Build.SUPPORTED_ABIS[0]:"unknown");}catch(Exception ignored){}
-        return new String[]{"BATTERY "+battery,"NETWORK "+network+wifiSpeed,"RAM "+ram,"STORAGE "+disk,"PROCESSOR "+processor,"CPU "+cpu};
+        String uptime="--",display="--",radios="--";
+        long minutes=android.os.SystemClock.elapsedRealtime()/60000L;
+        uptime=String.format(Locale.US,"%dd %02dh %02dm",minutes/1440,(minutes/60)%24,minutes%60);
+        android.util.DisplayMetrics dm=c.getResources().getDisplayMetrics();
+        display=dm.widthPixels+" × "+dm.heightPixels+" • "+dm.densityDpi+"dpi";
+        try{boolean flight=android.provider.Settings.Global.getInt(c.getContentResolver(),android.provider.Settings.Global.AIRPLANE_MODE_ON,0)!=0;radios=flight?"FLIGHT ON":"FLIGHT OFF";}catch(Exception ignored){}
+        return new String[]{"BATTERY "+battery,"NETWORK "+network+wifiSpeed,"RAM "+ram,"STORAGE "+disk,"PROCESSOR "+processor,"CPU "+cpu,"ANDROID "+Build.VERSION.RELEASE+" • API "+Build.VERSION.SDK_INT,"UPTIME "+uptime,"DISPLAY "+display,"RADIOS "+radios};
     }
     @Override protected void onDraw(Canvas c){
         float d=getResources().getDisplayMetrics().density,w=getWidth(),h=getHeight();
         if(w<=0||h<=0)return;
-        float gap=6*d,cellW=(w-gap)/2,cellH=(h-2*gap)/3;
-        for(int i=0;i<lines.length;i++){
+        int count=h/d>=190?lines.length:Math.min(6,lines.length);int rows=(count+1)/2;
+        float gap=6*d,cellW=(w-gap)/2,cellH=(h-(rows-1)*gap)/rows;
+        for(int i=0;i<count;i++){
             float left=(i%2)*(cellW+gap),top=(i/2)*(cellH+gap),right=left+cellW,bottom=top+cellH;
             paint.setColor(ink);paint.setAlpha(65);paint.setStrokeWidth(d);
             c.drawLine(left+6*d,top,right,top,paint);c.drawLine(left,top+6*d,left,bottom,paint);
