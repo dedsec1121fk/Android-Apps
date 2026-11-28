@@ -1,5 +1,6 @@
 """Narrow Android compatibility patch, preserving original conversion algorithms."""
 import ast
+from pathlib import Path
 def replace_function(source,name,body):
     node=next(n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef) and n.name==name)
     lines=source.splitlines(keepends=True)
@@ -20,16 +21,17 @@ def adapt(source):
     tree=ast.parse(source)
     node=next(n for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(x,ast.Name) and x.id=="FOLDER_NAMES" for x in n.targets))
     lines=source.splitlines(keepends=True)
-    formats=["JPG","PNG","WEBP","BMP","TIFF","GIF","ICO","TGA","PDF","TXT","CSV","JSON"]
+    formats=["JPG","PNG","WEBP","BMP","TIFF","GIF","ICO","TGA","PDF","TXT","CSV","JSON","ZIP","TAR","GZ","BZ2"]
     lines[node.lineno-1:node.end_lineno]=["FOLDER_NAMES = "+repr(formats)+"\n"]
     source="".join(lines)
-    # Archive handlers cannot be called in this port.
-    source=replace_function(source,"handle_extraction","def handle_extraction(stdscr, in_path, out_folder_path, in_ext):\n    raise ValueError('Archive extraction is not supported in the Android port')")
+    # Restore portable archive handlers with bounded private-workspace extraction.
+    archive_adapter=Path(__file__).with_name("file_converter_archive_adapter.py").read_text(encoding="utf-8")
+    source=replace_function(source,"handle_extraction",archive_adapter)
     # Guard the original router before it can open unsupported input types.
     marker="    in_ext = os.path.splitext(in_path)[1].lower()\n"
     start=source.index("def convert_file(")
     index=source.index(marker,start)+len(marker)
-    source=source[:index]+"""    if in_ext not in IMAGE_EXTS+['.txt','.csv','.json']:
+    source=source[:index]+"""    if in_ext not in IMAGE_EXTS+['.txt','.csv','.json','.zip','.tar','.gz','.bz2']:
         return False, "Unsupported input in Android port"
     if out_folder_name not in FOLDER_NAMES:
         return False, "Unsupported output in Android port"
@@ -39,7 +41,7 @@ def adapt(source):
     # Center short menus and scroll long file lists around the active item.
     source=source.replace("        for i, option in enumerate(options):","        capacity=max(1,h-9)\n        first=max(0,min(current_idx-capacity//2,len(options)-capacity))\n        for i in range(first,min(len(options),first+capacity)):\n            option=options[i]",1)
     source=source.replace("y = h // 2 - len(options) // 2 + i","y = 5 + i - first",1)
-    help_text=("Import an image, CSV, JSON or TXT file with Android's Import button. Select its folder and output format. Images can also be saved as PDF. Audio, video, document libraries and archives are unavailable in this port." if not greek else "Εισάγετε εικόνα, CSV, JSON ή TXT από το κουμπί εισαγωγής Android. Επιλέξτε φάκελο και μορφή εξόδου. Οι εικόνες μετατρέπονται και σε PDF. Ήχος, βίντεο, βιβλιοθήκες εγγράφων και αρχεία συμπίεσης δεν υποστηρίζονται.")
+    help_text=("Import an image, CSV, JSON or TXT file with Android's Import button. Select its folder and output format. Images can also be saved as PDF. ZIP, TAR, GZ and BZ2 archives can be extracted (256 MiB output limit). Audio, video, other archive formats and document libraries are unavailable." if not greek else "Εισάγετε εικόνα, CSV, JSON ή TXT από το κουμπί εισαγωγής Android. Επιλέξτε φάκελο και μορφή εξόδου. Οι εικόνες μετατρέπονται και σε PDF. Υποστηρίζεται εξαγωγή ZIP, TAR, GZ και BZ2 (όριο 256 MiB). Ήχος, βίντεο, άλλες μορφές συμπίεσης και βιβλιοθήκες εγγράφων δεν υποστηρίζονται.")
     source=replace_function(source,"run_help","def run_help(stdscr):\n    import textwrap\n    stdscr.clear()\n    h,w=stdscr.getmaxyx()\n    for i,line in enumerate(textwrap.wrap("+repr(help_text)+",max(8,w-4))[:h-3]):\n        stdscr.addstr(i+1,2,line)\n    stdscr.refresh()\n    stdscr.getch()")
     compile(source,"File Converter.py","exec")
     return source

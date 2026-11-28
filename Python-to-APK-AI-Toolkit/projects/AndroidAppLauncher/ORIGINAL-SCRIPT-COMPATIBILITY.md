@@ -48,3 +48,6 @@ Verified the exact uploaded English/Greek SHA256 and pinned source blobs. Both o
 
 ## Input, reminder and search follow-up
 Timed quiz input expires normally while timed game polling keeps controls enabled; generation guards prevent stale UI callbacks from clearing a new prompt. Drawer filtering is debounced by 90 ms and pending work is canceled on dismissal. Smart Notes now records explicitly scheduled future reminders in private atomic files and re-arms them after boot or package replacement, only if the original note still exists and notifications are allowed. Past-due reminders are not replayed; force-stop remains an Android limitation. These changes are committed at source level and require Android runtime testing.
+
+## Portable archive formats restored
+The original converter's archive menu supports ZIP, TAR, TAR.GZ, TAR.BZ2, GZ and BZ2 through bounded local extraction. The replacement extraction function passed local synthetic tests for all six formats and rejected traversal and symbolic links; CI repeats these checks using both original editions. Extraction is limited to 256 MiB and 4096 members, with fresh output directories and cleanup on failure. RAR/7Z and external multimedia/document dependencies remain unsupported. Device-level import/export remains to be verified.

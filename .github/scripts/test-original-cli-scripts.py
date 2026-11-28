@@ -188,3 +188,40 @@ for lang in ("en","el"):
         result=subprocess.run([sys.executable,str(arcade)],input="q\n",env=env,check=True,capture_output=True,text=True,timeout=20)
         assert "Terminal Arcade" in result.stdout
         print("[PASS] Terminal Arcade all 45 modules, 40 entrypoints, logic sanity and menu exit",lang,flush=True)
+
+archive_runner=r'''
+import bz2,gzip,importlib,io,os,pathlib,sys,tarfile,tempfile,zipfile
+sys.path[:0]=[sys.argv[1],sys.argv[2]]
+with tempfile.TemporaryDirectory() as directory:
+    os.environ["HOME"]=directory
+    module=importlib.import_module("dedsec_original_scripts.fileconverter_"+sys.argv[3])
+    module.setup_folders()
+    root=pathlib.Path(module.BASE_CONVERTER_PATH)
+    data="Καλημέρα".encode("utf-8")
+    for ext in ("zip","tar","tar.gz","tar.bz2","gz","bz2"):
+        suffix=ext.split(".")[-1]
+        folder=root/suffix.upper()
+        source=folder/("sample."+ext)
+        if ext=="zip":
+            with zipfile.ZipFile(source,"w") as archive:archive.writestr("folder/data.txt",data)
+        elif ext.startswith("tar"):
+            with tarfile.open(source,"w"+(":"+suffix if "." in ext else "")) as archive:
+                info=tarfile.TarInfo("folder/data.txt");info.size=len(data);archive.addfile(info,io.BytesIO(data))
+        else:
+            with (gzip.open if ext=="gz" else bz2.open)(source,"wb") as archive:archive.write(data)
+        ok,message=module.convert_file(None,str(source),suffix.upper())
+        assert ok,message
+        dest=pathlib.Path(message.split(": ",1)[1])
+        assert next(x for x in dest.rglob("*") if x.is_file()).read_bytes()==data
+    source=root/"ZIP"/"bad.zip"
+    with zipfile.ZipFile(source,"w") as archive:archive.writestr("../escape.txt",b"bad")
+    assert not module.convert_file(None,str(source),"ZIP")[0]
+    source=root/"TAR"/"bad.tar"
+    with tarfile.open(source,"w") as archive:
+        info=tarfile.TarInfo("link");info.type=tarfile.SYMTYPE;info.linkname="/tmp";archive.addfile(info)
+    assert not module.convert_file(None,str(source),"TAR")[0]
+    assert not list(root.rglob("escape.txt")) and not list(root.rglob(".extract-*"))
+'''
+for lang in ("en","el"):
+    subprocess.run([sys.executable,"-c",archive_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=30)
+    print("[PASS] File Converter portable archive extraction, traversal and symlink rejection",lang,flush=True)

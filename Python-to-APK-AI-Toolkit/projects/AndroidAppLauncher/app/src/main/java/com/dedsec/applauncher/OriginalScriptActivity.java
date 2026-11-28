@@ -321,7 +321,7 @@ public final class OriginalScriptActivity extends Activity {
                     int dot=name.lastIndexOf('.');
                     String ext=dot<0?"":name.substring(dot+1).toUpperCase(java.util.Locale.ROOT);
                     if("JPEG".equals(ext))ext="JPG";if("TIF".equals(ext))ext="TIFF";
-                    if(!java.util.Arrays.asList("JPG","PNG","WEBP","BMP","TIFF","GIF","ICO","TGA","TXT","CSV","JSON").contains(ext))throw new IOException("Unsupported input format");
+                    if(!java.util.Arrays.asList("JPG","PNG","WEBP","BMP","TIFF","GIF","ICO","TGA","TXT","CSV","JSON","ZIP","TAR","GZ","BZ2").contains(ext))throw new IOException("Unsupported input format");
                     relative="Downloads/File Converter/"+ext;
                 }
                 File folder=new File(current,relative);folder.mkdirs();
