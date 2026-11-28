@@ -40,6 +40,8 @@
     <permission android:name="com.dedsec.applauncher.permission.INTERNAL_UPDATE_STATUS"
         android:protectionLevel="signature" />
     <uses-permission android:name="com.dedsec.applauncher.permission.INTERNAL_UPDATE_STATUS" />
+    <permission android:name="com.dedsec.applauncher.permission.MODULE_CONTROL" android:protectionLevel="signature" />
+    <uses-permission android:name="com.dedsec.applauncher.permission.MODULE_CONTROL" />
     <queries>
         <package android:name="com.termux" />
         <package android:name="com.termux.api" />
@@ -77,7 +79,7 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.intent.action.RECOGNIZE_SPEECH" /></intent>
     </queries>
-    <application android:allowBackup="false"
+    <application android:name=".ModuleApplication" android:allowBackup="false"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="@string/app_name"
         android:theme="@style/AppTheme" android:usesCleartextTraffic="true">
         <activity android:name=".HomeActivity" android:exported="true"
@@ -92,6 +94,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".AppMonitorActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".OfflineContentActivity" android:process=":workspace" android:exported="false" />
         <activity android:name=".GhostModeActivity" android:exported="false" />
