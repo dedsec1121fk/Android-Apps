@@ -1,0 +1,18 @@
+# Original script integration: 3.3.46 TEST
+
+Source: supplied archive for DedSec revision fa48d937707d2b66331593748982d8525e76c9ef. 156 Python files (78 English, 78 Greek). Each added original edition is checked against the archive SHA-256 and pinned Git commit at build time. Both languages remain original code; no gameplay changes.
+
+## Source-integrated entries
+Existing eight native ports remain untouched: ButSystem, Connections, DedSec's Server, DedSec's Network, Dead Man's Switch, Devices Finder, Digital Footprint Finder, Simple Websites Creator.
+
+New nine: CTF God, Detective, Tamagotchi, Buzz, QR Code Generator, Link Shield, Tree Explorer, File Type Checker, Password Master. Each has an individual scalable icon and language picker inside its console, original per-language workspace, Android document import/export. One script runner process separate from launcher; no external Termux required. Android adaptation: terminal clear/input/timeout, notification and clipboard APIs, bundled Python libraries, app-scoped paths. Tree operations use imported workspace; shell alias installation and unavailable system executables such as WHOIS are not reproduced. Greek Buzz archive corruption recovered with exact original gzip CRC, 15,000 unique JSON records, SHA256 3c7e3fab5029d82ecbca30869701675704f2d67540ff846c2b27ae9839ea730e. No new quiz content.
+
+## Not yet integrated
+- Smart Notes, Terminal Arcade, Pet Friends: actual curses screen/key handling needed.
+- File Converter: native conversion tools and curses dependencies.
+- DedSec Market, Mobile Developer Setup, Mobile Desktop, Termux Backup Restore, Termux Repair Wizard, Loading Screen, Settings: shell/package manager, external runtime, or privileged/Termux-private filesystem assumptions. Existing Linux environment does not prove script parity.
+- Extra Content: existing preservation archive is separate; no new executable app. Android App Launcher: existing launcher; no duplicate script.
+- Free Internet, Dark, Store Scrapper, Bug Hunter: require further runtime, dependencies, and appropriate authorization review; no claims of porting.
+- Masker, Sod, Fake Pages (25), Personal Information Capture (17): not added as executable built-ins because the archive includes deceptive URL, flooding, impersonation or personal-data-capture functionality.
+
+Local checks: 18 adapted script sources compiled under host Python; English and Greek QR generated valid PNG files; English/Greek CTF God, Detective, Tamagotchi and English Buzz reached their initial interactive prompts. Greek Buzz checksum and all 15,000 records validated after repair. Full Android build and actual on-device usage remain pending. The prior Ghost Quick Settings fixture failed; its release gate is retained.
