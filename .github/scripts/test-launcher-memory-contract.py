@@ -138,3 +138,23 @@ assert 'LauncherWorkspace.move(config,allHome,app.pkg,absolute)' in home
 assert 'beginWorkspaceDrag(' not in home and 'routeWorkspaceDrag(' not in home
 assert 'if(movingApp!=null){cancelPlacement();return;}' in home
 print("[PASS] Explicit long-press move mode and preserved full icon actions")
+
+# Module monitoring is private, lifecycle driven, and never force-stops HOME.
+registry=(java/"ModuleApplication.java").read_text()
+monitor=(java/"AppMonitorActivity.java").read_text()
+assert application.get(ns+"name")==".ModuleApplication"
+assert components[".AppMonitorActivity"].get(ns+"exported")=="false"
+for name in (".PhoneSpecsActivity",".OriginalScriptActivity",".LinuxVirtualMachineActivity","com.dedsec.butsystem.MainActivity"):
+    assert components[name].get(ns+"taskAffinity"),name
+assert "registerActivityLifecycleCallbacks(this)" in registry and "getRunningServices(100)" in registry
+assert "a.finish()" in registry and "context.stopService(" in registry
+assert "killProcess(" not in registry and "forceStopPackage" not in registry
+assert "CONTROL_PERMISSION" in registry and "Context.RECEIVER_NOT_EXPORTED" in registry
+assert 'if(!"com.dedsec.monitor".equals(item.packageName))' in registry
+assert "handler.removeCallbacks(tick)" in monitor and "if(!visible||measuring)return;" in monitor
+assert "AppMonitorActivity.class" in home and "Intent.FLAG_ACTIVITY_NEW_TASK" in home
+assert 'if(config.getBoolean("wallpaper_follow_theme",true))wallpaper=lightTheme?1:0;' in home
+assert "WallpaperManager.FLAG_SYSTEM|WallpaperManager.FLAG_LOCK" in home
+assert "drawerLogo.setImageBitmap" in home and "wallpaper_applied_choice" in home
+assert 'if(!explicit&&!defaultHomeActive())return;' in home
+print("[PASS] Private built-in monitor, scoped stop, independent tasks and theme-aware system/drawer wallpaper")
