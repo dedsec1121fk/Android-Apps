@@ -494,6 +494,7 @@ public final class GhostModeActivity extends Activity {
             "Open Android Developer options > Wireless debugging > Pair device with pairing code. Use split screen. Enter the pairing port, six-digit code and connection port from the main Wireless debugging page. Only this phone is supported. Keep Wi-Fi enabled for restoration.",
             "Άνοιξε Επιλογές προγραμματιστή > Ασύρματος εντοπισμός σφαλμάτων > Σύζευξη με κωδικό. Χρησιμοποίησε διαιρεμένη οθόνη. Εισήγαγε θύρα σύζευξης, εξαψήφιο κωδικό και θύρα σύνδεσης από την κύρια οθόνη. Μόνο αυτή η συσκευή υποστηρίζεται. Διατήρησε το Wi-Fi για επαναφορά."));
         panel.addView(info);
+        if(localPrivacy.pairedBefore()){TextView paired=new TextView(this);paired.setText(t("Previously paired? Enter the current connection port and choose Connect only. Pair again only if Android forgot the device.","Έχει γίνει σύζευξη; Εισήγαγε την τρέχουσα θύρα σύνδεσης και επίλεξε Μόνο σύνδεση. Νέα σύζευξη μόνο αν το Android ξέχασε τη συσκευή."));panel.addView(paired);}
         Button settingsLink=new Button(this);settingsLink.setText(t("Open Developer options","Άνοιγμα επιλογών προγραμματιστή"));settingsLink.setOnClickListener(v->open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));panel.addView(settingsLink);
         android.widget.EditText pairingPort=new android.widget.EditText(this),code=new android.widget.EditText(this),connectionPort=new android.widget.EditText(this);
         pairingPort.setHint(t("Pairing port","Θύρα σύζευξης"));pairingPort.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -538,10 +539,16 @@ public final class GhostModeActivity extends Activity {
         setAdvancedBusy(false);
         lastAdvanced="PAIRED".equals(result)?
             t("Advanced privacy authorized. Tap Ghost ON.","Εξουσιοδοτήθηκε προηγμένη προστασία. Πάτησε Ghost ON."):
+            "PAIRED_CONNECT_FAILED".equals(result)?t("Pairing succeeded; connection failed. Use Connect only with the current connection port.","Η σύζευξη πέτυχε· η σύνδεση απέτυχε. Επίλεξε Μόνο σύνδεση με την τρέχουσα θύρα."):
             t("Pairing/connection failed. Check both ports and Wireless debugging.","Αποτυχία σύζευξης/σύνδεσης. Έλεγξε τις θύρες και τον εντοπισμό σφαλμάτων.");
         refresh(lastAdvanced);
         if("PAIRED".equals(result)&&enableAfterSetup){enableAfterSetup=false;applyLocal(true);}
-        else if(!"PAIRED".equals(result)){enableAfterSetup=false;showSystemSensorControls(true);}
+        else if(!"PAIRED".equals(result)){
+            new android.app.AlertDialog.Builder(this).setTitle(t("Not protected","Χωρίς προστασία")).setMessage(lastAdvanced)
+                .setPositiveButton(t("Retry connection","Επανάληψη σύνδεσης"),(d,w)->configureLocalPrivacy())
+                .setNegativeButton(t("System privacy switches","Διακόπτες απορρήτου"),(d,w)->{enableAfterSetup=false;showSystemSensorControls(true);})
+                .setNeutralButton(android.R.string.cancel,(d,w)->enableAfterSetup=false).show();
+        }
     }
     private String localResult(String raw){
         StringBuilder display=new StringBuilder();
@@ -574,7 +581,11 @@ public final class GhostModeActivity extends Activity {
             if(!on&&!localPrivacy.hasChanges()&&!saved.getAll().isEmpty()){
                 applyLegacy(false);
             }else refresh(lastAdvanced+"\n"+t("Wi-Fi, airplane mode and other app permissions: system controls.","Wi-Fi, λειτουργία πτήσης και δικαιώματα άλλων εφαρμογών: ρυθμίσεις συστήματος."));
-            if(on&&((selected("camera")&&!raw.contains("camera:PROTECTED")&&!raw.contains("camera:UNCHANGED"))||(selected("mic")&&!raw.contains("microphone:PROTECTED")&&!raw.contains("microphone:UNCHANGED"))))showSystemSensorControls(true);
+            if(raw.contains("CONNECTION_FAILED")){
+                new android.app.AlertDialog.Builder(this).setTitle(t("System connection unavailable","Μη διαθέσιμη σύνδεση συστήματος")).setMessage(lastAdvanced)
+                    .setPositiveButton(t("Reconnect","Επανασύνδεση"),(d,w)->{enableAfterSetup=on;configureLocalPrivacy();})
+                    .setNegativeButton(t("Android privacy switches","Διακόπτες απορρήτου Android"),(d,w)->showSystemSensorControls(on)).show();
+            }else if(on&&((selected("camera")&&!raw.contains("camera:PROTECTED")&&!raw.contains("camera:UNCHANGED"))||(selected("mic")&&!raw.contains("microphone:PROTECTED")&&!raw.contains("microphone:UNCHANGED"))))showSystemSensorControls(true);
         }));
     }
     private void apply(boolean on){
