@@ -46,10 +46,11 @@ final class LauncherWorkspace {
             java.util.Iterator<String> keys=record.keys();
             while(keys.hasNext())if(!result.containsKey(keys.next())){removed=true;break;}
         }
-        if(removed){
-            result=compact(result);
-            save(preferences,result);
-        }
+        if(removed)result=compact(result);
+        boolean changed=record==null||record.length()!=result.size();
+        if(!changed)for(Map.Entry<String,Integer> item:result.entrySet())
+            if(record.optInt(item.getKey(),-1)!=item.getValue()){changed=true;break;}
+        if(changed)save(preferences,result);
         return result;
     }
     static LinkedHashMap<String,Integer> compact(Map<String,Integer> positions){
