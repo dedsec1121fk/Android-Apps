@@ -7,7 +7,7 @@ import runpy
 import sys
 import time
 
-KEYS={"ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filechecker","password"}
+KEYS={"ctfgod","detective","tamagotchi","buzz","qr","filetype","password"}
 _bridge=None
 
 class Output(io.TextIOBase):
@@ -73,8 +73,8 @@ def run(key,language,workspace,bridge):
         builtins.input=input_line
         getpass.getpass=password_line
         os.system=clear_only
-        module="dedsec_original_"+key+"_"+language
-        sys.argv=[module+".py"]
+        module="dedsec_original_scripts."+key+"_"+language
+        sys.argv=[key+".py"]
         runpy.run_module(module,run_name="__main__")
     except (KeyboardInterrupt, SystemExit):
         pass
