@@ -20,7 +20,7 @@ final class ButterflyWidget extends View {
         android.app.ActivityManager manager=context.getSystemService(android.app.ActivityManager.class);
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(manager!=null)manager.getMemoryInfo(memory);
-        frameDelay=(manager!=null&&(manager.isLowRamDevice()||memory.totalMem<4L*1024*1024*1024))?66:40;
+        frameDelay=(manager!=null&&(manager.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024))?125:66;
         ink.setColor(color);
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeWidth(4.5f);
