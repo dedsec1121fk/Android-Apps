@@ -128,12 +128,15 @@ public final class HomeActivity extends Activity {
     private float gesturePinchStart=0f,gestureTwoFingerY=0f;
     private boolean multiGestureTriggered=false;
     private long lastAppRefreshAtMs=0L;
+    private boolean appRefreshRunning;
+    private final HashMap<String,LaunchEntry> installedByPackage=new HashMap<>();
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283;
     private String pendingIconPkg;
     private boolean notificationDots, dotReceiverRegistered=false;
     private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
+            if(!notificationDots)return;
             if(gridAdapter!=null)gridAdapter.notifyDataSetChanged();
             renderDock();
         }
@@ -512,6 +515,8 @@ public final class HomeActivity extends Activity {
         homeGrid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         homeGrid.setSelector(android.R.color.transparent);
         homeGrid.setClipToPadding(false);
+        homeGrid.setScrollingCacheEnabled(false);
+        homeGrid.setSmoothScrollbarEnabled(true);
         int side=dp(clamp(config.getInt("home_side_padding",6),0,24));
         homeGrid.setPadding(side,0,side,dp(3));
         gridAdapter=new BaseAdapter(){
@@ -519,7 +524,8 @@ public final class HomeActivity extends Activity {
             @Override public Object getItem(int position){return visible.get(position);}
             @Override public long getItemId(int position){return position;}
             @Override public View getView(int position,View old,ViewGroup parent){
-                return tile(visible.get(position), false,position);
+                LaunchEntry entry=visible.get(position);
+                return tile(entry, false,position);
             }
         };
         homeGrid.setAdapter(gridAdapter);
@@ -808,10 +814,10 @@ public final class HomeActivity extends Activity {
         float x=event.getRawX()-location[0],y=event.getRawY()-location[1];
         long now=android.os.SystemClock.uptimeMillis();
         if(y>=0&&y<homeGrid.getHeight()&&now-lastDragPageChange>=650){
-            if(x<dp(23)&&homePage>0){homePage--;lastDragPageChange=now;showHomeApps();}
+            if(x<dp(23)&&homePage>0){homePage--;lastDragPageChange=now;showHomeApps(false);}
             else if(x>homeGrid.getWidth()-dp(23)&&homePage<LauncherWorkspace.MAX_PAGES-1){
                 homePage++;config.edit().putInt("workspace_pages",Math.max(homePage+1,config.getInt("workspace_pages",1))).apply();
-                lastDragPageChange=now;showHomeApps();
+                lastDragPageChange=now;showHomeApps(false);
             }
         }
     }
@@ -948,9 +954,8 @@ public final class HomeActivity extends Activity {
                         getDrawable(android.R.drawable.ic_menu_agenda)));
                 continue;
             }
-            for(LaunchEntry entry:installed)if(entry.pkg.equals(pkg) && !hidden.contains(pkg)){
-                items.add(entry);break;
-            }
+            LaunchEntry entry=installedByPackage.get(pkg);
+            if(entry!=null&&!hidden.contains(pkg))items.add(entry);
         }
         int pages=Math.max(1,(items.size()+3)/4);
         dockPage=clamp(dockPage,0,pages-1);
@@ -998,7 +1003,8 @@ public final class HomeActivity extends Activity {
 
     private void refreshApps(){
         long now=android.os.SystemClock.elapsedRealtime();
-        if(!firstLoad && now-lastAppRefreshAtMs<900L)return;
+        if(appRefreshRunning||(!firstLoad&&now-lastAppRefreshAtMs<2500L))return;
+        appRefreshRunning=true;
         lastAppRefreshAtMs=now;
         final int generation=++refreshGeneration;
         // Do not drop all artwork caches on every onResume. Rebuilding
@@ -1026,8 +1032,16 @@ public final class HomeActivity extends Activity {
                 Collator collator=Collator.getInstance();
                 Collections.sort(found,(a,b)->collator.compare(a.label,b.label));
                 runOnUiThread(()->{
+                    appRefreshRunning=false;
                     if(generation!=refreshGeneration || isDestroyed())return;
+                    boolean changed=firstLoad||installed.size()!=found.size();
+                    if(!changed)for(int i=0;i<found.size();i++){
+                        LaunchEntry a=installed.get(i),b=found.get(i);
+                        if(!a.pkg.equals(b.pkg)||!a.label.equals(b.label)||!java.util.Objects.equals(a.launcherClass,b.launcherClass)){changed=true;break;}
+                    }
+                    if(!changed)return;
                     installed.clear(); installed.addAll(found);
+                    installedByPackage.clear();for(LaunchEntry entry:found)installedByPackage.put(entry.pkg,entry);
                     // Seed every built-in and device-preinstalled app once on
                     // install or upgrade. Subsequent user removals are respected.
                     if(!config.getBoolean("embedded_favorites_v334",false)){
@@ -1039,8 +1053,8 @@ public final class HomeActivity extends Activity {
                     firstLoad=false;
                     showHomeApps();
                 });
-            }catch(Exception e){runOnUiThread(()->Toast.makeText(this,
-                getString(R.string.error,e.getMessage()),Toast.LENGTH_LONG).show());}
+            }catch(Exception e){runOnUiThread(()->{appRefreshRunning=false;Toast.makeText(this,
+                getString(R.string.error,e.getMessage()),Toast.LENGTH_LONG).show();});}
         },"launcher-app-discovery").start();
     }
 
@@ -1059,7 +1073,8 @@ public final class HomeActivity extends Activity {
 
     private final android.os.Handler searchRenderHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable renderSearchResults=this::showHomeApps;
-    private void showHomeApps(){
+    private void showHomeApps(){showHomeApps(true);}
+    private void showHomeApps(boolean refreshDock){
         if(search==null || homeGrid==null)return;
         String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
         boolean searching=!needle.isEmpty();
@@ -1075,8 +1090,7 @@ public final class HomeActivity extends Activity {
             }
         }else{
             // Favorites retain the exact order selected by the user.
-            for(String key:pinned)for(LaunchEntry e:installed)
-                if(key.equals(e.pkg) && !hidden.contains(key)){allHome.add(e);break;}
+            for(String key:pinned){LaunchEntry e=installedByPackage.get(key);if(e!=null&&!hidden.contains(key))allHome.add(e);}
         }
         for(String name:LauncherFolders.read(this).keySet()){
             if(!searching || name.toLowerCase(Locale.ROOT).contains(needle))
@@ -1116,7 +1130,7 @@ public final class HomeActivity extends Activity {
         gridAdapter.notifyDataSetChanged();
         // Search typing never changes the dock. Rebuilding all dock views on
         // every character caused avoidable relayout/jank on low-end phones.
-        if(!searching)renderDock();
+        if(!searching&&refreshDock)renderDock();
         if(widgetsOnHome && homeWorkspaceFrame!=null &&
             homeWorkspaceFrame.getWidth()>0)populateWidgets();
         count.setText(String.valueOf(allHome.size()));

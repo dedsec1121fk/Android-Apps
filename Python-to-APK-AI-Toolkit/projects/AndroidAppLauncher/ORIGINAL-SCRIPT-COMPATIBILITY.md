@@ -28,3 +28,6 @@ Icon palette correction: pure black #000000 for all DedSec module and standalone
 
 ## Native Smart Notes reminder source
 Original bilingual reminder creation now calls a private Android AlarmManager/notification receiver. Inexact delivery may be delayed by Android, notification permission is required, and schedules are not restored after reboot or force-stop. The receiver rechecks the original note file and suppresses deleted or modified reminders. The previous desktop tests passed in CI; native scheduling and display still require device verification. The Ghost QA fixture now waits for the actual accessibility service connection rather than a fixed three-second delay; no production protection bypass.
+
+## Launcher responsiveness source improvements
+Coalesce concurrent app discovery and ignore unchanged package/label/activity inventories, index packages rather than repeatedly scanning the entire installed list for favorites and dock, avoid dock rebuilding on drag page changes, skip notification-driven redraws when dots are disabled, lower mascot animation frequency on low-memory devices, pause mascot and telemetry when window loses focus, and refresh telemetry every ten seconds. These are source-level changes, not measured physical-device FPS claims.

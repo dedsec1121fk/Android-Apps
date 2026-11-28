@@ -23,3 +23,11 @@ assert "buffer.length>60000" in vm
 assert "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND,true)" in activity
 assert "body.removeView(web);web.destroy()" in activity
 print("[PASS] Launcher RAM source regression contracts")
+
+assert 'if(!changed)return;' in home and 'if(appRefreshRunning||' in home
+assert 'installedByPackage.get(key)' in home and 'installedByPackage.get(pkg)' in home
+assert 'if(!searching&&refreshDock)renderDock();' in home
+assert 'if(!notificationDots)return;' in home
+mascot=(java/'ButterflyWidget.java').read_text()
+assert 'hasWindowFocus()' in mascot and 'postInvalidateDelayed(frameDelay)' in mascot
+print('[PASS] launcher redundant refresh and animation work source guards')

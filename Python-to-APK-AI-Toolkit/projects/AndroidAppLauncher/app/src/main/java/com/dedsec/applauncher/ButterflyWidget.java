@@ -12,9 +12,15 @@ final class ButterflyWidget extends View {
     private final Path leftWing = new Path();
     private final Path body = new Path();
     private final long started = SystemClock.uptimeMillis();
+    private final int frameDelay;
+    private boolean active=true;
 
     ButterflyWidget(Context context, int color) {
         super(context);
+        android.app.ActivityManager manager=context.getSystemService(android.app.ActivityManager.class);
+        android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
+        if(manager!=null)manager.getMemoryInfo(memory);
+        frameDelay=(manager!=null&&(manager.isLowRamDevice()||memory.totalMem<4L*1024*1024*1024))?66:40;
         ink.setColor(color);
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeWidth(4.5f);
@@ -57,7 +63,7 @@ final class ButterflyWidget extends View {
         drawWing(canvas, -flap, -10 * (1 - flap));
         canvas.drawPath(body, ink);
         canvas.restore();
-        if (isShown() && getWindowVisibility() == VISIBLE) postInvalidateDelayed(32);
+        if (active && isShown() && hasWindowFocus() && getWindowVisibility() == VISIBLE) postInvalidateDelayed(frameDelay);
     }
 
     private void drawWing(Canvas canvas, float fold, float lift) {
@@ -70,6 +76,7 @@ final class ButterflyWidget extends View {
         canvas.restore();
     }
 
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);active=focused;if(focused)invalidate();}
     @Override protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
         if (visibility == VISIBLE) invalidate();
