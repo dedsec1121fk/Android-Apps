@@ -163,6 +163,35 @@ public final class HomeActivity extends Activity {
     // The installed-app catalog holds metadata, not hundreds of decoded icons.
     private android.util.LruCache<String,Drawable.ConstantState> originalIcons;
     private boolean memoryConstrained;
+    private final java.util.concurrent.ThreadPoolExecutor iconLoader=new java.util.concurrent.ThreadPoolExecutor(
+        1,1,15,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(64),
+        task->{Thread t=new Thread(task,"launcher-icon-loader");t.setPriority(Thread.NORM_PRIORITY-1);return t;},
+        new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+    private boolean defaultArtwork(){
+        return config.getString("icon_pack","").isEmpty()&&!config.getBoolean(LauncherThemeIconGenerator.ENABLED,false);
+    }
+    private void bindDefaultIcon(ImageView view,LaunchEntry entry){
+        if(entry.icon!=null){view.setImageDrawable(entry.icon);return;}
+        if(entry.launcherClass==null){view.setImageResource(android.R.drawable.sym_def_app_icon);return;}
+        String key=entry.pkg+"/"+entry.launcherClass;
+        Drawable.ConstantState cached=originalIcons.get(key);
+        if(cached!=null){view.setImageDrawable(cached.newDrawable().mutate());return;}
+        view.setImageResource(android.R.drawable.sym_def_app_icon);
+        java.lang.ref.WeakReference<ImageView> ref=new java.lang.ref.WeakReference<>(view);
+        try{
+            iconLoader.execute(()->{
+                if(ref.get()==null||Thread.currentThread().isInterrupted())return;
+                Drawable loaded=originalIcon(entry);
+                if(loaded==null)return;
+                runOnUiThread(()->{
+                    ImageView target=ref.get();
+                    if(target!=null&&!isDestroyed()&&!isFinishing()&&defaultArtwork())target.setImageDrawable(loaded);
+                });
+            });
+        }catch(java.util.concurrent.RejectedExecutionException ignored){
+            view.postDelayed(()->{if(view.isAttachedToWindow()&&!isDestroyed()&&defaultArtwork())bindDefaultIcon(view,entry);},250);
+        }
+    }
     private Drawable originalIcon(LaunchEntry entry){
         if(entry.icon!=null)return entry.icon;
         if(entry.launcherClass==null||entry.pkg.startsWith("embedded:"))return null;
@@ -221,6 +250,7 @@ public final class HomeActivity extends Activity {
         if(am!=null)am.getMemoryInfo(memory);
         memoryConstrained=am!=null&&(am.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024);
         originalIcons=new android.util.LruCache<>(memoryConstrained?20:48);
+        iconLoader.allowCoreThreadTimeOut(true);
         // Never restore the older continuous wake-listening preference.
         config.edit().remove("fk_wake_enabled").apply();
         languageRequired=!LauncherLanguage.chosen(this);
@@ -689,6 +719,8 @@ public final class HomeActivity extends Activity {
             // First-party artwork keeps the fixed lavender palette.
         }else{
             ImageView icon=new ImageView(this);
+            if(chosen==null&&defaultArtwork())bindDefaultIcon(icon,entry);
+            else{
             Drawable original=chosen==null?originalIcon(entry):null;
             Drawable themed=LauncherBuiltInIconStyles.wrap(
                 config.getString("icon_pack",""),entry.pkg,original);
@@ -699,6 +731,7 @@ public final class HomeActivity extends Activity {
                     entry.pkg,entry.label,original);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:original!=null?original:
                 getDrawable(android.R.drawable.sym_def_app_icon));
+            }
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             artwork=icon;
         }
@@ -928,6 +961,8 @@ public final class HomeActivity extends Activity {
             // First-party artwork keeps the fixed lavender palette.
         }else{
             ImageView icon=new ImageView(this);
+            if(chosen==null&&defaultArtwork())bindDefaultIcon(icon,app);
+            else{
             Drawable original=chosen==null?originalIcon(app):null;
             Drawable themed=LauncherBuiltInIconStyles.wrap(
                 config.getString("icon_pack",""),app.pkg,original);
@@ -937,6 +972,7 @@ public final class HomeActivity extends Activity {
                 themed=LauncherThemeIconGenerator.generate(this,config,
                     app.pkg,app.label,original);
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:original!=null?original:getDrawable(android.R.drawable.sym_def_app_icon));
+            }
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             content=icon;
         }
@@ -3157,6 +3193,7 @@ public final class HomeActivity extends Activity {
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
         refreshGeneration++;
+        iconLoader.shutdownNow();
         homeEditHandler.removeCallbacksAndMessages(null);
         searchRenderHandler.removeCallbacksAndMessages(null);
         if(drawer!=null)drawer.dismiss();
