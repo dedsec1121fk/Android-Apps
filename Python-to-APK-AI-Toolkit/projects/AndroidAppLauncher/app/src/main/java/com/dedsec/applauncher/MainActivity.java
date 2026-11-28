@@ -100,18 +100,10 @@ public final class MainActivity extends Activity {
         root.addView(text(getString(R.string.subtitle),13,MUTED));
 
         LinearLayout controls = new LinearLayout(this);
-        Button lang = button(getString(R.string.language));
-        lang.setOnClickListener(v -> {
-            String current = getResources().getConfiguration().getLocales().get(0).getLanguage();
-            getSharedPreferences("ui",MODE_PRIVATE).edit()
-                    .putString("language",current.equals("el")?"en":"el").apply();
-            recreate();
-        });
-        controls.addView(lang,new LinearLayout.LayoutParams(0,dp(48),1));
         Button refresh = button(getString(R.string.refresh));
         refresh.setOnClickListener(v -> loadApps());
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0,dp(48),1);
-        second.leftMargin=dp(8);
+        second.leftMargin=0;
         controls.addView(refresh,second);
         root.addView(controls);
 
