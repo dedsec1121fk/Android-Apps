@@ -12,10 +12,10 @@ ROWS=[
 ("ctfgod","Games","Παιχνίδια","CTF God","ac6abdaebf04ce489956cf2cfbffe4d3920c59ec51d840c8225cbe5a3ed78deb","3bc74603673880426418b920a1af71760f74243c5176cdd0bce6da03cc81df8c"),
 ("detective","Games","Παιχνίδια","Detective","428239d84b9d4eb64f7c7ae0e9b38f9a93acfe9e8f210e72e4cf52654cc5ba4d","1f616957ffd19834d8ff42bd2abce04990d3658e812099a404860bb24ed282b0"),
 ("tamagotchi","Games","Παιχνίδια","Tamagotchi","91587ed5c52893ffa2d4de2a9a376583f41b7a20cc5241bc52b4aa940bd4654a","b1f219b5b48057161d7785357016baac6cf8e9a97b7c7ac4b0888ed0c3c3e79e"),
-("buzz","Games","Παιχνίδια","Buzz","a7754e8f1861ea04f4d72c7ed137995dca16313ddc840ce661cd16574f9e4e80","c7cba062dc1e1bea249605f4c1d5deb05da9b55b56c243e7f47dc"),
+("buzz","Games","Παιχνίδια","Buzz","a7754e8f1861ea04f4d72c7ed137995dca16313ddc840ce661cd16574f9e4e80","c7cba062dc1e1bea249605f4c1d5deb05da9b55b56c243e7f47dc8d68ffde5b7"),
 ("qr","Network Tools","Εργαλεία Δικτύου","QR Code Generator","46b5538ed465ffcdab3945ecd295dc89f9bdf34380d0a7b28a184d1411010624","4af4a2e86783b653b5f59ac7cbef6823dd44566cd7e8310016817e26959d2cd4"),
 ("linkshield","Network Tools","Εργαλεία Δικτύου","Link Shield","90014a9df3e3b180581a86110e3f390d13e71fd2bd4f3c0509b76c83e8c8458a","a2094c720e1f823f95846b023c151d4d64f598edbbf5fd31fc3bbdf2586be4d8"),
-("tree","Developer Base","Βάση Προγραμματιστή","Tree Explorer","f25757eb37838ad693ce2b86bbaa7eb9c83808149a19e7b47ad31277781d04a8","c80879b356f2d578db772fe28d21f471ca701bcc6b60e51b50f3634b67d15d3"),
+("tree","Developer Base","Βάση Προγραμματιστή","Tree Explorer","f25757eb37838ad693ce2b86bbaa7eb9c83808149a19e7b47ad31277781d04a8","c80879b356f2d578db772fe28d21fe471ca701bcc6b60e51b50f3634b67d15d3"),
 ("filechecker","Developer Base","Βάση Προγραμματιστή","File Type Checker","ef30ab34591978e6e3134ad04ad3d16d4f80592b9ac2b6e0b2cbc0f10d0f2ff5","0add522ac03ee9cd483f6855dcff2e85b8702dfb3072a4c91baec8ee463291e1"),
 ("password","Other Tools","Άλλα Εργαλεία","Password Master","d369f111505874837c69be464fc7732d9659c16d7032169ed88dd4edc81f7480","a24e8f1c54cbeabcac05f182b915cc5301cf1bd50c1dd0b242db2f21a2b2b0b0"),
 ]
