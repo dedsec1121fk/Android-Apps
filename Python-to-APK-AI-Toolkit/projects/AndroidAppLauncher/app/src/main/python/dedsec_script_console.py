@@ -7,7 +7,7 @@ import runpy
 import sys
 import time
 
-KEYS={"ctfgod","detective","tamagotchi","buzz","qr","filetype","password"}
+KEYS={"ctfgod","detective","tamagotchi","buzz","qr","filetype","password","tree","linkshield"}
 _bridge=None
 
 class Output(io.TextIOBase):
@@ -61,6 +61,7 @@ def run(key,language,workspace,bridge):
     old_cwd=os.getcwd()
     old_home=os.environ.get("HOME")
     old_termux=os.environ.pop("TERMUX_VERSION",None)
+    old_prefix=os.environ.pop("PREFIX",None)
     def clear_only(command):
         if command.strip() in ("clear","cls"):
             bridge.clearOutput()
@@ -88,4 +89,5 @@ def run(key,language,workspace,bridge):
         if old_home is None:os.environ.pop("HOME",None)
         else:os.environ["HOME"]=old_home
         if old_termux is not None:os.environ["TERMUX_VERSION"]=old_termux
+        if old_prefix is not None:os.environ["PREFIX"]=old_prefix
         _bridge=None
