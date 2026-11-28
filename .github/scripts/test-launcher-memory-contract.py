@@ -24,7 +24,7 @@ assert "2*1024*1024" in art and "allowCoreThreadTimeOut(true)" in art
 assert "LruCache<>(32)" in packs and "void trimIcons()" in packs
 assert "finally{snapshot=null;}" in vm
 assert "buffer.length>60000" in vm
-assert "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND,true)" in activity
+assert "setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,true)" in activity
 assert "body.removeView(web);web.destroy()" in activity
 print("[PASS] Launcher RAM source regression contracts")
 
@@ -123,3 +123,9 @@ with tempfile.TemporaryDirectory() as tmp:
 }''')
     subprocess.run(['java',str(source)],check=True,timeout=20)
 print('[PASS] visible butterfly, package-event discovery, in-place badges and executable workspace compaction regression')
+
+assert "closeForMemory" not in activity
+assert "handleMemoryPressure()" in activity and "DEDSEC_VM_ROTATE" in activity
+assert "onConfigurationChanged(" in activity and "SCREEN_ORIENTATION_SENSOR_LANDSCAPE" in activity
+assert 'vm.screen_set_scale(1,1)' in vm and 'screen.style.transform="scale("+fit.scale+")"' in vm
+print("[PASS] Linux VM single display transform, rotation lifecycle and advisory memory trim handling")
