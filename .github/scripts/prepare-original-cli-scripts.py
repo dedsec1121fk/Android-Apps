@@ -3,7 +3,7 @@
 No changes to gameplay, algorithms, menus, or source translations. Only Android adapters.
 """
 from pathlib import Path
-import hashlib, urllib.parse, urllib.request, json, ast
+import hashlib, urllib.parse, urllib.request, json, ast, base64, gzip
 REV="fa48d937707d2b66331593748982d8525e76c9ef"
 ROOT=Path(__file__).resolve().parents[2]
 OUT=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/generated-embedded/python"
@@ -35,6 +35,17 @@ def patch_function(source,name,body):
 
 def adapt(key,source):
     if key=="buzz":
+        # The uploaded Greek edition accidentally translated 3 Base64 bytes
+        # into a Greek word. Recover the exact original stream: brute-force
+        # reconstruction matched the original gzip CRC/size and 15,000 IDs.
+        if "HkEHnxXtrrOK5YH3N7UZU48w+QvZMUέφτασεMTEII1iS42DyxSu3rgMUrFopf" in source:
+            source=source.replace("HkEHnxXtrrOK5YH3N7UZU48w+QvZMUέφτασεMTEII1iS42DyxSu3rgMUrFopf","HkEHnxXtrrOK5YH3N7UZU48w+QvZMUhitMTEII1iS42DyxSu3rgMUrFopf",1)
+            db=next(ast.literal_eval(n.value) for n in ast.parse(source).body if isinstance(n,ast.Assign) and any(isinstance(k,ast.Name) and k.id=="_EMBEDDED_DB_B64" for k in n.targets))
+            data=gzip.decompress(base64.b64decode(db,validate=True))
+            if hashlib.sha256(data).hexdigest()!="3c7e3fab5029d82ecbca30869701675704f2d67540ff846c2b27ae9839ea730e":raise ValueError("Greek Buzz recovery checksum")
+            rows=[json.loads(row) for row in data.splitlines()]
+            if len(rows)!=15000 or len({row["id"] for row in rows})!=15000:raise ValueError("Greek Buzz question recovery incomplete")
+            print("[ORIGINAL CLI] Greek Buzz database recovered; 15000 original rows; CRC verified",flush=True)
         source=patch_function(source,"timed_input","from dedsec_script_console import timed_input as android_timed_input\nreturn android_timed_input(prompt, timeout)")
     if key=="tamagotchi":
         source=patch_function(source,"notify","from dedsec_script_console import notify\nnotify(title, text)")
