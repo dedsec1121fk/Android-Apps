@@ -10,7 +10,9 @@ import java.io.InputStream;
 
 /** User-picked on-device icons from an Android SAF document. No network or uploads. */
 final class LauncherIconOverrides {
-    private static final android.util.LruCache<String,Bitmap> icons=new android.util.LruCache<>(24);
+    private static final android.util.LruCache<String,Bitmap> icons=new android.util.LruCache<String,Bitmap>(2*1024*1024){
+        @Override protected int sizeOf(String key,Bitmap icon){return icon.getAllocationByteCount();}
+    };
     private LauncherIconOverrides(){}
     static void clearCache(){icons.evictAll();}
 
@@ -34,7 +36,7 @@ final class LauncherIconOverrides {
             options.inPreferredConfig=Bitmap.Config.ARGB_8888;
             int larger=Math.max(bounds.outWidth,bounds.outHeight);
             options.inSampleSize=1;
-            while(larger/options.inSampleSize>256 && options.inSampleSize<128){
+            while(larger/options.inSampleSize>192 && options.inSampleSize<128){
                 options.inSampleSize*=2;
             }
             try(InputStream stream=context.getContentResolver().openInputStream(resource)){
