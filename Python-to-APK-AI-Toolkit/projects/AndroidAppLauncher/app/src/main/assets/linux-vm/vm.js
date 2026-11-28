@@ -1,16 +1,16 @@
 "use strict";
 const $=id=>document.getElementById(id);
-const params=new URLSearchParams(location.search),greek=params.get("lang")==="el",custom=params.get("custom")||"";
+const params=new URLSearchParams(location.search),greek=params.get("lang")==="el",custom=params.get("custom")||"",lowRam=params.get("low")==="1";
 const t=(en,el)=>greek?el:en;
 let vm=null,ready=false,running=false,busy=false,pausedByActivity=false,buffer="",flushScheduled=false,sessionKey="",generation=0,activeDistro="tinycore",screenWidth=640,screenHeight=480,activityHidden=false;
 if(/^[a-f0-9]{64}$/.test(custom))for(const option of $("distro").options)if(option.value.startsWith("custom"))option.disabled=false;
-if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="192 ή 256 MiB RAM γραφικών · Η συνολική χρήση εξαρτάται από τη συσκευή · Offline · Αποθήκευσε πριν το κλείσιμο. Χωρίς δίκτυο guest.";}
+if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="Αποθήκευσε πριν το κλείσιμο. Λειτουργία εκτός σύνδεσης.";}
 const ramProfiles=new Set([128,192,256]);
 if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Γραφικά (λιγότερη RAM)","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
-function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=graphical&&o.value==="128";if(graphical)$("ram").value="192";}
+function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||(lowRam&&o.value==="256");if(graphical)$("ram").value="192";else if(lowRam&&$("ram").value==="256")$("ram").value="128";}
 $("distro").addEventListener("change",selectProfile);selectProfile();
 function status(message){$("status").textContent=message;}
-function keyForSelection(){const p=$("distro").value;return (p==="tinycore"?"v3:":"v2:")+p+":"+$("ram").value+(p.startsWith("custom")?":"+custom:"");}
+function keyForSelection(){const p=$("distro").value;return (p==="tinycore"?"v4:":"v2:")+p+":"+$("ram").value+(p.startsWith("custom")?":"+custom:"");}
 function fitScreen(){if(!vm)return;const box=$("display"),screen=$("screen"),canvas=screen.querySelector("canvas"),text=screen.firstElementChild;const graphical=canvas&&getComputedStyle(canvas).display!=="none";const w=graphical?(canvas.width||screenWidth):Math.max(1,text.scrollWidth||screenWidth),h=graphical?(canvas.height||screenHeight):Math.max(1,text.scrollHeight||screenHeight);const scale=Math.min(box.clientWidth/w,box.clientHeight/h);if(!Number.isFinite(scale)||scale<=0)return;try{vm.screen_set_scale(scale,scale);}catch(_){}screen.style.left=Math.max(0,(box.clientWidth-w*scale)/2)+"px";screen.style.top=Math.max(0,(box.clientHeight-h*scale)/2)+"px";}
 window.addEventListener("resize",fitScreen);
 if(window.ResizeObserver)new ResizeObserver(fitScreen).observe($("display"));
@@ -30,7 +30,7 @@ async function start(saved){
  try{
   let snapshot=saved?await getState():null;
   if(saved&&!snapshot){status(t("No saved session for this profile","Δεν υπάρχει αποθήκευση για αυτό το προφίλ"));busy=false;controls();return;}
-  const ram=Number($("ram").value);if(!ramProfiles.has(ram)||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
+  const ram=Number($("ram").value);if(!ramProfiles.has(ram)||(lowRam&&ram>192)||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
   const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram===192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
   if(activeDistro==="buildroot"){options.bzimage={url:"buildroot.bin",async:false};options.filesystem={};options.cmdline="tsc=reliable random.trust_cpu=on";$("terminal").hidden=false;}
   else if(activeDistro==="tinycore"){options.cdrom={url:"tinycore.iso",async:false};options.boot_order=0x123;$("terminal").hidden=true;}
@@ -42,7 +42,7 @@ async function start(saved){
  }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}busy=false;controls();}
 }
 $("boot").onclick=()=>start(false);$("restore").onclick=()=>start(true);
-$("save").onclick=async()=>{if(!ready||busy)return;busy=true;controls();const was=running;try{await vm.stop();running=false;status(t("Saving session…","Αποθήκευση…"));const state=await vm.save_state();if(state.byteLength>600*1024*1024)throw new Error("Session exceeds 600 MiB limit");await putState(state);status(t("Session saved for this profile","Η συνεδρία αποθηκεύτηκε"));}catch(e){status(String(e));}finally{if(was&&!activityHidden){await vm.run();running=true;}else if(was){pausedByActivity=true;}busy=false;controls();}};
+$("save").onclick=async()=>{if(!ready||busy)return;busy=true;controls();const was=running;try{await vm.stop();running=false;status(t("Saving session…","Αποθήκευση…"));const state=await vm.save_state();if(state.byteLength>Math.min(600,Number($("ram").value)*2)*1024*1024)throw new Error(t("Session is too large","Η συνεδρία είναι πολύ μεγάλη"));await putState(state);status(t("Session saved for this profile","Η συνεδρία αποθηκεύτηκε"));}catch(e){status(String(e));}finally{if(was&&!activityHidden){await vm.run();running=true;}else if(was){pausedByActivity=true;}busy=false;controls();}};
 $("pause").onclick=async()=>{if(!ready||busy||activityHidden)return;if(running){await vm.stop();running=false;$("pause").textContent=t("Resume","Συνέχεια");status(t("Paused","Παύση"));}else{await vm.run();running=true;$("pause").textContent=t("Pause","Παύση");status(t("Linux running","Linux ενεργό"));}};
 $("input-form").onsubmit=e=>{e.preventDefault();if(!ready||!running)return;const value=$("command").value;if(activeDistro==="buildroot")vm.serial0_send(value+"\n");else vm.keyboard_send_text(value);$("command").value="";};
 // Forward mobile IME text directly in keyboard mode, including composition.
