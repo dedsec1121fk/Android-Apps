@@ -15,6 +15,16 @@ assert 'client.pair(HOST,port,code)' in text
 assert 'client.connect(HOST,port)' in text
 assert 'getByInetAddress(address)' in text
 assert 'PAIR_PORT_NOT_FOUND' in text
+assert 'submitPairOnly(String code,Callback callback)' in text
+assert 'if(locked()){callback.done("DEVICE_LOCKED");return;}' in text
+notification=(src.parent/"GhostPairingNotification.java").read_text(encoding="utf-8")
+manifest=(src.parents[4]/"AndroidManifest.xml").read_text(encoding="utf-8")
+assert 'android:exported="false"' in manifest.split('android:name=".GhostPairingNotification"')[1].split('/>')[0]
+assert 'RemoteInput.getResultsFromIntent(intent)' in notification
+assert 'expires<now' in notification and 'remove(TOKEN)' in notification
+assert 'submitPairOnly(value.toString()' in notification
+assert 'submitApply(' not in notification
+
 assert 'client.openStream("shell:"+cmd' in text
 assert 'cmd connectivity airplane-mode' not in text
 assert 'cmd wifi set-wifi-enabled' not in text
