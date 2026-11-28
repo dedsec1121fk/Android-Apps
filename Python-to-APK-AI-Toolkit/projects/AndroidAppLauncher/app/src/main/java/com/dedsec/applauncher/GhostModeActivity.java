@@ -35,7 +35,7 @@ public final class GhostModeActivity extends Activity {
     private GhostLocalPrivacy localPrivacy;
     private String lastAdvanced="";
     private boolean workingAdvanced;
-    private boolean enableAfterSetup;
+    private boolean enableAfterSetup,restoreAfterSetup;
     private boolean sensorBlockVerified;
     private boolean selected(String key){return options.getBoolean(key,true);}
     @Override protected void attachBaseContext(android.content.Context base) {
@@ -542,12 +542,12 @@ public final class GhostModeActivity extends Activity {
             "PAIRED_CONNECT_FAILED".equals(result)?t("Pairing succeeded; connection failed. Use Connect only with the current connection port.","Η σύζευξη πέτυχε· η σύνδεση απέτυχε. Επίλεξε Μόνο σύνδεση με την τρέχουσα θύρα."):
             t("Pairing/connection failed. Check both ports and Wireless debugging.","Αποτυχία σύζευξης/σύνδεσης. Έλεγξε τις θύρες και τον εντοπισμό σφαλμάτων.");
         refresh(lastAdvanced);
-        if("PAIRED".equals(result)&&enableAfterSetup){enableAfterSetup=false;applyLocal(true);}
+        if("PAIRED".equals(result)&&(enableAfterSetup||restoreAfterSetup)){boolean on=enableAfterSetup;enableAfterSetup=false;restoreAfterSetup=false;applyLocal(on);}
         else if(!"PAIRED".equals(result)){
             new android.app.AlertDialog.Builder(this).setTitle(t("Not protected","Χωρίς προστασία")).setMessage(lastAdvanced)
                 .setPositiveButton(t("Retry connection","Επανάληψη σύνδεσης"),(d,w)->configureLocalPrivacy())
-                .setNegativeButton(t("System privacy switches","Διακόπτες απορρήτου"),(d,w)->{enableAfterSetup=false;showSystemSensorControls(true);})
-                .setNeutralButton(android.R.string.cancel,(d,w)->enableAfterSetup=false).show();
+                .setNegativeButton(t("System privacy switches","Διακόπτες απορρήτου"),(d,w)->{enableAfterSetup=false;restoreAfterSetup=false;showSystemSensorControls(true);})
+                .setNeutralButton(android.R.string.cancel,(d,w)->{enableAfterSetup=false;restoreAfterSetup=false;}).show();
         }
     }
     private String localResult(String raw){
@@ -583,7 +583,7 @@ public final class GhostModeActivity extends Activity {
             }else refresh(lastAdvanced+"\n"+t("Wi-Fi, airplane mode and other app permissions: system controls.","Wi-Fi, λειτουργία πτήσης και δικαιώματα άλλων εφαρμογών: ρυθμίσεις συστήματος."));
             if(raw.contains("CONNECTION_FAILED")){
                 new android.app.AlertDialog.Builder(this).setTitle(t("System connection unavailable","Μη διαθέσιμη σύνδεση συστήματος")).setMessage(lastAdvanced)
-                    .setPositiveButton(t("Reconnect","Επανασύνδεση"),(d,w)->{enableAfterSetup=on;configureLocalPrivacy();})
+                    .setPositiveButton(t("Reconnect","Επανασύνδεση"),(d,w)->{enableAfterSetup=on;restoreAfterSetup=!on;configureLocalPrivacy();})
                     .setNegativeButton(t("Android privacy switches","Διακόπτες απορρήτου Android"),(d,w)->showSystemSensorControls(on)).show();
             }else if(on&&((selected("camera")&&!raw.contains("camera:PROTECTED")&&!raw.contains("camera:UNCHANGED"))||(selected("mic")&&!raw.contains("microphone:PROTECTED")&&!raw.contains("microphone:UNCHANGED"))))showSystemSensorControls(true);
         }));
@@ -597,7 +597,7 @@ public final class GhostModeActivity extends Activity {
             new android.app.AlertDialog.Builder(this).setTitle(t("Choose protection mode","Επίλεξε λειτουργία προστασίας"))
                 .setMessage(t("Advanced mode uses authorized Android wireless debugging for system sensor and location protection. Basic mode cannot guarantee these blocks.",
                     "Η προηγμένη λειτουργία χρησιμοποιεί εξουσιοδοτημένο εντοπισμό σφαλμάτων για προστασία αισθητήρων και τοποθεσίας. Η βασική λειτουργία δεν εγγυάται αποκλεισμό."))
-                .setPositiveButton(t("Set up advanced privacy","Ρύθμιση προηγμένης προστασίας"),(d,w)->{enableAfterSetup=true;configureLocalPrivacy();})
+                .setPositiveButton(t("Set up advanced privacy","Ρύθμιση προηγμένης προστασίας"),(d,w)->{enableAfterSetup=true;restoreAfterSetup=false;configureLocalPrivacy();})
                 .setNegativeButton(t("Use Android privacy switches","Διακόπτες απορρήτου Android"),(d,w)->showSystemSensorControls(true))
                 .setNeutralButton(android.R.string.cancel,null).show();return;
         }
