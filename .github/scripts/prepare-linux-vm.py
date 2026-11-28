@@ -30,6 +30,72 @@ def fetch(url,path):
         data=response.read(25*1024*1024+1)
     if not 1024<=len(data)<=25*1024*1024: raise ValueError("Unexpected asset size: "+url)
     path.write_bytes(data)
+# Tiny Core 11 x86 extensions, kept small and available offline. The root
+# packages are pinned to the archive checksums; dependency bytes are verified
+# against the same HTTPS archive. Preserve their original package format.
+EXTENSION_REPO="https://distro.ibiblio.org/tinycorelinux/11.x/x86/tcz/"
+EXTRA_APPS={
+    "fluff.tcz":"6fae41e36975f99761d77cfc4c05150e",
+    "flcalc.tcz":"cbda773202fc482f6d6d96532218aae6",
+    "flviewer.tcz":"16a7ef2e1e67f599e2924df5918dc7b1",
+    "nano.tcz":"1ac4842113e7661d8c475687a1acd687",
+}
+def extension_bytes(name,limit,optional=False):
+    import urllib.error
+    try:
+        with urllib.request.urlopen(urllib.request.Request(EXTENSION_REPO+name,headers={"User-Agent":"DedSec-Linux-VM/1.0"}),timeout=30) as response:
+            data=response.read(limit+1)
+        if len(data)>limit:raise ValueError("Extension exceeds limit: "+name)
+        return data
+    except urllib.error.HTTPError as error:
+        if optional and error.code==404:return None
+        raise
+
+def bundle_desktop_apps(work):
+    import re
+    base=work/"tinycore.iso"
+    cde=work/"cde"
+    subprocess.run(["xorriso","-osirrox","on","-indev",str(base),"-extract","/cde",str(cde)],check=True,timeout=60)
+    optional=cde/"optional"
+    onboot=cde/"onboot.lst"
+    if not optional.is_dir() or not onboot.is_file():raise RuntimeError("Tiny Core CD extension directory not found")
+    visiting=set()
+    added={}
+    total=0
+    def include(name):
+        nonlocal total
+        if not re.fullmatch(r"[A-Za-z0-9_.+-]+\.tcz",name):raise ValueError("Unexpected extension name: "+name)
+        if name in visiting:return
+        visiting.add(name)
+        if (optional/name).is_file():return
+        if len(visiting)>80:raise ValueError("Too many extension dependencies")
+        dep=extension_bytes(name+".dep",32768,True)
+        if dep is not None:
+            for dependency in dep.decode("ascii").splitlines():
+                dependency=dependency.strip()
+                if dependency:include(dependency)
+            (optional/(name+".dep")).write_bytes(dep)
+        checksum=extension_bytes(name+".md5.txt",1024).decode("ascii").split()[0].lower()
+        if name in EXTRA_APPS and checksum!=EXTRA_APPS[name]:raise ValueError("Pinned package checksum changed: "+name)
+        payload=extension_bytes(name,12*1024*1024)
+        if payload[:4]!=b"hsqs" or hashlib.md5(payload).hexdigest()!=checksum:raise ValueError("Invalid extension "+name)
+        total+=len(payload)
+        if total>12*1024*1024:raise ValueError("Desktop extension budget exceeded")
+        (optional/name).write_bytes(payload)
+        (optional/(name+".md5.txt")).write_text(checksum+"  "+name+"\n",encoding="ascii")
+        added[name]={"bytes":len(payload),"sha256":hashlib.sha256(payload).hexdigest(),"source":EXTENSION_REPO+name}
+        info=extension_bytes(name+".info",32768,True)
+        if info is not None:(optional/(name+".info")).write_bytes(info)
+    for app in EXTRA_APPS:include(app)
+    lines=onboot.read_text(encoding="ascii").splitlines()
+    lines.extend(app for app in EXTRA_APPS if app not in lines)
+    onboot.write_text("\n".join(lines)+"\n",encoding="ascii")
+    output=work/"tinycore-desktop.iso"
+    subprocess.run(["xorriso","-indev",str(base),"-outdev",str(output),"-boot_image","any","replay","-map",str(cde),"/cde","-commit","-end"],check=True,timeout=90)
+    if not output.is_file() or output.stat().st_size>40*1024*1024:raise ValueError("Unexpected desktop ISO size")
+    output.replace(base)
+    return added
+
 def main():
     DEST.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="dedsec-linux-vm-") as tmp:
@@ -52,6 +118,7 @@ def main():
         (work/"smoke.mjs").write_text(SMOKE,encoding="utf-8")
         subprocess.run(["node","smoke.mjs"],cwd=work,check=True,timeout=110)
         assert (work/"tinycore.iso").stat().st_size==19922944, "Unexpected Tiny Core ISO size"
+        extensions=bundle_desktop_apps(work)
         (work/"graphical.mjs").write_text(GRAPHICAL,encoding="utf-8")
         subprocess.run(["node","graphical.mjs"],cwd=work,check=True,timeout=200)
         manifest={}
@@ -59,6 +126,8 @@ def main():
             shutil.copyfile(work/name,DEST/name)
             blob=(DEST/name).read_bytes()
             manifest[name]={"source":url,"bytes":len(blob),"sha256":hashlib.sha256(blob).hexdigest()}
+        manifest["tinycore.iso"]["extensions"]=extensions
+        manifest["tinycore.iso"]["preinstalled_apps"]=list(EXTRA_APPS)
         (DEST/"guest-manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
     print("[PASS] v86 assets bundled; actual guest boot tested; all firmware and guest assets bundled; no runtime downloads or Termux")
 if __name__=="__main__": main()
