@@ -31,3 +31,6 @@ Original bilingual reminder creation now calls a private Android AlarmManager/no
 
 ## Launcher responsiveness source improvements
 Coalesce concurrent app discovery and ignore unchanged package/label/activity inventories, index packages rather than repeatedly scanning the entire installed list for favorites and dock, avoid dock rebuilding on drag page changes, skip notification-driven redraws when dots are disabled, lower mascot animation frequency on low-memory devices, pause mascot and telemetry when window loses focus, and refresh telemetry every ten seconds. These are source-level changes, not measured physical-device FPS claims.
+
+## File Converter source port
+Both exact original language editions are included with their original conversion router, menus and Pillow/CSV/JSON functions. Android imports are routed into the original format folders. Images and image-to-PDF, CSV/JSON and TXT extraction are the portable scope; archive, audio/video, external document libraries and text-to-PDF remain explicitly unsupported. Long menus scroll in the text console. No package installation at runtime. Device and complete feature validation still pending.

@@ -18,7 +18,7 @@ import java.util.concurrent.*;
 /** Original scripts run in a separate app-owned process, never in the launcher UI interpreter. */
 public final class OriginalScriptActivity extends Activity {
     private static final Set<String> KEYS=new HashSet<>(Arrays.asList(
-        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes"));
+        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter"));
     private static final int IMPORT=814,EXPORT=815;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final LinkedBlockingQueue<String> inputs=new LinkedBlockingQueue<>(1);
@@ -69,7 +69,7 @@ public final class OriginalScriptActivity extends Activity {
         row.addView(input,new LinearLayout.LayoutParams(0,-2,1));send=button(row,t("Send","Αποστολή"),this::sendInput);
         input.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEND){sendInput();return true;}return false;});
         root.addView(row);
-        if("smartnotes".equals(key)){
+        if("smartnotes".equals(key)||"fileconverter".equals(key)){
             LinearLayout arrows=new LinearLayout(this);
             button(arrows,"←",()->sendCommand("/left"));
             button(arrows,"↑",()->sendCommand("/up"));
@@ -246,7 +246,15 @@ public final class OriginalScriptActivity extends Activity {
                 }
                 name=name==null?"imported_file":name.replaceAll("[/\\\\\\p{Cntrl}]","_");
                 if(name.equals(".")||name.equals("..")||name.isEmpty())name="imported_file";
-                File folder=new File(current,"filetype".equals(key)?"Downloads/File Type Checker":"Downloads");folder.mkdirs();
+                String relative="filetype".equals(key)?"Downloads/File Type Checker":"Downloads";
+                if("fileconverter".equals(key)){
+                    int dot=name.lastIndexOf('.');
+                    String ext=dot<0?"":name.substring(dot+1).toUpperCase(java.util.Locale.ROOT);
+                    if("JPEG".equals(ext))ext="JPG";if("TIF".equals(ext))ext="TIFF";
+                    if(!java.util.Arrays.asList("JPG","PNG","WEBP","BMP","TIFF","GIF","ICO","TGA","TXT","CSV","JSON").contains(ext))throw new IOException("Unsupported input format");
+                    relative="Downloads/File Converter/"+ext;
+                }
+                File folder=new File(current,relative);folder.mkdirs();
                 File dest=new File(folder,name);int suffix=1;while(dest.exists())dest=new File(folder,suffix+++"_"+name);
                 try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(dest)){copy(in,out);}
                 write("\n"+t("Imported: ","Εισαγωγή: ")+dest.getAbsolutePath()+"\n");

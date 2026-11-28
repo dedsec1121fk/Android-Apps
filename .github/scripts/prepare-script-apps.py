@@ -19,6 +19,7 @@ APPS={
 "tree":("Developer Base/Tree Explorer.py","73f553d99639066758196301f451049c81f7e519","Βάση Προγραμματιστή/Tree Explorer.py","19e2aa39cf593c2f08be0dd934250a13d843756f"),
 "password":("Other Tools/Password Master.py","90e747cc744f8e1f80f087ea975a50e7f4f8d7db","Άλλα Εργαλεία/Password Master.py","f26cdc04cb043038aa47816699cbb0c3b8eea1bb"),
 "smartnotes":("Developer Base/Smart Notes.py","4ca0fb61ad66cf4458ce52276896ae3548bc7b6a","Βάση Προγραμματιστή/Smart Notes.py","754755c0cc07dd8480c8180995805b955a960eab"),
+"fileconverter":("Developer Base/File Converter.py","1ec8d79b8d796bdfe8976763eed70603508c9803","Βάση Προγραμματιστή/File Converter.py","898f20b14b3f63541a2c501942a79f9d73b53a23"),
 }
 def replace_function(source,name,body):
     tree=ast.parse(source)
@@ -28,6 +29,9 @@ def replace_function(source,name,body):
     replacement="\n".join(indent+l if l else "" for l in body.splitlines())+"\n"
     return "".join(lines[:node.lineno-1])+replacement+"".join(lines[node.end_lineno:])
 def patch(key,source):
+    if key=="fileconverter":
+        from adapt_file_converter import adapt
+        return adapt(source)
     # retain original game rules, content, menus and storage formats
     source=re.sub(r"os\.system\((?:\"clear\"|'clear')(?: if os\.name != (?:\"nt\"|'nt') else (?:\"cls\"|'cls'))?\)",'__import__("dedsec_script_host").clear()',source)
     if key=="smartnotes":

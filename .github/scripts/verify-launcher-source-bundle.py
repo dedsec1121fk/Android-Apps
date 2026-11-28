@@ -34,17 +34,17 @@ with zipfile.ZipFile(apk) as z:
     assert "assets/index.html" in names, "Missing original Dead Man's Switch UI"
     cli=inventory.get("original_cli_modules",[])
     if cli:
-        assert len(cli)==20 and len(set(cli))==20, "Expected all 20 original script editions"
+        assert len(cli)==22 and len(set(cli))==22, "Expected all 22 original script editions"
         archives=[n for n in names if n.endswith(("chaquopy/app.imy","chaquopy/app.zip"))]
         assert archives, "Missing Chaquopy application source archive"
         with zipfile.ZipFile(io.BytesIO(z.read(archives[0]))) as inner:
             members=inner.namelist()
-            for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes"):
+            for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter"):
                 for lang in ("en","el"):
                     assert any("dedsec_original_scripts/" in n and Path(n).stem==key+"_"+lang and n.endswith((".py",".pyc")) for n in members), "Missing runtime package: "+key+" "+lang
             for module in cli+["dedsec_script_console","dedsec_curses_compat"]:
                 assert any(Path(n).stem==module and n.endswith((".py",".pyc")) for n in members), "Missing packaged original "+module
-        print("[SOURCE BUNDLE] All 20 original bilingual editions and Android runner packaged")
+        print("[SOURCE BUNDLE] All 22 original bilingual editions and Android runner packaged")
     print(f"[SOURCE BUNDLE] {len(expected)} original module sources, {inventory['java_files']} Java, "
           f"{inventory['python_files']} Python sources; {len(dex)} compiled dex; "
           f"{len(python)} Python runtime files; 0 nested APK files.")

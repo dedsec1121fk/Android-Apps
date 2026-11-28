@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 APP=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app"
 P=APP/"generated-embedded/python"
 records=json.loads((P/"dedsec_original_inventory.json").read_text(encoding="utf-8"))
-assert len(records)==20 and len({r["module"] for r in records})==20
+assert len(records)==22 and len({r["module"] for r in records})==22
 for r in records:
     p=P/(r["module"]+".py")
     assert p.is_file(),p
@@ -25,7 +25,7 @@ for r in records:
 # Validate the actual package used by dedsec_script_console, not only the flat files.
 package=P/"dedsec_original_scripts"
 for edition in ("en","el"):
-    for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes"):
+    for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter"):
         path=package/(key+"_"+edition+".py")
         assert path.is_file(),path
         source=path.read_text(encoding="utf-8")
@@ -34,7 +34,7 @@ for edition in ("en","el"):
             db=next(ast.literal_eval(n.value) for n in ast.parse(source).body if isinstance(n,ast.Assign) and any(isinstance(k,ast.Name) and k.id=="_EMBEDDED_DB_B64" for k in n.targets))
             rows=[json.loads(x) for x in gzip.decompress(base64.b64decode(db,validate=True)).splitlines()]
             assert len(rows)==15000 and len({x["id"] for x in rows})==15000
-print("[PASS] 20 flat and 20 actual packaged original editions compile; Buzz record counts verified")
+print("[PASS] 22 flat and 22 actual packaged original editions compile; Buzz record counts verified")
 # Exercise the actual packaged Python bridge with safe local game startup/cancel.
 runner=r'''
 import pathlib,sys,tempfile
@@ -111,3 +111,7 @@ assert console.schedule_note_reminder("Δοκιμή",dt,"Καλημέρα")
 '''
 subprocess.run([sys.executable,"-c",reminder_runner,str(P),str(APP/"src/main/python")],check=True,timeout=10)
 print("[PASS] Smart Notes reminder bridge Unicode and epoch",flush=True)
+
+for lang in ("en","el"):
+    subprocess.run([sys.executable,"-c",runner,str(P),str(APP/"src/main/python"),"fileconverter",lang],check=True,timeout=30)
+    print("[PASS] File Converter original menu startup",lang,flush=True)

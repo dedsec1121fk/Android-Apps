@@ -26,7 +26,7 @@ final class DedSecIconView extends View {
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
             "DedSec Project Website","Offline Survival Project","Ghost-Mode",
-            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes"};
+            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes","File Converter"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
@@ -208,6 +208,11 @@ final class DedSecIconView extends View {
                 canvas.drawRoundRect(new RectF(24,15,76,85),6,6,p);
                 for(int y:new int[]{29,47,65}){canvas.drawLine(17,y,32,y,p);canvas.drawLine(40,y,65,y,p);}
                 break;
+            case 27: // file conversion arrows
+                canvas.drawRoundRect(new RectF(14,18,48,60),4,4,p);
+                canvas.drawRoundRect(new RectF(52,40,86,82),4,4,p);
+                canvas.drawLine(54,24,79,24,p);canvas.drawLine(72,17,79,24,p);canvas.drawLine(72,31,79,24,p);
+                canvas.drawLine(46,76,21,76,p);canvas.drawLine(28,69,21,76,p);canvas.drawLine(28,83,21,76,p);break;
             default: canvas.drawCircle(50,50,25,p);
         }
         canvas.restoreToCount(save);

@@ -6,6 +6,12 @@ import dedsec_script_console as console
 
 A_REVERSE = 1
 A_BOLD = 2
+KEY_ENTER=10
+COLOR_BLACK,COLOR_CYAN,COLOR_RED,COLOR_WHITE=0,6,1,7
+def color_pair(n): return 0
+def start_color(): pass
+def init_pair(*args): pass
+def endwin(): pass
 KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_BACKSPACE, KEY_DC = range(0x110000, 0x110006)
 _COMMANDS = {'/up': KEY_UP, '/down': KEY_DOWN, '/left': KEY_LEFT,
              '/right': KEY_RIGHT, '/backspace': KEY_BACKSPACE, '/delete': KEY_DC,
@@ -21,6 +27,8 @@ class Screen:
 
     def getmaxyx(self): return self.rows, self.cols
     def keypad(self, enabled): pass
+    def nodelay(self, enabled): pass
+    def timeout(self, value): pass
     def move(self, y, x): pass
     def attron(self, attr): self.attr |= attr
     def attroff(self, attr): self.attr &= ~attr
