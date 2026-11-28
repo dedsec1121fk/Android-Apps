@@ -347,6 +347,11 @@ public final class GhostModeActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
+        if(request==PAIR_NOTIFICATION_PERMISSION){
+            if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startPairNotification();
+            else configureLocalPrivacy();
+            return;
+        }
         if(request==CAMERA_PERMISSION){
             boolean requested=pendingCameraEnable;pendingCameraEnable=false;
             if(requested&&ghostRequested&&results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED
