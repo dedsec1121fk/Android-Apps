@@ -1,0 +1,89 @@
+"""Android text-console compatibility layer for pinned, allowlisted scripts."""
+import builtins
+import getpass
+import io
+import os
+import runpy
+import sys
+import time
+
+KEYS={"ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filechecker","password"}
+_bridge=None
+
+class Output(io.TextIOBase):
+    encoding="utf-8"
+    def writable(self):return True
+    def isatty(self):return False
+    def write(self,s):
+        s=str(s)
+        _bridge.write(s)
+        return len(s)
+    def flush(self):pass
+
+def read(prompt="",timeout=0,secret=False):
+    if prompt:print(prompt,end="",flush=True)
+    result=_bridge.readLine(int(timeout*1000),bool(secret))
+    if result is None:return None
+    return str(result)
+
+def input_line(prompt=""):
+    result=read(prompt)
+    if result is None:raise KeyboardInterrupt()
+    return result
+
+def password_line(prompt="Password: ",stream=None):
+    result=read(prompt,secret=True)
+    if result is None:raise KeyboardInterrupt()
+    return result
+
+def timed_input(prompt,timeout):
+    start=time.perf_counter()
+    result=read(prompt,timeout=max(0,timeout))
+    return result or "",time.perf_counter()-start,result is None
+
+def notify(title,text):
+    _bridge.notifyMessage(str(title),str(text))
+
+def clipboard_get():
+    return str(_bridge.getClipboard() or "")
+
+def clipboard_set(text):
+    _bridge.setClipboard(str(text))
+
+def run(key,language,workspace,bridge):
+    global _bridge
+    if key not in KEYS or language not in ("en","el"):
+        raise ValueError("Invalid original module")
+    _bridge=bridge
+    old_stdout,old_stderr,old_input,old_getpass,old_system,old_argv=sys.stdout,sys.stderr,builtins.input,getpass.getpass,os.system,sys.argv
+    old_cwd=os.getcwd()
+    old_home=os.environ.get("HOME")
+    old_termux=os.environ.pop("TERMUX_VERSION",None)
+    def clear_only(command):
+        if command.strip() in ("clear","cls"):
+            bridge.clearOutput()
+            return 0
+        return 1
+    try:
+        os.makedirs(workspace,exist_ok=True)
+        os.makedirs(os.path.join(workspace,"Downloads"),exist_ok=True)
+        os.environ["HOME"]=workspace
+        os.chdir(workspace)
+        sys.stdout=sys.stderr=Output()
+        builtins.input=input_line
+        getpass.getpass=password_line
+        os.system=clear_only
+        module="dedsec_original_"+key+"_"+language
+        sys.argv=[module+".py"]
+        runpy.run_module(module,run_name="__main__")
+    except (KeyboardInterrupt, SystemExit):
+        pass
+    except Exception as exc:
+        print("\n"+type(exc).__name__+": "+str(exc))
+    finally:
+        sys.stdout,sys.stderr,builtins.input,getpass.getpass,os.system,sys.argv=old_stdout,old_stderr,old_input,old_getpass,old_system,old_argv
+        os.chdir(old_cwd)
+        if old_home is None:os.environ.pop("HOME",None)
+        else:os.environ["HOME"]=old_home
+        if old_termux is not None:os.environ["TERMUX_VERSION"]=old_termux
+        _bridge=None
