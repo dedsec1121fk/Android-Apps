@@ -346,6 +346,8 @@ public final class HomeActivity extends Activity {
         notificationDots=config.getBoolean("show_notification_dots",false);
         themeMode=clamp(config.getInt("theme_mode",0),0,LauncherPersonalization.themeCount()-1);
         lightTheme=LauncherPersonalization.isLight(this,config);
+        if(!config.getBoolean("theme_wallpaper_default_v1",false))config.edit().putBoolean("theme_wallpaper_default_v1",true).putBoolean("wallpaper_follow_theme",true).putBoolean("hardware_show_logo",true).remove("wallpaper_applied_choice").apply();
+        if(config.getBoolean("wallpaper_follow_theme",true))wallpaper=lightTheme?1:0;
         accentColor=LauncherPersonalization.accent(this,config);
         backgroundColor=LauncherPersonalization.background(this,config);
         foregroundColor=LauncherPersonalization.foreground(this,config);
@@ -414,8 +416,8 @@ public final class HomeActivity extends Activity {
     }
     private void updateWallpaperDim(){
         if(wallpaperScrim!=null)
-            wallpaperScrim.setBackgroundColor(hardware()&&!config.getBoolean("hardware_show_logo",false)?Color.TRANSPARENT:Color.argb(
-                (255*wallpaperDim)/100,0,0,0));
+            wallpaperScrim.setBackgroundColor(hardware()&&!config.getBoolean("hardware_show_logo",true)?Color.TRANSPARENT:Color.argb(
+                (255*wallpaperDim)/100,lightTheme?255:0,lightTheme?255:0,lightTheme?255:0));
     }
     private int labelColor(){
         switch(labelTint){
@@ -472,9 +474,9 @@ public final class HomeActivity extends Activity {
         FrameLayout background=new FrameLayout(this);
         background.setBackgroundColor(backgroundColor);
         wallpaperPreview=new ImageView(this);
-        if(!hardware()||config.getBoolean("hardware_show_logo",false))wallpaperPreview.setImageBitmap(sampledLogo(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
+        if(!hardware()||config.getBoolean("hardware_show_logo",true))wallpaperPreview.setImageBitmap(sampledLogo(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
         wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        if(hardware()&&!config.getBoolean("hardware_show_logo",false))wallpaperPreview.setVisibility(View.INVISIBLE);
+        if(hardware()&&!config.getBoolean("hardware_show_logo",true))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
         View scrim=new View(this);
         wallpaperScrim=scrim;
@@ -1257,6 +1259,7 @@ public final class HomeActivity extends Activity {
                         savePins();config.edit().putBoolean("embedded_favorites_v334",true).apply();
                     }
                     if(!config.getBoolean("preservation_favorite_seeded",false)){pinned.add("embedded:com.dedsec.archive");savePins();config.edit().putBoolean("preservation_favorite_seeded",true).apply();}
+                    if(!config.getBoolean("monitor_favorite_seeded",false)){pinned.add("embedded:com.dedsec.monitor");savePins();config.edit().putBoolean("monitor_favorite_seeded",true).apply();}
                     firstLoad=false;
                     showHomeApps();
                     if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
@@ -1408,6 +1411,7 @@ public final class HomeActivity extends Activity {
                 startActivity(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
                 return;
             }
+            if("com.dedsec.monitor".equals(packageName)){startActivity(new Intent(this,AppMonitorActivity.class));return;}
             if("com.dedsec.archive".equals(packageName)){startActivity(new Intent(this,PreservationArchiveActivity.class));return;}
             if("com.dedsec.ghostmode".equals(packageName)){
                 startActivity(new Intent(this,GhostModeActivity.class));
@@ -2280,7 +2284,23 @@ public final class HomeActivity extends Activity {
         });
         drawerCatalogChanged=()->{viewCache.clear();sectionCache.clear();refreshFiltered.run();};
         refreshFiltered.run();
-        dialog.setContentView(root);
+        FrameLayout drawerBackground=new FrameLayout(this);
+        drawerBackground.setBackgroundColor(wallpaper==1?Color.WHITE:LauncherHardwareSkin.BLACK);
+        if(config.getBoolean("hardware_show_logo",true)){
+            ImageView drawerLogo=new ImageView(this);
+            drawerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            Drawable homeLogo=wallpaperPreview==null?null:wallpaperPreview.getDrawable();
+            if(homeLogo instanceof android.graphics.drawable.BitmapDrawable)
+                drawerLogo.setImageBitmap(((android.graphics.drawable.BitmapDrawable)homeLogo).getBitmap());
+            else drawerLogo.setImageBitmap(sampledLogo(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
+            drawerBackground.addView(drawerLogo,new FrameLayout.LayoutParams(-1,-1));
+            View dim=new View(this);
+            int shade=lightTheme?255:0;dim.setBackgroundColor(Color.argb(wallpaperDim*255/100,shade,shade,shade));
+            drawerBackground.addView(dim,new FrameLayout.LayoutParams(-1,-1));
+        }
+        root.setBackgroundColor(Color.TRANSPARENT);
+        drawerBackground.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        dialog.setContentView(drawerBackground);
         dialog.getWindow().setLayout(-1,-1);
         dialog.show();
         dialog.getWindow().setLayout(-1,-1);
@@ -2646,7 +2666,7 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.hardware_skin,config.getBoolean("hardware_skin",true),enabled->{
             config.edit().putBoolean("hardware_skin",enabled).apply();recreate();
         });
-        toggle(body,R.string.hardware_logo,config.getBoolean("hardware_show_logo",false),enabled->{
+        toggle(body,R.string.hardware_logo,config.getBoolean("hardware_show_logo",true),enabled->{
             config.edit().putBoolean("hardware_show_logo",enabled).apply();buildHome();showHomeApps();
         });
         toggle(body,R.string.dashboard_butterfly,config.getBoolean("dashboard_butterfly",true),v->{
@@ -3036,6 +3056,12 @@ public final class HomeActivity extends Activity {
             config.edit().putBoolean("drawer_sections",v).apply();
         });
         transferSettings(body,drawerSection);
+        Button automatic=button(greek()?"Ταπετσαρία ανά θέμα":"Follow theme wallpaper");
+        automatic.setOnClickListener(v->{
+            config.edit().putBoolean("wallpaper_follow_theme",true).putBoolean("hardware_show_logo",true).apply();
+            wallpaper=lightTheme?1:0;updateThemeWallpaper();syncSystemWallpaper(true);
+        });
+        body.addView(automatic,new LinearLayout.LayoutParams(-1,dp(48)));
         Button dark=button(getString(R.string.wallpaper_dark));
         dark.setOnClickListener(v->applyWallpaper(0));
         body.addView(dark,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -3270,46 +3296,62 @@ public final class HomeActivity extends Activity {
 
     private void applyWallpaper(int choice){
         wallpaper=choice;
-        config.edit().putInt("wallpaper",choice).apply();
-        wallpaperPreview.setImageBitmap(sampledLogo(choice==1?
+        config.edit().putInt("wallpaper",choice).putBoolean("wallpaper_follow_theme",false)
+            .putBoolean("hardware_show_logo",true).apply();
+        updateThemeWallpaper();
+        syncSystemWallpaper(true);
+    }
+    private void updateThemeWallpaper(){
+        if(wallpaperPreview==null)return;
+        wallpaperPreview.setImageBitmap(sampledLogo(wallpaper==1?
             R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
-        if(hardware()){
-            config.edit().putBoolean("hardware_show_logo",true).apply();
-            wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
-        }
-        FrameLayout background=(FrameLayout)wallpaperPreview.getParent();
-        background.setBackgroundColor(choice==1?Color.WHITE:BG);
-        final int id=choice==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark;
-        Toast.makeText(this,R.string.wallpaper_applying,Toast.LENGTH_SHORT).show();
-        new Thread(()->{
+        wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
+        View parent=(View)wallpaperPreview.getParent();
+        if(parent!=null)parent.setBackgroundColor(wallpaper==1?Color.WHITE:LauncherHardwareSkin.BLACK);
+        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
+    }
+    private static final java.util.concurrent.ExecutorService WALLPAPER_WORKER=
+        java.util.concurrent.Executors.newSingleThreadExecutor(task->{Thread t=new Thread(task,"dedsec-wallpaper");t.setDaemon(true);return t;});
+    private static volatile int requestedWallpaper=-1;
+    private void syncSystemWallpaper(boolean explicit){
+        if(!explicit&&!defaultHomeActive())return;
+        if(!config.getBoolean("hardware_show_logo",true)&&!explicit)return;
+        int choice=wallpaper;
+        if(!explicit&&(config.getInt("wallpaper_applied_choice",-1)==choice||requestedWallpaper==choice))return;
+        requestedWallpaper=choice;
+        android.content.Context app=getApplicationContext();
+        WALLPAPER_WORKER.execute(()->{
+            Bitmap bitmap=null,logo=null;
             try{
+                if(requestedWallpaper!=choice)return;
+                WallpaperManager manager=WallpaperManager.getInstance(app);
+                if(!manager.isWallpaperSupported()||!manager.isSetWallpaperAllowed())
+                    throw new IllegalStateException("Android does not allow changing wallpaper");
                 DisplayMetrics display=getResources().getDisplayMetrics();
-                WallpaperManager manager=WallpaperManager.getInstance(this);
-                int width=clamp(Math.max(display.widthPixels,manager.getDesiredMinimumWidth()),720,2200);
-                int height=clamp(Math.max(display.heightPixels,manager.getDesiredMinimumHeight()),1280,3200);
-                Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565);
-                Bitmap logo=sampledLogo(id,1536);
-                if(logo==null){bitmap.recycle();throw new IllegalStateException("Wallpaper logo unavailable");}
+                int width=clamp(display.widthPixels,720,1440);
+                int height=clamp(display.heightPixels,1280,2560);
+                if(width>height){int swap=width;width=height;height=swap;}
+                bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565);
+                logo=sampledLogo(choice==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1440);
+                if(logo==null)throw new IllegalStateException("Wallpaper logo unavailable");
                 Canvas canvas=new Canvas(bitmap);
-                canvas.drawColor(choice==1?Color.WHITE:BG);
-                float scale=Math.min(width*0.91f/logo.getWidth(),
-                    height*0.69f/logo.getHeight());
+                canvas.drawColor(choice==1?Color.WHITE:LauncherHardwareSkin.BLACK);
+                float scale=Math.min(width*0.91f/logo.getWidth(),height*0.69f/logo.getHeight());
                 float w=logo.getWidth()*scale,h=logo.getHeight()*scale;
-                RectF dst=new RectF((width-w)/2f,(height-h)/2f,
-                    (width+w)/2f,(height+h)/2f);
-                Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                canvas.drawBitmap(logo,null,dst,brush);
-                if(Build.VERSION.SDK_INT>=24)
-                    manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM);
-                else manager.setBitmap(bitmap);
-                logo.recycle();bitmap.recycle();
-                runOnUiThread(()->Toast.makeText(this,R.string.wallpaper_saved,
-                    Toast.LENGTH_LONG).show());
-            }catch(Exception e){
-                runOnUiThread(()->Toast.makeText(this,getString(R.string.error,
-                    e.getMessage()),Toast.LENGTH_LONG).show());
+                canvas.drawBitmap(logo,null,new RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),
+                    new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
+                if(requestedWallpaper!=choice)return;
+                manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM|WallpaperManager.FLAG_LOCK);
+                config.edit().putInt("wallpaper_applied_choice",choice).apply();
+                if(explicit)runOnUiThread(()->Toast.makeText(this,R.string.wallpaper_saved,Toast.LENGTH_SHORT).show());
+            }catch(Exception error){
+                android.util.Log.w("DedSecWallpaper","Unable to apply system/lock wallpaper",error);
+                if(explicit)runOnUiThread(()->Toast.makeText(this,getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show());
+            }finally{
+                if(logo!=null)logo.recycle();if(bitmap!=null)bitmap.recycle();
+                if(requestedWallpaper==choice)requestedWallpaper=-1;
             }
-        },"wallpaper-update").start();
+        });
     }
 
     private void requestDefaultHome(){
@@ -3616,6 +3658,7 @@ public final class HomeActivity extends Activity {
         if(defaultHomeStatus!=null)defaultHomeStatus.setText(getString(
             defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
         refreshVisibleBadges();
+        syncSystemWallpaper(false);
     }
     private void refreshFkWakeButton(){
         if(fkWakeButton==null)return;
