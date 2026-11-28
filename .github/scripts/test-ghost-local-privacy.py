@@ -9,6 +9,12 @@ src=root/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/java
 text=src.read_text(encoding="utf-8")
 parser=text[text.index("    static Boolean parseSensor("):text.index("    private Boolean state(")]
 assert 'HOST="127.0.0.1"' in text
+assert 'AdbMdns.SERVICE_TYPE_TLS_PAIRING' in text
+assert 'AdbMdns.SERVICE_TYPE_TLS_CONNECT' in text
+assert 'client.pair(HOST,port,code)' in text
+assert 'client.connect(HOST,port)' in text
+assert 'getByInetAddress(address)' in text
+assert 'PAIR_PORT_NOT_FOUND' in text
 assert 'client.openStream("shell:"+cmd' in text
 assert 'cmd connectivity airplane-mode' not in text
 assert 'cmd wifi set-wifi-enabled' not in text
