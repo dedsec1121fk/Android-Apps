@@ -192,6 +192,28 @@ def find_local_devices(cidr: str, *, timeout: float = .20,
     return [item for item in found if item is not None]
 
 
+def locale_file(app: str | None = None) -> Path:
+    if os.name == "nt":
+        base=Path(os.environ.get("APPDATA",str(Path.home())))
+    else:
+        base=Path(os.environ.get("XDG_CONFIG_HOME",str(Path.home()/".config")))
+    name=app if app in APP_NAMES else "suite"
+    return base/"dedsec-desktop"/(name+"-language.txt")
+
+def load_language(app: str | None = None) -> str:
+    try:
+        value=locale_file(app).read_text(encoding="ascii").strip()
+        if value in ("en","el"):return value
+    except (OSError,UnicodeError):
+        pass
+    return "el" if (locale.getlocale()[0] or "").startswith("el") else "en"
+
+def save_language(app: str | None, value: str) -> None:
+    if value not in ("en","el"):raise ValueError("Invalid language")
+    path=locale_file(app)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(value+"\n",encoding="ascii")
+
 def local_network_report() -> str:
     """Read local interface/route state; never scan or change network settings."""
     lines=["Local network diagnostics"]
@@ -368,7 +390,7 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             self.geometry("1020x710")
             self.minsize(720, 520)
             self.configure(bg="#100b19")
-            self.language = "el" if (locale.getlocale()[0] or "").startswith("el") else "en"
+            self.language = load_language(initial)
             self.current = initial or "network"
             self.process = None
             self.shared_website = None
@@ -439,6 +461,10 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
 
         def change_language(self):
             self.language = "en" if self.language == "el" else "el"
+            try:
+                save_language(initial,self.language)
+            except OSError as error:
+                self.log(str(error))
             self.menu()
             self.select(self.current)
 
@@ -561,10 +587,13 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             tk.Entry(self.content, textvariable=self.network_target,
                      bg="#e8ddf7").pack(fill="x", pady=9)
             def lookup():
-                try:
-                    self.log(network_lookup(self.network_target.get()))
-                except ValueError as error:
-                    self.log(str(error))
+                target=self.network_target.get()
+                def resolve():
+                    try:
+                        self.log(network_lookup(target))
+                    except ValueError as error:
+                        self.log(str(error))
+                threading.Thread(target=resolve,daemon=True).start()
             self.button("Resolve hostname / IP", "Επίλυση ονόματος / IP", lookup)
             self.button("Local interfaces and routes", "Τοπικές διεπαφές και διαδρομές", lambda:self.log(local_network_report()))
             self.button("Show PC details", "Στοιχεία υπολογιστή", lambda:self.log(pc_report()))
