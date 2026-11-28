@@ -63,6 +63,12 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Check launcher device-test syntax and selector regressions before compilation
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        run: |
+          python3 -m py_compile .github/scripts/test-launcher-home-memory.py
+          python3 .github/scripts/test-launcher-home-memory.py --self-test
+
       - name: Setup Android 36 SDK
         shell: bash
         run: |
@@ -325,6 +331,8 @@ jobs:
 
       - name: Verify actual launcher HOME memory on a 3 GB Android 13 emulator
         if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        id: home_memory
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 33
@@ -336,12 +344,66 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
 
+      - name: Classify HOME validation result and preserve first-attempt evidence
+        if: steps.home_memory.outcome == 'failure'
+        id: classify_home_failure
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$RUNNER_TEMP/launcher-system-ui-failure.json" ]]; then
+            echo "::error::HOME validation failed without a confirmed platform System UI ANR. No retry or release."
+            exit 1
+          fi
+          mv "$RUNNER_TEMP/launcher-system-ui-failure.json" "$RUNNER_TEMP/launcher-system-ui-first-attempt.json"
+          if [[ -f "$RUNNER_TEMP/launcher-home-memory.json" ]]; then
+            mv "$RUNNER_TEMP/launcher-home-memory.json" "$RUNNER_TEMP/launcher-home-memory-first-attempt.json"
+          fi
+          rm -rf "$HOME/.android/avd/test.avd" "$HOME/.android/avd/test.ini"
+          (cd "$RUNNER_TEMP/native-apks" && sha256sum -c SHA256SUMS.txt)
+          echo "retry=true" >> "$GITHUB_OUTPUT"
+          echo "::warning::Confirmed Android System UI ANR. Repeat the complete test on a fresh AVD using the same verified APK."
+
+      - name: Repeat full HOME validation on a clean emulator after confirmed platform ANR
+        if: steps.classify_home_failure.outputs.retry == 'true'
+        id: home_memory_retry
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 4G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
+
+      - name: Enforce successful full HOME validation before signing
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.home_memory.outcome }}" != "success" && "${{ steps.home_memory_retry.outcome }}" != "success" ]]; then
+            echo "::error::No complete successful HOME emulator test."
+            exit 1
+          fi
+          python3 - "$RUNNER_TEMP/launcher-home-memory.json" <<'PY'
+          import json,sys
+          data=json.load(open(sys.argv[1]))
+          samples=data["samples"]
+          expected={"idle-"+str(i) for i in range(1,4)}|{"drawer-"+str(i) for i in range(1,4)}|{"home-after-drawer-"+str(i) for i in range(1,4)}|{"home-after-move"}
+          assert {s["phase"] for s in samples}==expected and len(samples)==len(expected)
+          assert len({s["pid"] for s in samples})==1
+          assert all(0<s["pss_kib"]*1024<=150_000_000 for s in samples)
+          PY
+
       - name: Retain measured launcher memory evidence
         if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
         uses: actions/upload-artifact@v4
         with:
           name: launcher-home-memory
-          path: ${{ runner.temp }}/launcher-home-memory.json
+          path: |
+            ${{ runner.temp }}/launcher-home-memory*.json
+            ${{ runner.temp }}/launcher-system-ui-*.json
           if-no-files-found: warn
           retention-days: 7
 
