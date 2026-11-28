@@ -1,0 +1,236 @@
+package com.dedsec.applauncher;
+
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.*;
+
+/** A single, explicitly requested Quick Settings operation. No ADB, shell,
+ * gestures, coordinate clicks, app inspection or permission-dialog actions.
+ * SystemUI's visible, uniquely matched, checkable tiles are the only targets.
+ */
+final class GhostQuickPrivacy {
+    private static final String PKG="com.android.systemui", PREF="ghost_qs_original_v1";
+    private static final String[] ON_ORDER={"camera","mic","location","airplane","wifi","bluetooth"};
+    private static final String[] OFF_ORDER={"airplane","wifi","bluetooth","location","mic","camera"};
+    private static final Set<String> PANELS=new HashSet<>(Arrays.asList(
+        "quick_settings_panel","quick_qs_panel","quick_settings_container","qs_panel",
+        "qs_tile_layout","tile_layout","qs_paged_tile_layout","sec_qs_panel","quick_panel"));
+    private static final Map<String,String[]> LABELS=new HashMap<>();
+    static {
+        LABELS.put("camera",new String[]{"camera access","πρόσβαση κάμερας","πρόσβαση στην κάμερα"});
+        LABELS.put("mic",new String[]{"microphone access","πρόσβαση μικροφώνου","πρόσβαση στο μικρόφωνο"});
+        LABELS.put("location",new String[]{"location","τοποθεσία"});
+        LABELS.put("airplane",new String[]{"airplane mode","flight mode","λειτουργία πτήσης"});
+        LABELS.put("wifi",new String[]{"wi-fi","wifi"});
+        LABELS.put("bluetooth",new String[]{"bluetooth"});
+    }
+    interface Callback {void done(String result);}
+    private final GhostAssistService service;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final SharedPreferences saved;
+    private final LinkedHashMap<String,Boolean> wanted=new LinkedHashMap<>();
+    private final LinkedHashMap<String,Boolean> original=new LinkedHashMap<>();
+    private final Set<String> selected;
+    private final boolean on;
+    private final Callback callback;
+    private long expires,stepDeadline;
+    private int index;
+    private boolean finished,clicked;
+    private String current;
+    private ArrayList<String> order;
+    GhostQuickPrivacy(GhostAssistService service,boolean on,Set<String> selected,Callback cb){
+        this.service=service;this.on=on;this.selected=new HashSet<>(selected);callback=cb;
+        saved=service.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+    }
+    static boolean hasSnapshot(Context context){return !context.getSharedPreferences(PREF,Context.MODE_PRIVATE).getAll().isEmpty();}
+    private boolean unlocked(){
+        KeyguardManager km=service.getSystemService(KeyguardManager.class);
+        return km!=null&&!km.isDeviceLocked()&&!km.isKeyguardLocked();
+    }
+    void start(){
+        if(!unlocked()){finish("LOCKED");return;}
+        expires=SystemClock.elapsedRealtime()+35000;
+        for(String key:ON_ORDER)if(saved.contains(key))original.put(key,saved.getBoolean(key,false));
+        if(on){
+            for(String key:ON_ORDER)if(selected.contains(key))wanted.put(key,"airplane".equals(key));
+            // Airplane mode can change both radios. Capture them before any
+            // click, then retain their original values for OFF.
+            if(wanted.containsKey("airplane")){
+                if(!wanted.containsKey("wifi"))wanted.put("wifi",null);
+                if(!wanted.containsKey("bluetooth"))wanted.put("bluetooth",null);
+            }
+        }else{
+            for(String key:OFF_ORDER)if(original.containsKey(key))wanted.put(key,original.get(key));
+        }
+        if(wanted.isEmpty()){finish("NO_CHANGES");return;}
+        if(!GhostAssistService.showQuickSettings()){finish("OPEN_FAILED");return;}
+        stepDeadline=SystemClock.elapsedRealtime()+3500;
+        handler.postDelayed(this::preflight,450);
+    }
+    private boolean active(){
+        if(finished)return false;
+        if(!unlocked()){finish("LOCKED");return false;}
+        if(SystemClock.elapsedRealtime()>expires){finish("TIMEOUT");return false;}
+        return true;
+    }
+    private void preflight(){
+        if(!active())return;
+        Map<String,Boolean> states=new LinkedHashMap<>();
+        for(String key:wanted.keySet()){
+            Boolean value=read(key);
+            if(value==null){
+                if(SystemClock.elapsedRealtime()<stepDeadline){handler.postDelayed(this::preflight,200);return;}
+                finish("MISSING:"+key);return;
+            }
+            states.put(key,value);
+        }
+        if(on){
+            // Atomic snapshot before the first mutation. Retrying ON never
+            // replaces an original state already saved by a previous session.
+            SharedPreferences.Editor editor=saved.edit();
+            for(String key:states.keySet()){
+                if(!original.containsKey(key)){
+                    original.put(key,states.get(key));
+                    editor.putBoolean(key,states.get(key));
+                }
+                if(wanted.get(key)==null)wanted.put(key,states.get(key));
+            }
+            if(!editor.commit()){finish("SAVE_FAILED");return;}
+        }
+        order=new ArrayList<>();
+        for(String key:on?ON_ORDER:OFF_ORDER)if(wanted.containsKey(key))order.add(key);
+        index=0;next();
+    }
+    private void next(){
+        if(!active())return;
+        if(index>=order.size()){verifyFinal();return;}
+        current=order.get(index);clicked=false;
+        stepDeadline=SystemClock.elapsedRealtime()+4500;
+        tick();
+    }
+    private void tick(){
+        if(!active())return;
+        AccessibilityNodeInfo tile=find(current);
+        if(tile==null){
+            if(SystemClock.elapsedRealtime()<stepDeadline){handler.postDelayed(this::tick,200);return;}
+            finish("UNVERIFIED:"+current);return;
+        }
+        try{
+            boolean desired=wanted.get(current);
+            boolean actual=tile.isChecked();
+            if(actual==desired){
+                // Public reads are an additional check where Android exposes them.
+                Boolean independent=publicState(current);
+                if(independent==null||independent==desired){
+                    index++;handler.postDelayed(this::next,250);return;
+                }
+            }else if(!clicked){
+                // Never click twice if the first action was ignored or a dialog appeared.
+                clicked=true;
+                if(!tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)){finish("CLICK_FAILED:"+current);return;}
+            }
+        }finally{tile.recycle();}
+        if(SystemClock.elapsedRealtime()>=stepDeadline){finish("UNVERIFIED:"+current);return;}
+        handler.postDelayed(this::tick,200);
+    }
+    private void verifyFinal(){
+        if(!active())return;
+        for(String key:wanted.keySet()){
+            Boolean value=read(key),independent=publicState(key);
+            if(value==null||!value.equals(wanted.get(key))||(independent!=null&&!independent.equals(value))){
+                finish("UNVERIFIED:"+key);return;
+            }
+        }
+        if(!on&&!saved.edit().clear().commit()){finish("SAVE_FAILED");return;}
+        finish(on?"ON_READBACK":"OFF_READBACK");
+    }
+    private Boolean publicState(String key){
+        try{
+            switch(key){
+                case "location":
+                    android.location.LocationManager lm=service.getSystemService(android.location.LocationManager.class);
+                    if(lm==null)return null;
+                    if(android.os.Build.VERSION.SDK_INT>=28)return lm.isLocationEnabled();
+                    return lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)||lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER);
+                case "airplane":
+                    return android.provider.Settings.Global.getInt(service.getContentResolver(),android.provider.Settings.Global.AIRPLANE_MODE_ON,0)!=0;
+                case "wifi":
+                    android.net.wifi.WifiManager wm=service.getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+                    return wm==null?null:wm.isWifiEnabled();
+                case "bluetooth":
+                    android.bluetooth.BluetoothManager bm=service.getSystemService(android.bluetooth.BluetoothManager.class);
+                    return bm==null||bm.getAdapter()==null?null:bm.getAdapter().isEnabled();
+                default:return null;
+            }
+        }catch(RuntimeException denied){return null;}
+    }
+    private Boolean read(String key){
+        AccessibilityNodeInfo node=find(key);
+        if(node==null)return null;
+        try{return node.isChecked();}finally{node.recycle();}
+    }
+    private static String normalized(CharSequence value){
+        if(value==null)return "";
+        return java.text.Normalizer.normalize(value.toString(),java.text.Normalizer.Form.NFD)
+            .replaceAll("\\p{M}","").replace('\u2011','-').trim().toLowerCase(Locale.ROOT);
+    }
+    static boolean labelMatches(String key,CharSequence value){
+        String label=normalized(value);
+        String[] allowed=LABELS.get(key);if(allowed==null)return false;
+        for(String candidate:allowed){
+            String name=normalized(candidate);
+            if(label.equals(name))return true;
+            // Only a fixed state suffix, not arbitrary notifications or text.
+            for(String suffix:new String[]{", on",", off",", available",", blocked",", ενεργο",", ανενεργο",", διαθεσιμο",", αποκλεισμενο"})
+                if(label.equals(name+suffix))return true;
+        }
+        return false;
+    }
+    private static boolean isPanel(AccessibilityNodeInfo node){
+        String id=node.getViewIdResourceName();
+        return id!=null&&id.startsWith(PKG+":id/")&&PANELS.contains(id.substring((PKG+":id/").length()));
+    }
+    private static boolean labelInside(AccessibilityNodeInfo node,String key,int depth){
+        if(depth>2)return false;
+        if(labelMatches(key,node.getText())||labelMatches(key,node.getContentDescription()))return true;
+        for(int i=0;i<Math.min(node.getChildCount(),12);i++){
+            AccessibilityNodeInfo child=node.getChild(i);
+            if(child==null)continue;
+            try{if(labelInside(child,key,depth+1))return true;}finally{child.recycle();}
+        }
+        return false;
+    }
+    private static void collect(AccessibilityNodeInfo node,String key,boolean panel,int depth,int[] budget,List<AccessibilityNodeInfo> matches){
+        if(depth>22||budget[0]--<=0||matches.size()>1||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return;
+        boolean inside=panel||isPanel(node);
+        if(inside&&node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&node.isCheckable()
+            &&labelInside(node,key,0)){
+            matches.add(AccessibilityNodeInfo.obtain(node));return;
+        }
+        for(int i=0;i<node.getChildCount()&&budget[0]>0;i++){
+            AccessibilityNodeInfo child=node.getChild(i);if(child==null)continue;
+            try{collect(child,key,inside,depth+1,budget,matches);}finally{child.recycle();}
+        }
+    }
+    private AccessibilityNodeInfo find(String key){
+        AccessibilityNodeInfo root=service.getRootInActiveWindow();
+        if(root==null)return null;
+        ArrayList<AccessibilityNodeInfo> matches=new ArrayList<>();
+        try{
+            if(!PKG.contentEquals(root.getPackageName()==null?"":root.getPackageName()))return null;
+            collect(root,key,false,0,new int[]{400},matches);
+            if(matches.size()==1)return matches.remove(0);
+            return null;
+        }finally{root.recycle();for(AccessibilityNodeInfo node:matches)node.recycle();}
+    }
+    void cancel(){finish("CANCELLED");}
+    private void finish(String result){
+        if(finished)return;finished=true;handler.removeCallbacksAndMessages(null);
+        callback.done(result);
+    }
+}
