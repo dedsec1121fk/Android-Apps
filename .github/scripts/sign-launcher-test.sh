@@ -34,7 +34,7 @@ for apk in "$out"/AndroidAppLauncher*-debug.apk; do
         exit 1
     fi
     "$tools/zipalign" -P 16 -f 4 "$apk" "$tmp/aligned.apk"
-    "$tools/apksigner" sign --ks "$tmp/key.p12" --ks-type PKCS12 --ks-key-alias dedsec-test --ks-pass env:APK_TEST_PASSWORD --key-pass env:APK_TEST_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "$tmp/signed.apk" "$tmp/aligned.apk"
+    "$tools/apksigner" sign --ks "$tmp/key.p12" --ks-type PKCS12 --ks-key-alias dedsec-test --ks-pass env:APK_TEST_PASSWORD --key-pass env:APK_TEST_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "$tmp/signed.apk" "$tmp/aligned.apk"
     "$tools/zipalign" -c -P 16 4 "$tmp/signed.apk"
     report="$("$tools/apksigner" verify --verbose --print-certs "$tmp/signed.apk")"
     printf '%s\n' "$report"
@@ -61,6 +61,14 @@ with zipfile.ZipFile(signed) as z:
 PYAPK
     signed_badging="$("$tools/aapt" dump badging "$tmp/signed.apk")"
     signed_package="$(sed -n '/^package: /p' <<< "$signed_badging")"
+    manifest="$("$tools/aapt" dump xmltree "$tmp/signed.apk" AndroidManifest.xml)"
+    if grep -Eq 'android:testOnly.*(0xffffffff|0x1|="true")' <<< "$manifest"; then
+        echo "::error::Refusing testOnly APK which Android's ordinary installer rejects"; exit 1
+    fi
+    if grep -Eq '(^package: .* split=|^uses-split:)' <<< "$signed_badging"; then
+        echo "::error::Refusing non-standalone split APK"; exit 1
+    fi
+    "$tools/apksigner" verify --min-sdk-version 33 --max-sdk-version 33 "$tmp/signed.apk"
     if [[ "$signed_package" != "$source_package" ]]; then
         echo "::error::APK package or version metadata changed during signing"
         exit 1
