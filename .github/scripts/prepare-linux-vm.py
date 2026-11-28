@@ -93,6 +93,12 @@ def bundle_desktop_apps(work):
     output=work/"tinycore-desktop.iso"
     subprocess.run(["xorriso","-indev",str(base),"-outdev",str(output),"-boot_image","any","replay","-map",str(cde),"/cde","-commit","-end"],check=True,timeout=90)
     if not output.is_file() or output.stat().st_size>40*1024*1024:raise ValueError("Unexpected desktop ISO size")
+    verify=work/"verify-cde"
+    subprocess.run(["xorriso","-osirrox","on","-indev",str(output),"-extract","/cde",str(verify)],check=True,timeout=60)
+    installed=(verify/"onboot.lst").read_text(encoding="ascii").splitlines()
+    for name,checksum in EXTRA_APPS.items():
+        payload=(verify/"optional"/name).read_bytes()
+        if name not in installed or hashlib.md5(payload).hexdigest()!=checksum:raise ValueError("Desktop application missing from remastered ISO: "+name)
     output.replace(base)
     return added
 
