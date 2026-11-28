@@ -48,9 +48,16 @@ def adapt(key,source):
         source=patch_function(source,"install_requests","import requests")
         source=patch_function(source,"pkg_install","print('System package installation is unavailable in the Android app.')")
     if key=="tree":
+        # Keep the original tree commands inside this tool's imported workspace.
+        source=source.replace('return Path(p).expanduser() if p else default', 'return android_workspace_path(Path(p).expanduser() if p else default)')
+        source=source.replace('if parent != cur:', 'if parent != cur and parent.resolve().is_relative_to(Path.home().resolve()):')
+        source=source.replace('p = Path(export_path).expanduser()', 'p = android_workspace_path(Path(export_path).expanduser())')
+        source=source.replace('def prompt_path(lang:', 'def android_workspace_path(p):\n    root=Path.home().resolve()\n    p=Path(p).resolve()\n    if not p.is_relative_to(root):\n        raise ValueError("Select an imported file or folder in this app workspace")\n    return p\n\ndef prompt_path(lang:',1)
         # Do not install shell aliases in the Android application sandbox.
         source=patch_function(source,"install_self","print('Already installed inside DedSec Launcher.')\nreturn 0")
         source=source.replace('Path("/sdcard")','(Path.home() / "Downloads")')
+    if key=="ctfgod":
+        source=source.replace('if IS_TERMUX else Path.home() / "Downloads" / "CTF God"','if False else Path.home() / "Downloads" / "CTF God"')
     if key=="password":
         source=patch_function(source,"copy_clipboard","from dedsec_script_console import clipboard_set\nclipboard_set(text)")
         source=source.replace('if not os.path.exists("/storage/emulated/0"):','if True:')
