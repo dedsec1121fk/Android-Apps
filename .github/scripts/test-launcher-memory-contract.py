@@ -81,7 +81,8 @@ assert components[".HomeActivity"].get(ns+"process") is None
 assert components[".LauncherLanguageProvider"].get(ns+"exported")=="false"
 assert 'setClassName(getPackageName(),packageName+".MainActivity")' in home
 assert 'final boolean pageOnly=!refreshDock&&!searching;' in home
-assert 'if(homeGrid!=null)homeGrid.setSelection(0)' not in home
+new_intent=home.split('protected void onNewIntent(Intent intent)',1)[1].split('public void onBackPressed()',1)[0]
+assert 'homeGrid.setSelection(0)' not in new_intent
 assert 'homePageCount>1&&config.getBoolean("show_page_indicator",true)' in home
 assert 'if(!dockVisible)return;' in home and 'show_dock_apps' in home
 for gesture in ("gesture_left","gesture_right","gesture_two_finger_up"):
