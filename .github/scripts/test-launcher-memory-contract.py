@@ -11,8 +11,12 @@ vm=(main/"assets/linux-vm/vm.js").read_text()
 activity=(java/"LinuxVirtualMachineActivity.java").read_text()
 assert "pkg,null,activity.activityInfo.name" in home
 assert "activity.loadIcon(pm)" not in home
-assert "memoryConstrained?20:48" in home
-assert "memoryConstrained?12:24" in home
+assert "ORIGINAL_ICON_BUDGET=3*1024*1024" in home and "icon.getAllocationByteCount()" in home
+assert "MAX_ICON_EDGE=192" in home and "compactIcon(entry,key)" in home
+assert "sampledLogo(" in home and "Math.min(192,dp(35)*2)" in home
+assert "LauncherIconOverrides.clearCache()" in home
+assert "2*1024*1024" in (java/"LauncherIconOverrides.java").read_text()
+assert "memoryConstrained?8:12" in home and "memoryConstrained?3:4" in home
 assert "grid.setScrollingCacheEnabled(false)" in home
 assert "viewCache.clear()" in home and "grid.setAdapter(null)" in home
 assert "onTrimMemory(int level)" in home and "trimArtwork()" in home
