@@ -6,6 +6,12 @@ import dedsec_script_console as console
 
 A_REVERSE = 1
 A_BOLD = 2
+A_DIM=4
+A_UNDERLINE=8
+COLOR_GREEN,COLOR_YELLOW,COLOR_BLUE,COLOR_MAGENTA=2,3,4,5
+class error(Exception):pass
+def use_default_colors():pass
+def set_escdelay(ms):pass
 KEY_ENTER=10
 COLOR_BLACK,COLOR_CYAN,COLOR_RED,COLOR_WHITE=0,6,1,7
 def color_pair(n): return 0
@@ -20,15 +26,22 @@ _screen = None
 
 class Screen:
     def __init__(self):
-        self.rows, self.cols = 25, 56
+        game=getattr(console._bridge,"isTimedGame",lambda:False)()
+        self.rows, self.cols = (36,60) if game else (25,56)
+        self.game=game
+        self.delay=-1
         self.keys = deque()
         self.attr = 0
         self.erase()
 
     def getmaxyx(self): return self.rows, self.cols
     def keypad(self, enabled): pass
-    def nodelay(self, enabled): pass
-    def timeout(self, value): pass
+    def nodelay(self, enabled): self.delay=0 if enabled else -1
+    def timeout(self, value): self.delay=value
+    def leaveok(self,enabled):pass
+    def noutrefresh(self):pass
+    def addnstr(self,y,x,text,n,attr=0):self.addstr(y,x,str(text)[:n],attr)
+    def addch(self,y,x,ch,attr=0):self.addstr(y,x,chr(ch) if isinstance(ch,int) else ch,attr)
     def move(self, y, x): pass
     def attron(self, attr): self.attr |= attr
     def attroff(self, attr): self.attr &= ~attr
@@ -53,6 +66,9 @@ class Screen:
         if self.keys: return
         lines = [''.join(row).rstrip() for row in self.grid]
         frame = '\n'.join(lines).strip('\n')
+        if self.game:
+            console._bridge.renderFrame("\n".join(lines))
+            return
         console._bridge.clearOutput()
         console._bridge.write(frame + '\n\n'
             '/up /down /left /right /enter /esc\n'
@@ -61,9 +77,12 @@ class Screen:
     def getch(self):
         if console._bridge.isCancelled(): raise KeyboardInterrupt()
         while not self.keys:
-            value = console.read()
-            if value is None: raise KeyboardInterrupt()
-            if value in _COMMANDS: self.keys.append(_COMMANDS[value])
+            value = console.read(timeout=max(.001,self.delay/1000) if self.delay>=0 else 0)
+            if value is None:
+                if self.delay>=0:return -1
+                raise KeyboardInterrupt()
+            if value=="/backspace" and self.game:self.keys.append(127)
+            elif value in _COMMANDS: self.keys.append(_COMMANDS[value])
             elif not value: self.keys.append(10)
             else:
                 if value.startswith('//'): value = value[1:]
@@ -78,6 +97,9 @@ def initscr():
 def noecho(): pass
 def cbreak(): pass
 def curs_set(value): pass
+
+def doupdate():
+    if _screen is not None:_screen.refresh()
 
 def wrapper(fn):
     global _screen

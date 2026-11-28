@@ -20,6 +20,7 @@ APPS={
 "password":("Other Tools/Password Master.py","90e747cc744f8e1f80f087ea975a50e7f4f8d7db","Άλλα Εργαλεία/Password Master.py","f26cdc04cb043038aa47816699cbb0c3b8eea1bb"),
 "smartnotes":("Developer Base/Smart Notes.py","4ca0fb61ad66cf4458ce52276896ae3548bc7b6a","Βάση Προγραμματιστή/Smart Notes.py","754755c0cc07dd8480c8180995805b955a960eab"),
 "fileconverter":("Developer Base/File Converter.py","1ec8d79b8d796bdfe8976763eed70603508c9803","Βάση Προγραμματιστή/File Converter.py","898f20b14b3f63541a2c501942a79f9d73b53a23"),
+"petfriends":("Games/Pet Friends.py","7411959c971fbe16c7c416ee4aea9c8fe4b29622","Παιχνίδια/Pet Friends.py","61fe49ca818fc6831f40f691f50b7e7feb9f5508"),
 }
 def replace_function(source,name,body):
     tree=ast.parse(source)
@@ -29,6 +30,9 @@ def replace_function(source,name,body):
     replacement="\n".join(indent+l if l else "" for l in body.splitlines())+"\n"
     return "".join(lines[:node.lineno-1])+replacement+"".join(lines[node.end_lineno:])
 def patch(key,source):
+    if key=="petfriends":
+        from adapt_pet_friends import adapt
+        return adapt(source)
     if key=="fileconverter":
         from adapt_file_converter import adapt
         return adapt(source)

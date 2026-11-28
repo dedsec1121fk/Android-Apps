@@ -18,7 +18,7 @@ import java.util.concurrent.*;
 /** Original scripts run in a separate app-owned process, never in the launcher UI interpreter. */
 public final class OriginalScriptActivity extends Activity {
     private static final Set<String> KEYS=new HashSet<>(Arrays.asList(
-        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter"));
+        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends"));
     private static final int IMPORT=814,EXPORT=815;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final LinkedBlockingQueue<String> inputs=new LinkedBlockingQueue<>(1);
@@ -26,6 +26,9 @@ public final class OriginalScriptActivity extends Activity {
     private final StringBuilder pending=new StringBuilder();
     private final java.util.regex.Pattern ansi=java.util.regex.Pattern.compile("\\u001b\\[[0-?]*[ -/]*[@-~]");
     private TextView output,status;
+    private android.media.MediaPlayer gameMusic,gameEffect;
+    private String gameFrame;
+    private boolean frameScheduled;
     private EditText input;
     private Button send,english,greek,importButton,exportButton,stop;
     private ScrollView scroll;
@@ -69,7 +72,7 @@ public final class OriginalScriptActivity extends Activity {
         row.addView(input,new LinearLayout.LayoutParams(0,-2,1));send=button(row,t("Send","Αποστολή"),this::sendInput);
         input.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEND){sendInput();return true;}return false;});
         root.addView(row);
-        if("smartnotes".equals(key)||"fileconverter".equals(key)){
+        if("smartnotes".equals(key)||"fileconverter".equals(key)||isTimedGame()){
             LinearLayout arrows=new LinearLayout(this);
             button(arrows,"←",()->sendCommand("/left"));
             button(arrows,"↑",()->sendCommand("/up"));
@@ -107,6 +110,7 @@ public final class OriginalScriptActivity extends Activity {
             Toast.makeText(this,t("Close this script before opening another.","Κλείσε αυτό το script πριν ανοίξεις άλλο."),Toast.LENGTH_LONG).show();
     }
     public boolean isCancelled(){return cancelled||closed;}
+    public boolean isTimedGame(){return "petfriends".equals(key);}
     private void choose(String lang){
         if(running){
             new AlertDialog.Builder(this).setMessage(t("Stop this session and open the selected original edition? Unsaved changes may be lost.","Να σταματήσει η συνεδρία και να ανοίξει η επιλεγμένη έκδοση; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))
@@ -129,6 +133,7 @@ public final class OriginalScriptActivity extends Activity {
             finally{
                 running=false;waiting=false;worker=null;
                 handler.post(()->{
+                    releaseAudio(true);releaseAudio(false);
                     if(closed)return;setWaiting(false,false);
                     status.setText(t("Session ended. Choose language to run again.","Η συνεδρία έληξε. Επίλεξε γλώσσα για νέα εκτέλεση."));
                     if(nextLanguage!=null){String next=nextLanguage;nextLanguage=null;start(next);}
@@ -167,16 +172,64 @@ public final class OriginalScriptActivity extends Activity {
     }
     public String readLine(int timeout,boolean secret){
         if(cancelled||closed)return null;
-        inputs.clear();waiting=true;handler.post(()->setWaiting(true,secret));
+        if(!waiting){waiting=true;handler.post(()->setWaiting(true,secret));}
         try{return timeout>0?inputs.poll(timeout,TimeUnit.MILLISECONDS):inputs.take();}
         catch(InterruptedException interrupted){return null;}
-        finally{waiting=false;handler.post(()->setWaiting(false,false));}
+        finally{if(timeout<=0||cancelled||closed){waiting=false;handler.post(()->setWaiting(false,false));}}
     }
     private void sendCommand(String command){
         if(waiting&&!cancelled&&inputs.offer(command)){waiting=false;setWaiting(false,false);}
     }
     private void sendInput(){
         if(waiting&&!cancelled){String text=input.getText().toString();if(inputs.offer(text)){waiting=false;setWaiting(false,false);}}
+    }
+    public void renderFrame(String value){
+        synchronized(outputLock){
+            gameFrame=value;
+            if(!frameScheduled){frameScheduled=true;handler.postDelayed(()->{
+                String frame;
+                synchronized(outputLock){frame=gameFrame;gameFrame=null;frameScheduled=false;}
+                if(!closed&&frame!=null&&output!=null)output.setText(frame);
+            },40);}
+        }
+    }
+    private void releaseAudio(boolean loop){
+        android.media.MediaPlayer player=loop?gameMusic:gameEffect;
+        if(loop)gameMusic=null;else gameEffect=null;
+        if(player!=null)try{player.release();}catch(RuntimeException ignored){}
+    }
+    public boolean playGameAudio(String path,boolean loop){
+        if(!isTimedGame()||closed||cancelled)return false;
+        final File audio=new File(path);
+        try{
+            if(!audio.getCanonicalPath().startsWith(new File(home,"Pet Friends/sounds").getCanonicalPath()+File.separator)||!audio.isFile()||!audio.getName().endsWith(".wav"))return false;
+        }catch(IOException ex){return false;}
+        handler.post(()->{
+            if(closed||cancelled)return;
+            releaseAudio(loop);
+            android.media.MediaPlayer player=new android.media.MediaPlayer();
+            if(loop)gameMusic=player;else gameEffect=player;
+            try{
+                player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
+                player.setDataSource(audio.getAbsolutePath());player.setLooping(loop);player.setVolume(loop?.24f:.62f,loop?.24f:.62f);
+                player.setOnPreparedListener(p->{if(!closed&&!cancelled&&(loop?gameMusic:gameEffect)==p)p.start();});
+                player.setOnErrorListener((p,w,e)->{if((loop?gameMusic:gameEffect)==p)releaseAudio(loop);return true;});
+                if(!loop)player.setOnCompletionListener(p->{if(gameEffect==p)releaseAudio(false);});
+                player.prepareAsync();
+            }catch(Exception ex){releaseAudio(loop);}
+        });
+        return true;
+    }
+    public void stopGameAudio(boolean loop){handler.post(()->releaseAudio(loop));}
+    public boolean openGameUrl(String raw){
+        if(!isTimedGame()||closed)return false;
+        Uri uri=Uri.parse(raw);
+        if(!"https".equals(uri.getScheme())||!"ded-sec.space".equalsIgnoreCase(uri.getHost()))return false;
+        handler.post(()->{
+            if(closed)return;
+            try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(RuntimeException ignored){}
+        });
+        return true;
     }
     public boolean scheduleNoteReminder(String title,String iso,String text,long at){
         if(!"smartnotes".equals(key)||closed||at<=System.currentTimeMillis())return false;
@@ -275,8 +328,12 @@ public final class OriginalScriptActivity extends Activity {
             .setPositiveButton(android.R.string.ok,(d,w)->{cancelSession();finish();}).setNegativeButton(android.R.string.cancel,null).show();
     }
     @Override protected void onDestroy(){
-        closed=true;cancelSession();handler.removeCallbacksAndMessages(null);super.onDestroy();
+        closed=true;cancelSession();releaseAudio(true);releaseAudio(false);handler.removeCallbacksAndMessages(null);super.onDestroy();
         // This activity is declared in :scriptconsole, never the main launcher process.
-        if(isFinishing())android.os.Process.killProcess(android.os.Process.myPid());
+        if(isFinishing()){
+            final Thread pending=worker;
+            // Let the original game save its data and stop audio/network workers first.
+            new Thread(()->{if(pending!=null)try{pending.join(1500);}catch(InterruptedException ignored){}android.os.Process.killProcess(android.os.Process.myPid());},"original-script-shutdown").start();
+        }
     }
 }

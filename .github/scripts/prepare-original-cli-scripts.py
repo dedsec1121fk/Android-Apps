@@ -20,6 +20,7 @@ ROWS=[
 ("password","Other Tools","Άλλα Εργαλεία","Password Master","d369f111505874837c69be464fc7732d9659c16d7032169ed88dd4edc81f7480","a24e8f1c54cbeabcac05f182b915cc5301cf1bd50c1dd0b242db2f21a2b2b0b0"),
 ("smartnotes","Developer Base","Βάση Προγραμματιστή","Smart Notes","8f935b52b4327bd2b2c7e7df7dd62ca123392212732e98e2414da49f23fecb44","681270be6c20586124d0fe0b0bbb5c90d15f360d420294655c003f60ab7d561b"),
 ("fileconverter","Developer Base","Βάση Προγραμματιστή","File Converter","6730a9421925074637275044fa2ee2dc954c90a67ffac4adaf3167456c599e7d","15663375664cd5d61781234b4e9a36c2a8b091b9935a4f13fb148fa416d203b3"),
+("petfriends","Games","Παιχνίδια","Pet Friends","9685b5bdcc498022e97ec8a340013dc823302c61f9b3ea31b46796ceae2f9de8","62ed11949a5ac71a53385ea741db3db86cfd602121c2564a62c24548cc23500c"),
 ]
 # These are the only modules the Android console can run.
 PACKAGES={"qrcode":"qrcode","pillow":"Pillow","requests":"requests","rich":"rich","exifread":"ExifRead","colorama":"colorama","zxcvbn":"zxcvbn","cryptography":"cryptography"}
@@ -36,6 +37,9 @@ def patch_function(source,name,body):
     return "".join(lines)
 
 def adapt(key,source):
+    if key=="petfriends":
+        from adapt_pet_friends import adapt
+        return adapt(source)
     if key=="fileconverter":
         from adapt_file_converter import adapt
         return adapt(source)

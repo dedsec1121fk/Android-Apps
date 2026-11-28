@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 APP=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app"
 P=APP/"generated-embedded/python"
 records=json.loads((P/"dedsec_original_inventory.json").read_text(encoding="utf-8"))
-assert len(records)==22 and len({r["module"] for r in records})==22
+assert len(records)==24 and len({r["module"] for r in records})==24
 for r in records:
     p=P/(r["module"]+".py")
     assert p.is_file(),p
@@ -25,7 +25,7 @@ for r in records:
 # Validate the actual package used by dedsec_script_console, not only the flat files.
 package=P/"dedsec_original_scripts"
 for edition in ("en","el"):
-    for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter"):
+    for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends"):
         path=package/(key+"_"+edition+".py")
         assert path.is_file(),path
         source=path.read_text(encoding="utf-8")
@@ -34,7 +34,7 @@ for edition in ("en","el"):
             db=next(ast.literal_eval(n.value) for n in ast.parse(source).body if isinstance(n,ast.Assign) and any(isinstance(k,ast.Name) and k.id=="_EMBEDDED_DB_B64" for k in n.targets))
             rows=[json.loads(x) for x in gzip.decompress(base64.b64decode(db,validate=True)).splitlines()]
             assert len(rows)==15000 and len({x["id"] for x in rows})==15000
-print("[PASS] 22 flat and 22 actual packaged original editions compile; Buzz record counts verified")
+print("[PASS] 24 flat and 24 actual packaged original editions compile; Buzz record counts verified")
 # Exercise the actual packaged Python bridge with safe local game startup/cancel.
 runner=r'''
 import pathlib,sys,tempfile
@@ -147,3 +147,34 @@ with tempfile.TemporaryDirectory() as directory:
 for lang in ("en","el"):
     subprocess.run([sys.executable,"-c",converter_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=30)
     print("[PASS] File Converter image/PDF/CSV/JSON/text round trip and unsupported format gate",lang,flush=True)
+
+pet_runner=r'''
+import os, pathlib, sys, tempfile, json, wave
+sys.path[:0]=[sys.argv[1],sys.argv[2]]
+import dedsec_script_console as console
+class Bridge:
+    def __init__(self):
+        self.commands=iter([None,"f",None,"p",None,"b",None,"t",None,"n","Buddy2","/enter",None,"q"])
+        self.frames=[]
+    def isTimedGame(self):return True
+    def isCancelled(self):return False
+    def readLine(self,timeout,secret):return next(self.commands)
+    def renderFrame(self,frame):self.frames.append(frame)
+    def write(self,text):sys.__stderr__.write(text)
+    def clearOutput(self):pass
+    def playGameAudio(self,path,loop):
+        with wave.open(path) as wav:assert wav.getnframes()>0
+        return True
+    def stopGameAudio(self,loop):pass
+    def openGameUrl(self,url):return False
+with tempfile.TemporaryDirectory() as home:
+    bridge=Bridge()
+    console.run("petfriends",sys.argv[3],home,bridge)
+    save=pathlib.Path(home)/"Pet Friends/petfriends_save.json"
+    data=json.loads(save.read_text())
+    assert data["pets"][0]["nickname"]=="Buddy2",data["pets"][0]
+    assert len(bridge.frames)>3
+'''
+for lang in ("en","el"):
+    subprocess.run([sys.executable,"-c",pet_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=45)
+    print("[PASS] Pet Friends original care actions, Unicode-capable input and persistent rename",lang,flush=True)
