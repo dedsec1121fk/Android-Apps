@@ -1,2 +1,2 @@
-DedSec Launcher 3.3.42 ARM64 TEST
-Fix fresh AOSP privacy state, preserve pairing and reconnect for Ghost ON/OFF. Gate build on actual Android 13 sensor-toggle and restoration test; retain RAM improvements.
+DedSec Launcher 3.3.43 ARM64 TEST
+Automatic local TLS pairing and connection port discovery, explicit six-digit Android PIN, live sensor recheck on return, verified Android 13 sensor-state and restoration gate.
