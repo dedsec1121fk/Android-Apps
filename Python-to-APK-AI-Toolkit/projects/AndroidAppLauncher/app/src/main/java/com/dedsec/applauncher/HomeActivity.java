@@ -105,10 +105,11 @@ public final class HomeActivity extends Activity {
     private TextView count, modeText;
     private ImageView wallpaperPreview;
     private Dialog drawer;
-    private LinearLayout drawerDragRoot;
     private LaunchEntry movingApp;
-    private boolean movingFromDrawer;
-    private TextView movingGhost;
+    private boolean placementTouch, placementWasFree;
+    private int placementOriginalPage;
+    private LinearLayout placementBar;
+    private TextView placementTitle,movingGhost;
     private long lastDragPageChange;
     private AlertDialog settingsDialog;
     private TextView updateSummary, updateNotes;
@@ -633,7 +634,7 @@ public final class HomeActivity extends Activity {
             if(!visible.get(index).placeholder)open(visible.get(index));
         });
         homeGrid.setOnItemLongClickListener((p,v,index,id)->{
-            if(!visible.get(index).placeholder)contextMenu(visible.get(index));
+            if(!visible.get(index).placeholder)showIconHoldMenu(visible.get(index));
             else if(!emptyHoldTriggered){homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;showHomeEditMenu();}
             return true;
         });
@@ -646,6 +647,7 @@ public final class HomeActivity extends Activity {
             oldLeft,oldTop,oldRight,oldBottom)->{
             if(widgetsOnHome && (right-left!=oldRight-oldLeft ||
                 bottom-top!=oldBottom-oldTop))populateWidgets();
+            if(movingApp!=null&&(right-left!=oldRight-oldLeft||bottom-top!=oldBottom-oldTop))homeGrid.post(()->{if(movingApp!=null)showHomeApps(false);});
         });
         homeWorkspaceFrame.setOnDragListener((target,event)->{
             if(!widgetsOnHome || !(event.getLocalState() instanceof Integer))
@@ -673,6 +675,22 @@ public final class HomeActivity extends Activity {
         pageStatus.setVisibility(config.getBoolean("show_page_indicator",true)?
             View.VISIBLE:View.GONE);
 
+        placementBar=new LinearLayout(this);
+        placementBar.setOrientation(LinearLayout.VERTICAL);
+        placementBar.setVisibility(View.GONE);
+        placementTitle=text("",12,true);
+        placementTitle.setGravity(Gravity.CENTER);
+        placementBar.addView(placementTitle,new LinearLayout.LayoutParams(-1,dp(30)));
+        LinearLayout placementControls=new LinearLayout(this);
+        Button previous=button(greek()?"‹ Σελίδα":"‹ Page");
+        Button next=button(greek()?"Σελίδα ›":"Page ›");
+        Button cancel=button(greek()?"Ακύρωση":"Cancel");
+        previous.setOnClickListener(v->placementPage(-1));
+        next.setOnClickListener(v->placementPage(1));
+        cancel.setOnClickListener(v->cancelPlacement());
+        for(Button control:new Button[]{previous,next,cancel})placementControls.addView(control,new LinearLayout.LayoutParams(0,dp(44),1));
+        placementBar.addView(placementControls);
+        root.addView(placementBar,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout dock=new LinearLayout(this);
         dock.setGravity(Gravity.CENTER);
         dockContent=dock;
@@ -757,11 +775,18 @@ public final class HomeActivity extends Activity {
         if(square&&showLabels){labelHeight=Math.min(labelHeight,dp(labelLines==1?14:25));iconBudget=cellWidth-labelHeight-markerHeight-cellGap-padding;}
         int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),Math.min(iconBudget,Math.round(cellWidth*.70f))),dp(14),dp(76));
         int tileHeight=square?cellWidth:iconDp+labelHeight+markerHeight+cellGap+padding;
+        if(!isDrawer&&movingApp!=null&&homeGrid!=null&&homeGrid.getHeight()>0){
+            int availableHeight=homeGrid.getHeight()-homeGrid.getPaddingTop()-homeGrid.getPaddingBottom()-dp(gridGap)*(rows-1);
+            tileHeight=Math.max(dp(25),availableHeight/rows);
+            labelHeight=showLabels?Math.min(labelHeight,Math.max(dp(10),tileHeight/3)):0;
+            iconDp=Math.max(dp(10),Math.min(iconDp,tileHeight-labelHeight-markerHeight-cellGap-dp(6)));
+        }
         tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,tileHeight));
         tile.setGravity(Gravity.CENTER);
         tile.setPadding(dp(3),dp(3),dp(3),dp(3));
         if(entry.placeholder){
             // Empty workspace positions remain available for drops, without visible plus symbols.
+            if(movingApp!=null&&!isDrawer){GradientDrawable target=new GradientDrawable();target.setColor(Color.TRANSPARENT);target.setCornerRadius(dp(5));target.setStroke(dp(1),hintTextColor,dp(3),dp(3));tile.setBackground(target);}
             tile.setContentDescription(getString(R.string.empty_workspace_slot));
             acceptHomeDrop(tile,localSlot);
             return tile;
@@ -827,8 +852,9 @@ public final class HomeActivity extends Activity {
             tile.addView(marker,new LinearLayout.LayoutParams(-1,markerHeight));
         }
         if(!isDrawer){
+            if(movingApp!=null&&movingApp.pkg.equals(entry.pkg))tile.setAlpha(.45f);
             tile.setOnClickListener(v->open(entry));
-            tile.setOnLongClickListener(v->{contextMenu(entry);return true;});
+            tile.setOnLongClickListener(v->{showIconHoldMenu(entry);return true;});
             if(!entry.pkg.startsWith("result:"))bindTileGesture(tile,entry,false);
             if(freeLayout&&!layoutLocked&&drawerMode&&search!=null&&search.length()==0)acceptHomeDrop(tile,localSlot);
         }else{
@@ -843,7 +869,7 @@ public final class HomeActivity extends Activity {
             openTile.setBackgroundColor(Color.TRANSPARENT);
             openTile.setPadding(0,0,0,0);
             openTile.setOnClickListener(v->{if(drawer!=null&&drawer.isShowing())drawer.dismiss();open(entry);});
-            openTile.setOnLongClickListener(v->{if(drawer!=null&&drawer.isShowing())drawer.dismiss();contextMenu(entry);return true;});
+            openTile.setOnLongClickListener(v->{showIconHoldMenu(entry);return true;});
             if(!entry.pkg.startsWith("result:"))bindTileGesture(openTile,entry,true);
             hitTarget.addView(openTile,new FrameLayout.LayoutParams(-1,-1));
             return hitTarget;
@@ -851,32 +877,37 @@ public final class HomeActivity extends Activity {
         return tile;
     }
 
-    // A stationary hold opens the menu after exactly two seconds. A short
-    // hold followed by motion starts a workspace drag, never a context menu.
+    private void showIconHoldMenu(LaunchEntry app){
+        if(movingApp!=null||app.placeholder)return;
+        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
+        if(app.pkg.startsWith("result:")){open(app);return;}
+        String[] choices={greek()?"Μετακίνηση":"Move",greek()?"Όλες οι επιλογές":"All Options"};
+        new AlertDialog.Builder(this).setTitle(app.label).setItems(choices,(d,index)->{
+            if(index==0)startPlacement(app);else contextMenu(app);
+        }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    // A long press is only a menu gesture. Moving requires explicit selection,
+    // so Android cannot open the options dialog midway through a drag.
     private void bindTileGesture(View source,LaunchEntry app,boolean fromDrawer){
         source.setOnTouchListener(new View.OnTouchListener(){
-            float x,y;long down;boolean pressed,armed,moved,menu;
-            final Runnable arm=()->{if(pressed&&!moved){armed=true;if(source.getParent()!=null)source.getParent().requestDisallowInterceptTouchEvent(true);}};
-            final Runnable show=()->{if(pressed&&!moved&&movingApp==null){menu=true;pressed=false;source.setPressed(false);if(fromDrawer&&drawer!=null&&drawer.isShowing())drawer.dismiss();contextMenu(app);}};
-            void clear(){pressed=false;source.removeCallbacks(arm);source.removeCallbacks(show);source.setPressed(false);if(source.getParent()!=null)source.getParent().requestDisallowInterceptTouchEvent(false);}
+            float x,y;boolean pressed,moved;
+            final Runnable hold=()->{
+                if(pressed&&!moved){pressed=false;source.setPressed(false);showIconHoldMenu(app);}
+            };
+            void clear(){pressed=false;source.removeCallbacks(hold);source.setPressed(false);}
             @Override public boolean onTouch(View view,MotionEvent event){
                 switch(event.getActionMasked()){
                     case MotionEvent.ACTION_DOWN:
-                        x=event.getRawX();y=event.getRawY();down=android.os.SystemClock.uptimeMillis();pressed=true;armed=false;moved=false;menu=false;source.setPressed(true);source.postDelayed(arm,250);source.postDelayed(show,android.view.ViewConfiguration.getLongPressTimeout());return true;
+                        x=event.getRawX();y=event.getRawY();pressed=true;moved=false;source.setPressed(true);
+                        source.postDelayed(hold,android.view.ViewConfiguration.getLongPressTimeout());return true;
                     case MotionEvent.ACTION_MOVE:
-                        if(!pressed)return true;
                         if(Math.hypot(event.getRawX()-x,event.getRawY()-y)>dp(9)){
-                            moved=true;source.removeCallbacks(show);source.removeCallbacks(arm);
-                            if(armed||android.os.SystemClock.uptimeMillis()-down>=250){
-                                clear();
-                                if(!layoutLocked&&drawerMode)beginWorkspaceDrag(app,fromDrawer,event);
-                                else Toast.makeText(HomeActivity.this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();
-                            }
+                            moved=true;source.removeCallbacks(hold);source.setPressed(false);
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
-                        boolean tap=pressed&&!moved&&!menu;
-                        boolean swipe=pressed&&moved&&!armed&&!fromDrawer&&y-event.getRawY()>dp(52)&&Math.abs(x-event.getRawX())<dp(80);
+                        boolean tap=pressed&&!moved;
+                        boolean swipe=pressed&&moved&&!fromDrawer&&y-event.getRawY()>dp(52)&&Math.abs(x-event.getRawX())<dp(80);
                         clear();if(tap)source.performClick();else if(swipe)launchIconSwipe(app);return true;
                     case MotionEvent.ACTION_CANCEL:clear();return true;
                     default:return true;
@@ -884,72 +915,107 @@ public final class HomeActivity extends Activity {
             }
         });
     }
-    private void beginWorkspaceDrag(LaunchEntry app,boolean fromDrawer,MotionEvent event){
-        if(movingApp!=null||layoutLocked)return;
-        movingApp=app;movingFromDrawer=fromDrawer;lastDragPageChange=android.os.SystemClock.uptimeMillis();
-        if(search!=null&&search.length()>0)search.setText("");
-        if(!freeLayout){freeLayout=true;config.edit().putBoolean("free_layout",true).apply();showHomeApps();}
-        android.view.Window window=fromDrawer&&drawer!=null?drawer.getWindow():getWindow();
-        if(window==null){movingApp=null;return;}
-        if(fromDrawer&&drawerDragRoot!=null){
-            drawerDragRoot.animate().cancel();drawerDragRoot.setAlpha(0f);
-            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        }
-        View decor=window.getDecorView();
-        if(decor instanceof FrameLayout){
-            movingGhost=text(app.label,12,true);movingGhost.setGravity(Gravity.CENTER);
-            movingGhost.setTextColor(foregroundColor);movingGhost.setMaxLines(2);
-            movingGhost.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.panel(lightTheme),LauncherHardwareSkin.line(lightTheme),true));
-            ((FrameLayout)decor).addView(movingGhost,new FrameLayout.LayoutParams(dp(94),dp(58),Gravity.TOP|Gravity.LEFT));
-        }
-        updateWorkspaceDrag(event);
+    private void startPlacement(LaunchEntry app){
+        if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}
+        if(movingApp!=null)return;
+        placementOriginalPage=homePage;placementWasFree=freeLayout;
+        movingApp=app;placementTouch=false;
+        if(search!=null){searchRenderHandler.removeCallbacks(renderSearchResults);if(search.length()>0)search.setText("");search.clearFocus();searchRenderHandler.removeCallbacks(renderSearchResults);}
+        freeLayout=true;
+        placementBar.setVisibility(View.VISIBLE);
+        placementTitle.setText((greek()?"Τοποθέτηση: ":"Place: ")+app.label+(greek()?" • πάτησε ή σύρε":" • tap or drag"));
+        lastDragPageChange=android.os.SystemClock.uptimeMillis();
+        showHomeApps();
+        homeGrid.post(()->{if(movingApp!=null)showHomeApps(false);});
     }
-    private void updateWorkspaceDrag(MotionEvent event){
+    private void placementPage(int direction){
         if(movingApp==null)return;
-        if(movingGhost!=null){
-            int[] origin=new int[2];((View)movingGhost.getParent()).getLocationOnScreen(origin);
-            movingGhost.setTranslationX(event.getRawX()-origin[0]-dp(47));
-            movingGhost.setTranslationY(event.getRawY()-origin[1]-dp(29));
-        }
-        if(homeGrid==null)return;
-        int[] location=new int[2];homeGrid.getLocationOnScreen(location);
-        float x=event.getRawX()-location[0],y=event.getRawY()-location[1];
-        long now=android.os.SystemClock.uptimeMillis();
-        if(y>=0&&y<homeGrid.getHeight()&&now-lastDragPageChange>=650){
-            if(x<dp(23)&&homePage>0){homePage--;lastDragPageChange=now;showHomeApps(false);}
-            else if(x>homeGrid.getWidth()-dp(23)&&homePage<LauncherWorkspace.MAX_PAGES-1){
-                homePage++;config.edit().putInt("workspace_pages",Math.max(homePage+1,config.getInt("workspace_pages",1))).apply();
-                lastDragPageChange=now;showHomeApps(false);
+        int next=clamp(homePage+direction,0,homePageCount-1);
+        if(next==homePage)return;
+        homePage=next;showHomeApps(false);homeGrid.setSelection(0);
+    }
+    private void removePlacementGhost(){
+        if(movingGhost==null)return;
+        ViewGroup parent=(ViewGroup)movingGhost.getParent();
+        if(parent!=null)parent.removeView(movingGhost);
+        movingGhost=null;
+    }
+    private void cancelPlacement(){
+        if(movingApp==null)return;
+        movingApp=null;placementTouch=false;removePlacementGhost();
+        freeLayout=placementWasFree;homePage=placementOriginalPage;
+        placementBar.setVisibility(View.GONE);showHomeApps();
+    }
+    private void commitPlacement(int slot){
+        if(movingApp==null||slot<0||slot>=columns*rows)return;
+        LaunchEntry app=movingApp;
+        if(!app.pkg.startsWith("folder:")&&!hasInstalled(app.pkg)){cancelPlacement();return;}
+        if(!app.pkg.startsWith("folder:")&&drawerMode){pinned.add(app.pkg);savePins();}
+        int destination=homePage;
+        int absolute=destination*Math.max(1,columns*rows)+slot;
+        if(absolute>=LauncherWorkspace.MAX_SLOTS){cancelPlacement();return;}
+        config.edit().putBoolean("free_layout",true).putInt("workspace_pages",
+            Math.max(destination+1,config.getInt("workspace_pages",1))).apply();
+        // Refresh membership first, then persist the destination; occupied
+        // destinations swap rather than deleting the other icon.
+        showHomeApps();
+        LauncherWorkspace.move(config,allHome,app.pkg,absolute);
+        movingApp=null;placementTouch=false;removePlacementGhost();
+        placementBar.setVisibility(View.GONE);
+        homePage=destination;showHomeApps();
+    }
+    private boolean routePlacementTouch(MotionEvent event){
+        if(movingApp==null)return false;
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            if(!insideHomeGrid(event))return false;
+            placementTouch=true;lastDragPageChange=android.os.SystemClock.uptimeMillis();
+            View decor=getWindow().getDecorView();
+            if(decor instanceof FrameLayout){
+                movingGhost=text(movingApp.label,12,true);movingGhost.setGravity(Gravity.CENTER);
+                movingGhost.setTextColor(foregroundColor);movingGhost.setMaxLines(2);
+                movingGhost.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.panel(lightTheme),LauncherHardwareSkin.line(lightTheme),true));
+                ((FrameLayout)decor).addView(movingGhost,new FrameLayout.LayoutParams(dp(94),dp(58),Gravity.TOP|Gravity.LEFT));
             }
         }
-    }
-    private boolean routeWorkspaceDrag(MotionEvent event,boolean fromDrawer){
-        if(movingApp==null||movingFromDrawer!=fromDrawer)return false;
-        if(event.getActionMasked()==MotionEvent.ACTION_MOVE){updateWorkspaceDrag(event);return true;}
-        if(event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL){
-            LaunchEntry app=movingApp;boolean drop=event.getActionMasked()==MotionEvent.ACTION_UP&&insideHomeGrid(event);
-            int slot=-1;
-            if(drop){
+        if(!placementTouch)return false;
+        if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_MOVE){
+            if(movingGhost!=null){
+                int[] origin=new int[2];((View)movingGhost.getParent()).getLocationOnScreen(origin);
+                movingGhost.setTranslationX(event.getRawX()-origin[0]-dp(47));
+                movingGhost.setTranslationY(event.getRawY()-origin[1]-dp(29));
+            }
+            if(action==MotionEvent.ACTION_MOVE&&insideHomeGrid(event)){
+                int[] loc=new int[2];homeGrid.getLocationOnScreen(loc);
+                float x=event.getRawX()-loc[0];
+                long now=android.os.SystemClock.uptimeMillis();
+                if(now-lastDragPageChange>=650){
+                    if(x<dp(18)&&homePage>0){placementPage(-1);lastDragPageChange=now;}
+                    else if(x>homeGrid.getWidth()-dp(18)&&homePage+1<homePageCount){placementPage(1);lastDragPageChange=now;}
+                }
+            }
+            return true;
+        }
+        if(action==MotionEvent.ACTION_UP){
+            placementTouch=false;removePlacementGhost();
+            if(insideHomeGrid(event)){
                 int[] loc=new int[2];homeGrid.getLocationOnScreen(loc);
                 int x=(int)event.getRawX()-loc[0],y=(int)event.getRawY()-loc[1];
-                slot=homeGrid.pointToPosition(x,y);
+                int slot=homeGrid.pointToPosition(x,y);
                 if(slot==GridView.INVALID_POSITION){
                     int stride=Math.max(1,homeGrid.getColumnWidth()+dp(gridGap));
                     int col=clamp((x-homeGrid.getPaddingLeft())/stride,0,columns-1);
-                    int row=clamp(y/stride,0,rows-1);
+                    View first=homeGrid.getChildAt(0);
+                    int rowHeight=first==null?stride:Math.max(1,first.getHeight()+dp(gridGap));
+                    int top=first==null?homeGrid.getPaddingTop():first.getTop();
+                    int row=clamp((y-top)/rowHeight,0,rows-1);
                     slot=clamp(homeGrid.getFirstVisiblePosition()+row*columns+col,0,columns*rows-1);
                 }
+                commitPlacement(slot);
             }
-            movingApp=null;
-            if(movingGhost!=null){ViewGroup parent=(ViewGroup)movingGhost.getParent();if(parent!=null)parent.removeView(movingGhost);movingGhost=null;}
-            if(drop&&slot>=0&&slot<columns*rows){
-                if(!app.pkg.startsWith("folder:")){pinned.add(app.pkg);savePins();}
-                showHomeApps();LauncherWorkspace.move(config,allHome,app.pkg,homePage*Math.max(1,columns*rows)+slot);showHomeApps();
-                if(fromDrawer&&drawer!=null&&drawer.isShowing())drawer.dismiss();
-            }else if(fromDrawer&&drawerDragRoot!=null)drawerDragRoot.setAlpha(1f);
             return true;
         }
+        if(action==MotionEvent.ACTION_CANCEL){placementTouch=false;removePlacementGhost();return true;}
         return true;
     }
 
@@ -1069,7 +1135,7 @@ public final class HomeActivity extends Activity {
             new LinearLayout.LayoutParams(size,size));
         area.setContentDescription(LauncherAdvanced.customLabel(this,app.pkg,app.label));
         area.setOnClickListener(v->open(app));
-        area.setOnLongClickListener(v->{contextMenu(app);return true;});
+        area.setOnLongClickListener(v->{showIconHoldMenu(app);return true;});
         return area;
     }
 
@@ -1250,10 +1316,11 @@ public final class HomeActivity extends Activity {
             if(pageStatus!=null)pageStatus.setVisibility(View.GONE);
         }else{
             int perPage=Math.max(1,columns*rows);
-            if(freeLayout && drawerMode){
+            if(freeLayout){
                 LinkedHashMap<String,Integer> places=LauncherWorkspace.read(config,allHome);
                 homePageCount=Math.max(widgetPageCount(),
                     LauncherWorkspace.pageCount(config,places,perPage));
+                if(movingApp!=null)homePageCount=Math.max(homePageCount,Math.min(LauncherWorkspace.MAX_PAGES,homePageCount+1));
                 homePage=clamp(homePage,0,homePageCount-1);
                 visible.addAll(LauncherWorkspace.page(places,allHome,homePage,perPage));
             }else{
@@ -1845,14 +1912,14 @@ public final class HomeActivity extends Activity {
         if(drawer!=null && drawer.isShowing())return;
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar){
             @Override public boolean dispatchTouchEvent(MotionEvent event){
-        if(languageRequired)return super.dispatchTouchEvent(event);if(routeWorkspaceDrag(event,true))return true;return super.dispatchTouchEvent(event);}
+        return super.dispatchTouchEvent(event);}
         };
         dialog.getWindow();
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(14),dp(18),dp(14),dp(14));
         root.setBackgroundColor(backgroundColor);
-        drawerDragRoot=root;
+
         LauncherSafeInsets.apply(root);
         FrameLayout drawerHeader=new FrameLayout(this);
         TextView title=text(getString(R.string.apps_drawer),24,true);
@@ -1989,7 +2056,7 @@ public final class HomeActivity extends Activity {
         grid.setOnItemLongClickListener((p,v,i,id)->{
             if(i<0 || i>=matches.size())return false;
             LaunchEntry e=matches.get(i);
-            dialog.dismiss();contextMenu(e);return true;
+            showIconHoldMenu(e);return true;
         });
         final android.widget.ListView sectionList=new android.widget.ListView(this);
         sectionList.setDivider(null);sectionList.setDividerHeight(0);
@@ -3435,7 +3502,7 @@ public final class HomeActivity extends Activity {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event){
-        if(routeWorkspaceDrag(event,false))return true;
+        if(routePlacementTouch(event))return true;
         int type=event.getActionMasked();
         if(type==MotionEvent.ACTION_DOWN){
             gestureStartY=event.getY();gestureStartX=event.getX();
@@ -3609,6 +3676,7 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onPause(){
         if(languageRequired){super.onPause();return;}
+        if(movingApp!=null)cancelPlacement();
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
         searchRenderHandler.removeCallbacks(renderSearchResults);
         fkWakeResumed=false;
@@ -3641,6 +3709,7 @@ public final class HomeActivity extends Activity {
     @Override public void onBackPressed(){
         // A HOME activity must not be finished by an ordinary Back press.
         // Close launcher overlays first; otherwise return to the first page.
+        if(movingApp!=null){cancelPlacement();return;}
         if(drawer!=null && drawer.isShowing()){
             drawer.dismiss();
             return;
