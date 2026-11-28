@@ -1,2 +1,2 @@
-DedSec Launcher 3.3.41 ARM64 TEST
-Real Android camera and microphone privacy switch fallback, apply immediately after authorized pairing, independently verify actual system state, reject ambiguous OEM dumps, retain existing RAM optimizations.
+DedSec Launcher 3.3.42 ARM64 TEST
+Fix fresh AOSP privacy state, preserve pairing and reconnect for Ghost ON/OFF. Gate build on actual Android 13 sensor-toggle and restoration test; retain RAM improvements.
