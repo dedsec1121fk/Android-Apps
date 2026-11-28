@@ -83,7 +83,7 @@ final class DedSecCatalog {
         new Item("Tree Explorer", "script.tree", "Original file tree explorer (imported workspace)", "Αρχικός εξερευνητής εισαγμένων αρχείων", "TREE", 0xFFC99EF1, 23),
         new Item("File Type Checker", "script.filetype", "Original file type analyzer", "Αρχική ανάλυση τύπων αρχείων", "FILE", 0xFFC99EF1, 24),
         new Item("Password Master", "script.password", "Original password utility", "Αρχικό εργαλείο κωδικών", "PASS", 0xFFC99EF1, 25),
-        new Item("Smart Notes", "script.smartnotes", "Original notes, search, calendar and stored reminders (Android notification scheduling unavailable)", "Αρχικές σημειώσεις, αναζήτηση, ημερολόγιο και αποθηκευμένες υπενθυμίσεις (χωρίς αυτόματο προγραμματισμό ειδοποιήσεων)", "NOTE", 0xFFC99EF1, 26)
+        new Item("Smart Notes", "script.smartnotes", "Original notes, search, calendar and Android reminders", "Αρχικές σημειώσεις, αναζήτηση, ημερολόγιο και υπενθυμίσεις Android", "NOTE", 0xFFC99EF1, 26)
     ));
 
     static Item byPackage(String packageName) {

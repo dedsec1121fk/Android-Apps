@@ -60,7 +60,13 @@ public final class QuickFixtureActivity extends Activity {
         Button on=button(layout,"ON",true),off=button(layout,"OFF",false);
         layout.postDelayed(()->{
             bounds(on,"ON");bounds(off,"OFF");
+            reportServiceReady(layout,0);
         },500);
+    }
+    private void reportServiceReady(LinearLayout layout,int attempts){
+        if(GhostAssistService.isConnected()){Log.i("GhostQuickQA","SERVICE_READY");return;}
+        if(attempts>=100){Log.i("GhostQuickQA","SERVICE_UNAVAILABLE");return;}
+        layout.postDelayed(()->reportServiceReady(layout,attempts+1),300);
     }
     private Button button(LinearLayout layout,String name,boolean on){
         Button button=new Button(this);button.setText("QA GHOST "+name);
@@ -144,7 +150,14 @@ public static void main(String[] a)throws Exception{
             adb("shell","settings","put","secure","accessibility_enabled","1")
             adb("logcat","-c")
             open_fixture()
-            time.sleep(3)
+            # Wait for the actual production service callback, not a fixed delay.
+            # Do not substitute shell control for the app's required connection.
+            try:
+                wait(lambda:"SERVICE_READY" in logs(),"Accessibility service did not connect",35)
+            except AssertionError:
+                print(adb("shell","dumpsys","accessibility")[:16000],flush=True)
+                print(adb("logcat","-d","-s","AndroidRuntime:E","AccessibilityManagerService:W","*:S")[:10000],flush=True)
+                raise
             on_result=press("ON")
             print("Ghost ON actual result:",on_result,flush=True)
             if on_result!="ON_READBACK":

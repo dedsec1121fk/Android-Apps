@@ -119,7 +119,8 @@ public final class OriginalScriptActivity extends Activity {
         if(running||closed)return;
         language=lang;getSharedPreferences("original_script_languages",MODE_PRIVATE).edit().putString(key,lang).apply();
         showWorkspace();clearOutput();inputs.clear();cancelled=false;running=true;nextLanguage=null;
-        status.setText("smartnotes".equals(key)?t("Reminders are stored; automatic notifications are not scheduled in this port.","Οι υπενθυμίσεις αποθηκεύονται, αλλά δεν προγραμματίζονται αυτόματες ειδοποιήσεις."):t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
+        status.setText("smartnotes".equals(key)?t("Reminder notifications require permission; delivery may be delayed by Android.","Οι ειδοποιήσεις υπενθυμίσεων απαιτούν άδεια· το Android μπορεί να καθυστερήσει την παράδοση."):t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
+        if("smartnotes".equals(key)&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},816);
         worker=new Thread(()->{
             try{
                 EmbeddedPythonRuntime.start(this);
@@ -176,6 +177,10 @@ public final class OriginalScriptActivity extends Activity {
     }
     private void sendInput(){
         if(waiting&&!cancelled){String text=input.getText().toString();if(inputs.offer(text)){waiting=false;setWaiting(false,false);}}
+    }
+    public boolean scheduleNoteReminder(String title,String iso,String text,long at){
+        if(!"smartnotes".equals(key)||closed||at<=System.currentTimeMillis())return false;
+        return SmartNotesReminderReceiver.schedule(this,language,title,iso,text,at);
     }
     public void notifyMessage(String title,String message){
         handler.post(()->{

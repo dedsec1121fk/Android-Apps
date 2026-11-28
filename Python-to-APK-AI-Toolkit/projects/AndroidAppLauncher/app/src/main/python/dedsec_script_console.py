@@ -46,6 +46,13 @@ def timed_input(prompt,timeout):
 def notify(title,text):
     _bridge.notifyMessage(str(title),str(text))
 
+def schedule_note_reminder(title, dt, text):
+    """Only the Smart Notes activity can schedule its user-created reminder."""
+    try:
+        return bool(_bridge.scheduleNoteReminder(str(title),dt.isoformat(),str(text or ""),int(dt.timestamp()*1000)))
+    except Exception:
+        return False
+
 def clipboard_get():
     return str(_bridge.getClipboard() or "")
 

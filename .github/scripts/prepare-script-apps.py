@@ -34,7 +34,7 @@ def patch(key,source):
         source=source.replace("import curses","import dedsec_curses_compat as curses",1)
         source=source.replace("0 <= ch <= 255","32 <= ch <= 0x10ffff")
         source=replace_function(source,"ensure_termux_api","def ensure_termux_api():\n    return False")
-        source=replace_function(source,"schedule_termux_notification","def schedule_termux_notification(title, dt, text):\n    return False")
+        source=replace_function(source,"schedule_termux_notification","def schedule_termux_notification(title, dt, text):\n    from dedsec_script_console import schedule_note_reminder\n    return schedule_note_reminder(title, dt, text)")
     if key=="tamagotchi":
         source=replace_function(source,"notify","def notify(title, text):\n    __import__('dedsec_script_host').notify(title, text)")
     if key=="buzz":

@@ -51,9 +51,9 @@ def adapt(key,source):
     if key=="smartnotes":
         source=source.replace("import curses","import dedsec_curses_compat as curses",1)
         source=source.replace("0 <= ch <= 255","32 <= ch <= 0x10ffff")
-        # Termux job scheduling cannot be reproduced by this console.
+        # Native Android reminder adapter; original note storage is unchanged.
         source=patch_function(source,"ensure_termux_api","return False")
-        source=patch_function(source,"schedule_termux_notification","return False")
+        source=patch_function(source,"schedule_termux_notification","from dedsec_script_console import schedule_note_reminder\nreturn schedule_note_reminder(title, dt, text)")
     if key=="tamagotchi":
         source=patch_function(source,"notify","from dedsec_script_console import notify\nnotify(title, text)")
     if key=="filechecker":

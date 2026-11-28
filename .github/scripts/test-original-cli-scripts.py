@@ -93,3 +93,21 @@ with tempfile.TemporaryDirectory() as home:
 for lang in ("en","el"):
     subprocess.run([sys.executable,"-c",notes_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=30)
     print("[PASS] Smart Notes original add/search/view/Unicode persistence",lang,flush=True)
+
+# Test the reminder bridge without changing the original note model or touching a real phone.
+reminder_runner=r'''
+import sys,datetime,importlib
+sys.path[:0]=[sys.argv[1],sys.argv[2]]
+import dedsec_script_console as console
+class Bridge:
+    def scheduleNoteReminder(self,title,iso,text,at):
+        assert title=="Δοκιμή" and text=="Καλημέρα"
+        assert iso=="2030-01-02T03:04:05+00:00"
+        assert at==1893553445000
+        return True
+console._bridge=Bridge()
+dt=datetime.datetime(2030,1,2,3,4,5,tzinfo=datetime.timezone.utc)
+assert console.schedule_note_reminder("Δοκιμή",dt,"Καλημέρα")
+'''
+subprocess.run([sys.executable,"-c",reminder_runner,str(P),str(APP/"src/main/python")],check=True,timeout=10)
+print("[PASS] Smart Notes reminder bridge Unicode and epoch",flush=True)
