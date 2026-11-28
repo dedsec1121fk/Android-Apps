@@ -128,8 +128,35 @@ public final class HomeActivity extends Activity {
     private float lastEmptyX=0f,lastEmptyY=0f;
     private float gesturePinchStart=0f,gestureTwoFingerY=0f;
     private boolean multiGestureTriggered=false;
-    private long lastAppRefreshAtMs=0L;
-    private boolean appRefreshRunning;
+    private boolean appRefreshRunning,packageReceiverRegistered;
+    private final android.os.Handler packageHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final HashSet<String> dirtyPackages=new HashSet<>();
+    private Runnable drawerCatalogChanged;
+    private final Runnable discoverChangedApps=this::refreshApps;
+    private final BroadcastReceiver packageReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            if(intent.getData()==null)return;
+            String pkg=intent.getData().getSchemeSpecificPart();
+            if(pkg==null||pkg.equals(getPackageName()))return;
+            if(Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())&&
+                intent.getBooleanExtra(Intent.EXTRA_REPLACING,false))return;
+            dirtyPackages.add(pkg);
+            packageHandler.removeCallbacks(discoverChangedApps);
+            packageHandler.postDelayed(discoverChangedApps,350);
+        }
+    };
+    private void observePackages(){
+        if(packageReceiverRegistered)return;
+        IntentFilter changes=new IntentFilter();
+        changes.addAction(Intent.ACTION_PACKAGE_ADDED);
+        changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        changes.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        changes.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        changes.addDataScheme("package");
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(packageReceiver,changes,Context.RECEIVER_EXPORTED);
+        else registerReceiver(packageReceiver,changes);
+        packageReceiverRegistered=true;
+    }
     private int homeRenderVersion;
     private final HashMap<String,LaunchEntry> installedByPackage=new HashMap<>();
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
@@ -139,9 +166,7 @@ public final class HomeActivity extends Activity {
     private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
             if(!notificationDots)return;
-            homeRenderVersion++;
-            if(gridAdapter!=null)gridAdapter.notifyDataSetChanged();
-            renderDock();
+            refreshVisibleBadges();
         }
     };
     private AppWidgetHost widgetHost;
@@ -310,6 +335,7 @@ public final class HomeActivity extends Activity {
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
         buildHome();
+        observePackages();
         refreshApps();
         processFkNavigation(getIntent());
         // First run, including the first launch after upgrading: open the
@@ -471,7 +497,7 @@ public final class HomeActivity extends Activity {
             }
         }
         if(config.getBoolean("dashboard_butterfly",true)){
-            ButterflyWidget butterfly=new ButterflyWidget(this,accentColor,!config.getBoolean("performance_mode",memoryConstrained));
+            ButterflyWidget butterfly=new ButterflyWidget(this,accentColor,config.getBoolean("performance_mode",memoryConstrained));
             clockPanel.addView(butterfly,new LinearLayout.LayoutParams(-1,dp(config.getInt("butterfly_height",87))));
         }
         root.addView(clockPanel,new LinearLayout.LayoutParams(-1,-2));
@@ -889,11 +915,21 @@ public final class HomeActivity extends Activity {
         return true;
     }
 
-    private View iconWithBadge(View icon,String packageName,int size){
-        FrameLayout frame=new FrameLayout(this);
-        frame.addView(icon,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
-        int number=notificationDots&&!packageName.startsWith("embedded:")?LauncherNotificationDots.count(packageName):0;
-        if(notificationDots && !packageName.startsWith("embedded:") && number>0){
+    private final class BadgeFrame extends FrameLayout {
+        final String packageName;
+        int shownNumber=-1;
+        BadgeFrame(View icon,String pkg,int size){
+            super(HomeActivity.this);packageName=pkg;
+            addView(icon,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
+            refreshBadge();
+        }
+        void refreshBadge(){
+            int number=notificationDots&&!packageName.startsWith("embedded:")?LauncherNotificationDots.count(packageName):0;
+            if(badgeStyle!=1&&number>0)number=1;
+            if(number==shownNumber)return;
+            shownNumber=number;
+            if(getChildCount()>1)removeViewAt(1);
+            if(number<=0)return;
             GradientDrawable background=new GradientDrawable();
             background.setShape(GradientDrawable.OVAL);
             background.setColor(0xFFFF647C);
@@ -903,16 +939,31 @@ public final class HomeActivity extends Activity {
                 numberBadge.setGravity(Gravity.CENTER);
                 numberBadge.setTextColor(Color.WHITE);
                 numberBadge.setBackground(background);
-                frame.addView(numberBadge,new FrameLayout.LayoutParams(
-                    dp(25),dp(23),Gravity.TOP|Gravity.RIGHT));
+                addView(numberBadge,new FrameLayout.LayoutParams(dp(25),dp(23),Gravity.TOP|Gravity.RIGHT));
             }else{
-                View dot=new View(this);
+                View dot=new View(HomeActivity.this);
                 dot.setBackground(background);
-                frame.addView(dot,new FrameLayout.LayoutParams(
-                    dp(12),dp(12),Gravity.TOP|Gravity.RIGHT));
+                addView(dot,new FrameLayout.LayoutParams(dp(12),dp(12),Gravity.TOP|Gravity.RIGHT));
             }
         }
-        return frame;
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();refreshBadge();}
+    }
+    private void refreshBadgeTree(View view){
+        if(view==null)return;
+        if(view instanceof BadgeFrame){((BadgeFrame)view).refreshBadge();return;}
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++)refreshBadgeTree(group.getChildAt(i));
+        }
+    }
+    private void refreshVisibleBadges(){
+        if(!notificationDots)return;
+        refreshBadgeTree(homeGrid);refreshBadgeTree(dockContent);
+        if(drawer!=null&&drawer.isShowing()&&drawer.getWindow()!=null)
+            refreshBadgeTree(drawer.getWindow().getDecorView());
+    }
+    private View iconWithBadge(View icon,String packageName,int size){
+        return new BadgeFrame(icon,packageName,size);
     }
     private void chooseCustomIcon(LaunchEntry entry){
         pendingIconPkg=entry.pkg;
@@ -1045,10 +1096,10 @@ public final class HomeActivity extends Activity {
     }
 
     private void refreshApps(){
-        long now=android.os.SystemClock.elapsedRealtime();
-        if(appRefreshRunning||(!firstLoad&&now-lastAppRefreshAtMs<2500L))return;
+        if(appRefreshRunning||(!firstLoad&&dirtyPackages.isEmpty()))return;
         appRefreshRunning=true;
-        lastAppRefreshAtMs=now;
+        final HashSet<String> affected=new HashSet<>(dirtyPackages);
+        dirtyPackages.clear();
         final int generation=++refreshGeneration;
         // Do not drop all artwork caches on every onResume. Rebuilding
         // hundreds of monochrome masks on the UI thread caused visible jank.
@@ -1082,7 +1133,16 @@ public final class HomeActivity extends Activity {
                         LaunchEntry a=installed.get(i),b=found.get(i);
                         if(!a.pkg.equals(b.pkg)||!a.label.equals(b.label)||!java.util.Objects.equals(a.launcherClass,b.launcherClass)){changed=true;break;}
                     }
+                    if(!dirtyPackages.isEmpty())packageHandler.postDelayed(discoverChangedApps,350);
+                    if(!changed){
+                        // A package update can replace icon artwork without changing label/class.
+                        for(LaunchEntry entry:found)if(affected.contains(entry.pkg)){changed=true;break;}
+                    }
                     if(!changed)return;
+                    if(!affected.isEmpty()){
+                        for(String key:originalIcons.snapshot().keySet())
+                            for(String pkg:affected)if(key.startsWith(pkg+"/")){originalIcons.remove(key);break;}
+                    }
                     installed.clear(); installed.addAll(found);
                     installedByPackage.clear();for(LaunchEntry entry:found)installedByPackage.put(entry.pkg,entry);
                     // Seed every built-in and device-preinstalled app once on
@@ -1095,8 +1155,9 @@ public final class HomeActivity extends Activity {
                     if(!config.getBoolean("preservation_favorite_seeded",false)){pinned.add("embedded:com.dedsec.archive");savePins();config.edit().putBoolean("preservation_favorite_seeded",true).apply();}
                     firstLoad=false;
                     showHomeApps();
+                    if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
                 });
-            }catch(Exception e){runOnUiThread(()->{appRefreshRunning=false;Toast.makeText(this,
+            }catch(Exception e){runOnUiThread(()->{appRefreshRunning=false;if(isDestroyed())return;dirtyPackages.addAll(affected);Toast.makeText(this,
                 getString(R.string.error,e.getMessage()),Toast.LENGTH_LONG).show();});}
         },"launcher-app-discovery").start();
     }
@@ -2112,6 +2173,7 @@ public final class HomeActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable s){}
         });
+        drawerCatalogChanged=()->{viewCache.clear();sectionCache.clear();refreshFiltered.run();};
         refreshFiltered.run();
         dialog.setContentView(root);
         dialog.getWindow().setLayout(-1,-1);
@@ -2133,7 +2195,7 @@ public final class HomeActivity extends Activity {
             viewCache.clear();sectionCache.clear();
             grid.setAdapter(null);
             sectionList.setAdapter(null);
-            if(drawer==dialog)drawer=null;
+            if(drawer==dialog){drawer=null;drawerCatalogChanged=null;}
         });
         drawer=dialog;
     }
@@ -3209,6 +3271,8 @@ public final class HomeActivity extends Activity {
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
         refreshGeneration++;
+        packageHandler.removeCallbacksAndMessages(null);
+        if(packageReceiverRegistered){unregisterReceiver(packageReceiver);packageReceiverRegistered=false;}
         iconLoader.shutdownNow();
         homeEditHandler.removeCallbacksAndMessages(null);
         searchRenderHandler.removeCallbacksAndMessages(null);
@@ -3445,7 +3509,7 @@ public final class HomeActivity extends Activity {
         refreshUpdateSettings();
         if(defaultHomeStatus!=null)defaultHomeStatus.setText(getString(
             defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
-        if(config!=null && !firstLoad)refreshApps();
+        refreshVisibleBadges();
     }
     private void refreshFkWakeButton(){
         if(fkWakeButton==null)return;
@@ -3525,7 +3589,7 @@ public final class HomeActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if(search!=null){
-            search.setText("");
+            if(search.length()>0)search.setText("");
             search.clearFocus();
             android.view.inputmethod.InputMethodManager keyboard=
                 (android.view.inputmethod.InputMethodManager)getSystemService(
@@ -3533,7 +3597,6 @@ public final class HomeActivity extends Activity {
             if(keyboard!=null && search.getWindowToken()!=null)
                 keyboard.hideSoftInputFromWindow(search.getWindowToken(),0);
         }
-        if(homeGrid!=null)homeGrid.setSelection(0);
         processFkNavigation(intent);
     }
     @Override public void onBackPressed(){
