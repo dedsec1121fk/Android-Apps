@@ -954,3 +954,7 @@ if app == "Connections":
         pos = java.rfind("}")
         java = java[:pos] + methods + java[pos:]
         activity.write_text(java, encoding="utf-8")
+
+# Apply the same explicit two-color standalone icon after source expansion.
+import subprocess
+subprocess.run([sys.executable,str(Path(__file__).with_name("apply-standalone-icon.py")),str(project)],check=True)

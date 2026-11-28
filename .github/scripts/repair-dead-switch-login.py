@@ -29,3 +29,7 @@ if "oauthInFlight" not in java:
         'jsResult("github_oauth", new JSONObjectSafe().put("ok", false).put("error", t.toString()).toString());\n            } finally { oauthInFlight.set(false); }\n        });')
     java_path.write_text(java, encoding="utf-8")
 print("[PASS] Device approval controls visible while polling; duplicate requests blocked")
+
+# Apply the same explicit two-color standalone icon after source expansion.
+import subprocess
+subprocess.run([sys.executable,str(Path(__file__).with_name("apply-standalone-icon.py")),str(project)],check=True)
