@@ -133,14 +133,38 @@ def open_built_in(name):
     shell("input text "+name.replace(" ","%s"))
     # Use the explicit unique-result launch action, not a possibly obscured tile.
     result=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")==name),None),"Search did not yield unique result: "+name)
+    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity"}[name]
+    def foreground():
+        # Android versions differ in how ActivityTaskManager labels the
+        # resumed activity. WindowManager also provides the focused window.
+        activities=shell("dumpsys activity activities | grep -iE 'topResumedActivity|mResumedActivity|ResumedActivity:' || true")
+        windows=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")
+        component=re.compile(re.escape(PKG)+r"/(?:\."+expected+"|"+re.escape(PKG)+"\."+expected+r")(?![\w.$])")
+        return bool(component.search(activities) or any(component.search(line) for line in windows.splitlines() if "mCurrentFocus" in line))
+    def wait_foreground(seconds):
+        deadline=time.monotonic()+seconds
+        while time.monotonic()<deadline:
+            if foreground():return True
+            time.sleep(.5)
+        return False
+    # Exercise the real unique-result button. If the keyboard swallowed the
+    # tap, retry using the drawer's actual Done/Enter listener, not an
+    # explicit Activity start (which would bypass the launcher).
     x,y=visible_center(result)
     shell(f"input tap {x} {y}")
-    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity"}[name]
-    deadline=time.monotonic()+20
-    while time.monotonic()<deadline:
-        focus=shell("dumpsys activity activities | grep mResumedActivity || true")
-        if expected in focus:return
-        time.sleep(.5)
+    if wait_foreground(8):return
+    nodes=list(layout().iter("node"))
+    still_open=any(n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")==name for n in nodes)
+    search=next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText"),None)
+    if still_open and search is not None:
+        x,y=visible_center(search)
+        shell(f"input tap {x} {y}")
+        shell("input keyevent KEYCODE_ENTER")
+    if wait_foreground(30):return
+    print("[MODULE launch diagnostics]",name,flush=True)
+    print(shell("dumpsys activity activities | grep -iE 'resumed|"+expected+"|HomeActivity' || true"),flush=True)
+    print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true"),flush=True)
+    print(shell("logcat -d -t 1500 -s DedSecDrawer:I ActivityTaskManager:I AndroidRuntime:E || true"),flush=True)
     raise AssertionError("Selected module did not resume: "+name)
 
 def check_monitor():
@@ -153,12 +177,18 @@ def check_monitor():
     wait_home()
     open_built_in("App Monitor")
     nodes=wait_nodes(lambda nodes: nodes if any(n.get("text")=="Phone Specs" for n in nodes) and any(n.get("text")=="Background session" for n in nodes) else None,"Monitor did not list retained Phone Specs background session")
-    tap_text("Stop")
-    time.sleep(.5)
-    tap_text("Stop")
-    time.sleep(4)
-    assert not any(n.get("text")=="Phone Specs" for n in layout().iter("node")),"Stopped module remains active"
-    assert shell("pidof "+PKG),"HOME process terminated during scoped stop"
+    home_pid=shell("pidof "+PKG)
+    tree=layout()
+    row=next((n for n in tree.iter("node") if any(child.get("text")=="Phone Specs" for child in n.iter("node")) and any(child.get("text")=="Stop" for child in n.iter("node")) and sum(child.get("text")=="Stop" for child in n.iter("node"))==1),None)
+    assert row is not None,"Phone Specs stop row unavailable"
+    stop=next(n for n in row.iter("node") if n.get("text")=="Stop" and n.get("enabled")=="true")
+    x,y=visible_center(stop)
+    shell(f"input tap {x} {y}")
+    confirmation=wait_nodes(lambda nodes: next((n for n in nodes if n.get("resource-id")=="android:id/button1" and n.get("text")=="Stop"),None),"Stop confirmation unavailable")
+    x,y=visible_center(confirmation)
+    shell(f"input tap {x} {y}")
+    wait_nodes(lambda nodes: nodes if not any(n.get("text")=="Phone Specs" for n in nodes) and any(n.get("text")=="App Monitor" for n in nodes) else None,"Stopped module remains active")
+    assert shell("pidof "+PKG)==home_pid,"HOME process changed during scoped stop"
     shell("input keyevent KEYCODE_BACK")
     print("[PASS] App Monitor lists retained built-in session and stops it without stopping HOME",flush=True)
 
