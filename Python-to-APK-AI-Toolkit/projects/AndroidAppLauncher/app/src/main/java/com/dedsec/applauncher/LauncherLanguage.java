@@ -8,5 +8,9 @@ public final class LauncherLanguage {
     private LauncherLanguage(){}
     static boolean chosen(Context c){String l=c.getSharedPreferences("ui",Context.MODE_PRIVATE).getString("language","");return "en".equals(l)||"el".equals(l);}
     static boolean save(Context c,String l){if(!"en".equals(l)&&!"el".equals(l))return false;return c.getSharedPreferences("ui",Context.MODE_PRIVATE).edit().putString("language",l).commit();}
-    public static Context wrap(Context c){if(!chosen(c))return c;String l=c.getSharedPreferences("ui",Context.MODE_PRIVATE).getString("language","");Configuration config=new Configuration(c.getResources().getConfiguration());config.setLocale(new Locale(l));return c.createConfigurationContext(config);}
+    public static String current(Context c){
+        android.os.Bundle b=c.getContentResolver().call(android.net.Uri.parse("content://"+c.getPackageName()+".language"),"language",null,null);
+        String l=b==null?"":b.getString("language","");return "el".equals(l)?"el":"en".equals(l)?"en":"";
+    }
+    public static Context wrap(Context c){String l=current(c);if(l.isEmpty())return c;Configuration config=new Configuration(c.getResources().getConfiguration());config.setLocale(new Locale(l));return c.createConfigurationContext(config);}
 }
