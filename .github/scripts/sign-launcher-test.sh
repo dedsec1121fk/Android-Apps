@@ -23,6 +23,16 @@ certificate=""
 for apk in "$out"/AndroidAppLauncher*-debug.apk; do
     test -s "$apk"
     "$tools/apksigner" verify "$apk"
+    source_badging="$("$tools/aapt" dump badging "$apk")"
+    source_package="$(sed -n '/^package: /p' <<< "$source_badging")"
+    if [[ ! "$source_package" =~ ^package:\ name=\'com\.dedsec\.applauncher\'\ versionCode=\'[0-9]+\'\ versionName=\'[^\']+\' ]]; then
+        echo "::error::Unexpected launcher package metadata: $source_package"
+        exit 1
+    fi
+    if [[ -n "${EXPECTED_LAUNCHER_VERSION:-}" && "$source_package" != *" versionName='$EXPECTED_LAUNCHER_VERSION'"* ]]; then
+        echo "::error::Unexpected launcher version: $source_package"
+        exit 1
+    fi
     "$tools/zipalign" -P 16 -f 4 "$apk" "$tmp/aligned.apk"
     "$tools/apksigner" sign --ks "$tmp/key.p12" --ks-type PKCS12 --ks-key-alias dedsec-test --ks-pass env:APK_TEST_PASSWORD --key-pass env:APK_TEST_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "$tmp/signed.apk" "$tmp/aligned.apk"
     "$tools/zipalign" -c -P 16 4 "$tmp/signed.apk"
@@ -30,6 +40,9 @@ for apk in "$out"/AndroidAppLauncher*-debug.apk; do
     printf '%s\n' "$report"
     fingerprint="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$report")"
     test -n "$fingerprint"
+    if [[ "$fingerprint" != "8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d" ]]; then
+        echo "::error::Unexpected persistent TEST certificate fingerprint"; exit 1
+    fi
     if [[ -n "$certificate" && "$certificate" != "$fingerprint" ]]; then
         echo "::error::Launcher variants have different signing certificates"; exit 1
     fi
@@ -46,7 +59,13 @@ with zipfile.ZipFile(signed) as z:
         libs=[n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
         assert libs and all(n.startswith("lib/arm64-v8a/") for n in libs)
 PYAPK
-    "$tools/aapt" dump badging "$tmp/signed.apk" | grep -F "package: name='com.dedsec.applauncher' versionCode='66' versionName='3.3.46'"
+    signed_badging="$("$tools/aapt" dump badging "$tmp/signed.apk")"
+    signed_package="$(sed -n '/^package: /p' <<< "$signed_badging")"
+    if [[ "$signed_package" != "$source_package" ]]; then
+        echo "::error::APK package or version metadata changed during signing"
+        exit 1
+    fi
+    echo "Verified signed package metadata: $signed_package"
     "$tools/apksigner" verify --min-sdk-version 26 "$tmp/signed.apk"
     mv "$tmp/signed.apk" "$apk"
     rm -f "$tmp/aligned.apk"
