@@ -56,3 +56,29 @@ assert "launcher-icon-loader" in home and "ArrayBlockingQueue<>(64)" in home and
 assert "launcher-telemetry" in telemetry and "postDelayed(tick,800)" in telemetry
 assert "constrainedDevice()" in activity and "(lowRam&&ram>192)" in vm
 print("[PASS] bounded startup icon loading, deferred telemetry and low-RAM VM profiles")
+
+# HOME no longer initializes the source-integrated Python and WebView activities.
+import xml.etree.ElementTree as ET
+manifest=ET.parse(main/"AndroidManifest.xml")
+ns="{http://schemas.android.com/apk/res/android}"
+application=manifest.getroot().find("application")
+components={node.get(ns+"name"):node for node in application}
+for name in (".OfflineContentActivity",".LinuxVirtualMachineActivity",
+             "com.dedsec.network.MainActivity","com.dedsec.devicesfinder.MainActivity",
+             "com.dedsec.webcreator.MainActivity","com.dedsec.connections.MainActivity",
+             "com.dedsec.server.MainActivity","com.dedsec.digitalfootprint.MainActivity",
+             "com.dedsec.deadmansswitch.MainActivity","com.dedsec.butsystem.MainActivity",
+             "com.dedsec.butsystem.ServerService","com.dedsec.deadmansswitch.EmergencyService",
+             "com.dedsec.deadmansswitch.DeadSwitchWidget"):
+    assert components[name].get(ns+"process")==":workspace",name
+assert components[".HomeActivity"].get(ns+"process") is None
+assert components[".LauncherLanguageProvider"].get(ns+"exported")=="false"
+assert 'setClassName(getPackageName(),packageName+".MainActivity")' in home
+assert 'final boolean pageOnly=!refreshDock&&!searching;' in home
+assert 'homeGrid.setSelection(0)' in home
+assert 'homePageCount>1&&config.getBoolean("show_page_indicator",true)' in home
+assert 'if(!dockVisible)return;' in home and 'show_dock_apps' in home
+for gesture in ("gesture_left","gesture_right","gesture_two_finger_up"):
+    assert gesture in home
+assert 'animate && active' in mascot
+print("[PASS] isolated heavy workspaces, page-only rendering, low-memory mascot and configurable gestures/dock")
