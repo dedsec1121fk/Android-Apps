@@ -18,7 +18,7 @@ import java.util.concurrent.*;
 /** Original scripts run in a separate app-owned process, never in the launcher UI interpreter. */
 public final class OriginalScriptActivity extends Activity {
     private static final Set<String> KEYS=new HashSet<>(Arrays.asList(
-        "ctfgod","detective","tamagotchi","buzz","qr","filetype","password"));
+        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password"));
     private static final int IMPORT=814,EXPORT=815;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final LinkedBlockingQueue<String> inputs=new LinkedBlockingQueue<>(1);
