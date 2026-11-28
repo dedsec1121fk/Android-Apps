@@ -18,7 +18,8 @@ class LinuxPackagingTests(unittest.TestCase):
                 pkg.app_tree(root, key, en, el)
                 name = pkg.package_name(key)
                 executable = root/"usr/bin"/name
-                self.assertTrue(executable.stat().st_mode & 0o100)
+                if sys.platform.startswith("linux"):
+                    self.assertTrue(executable.stat().st_mode & 0o100)
                 text = executable.read_text()
                 self.assertIn(pkg.PREFIX+"/DedSecDesktop", text)
                 if key != "suite":
