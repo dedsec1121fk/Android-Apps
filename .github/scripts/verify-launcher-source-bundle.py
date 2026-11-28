@@ -5,6 +5,7 @@ The prior Offline edition embedded eight full APK files. The new edition
 integrates source directly into one compiled Android/Python application.
 """
 import json
+import io
 import sys
 import zipfile
 from pathlib import Path
@@ -31,6 +32,16 @@ with zipfile.ZipFile(apk) as z:
     assert python, "Launcher does not contain integrated Chaquopy runtime"
     assert "assets/editor.html" in names, "Missing original Websites Creator source editor"
     assert "assets/index.html" in names, "Missing original Dead Man's Switch UI"
+    cli=inventory.get("original_cli_modules",[])
+    if cli:
+        assert len(cli)==18 and len(set(cli))==18, "Expected all 18 original script editions"
+        archives=[n for n in names if n.endswith(("chaquopy/app.imy","chaquopy/app.zip"))]
+        assert archives, "Missing Chaquopy application source archive"
+        with zipfile.ZipFile(io.BytesIO(z.read(archives[0]))) as inner:
+            members=inner.namelist()
+            for module in cli+["dedsec_script_console"]:
+                assert any(Path(n).stem==module and n.endswith((".py",".pyc")) for n in members), "Missing packaged original "+module
+        print("[SOURCE BUNDLE] All 18 original bilingual editions and Android runner packaged")
     print(f"[SOURCE BUNDLE] {len(expected)} original module sources, {inventory['java_files']} Java, "
           f"{inventory['python_files']} Python sources; {len(dex)} compiled dex; "
           f"{len(python)} Python runtime files; 0 nested APK files.")
