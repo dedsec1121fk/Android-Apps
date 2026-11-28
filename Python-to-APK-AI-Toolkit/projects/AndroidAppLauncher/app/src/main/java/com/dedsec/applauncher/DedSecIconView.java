@@ -38,11 +38,11 @@ final class DedSecIconView extends View {
         canvas.scale(side/100f,side/100f);
         p.setStyle(Paint.Style.FILL);
         if(hardware){
-            p.setShader(null);p.setColor(LauncherHardwareSkin.BLACK);
+            p.setShader(null);p.setColor(0xFF000000);
             Path plate=new Path();plate.moveTo(13,3);plate.lineTo(97,3);plate.lineTo(97,87);plate.lineTo(87,97);plate.lineTo(3,97);plate.lineTo(3,13);plate.close();
             canvas.drawPath(plate,p);if(borders){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent);canvas.drawPath(plate,p);}
         }else{
-            p.setShader(null);p.setColor(LauncherHardwareSkin.BLACK);
+            p.setShader(null);p.setColor(0xFF000000);
             canvas.drawRoundRect(new RectF(3,3,97,97),21,21,p);p.setShader(null);
         }
         p.setColor(accent);

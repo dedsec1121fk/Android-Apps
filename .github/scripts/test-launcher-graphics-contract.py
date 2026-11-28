@@ -112,7 +112,7 @@ assert 'settingRow(body,choice' in home
 assert 'gridPreview.setGrid(next,rows)' in home and 'gridPreview.setGrid(columns,next)' in home
 preview=read("LauncherGridPreview.java")
 assert 'row<rows' in preview and 'col<columns' in preview
-assert 'accent=LauncherHardwareSkin.LAVENDER' in icons and 'p.setColor(LauncherHardwareSkin.BLACK)' in icons
+assert 'accent=LauncherHardwareSkin.LAVENDER' in icons and 'p.setColor(0xFF000000)' in icons
 assert 'if(borders)' in icons
 assert all(color=="C99EF1" for color in re.findall(r'0xFF([0-9A-Fa-f]{6}),\s*\d+\)',catalog))
 assert 'case 1:' in icons and 'case 3:' in icons
@@ -120,3 +120,10 @@ status=read("LauncherStatusStrip.java")
 for field in ("UPTIME","ANDROID","DISPLAY","RADIOS"):
     assert field in status
 print("[PASS] independent borders/FK preferences, grid preview, reset controls, fixed palette, extended telemetry source contracts")
+
+# Pure black icon backgrounds must not change the grey launcher panels.
+assert icons.count('p.setColor(0xFF000000)')==2
+assert 'paint.setColor(0xff000000)' in preview
+for project in ('ButSystem','Connections','DeadMansSwitch','DedSecsNetwork','DedSecsServer','DevicesFinder','DigitalFootprintFinder','PhoneSpecs','SimpleWebsitesCreator'):
+    art=ROOT/'Python-to-APK-AI-Toolkit/projects'/project/'branding/dedsec_fixed_icon.xml'
+    assert '#000000' in art.read_text() and '#C99EF1' in art.read_text() and '#29292B' not in art.read_text(), project

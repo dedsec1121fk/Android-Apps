@@ -23,3 +23,5 @@ Smart Notes is the tenth original console app. Both source editions are pinned t
 
 ## Branding and settings source changes
 Fixed first-party icon palette: #C99EF1 on #29292B, distinct vector symbols for launcher modules and standalone project icons. ButSystem phone/message and Dead Man's Switch timer are different. Original in-app imagery and the uploaded launcher application icon are unchanged. Optional outer icon frames, FK wake bar, live grid preview and per-control defaults are wired in the launcher source. Standalone APK binaries require separate signed rebuilds. No new device QA or APK release is asserted by this change.
+
+Icon palette correction: pure black #000000 for all DedSec module and standalone icon backgrounds, #C99EF1 for the glyph. Grey #29292B remains the launcher panel color. User-installed third-party icons and the exact uploaded launcher app icon are not recolored.

@@ -23,7 +23,8 @@ final class LauncherGridPreview extends View {
         for(int row=0;row<rows;row++)for(int col=0;col<columns;col++){
             float x=x0+col*(cw+gap)+cw/2,y=y0+row*(ch+gap)+ch/2;
             if(borders){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d);paint.setColor(0xffc99ef1);canvas.drawRoundRect(x-cw/2,y-ch/2,x+cw/2,y+ch/2,3*d,3*d,paint);}
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0xffc99ef1);canvas.drawRoundRect(x-s/2,y-s/2,x+s/2,y+s/2,s*.22f,s*.22f,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xff000000);canvas.drawRoundRect(x-s/2,y-s/2,x+s/2,y+s/2,s*.22f,s*.22f,paint);
+            paint.setColor(0xffc99ef1);float glyph=s*.23f;canvas.drawRoundRect(x-glyph,y-glyph,x+glyph,y+glyph,glyph*.30f,glyph*.30f,paint);
         }
     }
 }
