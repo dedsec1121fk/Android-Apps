@@ -50,3 +50,9 @@ assert 'Intent.ACTION_BOOT_COMPLETED' in reminders and 'Intent.ACTION_MY_PACKAGE
 assert 'valid.contains(id)' in reminders and 'if(at<=now)' in reminders
 assert 'writeAlarm(c,lang,id,at)' in reminders
 print('[PASS] debounced drawer, timed input and persistent reminder source contracts')
+
+telemetry=(java/"LauncherStatusStrip.java").read_text()
+assert "launcher-icon-loader" in home and "ArrayBlockingQueue<>(64)" in home and "iconLoader.shutdownNow()" in home
+assert "launcher-telemetry" in telemetry and "postDelayed(tick,800)" in telemetry
+assert "constrainedDevice()" in activity and "(lowRam&&ram>192)" in vm
+print("[PASS] bounded startup icon loading, deferred telemetry and low-RAM VM profiles")
