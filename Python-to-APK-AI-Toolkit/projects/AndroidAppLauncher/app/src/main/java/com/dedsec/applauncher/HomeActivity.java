@@ -186,7 +186,9 @@ public final class HomeActivity extends Activity {
     private int refreshGeneration=0;
     private LauncherIconPacks iconPackManager;
     // The installed-app catalog holds metadata, not hundreds of decoded icons.
-    private android.util.LruCache<String,Drawable.ConstantState> originalIcons;
+    private android.util.LruCache<String,Bitmap> originalIcons;
+    private static final int ORIGINAL_ICON_BUDGET=3*1024*1024;
+    private static final int MAX_ICON_EDGE=192;
     private boolean memoryConstrained;
     private final java.util.concurrent.ThreadPoolExecutor iconLoader=new java.util.concurrent.ThreadPoolExecutor(
         1,1,15,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(64),
@@ -199,18 +201,18 @@ public final class HomeActivity extends Activity {
         if(entry.icon!=null){view.setImageDrawable(entry.icon);return;}
         if(entry.launcherClass==null){view.setImageResource(android.R.drawable.sym_def_app_icon);return;}
         String key=entry.pkg+"/"+entry.launcherClass;
-        Drawable.ConstantState cached=originalIcons.get(key);
-        if(cached!=null){view.setImageDrawable(cached.newDrawable().mutate());return;}
+        Bitmap cached=originalIcons.get(key);
+        if(cached!=null){view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),cached));return;}
         view.setImageResource(android.R.drawable.sym_def_app_icon);
         java.lang.ref.WeakReference<ImageView> ref=new java.lang.ref.WeakReference<>(view);
         try{
             iconLoader.execute(()->{
-                if(ref.get()==null||Thread.currentThread().isInterrupted())return;
-                Drawable loaded=originalIcon(entry);
+                if(ref.get()==null||Thread.currentThread().isInterrupted()||isDestroyed())return;
+                Bitmap loaded=compactIcon(entry,key);
                 if(loaded==null)return;
                 runOnUiThread(()->{
                     ImageView target=ref.get();
-                    if(target!=null&&!isDestroyed()&&!isFinishing()&&defaultArtwork())target.setImageDrawable(loaded);
+                    if(target!=null&&!isDestroyed()&&!isFinishing()&&defaultArtwork())target.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),loaded));
                 });
             });
         }catch(java.util.concurrent.RejectedExecutionException ignored){
@@ -221,18 +223,52 @@ public final class HomeActivity extends Activity {
         if(entry.icon!=null)return entry.icon;
         if(entry.launcherClass==null||entry.pkg.startsWith("embedded:"))return null;
         String key=entry.pkg+"/"+entry.launcherClass;
-        Drawable.ConstantState state=originalIcons.get(key);
-        if(state!=null)return state.newDrawable().mutate();
         try{
-            Drawable icon=getPackageManager().getActivityIcon(new ComponentName(entry.pkg,entry.launcherClass));
-            if(icon!=null&&icon.getConstantState()!=null)originalIcons.put(key,icon.getConstantState());
-            return icon;
+            return getPackageManager().getActivityIcon(new ComponentName(entry.pkg,entry.launcherClass));
         }catch(PackageManager.NameNotFoundException|RuntimeException ignored){return null;}
+    }
+    // Default external icons retain their colors and aspect ratio. Keep only
+    // display-sized bitmaps; do not retain arbitrary third-party bitmap resources.
+    private Bitmap compactIcon(LaunchEntry entry,String key){
+        Bitmap cached=originalIcons.get(key);
+        if(cached!=null)return cached;
+        Drawable raw=originalIcon(entry);
+        if(raw==null)return null;
+        int edge=Math.min(MAX_ICON_EDGE,Math.max(96,dp(76)));
+        int w=raw.getIntrinsicWidth(),h=raw.getIntrinsicHeight();
+        if(w<=0||h<=0){w=edge;h=edge;}
+        float scale=Math.min(edge/(float)w,edge/(float)h);
+        int width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
+        Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        raw.setBounds(0,0,width,height);
+        raw.draw(new Canvas(image));
+        originalIcons.put(key,image);
+        return image;
+    }
+    private Bitmap sampledLogo(int resource,int maxEdge){
+        BitmapFactory.Options bounds=new BitmapFactory.Options();
+        bounds.inJustDecodeBounds=true;
+        BitmapFactory.decodeResource(getResources(),resource,bounds);
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inPreferredConfig=Bitmap.Config.RGB_565;
+        options.inScaled=false;
+        int edge=Math.max(bounds.outWidth,bounds.outHeight);
+        options.inSampleSize=1;
+        while(edge/options.inSampleSize>maxEdge*2)options.inSampleSize*=2;
+        Bitmap image=BitmapFactory.decodeResource(getResources(),resource,options);
+        if(image==null)return null;
+        int actual=Math.max(image.getWidth(),image.getHeight());
+        if(actual<=maxEdge)return image;
+        Bitmap sized=Bitmap.createScaledBitmap(image,Math.max(1,image.getWidth()*maxEdge/actual),
+            Math.max(1,image.getHeight()*maxEdge/actual),true);
+        if(sized!=image)image.recycle();
+        return sized;
     }
     private void trimArtwork(){
         if(originalIcons!=null)originalIcons.evictAll();
         if(iconPackManager!=null)iconPackManager.trimIcons();
         LauncherThemeIconGenerator.clearArtworkCache();
+        LauncherIconOverrides.clearCache();
     }
     private CheckBox automaticThemeIconsCheck;
 
@@ -274,7 +310,9 @@ public final class HomeActivity extends Activity {
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(am!=null)am.getMemoryInfo(memory);
         memoryConstrained=am!=null&&(am.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024);
-        originalIcons=new android.util.LruCache<>(memoryConstrained?20:48);
+        originalIcons=new android.util.LruCache<String,Bitmap>(ORIGINAL_ICON_BUDGET){
+            @Override protected int sizeOf(String key,Bitmap icon){return icon.getAllocationByteCount();}
+        };
         iconLoader.allowCoreThreadTimeOut(true);
         // Never restore the older continuous wake-listening preference.
         config.edit().remove("fk_wake_enabled").apply();
@@ -433,7 +471,7 @@ public final class HomeActivity extends Activity {
         FrameLayout background=new FrameLayout(this);
         background.setBackgroundColor(backgroundColor);
         wallpaperPreview=new ImageView(this);
-        if(!hardware()||config.getBoolean("hardware_show_logo",false))wallpaperPreview.setImageResource(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
+        if(!hardware()||config.getBoolean("hardware_show_logo",false))wallpaperPreview.setImageBitmap(sampledLogo(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
         wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         if(hardware()&&!config.getBoolean("hardware_show_logo",false))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
@@ -482,7 +520,7 @@ public final class HomeActivity extends Activity {
                 brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD);brand.setTextColor(foregroundColor);brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
                 LinearLayout brandRow=new LinearLayout(this);brandRow.setGravity(Gravity.CENTER);brandRow.setOrientation(LinearLayout.HORIZONTAL);
                 ImageView logo=new ImageView(this);
-                logo.setImageResource(lightTheme?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
+                logo.setImageBitmap(sampledLogo(lightTheme?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,Math.min(192,dp(35)*2)));
                 logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setContentDescription("DedSec Project");
                 logo.setOutlineProvider(new android.view.ViewOutlineProvider(){@Override public void getOutline(View v,android.graphics.Outline o){o.setOval(0,0,v.getWidth(),v.getHeight());}});logo.setClipToOutline(true);
                 LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(dp(35),dp(35));logoParams.rightMargin=dp(8);brandRow.addView(logo,logoParams);
@@ -1913,7 +1951,7 @@ public final class HomeActivity extends Activity {
         final LinkedHashMap<String,View> viewCache=new LinkedHashMap<String,View>(
                 32,.75f,true){
             @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){
-                return size()>(memoryConstrained?12:24);
+                return size()>(memoryConstrained?8:12);
             }
         };
         BaseAdapter adapter=new BaseAdapter(){
@@ -1963,7 +2001,7 @@ public final class HomeActivity extends Activity {
         sectionList.setPadding(0,0,0,dp(24));
         final ArrayList<Object> sectionRows=new ArrayList<>();
         final LinkedHashMap<String,View> sectionCache=new LinkedHashMap<String,View>(8,.75f,true){
-            @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){return size()>(memoryConstrained?4:7);}
+            @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){return size()>(memoryConstrained?3:4);}
         };
         final BaseAdapter sectionAdapter=new BaseAdapter(){
             @Override public int getCount(){return sectionRows.size();}
@@ -3166,8 +3204,8 @@ public final class HomeActivity extends Activity {
     private void applyWallpaper(int choice){
         wallpaper=choice;
         config.edit().putInt("wallpaper",choice).apply();
-        wallpaperPreview.setImageResource(choice==1?
-            R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
+        wallpaperPreview.setImageBitmap(sampledLogo(choice==1?
+            R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
         if(hardware()){
             config.edit().putBoolean("hardware_show_logo",true).apply();
             wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
@@ -3183,7 +3221,8 @@ public final class HomeActivity extends Activity {
                 int width=clamp(Math.max(display.widthPixels,manager.getDesiredMinimumWidth()),720,2200);
                 int height=clamp(Math.max(display.heightPixels,manager.getDesiredMinimumHeight()),1280,3200);
                 Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565);
-                Bitmap logo=BitmapFactory.decodeResource(getResources(),id);
+                Bitmap logo=sampledLogo(id,1536);
+                if(logo==null){bitmap.recycle();throw new IllegalStateException("Wallpaper logo unavailable");}
                 Canvas canvas=new Canvas(bitmap);
                 canvas.drawColor(choice==1?Color.WHITE:BG);
                 float scale=Math.min(width*0.91f/logo.getWidth(),
