@@ -1,2 +1,2 @@
 DedSec Launcher 3.3.46 ARM64 TEST
-Original Pet Friends and Terminal Arcade source ports, repaired Greek executable tokens, 40 arcade game entrypoints, previous performance improvements and pure black icons. Ghost ON passed actual Android 13 sensor/location readback; require independently verified restoration and missing-tile behavior. QA fixture verifies focus and click delivery.
+Consolidate verified Ghost fixture source (unchanged from 85f45aa), original Loading Screen source, portable archive extraction, reminder persistence, input and drawer fixes. Build and run source checks once after current job, without repeating unchanged Ghost emulator fixture. Standalone APKs and physical performance tests remain separate.

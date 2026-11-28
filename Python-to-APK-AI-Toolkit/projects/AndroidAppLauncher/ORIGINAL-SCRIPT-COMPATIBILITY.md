@@ -54,3 +54,6 @@ The original converter's archive menu supports ZIP, TAR, TAR.GZ, TAR.BZ2, GZ and
 
 ## Loading Screen source port
 Both pinned original language editions retain their menu and ASCII artwork. Installing default or custom artwork, changing delay and removing the screen now use a private atomic configuration shared with LocalTerminalActivity. It displays the artwork on terminal launch, can be skipped with Stop, and never executes artwork or modifies Termux shell startup files. Delays are limited to 0–30 seconds. The actual native integration is pending Android verification; a bilingual bridge test is included in CI.
+
+## Frame timing verification
+Corrected the performance QA to select FrameCompleted by CSV header instead of assuming the last column, retain long stalls, and measure drawer scrolling plus home swipes against the actual view bounds. It saves raw frame stats and JSON with median, 95th percentile, maximum and count above the 16.67 ms reference budget; insufficient samples are an explicit failure, not a pass. The parser passed its isolated synthetic test. The actual full launcher performance scope has not yet run on a phone or emulator. The prior Android 13 Ghost activation/restoration fixture passed for unchanged Ghost code at commit 85f45aa0e86c9da175afd39f3ce281b2b6da512a.

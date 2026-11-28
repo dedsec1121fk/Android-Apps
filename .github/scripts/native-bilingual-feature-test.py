@@ -1145,47 +1145,42 @@ def main():
             elapsed=round(time.monotonic()-started,2)
             tap("Open app drawer")
             assert_visible("DedSec tools",timeout=20)
-            adb("shell","dumpsys","gfxinfo",APP_LAUNCHER,"reset",
-                timeout=18,check=False)
-            for _ in range(5):
-                adb("shell","input","swipe","470","1050","470","460","280",
-                    timeout=15,check=False)
-                time.sleep(0.15)
-            frame_data=adb("shell","dumpsys","gfxinfo",APP_LAUNCHER,
-                "framestats",timeout=25,check=False)
-            frames=[]
-            inside=False
-            for line in frame_data.splitlines():
-                if line.startswith("---PROFILEDATA---"):
-                    inside=not inside
-                    continue
-                if not inside or not line[:1].isdigit() or line.count(",")<10:
-                    continue
-                values=line.split(",")
-                try:
-                    # Android's FrameCompleted minus IntendedVsync, in ms.
-                    duration=(int(values[-1])-int(values[1]))/1_000_000
-                    if 0<duration<2500:
-                        frames.append(duration)
-                except (ValueError,IndexError):
-                    continue
-            if len(frames)>=10:
-                frames.sort()
-                median=round(frames[len(frames)//2],1)
-                p95=round(frames[min(len(frames)-1,int(len(frames)*.95))],1)
-                jank=sum(1 for d in frames if d>16.7)
-                print("[EVIDENCE] Drawer scroll: %d frames, median=%sms, "
-                      "p95=%sms, over 16.7ms=%d (software-rendered emulator)" %
-                      (len(frames),median,p95,jank),flush=True)
-                if p95>450:
-                    raise TestFailure("Severe launcher scrolling latency: "
-                                      "p95 %s ms (software emulator)"%p95)
-            else:
-                print("[EVIDENCE] Device did not expose reliable gfxinfo "
-                      "framestats; ANR, startup and memory checks still apply",
-                      flush=True)
+            import importlib.util
+            spec=importlib.util.spec_from_file_location("frame_stats",Path(__file__).with_name("launcher-frame-stats.py"))
+            frame_stats=importlib.util.module_from_spec(spec);spec.loader.exec_module(frame_stats)
+            def measure(label,swipes):
+                adb("shell","dumpsys","gfxinfo",APP_LAUNCHER,"reset",timeout=18)
+                for coords in swipes:
+                    adb("shell","input","swipe",*map(str,coords),"280",timeout=15)
+                    time.sleep(.20)
+                raw=adb("shell","dumpsys","gfxinfo",APP_LAUNCHER,"framestats",timeout=25)
+                (OUT/("frames-"+label+".txt")).write_text(raw,encoding="utf-8")
+                frames=frame_stats.frame_durations(raw)
+                if len(frames)<10:raise TestFailure(label+": insufficient valid frame samples; performance unverified")
+                result=frame_stats.summarize(frames)
+                (OUT/("frames-"+label+".json")).write_text(json.dumps(result,indent=2),encoding="utf-8")
+                print("[EVIDENCE] "+label+" "+json.dumps(result)+" (16.67 ms reference budget, not a physical-device FPS claim)",flush=True)
+                if result["p95_ms"]>450 or result["max_ms"]>2500:raise TestFailure("Severe scrolling stall: "+label)
+            root,_=device_snapshot()
+            bounds=[]
+            for node in elements(root):
+                if node.attrib.get("class","") not in ("android.widget.GridView","android.widget.ListView"):continue
+                area=node_bounds(node)
+                if area is not None:bounds.append(area[2])
+            if not bounds:raise TestFailure("No drawer viewport found for measured scrolling")
+            l,t,r,b=max(bounds,key=lambda a:(a[2]-a[0])*(a[3]-a[1]))
+            x=(l+r)//2;low=t+int((b-t)*.25);high=t+int((b-t)*.80)
+            measure("drawer",[(x,high,x,low),(x,low,x,high)]*4)
             tap("Close",exact=True)
             assert_visible("Open app drawer",timeout=20)
+            root,_=device_snapshot()
+            grid=[node_bounds(node) for node in elements(root) if node.attrib.get("class")=="android.widget.GridView"]
+            grid=[x for x in grid if x is not None]
+            if grid:
+                l,t,r,b=max((x[2] for x in grid),key=lambda a:(a[2]-a[0])*(a[3]-a[1]))
+                y=(t+b)//2;left=l+int((r-l)*.18);right=l+int((r-l)*.82)
+                measure("home",[(right,y,left,y),(left,y,right,y)]*4)
+            else:raise TestFailure("No home grid found for measured swipes")
             info=adb("shell","dumpsys","meminfo",APP_LAUNCHER,timeout=25,check=False)
             matches=re.findall(r"TOTAL PSS:\s*(\d+)",info)
             if matches:

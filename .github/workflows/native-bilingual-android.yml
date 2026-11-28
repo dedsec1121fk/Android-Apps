@@ -164,6 +164,7 @@ jobs:
             python3 .github/scripts/test-launcher-graphics-contract.py
             python3 .github/scripts/test-ghost-local-privacy.py
             python3 .github/scripts/test-launcher-memory-contract.py
+            python3 .github/scripts/launcher-frame-stats.py
             python3 -m py_compile .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/prepare-integrated-launcher.py
             python3 -m pip install --disable-pip-version-check Pillow==11.3.0
