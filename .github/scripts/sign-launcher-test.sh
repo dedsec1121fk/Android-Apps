@@ -46,7 +46,7 @@ with zipfile.ZipFile(signed) as z:
         libs=[n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
         assert libs and all(n.startswith("lib/arm64-v8a/") for n in libs)
 PYAPK
-    "$tools/aapt" dump badging "$tmp/signed.apk" | grep -F "package: name='com.dedsec.applauncher' versionCode='65' versionName='3.3.45'"
+    "$tools/aapt" dump badging "$tmp/signed.apk" | grep -F "package: name='com.dedsec.applauncher' versionCode='66' versionName='3.3.46'"
     "$tools/apksigner" verify --min-sdk-version 26 "$tmp/signed.apk"
     mv "$tmp/signed.apk" "$apk"
     rm -f "$tmp/aligned.apk"
