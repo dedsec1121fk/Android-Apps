@@ -60,8 +60,8 @@ final class GhostQuickPrivacy {
         for(String key:ON_ORDER)if(saved.contains(key))original.put(key,saved.getBoolean(key,false));
         if(on){
             for(String key:ON_ORDER)if(selected.contains(key))wanted.put(key,"airplane".equals(key));
-            // Airplane mode can change both radios. Capture them before any
-            // click, then retain their original values for OFF.
+            // Snapshot radios affected by airplane mode for OFF. If not
+            // explicitly selected, leave their ON behavior to Android.
             if(wanted.containsKey("airplane")){
                 if(!wanted.containsKey("wifi"))wanted.put("wifi",null);
                 if(!wanted.containsKey("bluetooth"))wanted.put("bluetooth",null);
@@ -105,9 +105,11 @@ final class GhostQuickPrivacy {
                     original.put(key,states.get(key));
                     editor.putBoolean(key,states.get(key));
                 }
-                if(wanted.get(key)==null)wanted.put(key,states.get(key));
+                // A null target is snapshot-only: do not re-enable a radio
+                // while airplane mode is active.
             }
             if(!editor.commit()){finish("SAVE_FAILED");return;}
+            wanted.entrySet().removeIf(entry->entry.getValue()==null);
         }
         order=new ArrayList<>();
         for(String key:on?ON_ORDER:OFF_ORDER)if(wanted.containsKey(key))order.add(key);
@@ -115,7 +117,7 @@ final class GhostQuickPrivacy {
     }
     private void next(){
         if(!active())return;
-        if(index>=order.size()){verifyFinal();return;}
+        if(index>=order.size()){stepDeadline=SystemClock.elapsedRealtime()+4500;verifyFinal();return;}
         current=order.get(index);clicked=false;
         stepDeadline=SystemClock.elapsedRealtime()+4500;
         tick();
@@ -132,13 +134,14 @@ final class GhostQuickPrivacy {
         try{
             boolean desired=wanted.get(current);
             boolean actual=tile.isChecked();
+            Boolean independent=publicState(current);
             if(actual==desired){
                 // Public reads are an additional check where Android exposes them.
-                Boolean independent=publicState(current);
                 if(independent==null||independent==desired){
                     index++;handler.postDelayed(this::next,250);return;
                 }
-            }else if(!clicked){
+            }else if(!clicked&&(independent==null||independent!=desired)){
+                // Do not click a stale tile while Android is settling a radio.
                 // Never click twice if the first action was ignored or a dialog appeared.
                 clicked=true;
                 if(!tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)){finish("CLICK_FAILED:"+current);return;}
@@ -153,6 +156,7 @@ final class GhostQuickPrivacy {
             Boolean value=read(key),independent=publicState(key);
             if(value==null&&independent!=null)value=independent;
             if(value==null||!value.equals(wanted.get(key))||(independent!=null&&!independent.equals(value))){
+                if(SystemClock.elapsedRealtime()<stepDeadline){handler.postDelayed(this::verifyFinal,200);return;}
                 finish("UNVERIFIED:"+key);return;
             }
         }
@@ -171,10 +175,15 @@ final class GhostQuickPrivacy {
                     return android.provider.Settings.Global.getInt(service.getContentResolver(),android.provider.Settings.Global.AIRPLANE_MODE_ON,0)!=0;
                 case "wifi":
                     android.net.wifi.WifiManager wm=service.getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
-                    return wm==null?null:wm.isWifiEnabled();
+                    if(wm==null)return null;
+                    int wifi=wm.getWifiState();
+                    return wifi==android.net.wifi.WifiManager.WIFI_STATE_ENABLED?Boolean.TRUE:wifi==android.net.wifi.WifiManager.WIFI_STATE_DISABLED?Boolean.FALSE:null;
                 case "bluetooth":
+                    if(android.os.Build.VERSION.SDK_INT>=31&&service.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return null;
                     android.bluetooth.BluetoothManager bm=service.getSystemService(android.bluetooth.BluetoothManager.class);
-                    return bm==null||bm.getAdapter()==null?null:bm.getAdapter().isEnabled();
+                    if(bm==null||bm.getAdapter()==null)return null;
+                    int bt=bm.getAdapter().getState();
+                    return bt==android.bluetooth.BluetoothAdapter.STATE_ON?Boolean.TRUE:bt==android.bluetooth.BluetoothAdapter.STATE_OFF?Boolean.FALSE:null;
                 default:return null;
             }
         }catch(RuntimeException denied){return null;}
