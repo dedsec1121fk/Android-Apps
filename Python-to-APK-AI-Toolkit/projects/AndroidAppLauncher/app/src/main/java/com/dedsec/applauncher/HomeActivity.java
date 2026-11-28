@@ -1196,7 +1196,7 @@ public final class HomeActivity extends Activity {
                 return;
             }
             if(packageName.startsWith("script.")){
-                startActivity(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)));
+                startActivity(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
                 return;
             }
             if("com.dedsec.archive".equals(packageName)){startActivity(new Intent(this,PreservationArchiveActivity.class));return;}
