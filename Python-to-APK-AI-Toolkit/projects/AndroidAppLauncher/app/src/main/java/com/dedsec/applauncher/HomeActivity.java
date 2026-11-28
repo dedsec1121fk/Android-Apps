@@ -219,7 +219,7 @@ public final class HomeActivity extends Activity {
         android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(am!=null)am.getMemoryInfo(memory);
-        memoryConstrained=am!=null&&(am.isLowRamDevice()||memory.totalMem<4L*1024*1024*1024);
+        memoryConstrained=am!=null&&(am.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024);
         originalIcons=new android.util.LruCache<>(memoryConstrained?20:48);
         // Never restore the older continuous wake-listening preference.
         config.edit().remove("fk_wake_enabled").apply();
@@ -281,7 +281,6 @@ public final class HomeActivity extends Activity {
         }
         buildHome();
         refreshApps();
-        LauncherUpdateManager.bootstrap(this);
         processFkNavigation(getIntent());
         // First run, including the first launch after upgrading: open the
         // bilingual permission dashboard automatically. Android grants nothing
@@ -378,7 +377,7 @@ public final class HomeActivity extends Activity {
         FrameLayout background=new FrameLayout(this);
         background.setBackgroundColor(backgroundColor);
         wallpaperPreview=new ImageView(this);
-        wallpaperPreview.setImageResource(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
+        if(!hardware()||config.getBoolean("hardware_show_logo",false))wallpaperPreview.setImageResource(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark);
         wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         if(hardware()&&!config.getBoolean("hardware_show_logo",false))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
@@ -3371,7 +3370,7 @@ public final class HomeActivity extends Activity {
         fkWakeResumed=true;
         FKWakeSession.setHomeVisible(hasWindowFocus());
         refreshFkWakeButton();startPendingFkWake();
-        LauncherUpdateManager.bootstrap(this);
+        getWindow().getDecorView().postDelayed(()->{if(!isDestroyed()&&!isFinishing())LauncherUpdateManager.bootstrap(this);},1800);
         if(!updateReceiverRegistered){
             IntentFilter filter=new IntentFilter(LauncherUpdateManager.STATUS_ACTION);
             if(Build.VERSION.SDK_INT>=33)
