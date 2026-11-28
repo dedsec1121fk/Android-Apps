@@ -72,8 +72,8 @@ jobs:
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
 
-      - name: Enable KVM and reserve disk for targeted Android 13 privacy test
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-ghost-api33')
+      - name: Enable KVM and reserve disk for targeted Android 13 device tests
+        if: github.event_name == 'push' && (contains(github.event.head_commit.message, 'validate-ghost-api33') || contains(github.event.head_commit.message, 'validate-home-memory'))
         run: |
           set -euo pipefail
           # Keep the Android NDK and SDK needed for the following APK build.
@@ -139,7 +139,7 @@ jobs:
         shell: bash
         env:
           SELECTED: ${{ inputs.application || 'AndroidAppLauncher' }}
-          LAUNCHER_ABI: ${{ inputs.launcher_abi || 'arm64-v8a' }}
+          LAUNCHER_ABI: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory') && 'arm64-and-emulator') || inputs.launcher_abi || 'arm64-v8a' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/native-apks"
@@ -198,7 +198,7 @@ jobs:
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
             if [[ "$LAUNCHER_ABI" == "arm64-v8a" ]]; then
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'arm64-v8a'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.49'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.50'"
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
             else
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
@@ -215,7 +215,7 @@ jobs:
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "targetSdkVersion:'36'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.49'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.50'"
               python3 - "$app_apk" "$abi" <<'PY'
           import sys, zipfile, struct
           apk, abi = sys.argv[1:]
@@ -266,12 +266,34 @@ jobs:
           path: .cache/dedsec-preservation-v2
           key: dedsec-preservation-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Verify actual launcher HOME memory on a 3 GB Android 13 emulator
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 4G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
+
+      - name: Retain measured launcher memory evidence
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-home-memory
+          path: ${{ runner.temp }}/launcher-home-memory.json
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Sign launcher APKs with persistent TEST certificate
         id: sign_apks
         if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         env:
           TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
-          EXPECTED_LAUNCHER_VERSION: '3.3.49'
+          EXPECTED_LAUNCHER_VERSION: '3.3.50'
         shell: bash
         run: bash .github/scripts/sign-launcher-test.sh "$RUNNER_TEMP/native-apks"
 
@@ -299,7 +321,7 @@ jobs:
         if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         uses: actions/upload-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.49-ARM64
+          name: DedSec-Launcher-3.3.50-ARM64
           path: ${{ runner.temp }}/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk
           retention-days: 7
           compression-level: 0
@@ -314,13 +336,13 @@ jobs:
           set -euo pipefail
           apk="$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
-          name=DedSec-Launcher-3.3.49-ARM64-test.apk
+          name=DedSec-Launcher-3.3.50-ARM64-test.apk
           cp "$apk" "$RUNNER_TEMP/$name"
           (cd "$RUNNER_TEMP" && sha256sum "$name" > launcher-arm64-SHA256SUMS.txt)
-          tag="dedsec-launcher-v3.3.49-test-${GITHUB_RUN_ID}"
-          if ! gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.49 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. CI verification passed; physical device performance, the 50 MB idle HOME target and the 600 MB total Linux target are unverified. Not a stable auto-update release."; then
+          tag="dedsec-launcher-v3.3.50-test-${GITHUB_RUN_ID}"
+          if ! gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.50 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. CI verification passed; physical device performance, the 50 MB idle HOME target and the 600 MB total Linux target are unverified. Not a stable auto-update release."; then
             echo "::warning::GitHub release publication failed. Signed APK remains available in the ARM64 Actions artifact."
-            echo "Signed APK: Actions artifact DedSec-Launcher-3.3.49-ARM64 (release publication unavailable)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Signed APK: Actions artifact DedSec-Launcher-3.3.50-ARM64 (release publication unavailable)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$name"; then
