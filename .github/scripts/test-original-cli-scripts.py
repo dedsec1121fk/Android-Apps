@@ -149,7 +149,7 @@ for lang in ("en","el"):
     print("[PASS] File Converter image/PDF/CSV/JSON/text round trip and unsupported format gate",lang,flush=True)
 
 pet_runner=r'''
-import os, pathlib, sys, tempfile, json, wave
+import os, pathlib, sys, tempfile, json, wave, threading
 sys.path[:0]=[sys.argv[1],sys.argv[2]]
 import dedsec_script_console as console
 class Bridge:
@@ -174,6 +174,9 @@ with tempfile.TemporaryDirectory() as home:
     data=json.loads(save.read_text())
     assert data["pets"][0]["nickname"]=="Buddy2",data["pets"][0]
     assert len(bridge.frames)>3
+    assert not [t.name for t in threading.enumerate() if t.name.startswith('dedsec-pet-')], 'Audio worker survived game shutdown'
+    for path in (pathlib.Path(home)/'Pet Friends/sounds').glob('*.wav'):
+        with wave.open(str(path)) as audio:assert audio.getnframes()>0, path
 '''
 for lang in ("en","el"):
     subprocess.run([sys.executable,"-c",pet_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=45)
