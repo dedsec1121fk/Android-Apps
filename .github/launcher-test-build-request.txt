@@ -1,2 +1,2 @@
 DedSec Launcher 3.3.46 ARM64 TEST
-Nine new original bilingual scripts, distinct icons, Android console compatibility, exact uploaded source checksums, Greek Buzz recovered with original CRC, mandatory Ghost and script packaging checks.
+Ten original bilingual script apps. Correct runtime-package preflight, validated Greek Buzz database, Smart Notes original terminal UI adapter with Greek Unicode, and preserved Ghost validation gate. Android scheduled note notifications are not implemented.
