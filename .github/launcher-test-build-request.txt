@@ -24,3 +24,5 @@ Retry 3.3.53 after run 46171456164: the Android 13 image installed successfully 
 Retry 3.3.53 after run 46172859318: disk preparation, Android boot, placement and memory passed (94.74 MB peak PSS). Stabilize drawer initial focus, close stale overlays on system HOME request, seed preferences before assigning HOME role, wait for actual drawer and explicit unique search result and confirm foreground module. Retain all memory and App Monitor checks and signing.
 
 Retry 3.3.53 after XML leaf-node and bounds parsing fixes.
+
+Retry 3.3.53 after 46178143994 passed placement and HOME memory (98.84 MB peak), but failed Phone Specs foreground detection. Recognize Android resumed/focused component formats, use the real drawer's keyboard activation as fallback, log launch diagnostics, check exact monitor row and stop confirmation and preserve HOME PID. Keep all validation and persistent signing unchanged.
