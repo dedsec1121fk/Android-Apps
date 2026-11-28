@@ -23,7 +23,7 @@ final class DedSecIconView extends View {
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
             "DedSec Project Website","Offline Survival Project","Ghost-Mode",
-            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment"};
+            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
@@ -174,6 +174,33 @@ final class DedSecIconView extends View {
                 canvas.drawLine(13,34,87,34,p);canvas.drawLine(25,44,39,55,p);canvas.drawLine(39,55,25,66,p);canvas.drawLine(47,66,73,66,p);break;
             case 16:
                 canvas.drawRoundRect(new RectF(20,15,80,85),5,5,p);canvas.drawLine(20,32,80,32,p);canvas.drawLine(50,32,50,69,p);canvas.drawLine(42,43,58,43,p);canvas.drawLine(42,55,58,55,p);canvas.drawRoundRect(new RectF(43,68,57,77),3,3,p);break;
+            case 17: // CTF flag
+                canvas.drawLine(27,18,27,83,p);canvas.drawLine(17,83,40,83,p);
+                Path flag=new Path();flag.moveTo(27,23);flag.lineTo(77,23);flag.lineTo(63,39);flag.lineTo(77,55);flag.lineTo(27,55);canvas.drawPath(flag,p);break;
+            case 18: // magnifying glass
+                canvas.drawCircle(43,42,24,p);canvas.drawLine(61,60,82,81,p);canvas.drawLine(32,42,54,42,p);break;
+            case 19: // virtual pet
+                canvas.drawOval(new RectF(22,13,78,87),p);canvas.drawRoundRect(new RectF(32,32,68,61),5,5,p);
+                p.setStyle(Paint.Style.FILL);canvas.drawCircle(42,45,3,p);canvas.drawCircle(58,45,3,p);canvas.drawCircle(50,74,4,p);break;
+            case 20: // quiz buzzer
+                canvas.drawOval(new RectF(16,50,84,80),p);canvas.drawRoundRect(new RectF(29,26,71,62),15,15,p);
+                canvas.drawLine(50,14,50,5,p);canvas.drawLine(20,21,12,13,p);canvas.drawLine(80,21,88,13,p);break;
+            case 21: // QR motif
+                for(int[] xy:new int[][]{{19,19},{59,19},{19,59}}){
+                    canvas.drawRect(xy[0],xy[1],xy[0]+22,xy[1]+22,p);
+                    p.setStyle(Paint.Style.FILL);canvas.drawRect(xy[0]+8,xy[1]+8,xy[0]+14,xy[1]+14,p);p.setStyle(Paint.Style.STROKE);
+                }canvas.drawLine(57,58,80,58,p);canvas.drawLine(58,58,58,80,p);canvas.drawLine(68,80,81,80,p);canvas.drawLine(80,69,80,81,p);break;
+            case 22: // link safety shield
+                Path shield=new Path();shield.moveTo(50,15);shield.lineTo(80,27);shield.lineTo(77,56);shield.quadTo(68,76,50,85);shield.quadTo(32,76,23,56);shield.lineTo(20,27);shield.close();canvas.drawPath(shield,p);
+                canvas.drawLine(35,49,45,59,p);canvas.drawLine(45,59,65,39,p);break;
+            case 23: // directory tree
+                canvas.drawRoundRect(new RectF(19,15,49,34),3,3,p);canvas.drawLine(33,34,33,75,p);
+                for(int y:new int[]{44,63,80}){canvas.drawLine(33,y,49,y,p);canvas.drawRoundRect(new RectF(49,y-7,80,y+7),3,3,p);}break;
+            case 24: // inspected file
+                Path page=new Path();page.moveTo(23,16);page.lineTo(57,16);page.lineTo(73,32);page.lineTo(73,84);page.lineTo(23,84);page.close();canvas.drawPath(page,p);
+                canvas.drawLine(57,16,57,32,p);canvas.drawLine(57,32,73,32,p);canvas.drawCircle(47,52,13,p);canvas.drawLine(57,62,66,71,p);break;
+            case 25: // password key
+                canvas.drawCircle(35,36,16,p);canvas.drawLine(46,47,79,80,p);canvas.drawLine(64,65,77,52,p);canvas.drawLine(72,73,83,62,p);break;
             default: canvas.drawCircle(50,50,25,p);
         }
         canvas.restoreToCount(save);
