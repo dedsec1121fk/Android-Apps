@@ -83,6 +83,13 @@ public final class OriginalScriptActivity extends Activity {
         importButton.setText(t("Import file","Εισαγωγή αρχείου"));exportButton.setText(t("Export file","Εξαγωγή αρχείου"));
         stop.setText(t("Stop","Διακοπή"));send.setText(t("Send","Αποστολή"));
     }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        String requested=intent.getStringExtra("script");
+        if(requested!=null&&!requested.equals(key))
+            Toast.makeText(this,t("Close this script before opening another.","Κλείσε αυτό το script πριν ανοίξεις άλλο."),Toast.LENGTH_LONG).show();
+    }
+    public boolean isCancelled(){return cancelled||closed;}
     private void choose(String lang){
         if(running){
             new AlertDialog.Builder(this).setMessage(t("Stop this session and open the selected original edition? Unsaved changes may be lost.","Να σταματήσει η συνεδρία και να ανοίξει η επιλεγμένη έκδοση; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))
