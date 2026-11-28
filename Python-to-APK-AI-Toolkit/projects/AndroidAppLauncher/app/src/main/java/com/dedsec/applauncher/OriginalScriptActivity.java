@@ -1,0 +1,241 @@
+package com.dedsec.applauncher;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.*;
+import android.text.InputType;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.*;
+import com.chaquo.python.Python;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** Original scripts run in a separate app-owned process, never in the launcher UI interpreter. */
+public final class OriginalScriptActivity extends Activity {
+    private static final Set<String> KEYS=new HashSet<>(Arrays.asList(
+        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filechecker","password"));
+    private static final int IMPORT=814,EXPORT=815;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final LinkedBlockingQueue<String> inputs=new LinkedBlockingQueue<>(1);
+    private final Object outputLock=new Object();
+    private final StringBuilder pending=new StringBuilder();
+    private final java.util.regex.Pattern ansi=java.util.regex.Pattern.compile("\\u001b\\[[0-?]*[ -/]*[@-~]");
+    private TextView output,status;
+    private EditText input;
+    private Button send,english,greek,importButton,exportButton,stop;
+    private ScrollView scroll;
+    private String key,language="en";
+    private File home,exportFile;
+    private volatile boolean running,waiting,closed,cancelled;
+    private volatile Thread worker;
+    private boolean drainScheduled;
+    private String nextLanguage;
+    private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private String t(String en,String el){return "el".equals(language)?el:en;}
+    @Override protected void onCreate(Bundle state){
+        super.onCreate(state);
+        key=getIntent().getStringExtra("script");
+        if(key==null||!KEYS.contains(key)){finish();return;}
+        if("password".equals(key))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        language=getSharedPreferences("original_script_languages",MODE_PRIVATE).getString(key,"en");
+        if(!"el".equals(language))language="en";
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xff100e18);root.setPadding(dp(10),dp(6),dp(10),dp(8));
+        TextView title=new TextView(this);title.setText(DedSecCatalog.byPackage("script."+key).name);
+        title.setTextColor(0xffe9ddff);title.setTextSize(20);root.addView(title);
+        LinearLayout langs=new LinearLayout(this);
+        english=button(langs,"English",()->choose("en"));greek=button(langs,"Ελληνικά",()->choose("el"));
+        root.addView(langs);
+        status=new TextView(this);status.setTextColor(0xffc4b5fd);root.addView(status);
+        LinearLayout files=new LinearLayout(this);
+        importButton=button(files,t("Import file","Εισαγωγή αρχείου"),this::pickImport);
+        exportButton=button(files,t("Export file","Εξαγωγή αρχείου"),this::pickExport);
+        stop=button(files,t("Stop","Διακοπή"),this::requestStop);root.addView(files);
+        scroll=new ScrollView(this);scroll.setFillViewport(true);
+        output=new TextView(this);output.setTypeface(Typeface.MONOSPACE);output.setTextSize(13);
+        output.setTextColor(Color.WHITE);output.setTextIsSelectable(!"password".equals(key));output.setPadding(dp(4),dp(8),dp(4),dp(8));
+        scroll.addView(output,new ScrollView.LayoutParams(-1,-2));
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout row=new LinearLayout(this);
+        input=new EditText(this);input.setSingleLine(true);input.setTextColor(Color.WHITE);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        row.addView(input,new LinearLayout.LayoutParams(0,-2,1));send=button(row,t("Send","Αποστολή"),this::sendInput);
+        input.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEND){sendInput();return true;}return false;});
+        root.addView(row);LauncherSafeInsets.apply(root);setContentView(root);setWaiting(false,false);
+        showWorkspace();
+        status.setText(t("Choose language to start the original script.","Επίλεξε γλώσσα για εκκίνηση του αρχικού script."));
+    }
+    private Button button(LinearLayout parent,String label,Runnable action){
+        Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setOnClickListener(v->action.run());
+        parent.addView(b,new LinearLayout.LayoutParams(0,-2,1));return b;
+    }
+    private void showWorkspace(){
+        home=new File(getFilesDir(),"original_scripts/"+key+"/"+language);
+        new File(home,"Downloads").mkdirs();
+        if("filechecker".equals(key))new File(home,"Downloads/File Type Checker").mkdirs();
+        importButton.setText(t("Import file","Εισαγωγή αρχείου"));exportButton.setText(t("Export file","Εξαγωγή αρχείου"));
+        stop.setText(t("Stop","Διακοπή"));send.setText(t("Send","Αποστολή"));
+    }
+    private void choose(String lang){
+        if(running){
+            new AlertDialog.Builder(this).setMessage(t("Stop this session and open the selected original edition? Unsaved changes may be lost.","Να σταματήσει η συνεδρία και να ανοίξει η επιλεγμένη έκδοση; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))
+                .setPositiveButton(android.R.string.ok,(d,w)->{nextLanguage=lang;cancelSession();})
+                .setNegativeButton(android.R.string.cancel,null).show();return;
+        }
+        start(lang);
+    }
+    private void start(String lang){
+        if(running||closed)return;
+        language=lang;getSharedPreferences("original_script_languages",MODE_PRIVATE).edit().putString(key,lang).apply();
+        showWorkspace();clearOutput();inputs.clear();cancelled=false;running=true;nextLanguage=null;
+        status.setText(t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
+        worker=new Thread(()->{
+            try{
+                EmbeddedPythonRuntime.start(this);
+                Python.getInstance().getModule("dedsec_script_console").callAttr("run",key,lang,home.getAbsolutePath(),this);
+            }catch(Throwable error){if(!cancelled)write("\n"+error.getClass().getSimpleName()+": "+error.getMessage()+"\n");}
+            finally{
+                running=false;waiting=false;worker=null;
+                handler.post(()->{
+                    if(closed)return;setWaiting(false,false);
+                    status.setText(t("Session ended. Choose language to run again.","Η συνεδρία έληξε. Επίλεξε γλώσσα για νέα εκτέλεση."));
+                    if(nextLanguage!=null){String next=nextLanguage;nextLanguage=null;start(next);}
+                });
+            }
+        },"dedsec-original-script");worker.start();
+    }
+    /** Bridge called only by allowlisted in-package Python modules. */
+    public void write(String text){
+        synchronized(outputLock){
+            pending.append(text);
+            if(pending.length()>65536)pending.delete(0,pending.length()-65536);
+            if(!drainScheduled){drainScheduled=true;handler.postDelayed(this::drain,60);}
+        }
+    }
+    private void drain(){
+        String text;
+        synchronized(outputLock){text=pending.toString();pending.setLength(0);drainScheduled=false;}
+        if(closed||output==null)return;
+        text=ansi.matcher(text).replaceAll("").replace("\r","");
+        String combined=output.getText().toString()+text;
+        if(combined.length()>65536)combined=combined.substring(combined.length()-65536);
+        output.setText(combined);
+        scroll.post(()->scroll.fullScroll(ScrollView.FOCUS_DOWN));
+    }
+    public void clearOutput(){
+        synchronized(outputLock){pending.setLength(0);}
+        handler.post(()->{if(!closed&&output!=null)output.setText("");});
+    }
+    private void setWaiting(boolean value,boolean secret){
+        if(closed)return;
+        input.setEnabled(value);send.setEnabled(value);input.setText("");
+        input.setInputType(InputType.TYPE_CLASS_TEXT|(secret?InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        input.setHint(secret?t("Password","Κωδικός"):t("Type here","Πληκτρολόγησε εδώ"));
+    }
+    public String readLine(int timeout,boolean secret){
+        if(cancelled||closed)return null;
+        inputs.clear();waiting=true;handler.post(()->setWaiting(true,secret));
+        try{return timeout>0?inputs.poll(timeout,TimeUnit.MILLISECONDS):inputs.take();}
+        catch(InterruptedException interrupted){return null;}
+        finally{waiting=false;handler.post(()->setWaiting(false,false));}
+    }
+    private void sendInput(){
+        if(waiting&&!cancelled){String text=input.getText().toString();if(inputs.offer(text)){waiting=false;setWaiting(false,false);}}
+    }
+    public void notifyMessage(String title,String message){
+        handler.post(()->{
+            if(closed)return;
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+            NotificationManager nm=getSystemService(NotificationManager.class);
+            if(nm==null)return;
+            nm.createNotificationChannel(new NotificationChannel("dedsec_original_games","DedSec games",NotificationManager.IMPORTANCE_DEFAULT));
+            nm.notify(826,new Notification.Builder(this,"dedsec_original_games").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(message).setAutoCancel(true).build());
+        });
+    }
+    public String getClipboard(){
+        FutureTask<String> task=new FutureTask<>(()->{
+            android.content.ClipboardManager cm=getSystemService(android.content.ClipboardManager.class);
+            ClipData clip=cm==null?null:cm.getPrimaryClip();
+            return clip==null||clip.getItemCount()==0?"":String.valueOf(clip.getItemAt(0).coerceToText(this));
+        });
+        handler.post(task);try{return task.get(3,TimeUnit.SECONDS);}catch(Exception e){return "";}
+    }
+    public void setClipboard(String text){
+        handler.post(()->{
+            android.content.ClipboardManager cm=getSystemService(android.content.ClipboardManager.class);
+            if(cm!=null){ClipData clip=ClipData.newPlainText("DedSec",text);
+                if(Build.VERSION.SDK_INT>=33){PersistableBundle bundle=new PersistableBundle();bundle.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(bundle);}
+                cm.setPrimaryClip(clip);}
+        });
+    }
+    private void cancelSession(){cancelled=true;Thread w=worker;if(w!=null)w.interrupt();}
+    private void requestStop(){
+        if(!running)return;
+        new AlertDialog.Builder(this).setMessage(t("Stop the original script? Unsaved changes may be lost.","Να σταματήσει το script; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))
+            .setPositiveButton(android.R.string.ok,(d,w)->cancelSession()).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void pickImport(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(i,IMPORT);
+    }
+    private void collectFiles(File dir,ArrayList<File> list,int depth){
+        if(depth>7||list.size()>=400)return;File[] children=dir.listFiles();if(children==null)return;
+        for(File f:children){if(list.size()>=400)break;try{
+            if(!f.getCanonicalPath().startsWith(home.getCanonicalPath()+File.separator))continue;
+            if(f.isDirectory())collectFiles(f,list,depth+1);else list.add(f);
+        }catch(IOException ignored){}}
+    }
+    private void pickExport(){
+        ArrayList<File> files=new ArrayList<>();collectFiles(home,files,0);
+        if(files.isEmpty()){Toast.makeText(this,t("No files yet","Δεν υπάρχουν αρχεία"),Toast.LENGTH_SHORT).show();return;}
+        String[] names=new String[files.size()];for(int i=0;i<names.length;i++)names[i]=files.get(i).getAbsolutePath().substring(home.getAbsolutePath().length()+1);
+        new AlertDialog.Builder(this).setTitle(t("Export a file","Εξαγωγή αρχείου")).setItems(names,(d,i)->{
+            exportFile=files.get(i);
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,exportFile.getName()),EXPORT);
+        }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    @Override protected void onActivityResult(int req,int result,Intent data){
+        super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();File current=home;
+        if(req==IMPORT)new Thread(()->{
+            try{
+                String name="imported_file";
+                try(android.database.Cursor cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+                    if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);
+                }
+                name=name==null?"imported_file":name.replaceAll("[/\\\\\\p{Cntrl}]","_");
+                if(name.equals(".")||name.equals("..")||name.isEmpty())name="imported_file";
+                File folder=new File(current,"filechecker".equals(key)?"Downloads/File Type Checker":"Downloads");folder.mkdirs();
+                File dest=new File(folder,name);int suffix=1;while(dest.exists())dest=new File(folder,suffix+++"_"+name);
+                try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(dest)){copy(in,out);}
+                write("\n"+t("Imported: ","Εισαγωγή: ")+dest.getAbsolutePath()+"\n");
+            }catch(Exception ex){write("\n"+t("Import failed","Αποτυχία εισαγωγής")+"\n");}
+        },"original-file-import").start();
+        if(req==EXPORT&&exportFile!=null){File source=exportFile;exportFile=null;new Thread(()->{
+            try(InputStream in=new FileInputStream(source);OutputStream out=getContentResolver().openOutputStream(uri,"w")){copy(in,out);write("\n"+t("Export complete","Η εξαγωγή ολοκληρώθηκε")+"\n");}
+            catch(Exception ex){write("\n"+t("Export failed","Αποτυχία εξαγωγής")+"\n");}
+        },"original-file-export").start();}
+    }
+    private static void copy(InputStream in,OutputStream out)throws IOException{
+        if(in==null||out==null)throw new IOException("File unavailable");byte[] buffer=new byte[32768];int n;
+        while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+    }
+    @Override public void onBackPressed(){
+        if(!running){finish();return;}
+        new AlertDialog.Builder(this).setMessage(t("Close the script? Unsaved changes may be lost.","Κλείσιμο του script; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))
+            .setPositiveButton(android.R.string.ok,(d,w)->{cancelSession();finish();}).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    @Override protected void onDestroy(){
+        closed=true;cancelSession();handler.removeCallbacksAndMessages(null);super.onDestroy();
+        // This activity is declared in :scriptconsole, never the main launcher process.
+        if(isFinishing())android.os.Process.killProcess(android.os.Process.myPid());
+    }
+}
