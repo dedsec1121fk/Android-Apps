@@ -1,0 +1,154 @@
+package com.dedsec.applauncher;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.Application;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Process;
+import android.util.AtomicFile;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.json.*;
+
+/** Tracks only this APK's own built-in activities, in every private process.
+ * No polling, Usage Access, accessibility inspection, or third-party process killing. */
+public final class ModuleApplication extends Application implements Application.ActivityLifecycleCallbacks {
+    static final String STOP="com.dedsec.applauncher.STOP_MODULE";
+    static final String CONTROL_PERMISSION="com.dedsec.applauncher.permission.MODULE_CONTROL";
+    private final IdentityHashMap<Activity,Boolean> sessions=new IdentityHashMap<>();
+    private AtomicFile state;
+    private boolean listening;
+    private final BroadcastReceiver stopReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent intent){
+            String key=intent.getStringExtra("module");
+            if(DedSecCatalog.byPackage(key)==null)return;
+            for(Activity a:new ArrayList<>(sessions.keySet()))
+                if(key.equals(module(a))&&!a.isFinishing())a.finish();
+        }
+    };
+    @Override public void onCreate(){
+        super.onCreate();
+        registerActivityLifecycleCallbacks(this);
+    }
+    static File directory(Context context){return new File(context.getNoBackupFilesDir(),"module-sessions");}
+    static String module(Activity a){
+        String name=a.getClass().getName();
+        String key=null;
+        if(a instanceof OriginalScriptActivity)key="script."+a.getIntent().getStringExtra("script");
+        else if(a instanceof OfflineContentActivity)key="survival".equals(a.getIntent().getStringExtra("mode"))?"com.dedsec.offlinesurvival":"com.dedsec.projectwebsite";
+        else if(a instanceof LinuxVirtualMachineActivity||a instanceof LinuxEnvironmentActivity||a instanceof LocalTerminalActivity)key="com.dedsec.linuxenvironment";
+        else if(a instanceof GhostModeActivity)key="com.dedsec.ghostmode";
+        else if(a instanceof PhoneSpecsActivity)key="com.dedsec.phonespecs";
+        else if(a instanceof FKAssistantActivity)key="com.dedsec.fk";
+        else if(a instanceof DedSecTransferActivity)key="com.dedsec.transfer";
+        else if(a instanceof PreservationArchiveActivity)key="com.dedsec.archive";
+        else if(name.endsWith(".MainActivity"))key=name.substring(0,name.length()-13);
+        return key!=null&&DedSecCatalog.byPackage(key)!=null?key:null;
+    }
+    private void publish(){
+        try{
+            if(sessions.isEmpty()){if(state!=null)state.delete();return;}
+            if(state==null){
+                File dir=directory(this);
+                if(!dir.isDirectory()&&!dir.mkdirs())return;
+                state=new AtomicFile(new File(dir,Process.myPid()+".json"));
+            }
+            JSONObject payload=new JSONObject();
+            for(Map.Entry<Activity,Boolean> row:sessions.entrySet()){
+                String key=module(row.getKey());if(key==null)continue;
+                payload.put(key,row.getValue()||payload.optBoolean(key));
+            }
+            FileOutputStream out=state.startWrite();
+            try{out.write(payload.toString().getBytes(StandardCharsets.UTF_8));state.finishWrite(out);}
+            catch(Exception error){state.failWrite(out);}
+        }catch(Exception ignored){}
+    }
+    private void track(Activity a,boolean visible){
+        if(module(a)==null)return;
+        if(!listening){
+            IntentFilter f=new IntentFilter(STOP);
+            if(Build.VERSION.SDK_INT>=33)registerReceiver(stopReceiver,f,CONTROL_PERMISSION,null,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(stopReceiver,f,CONTROL_PERMISSION,null);
+            listening=true;
+        }
+        sessions.put(a,visible);publish();
+    }
+    @Override public void onActivityCreated(Activity a,Bundle b){track(a,false);}
+    @Override public void onActivityStarted(Activity a){track(a,true);}
+    @Override public void onActivityResumed(Activity a){if(sessions.containsKey(a)&&!Boolean.TRUE.equals(sessions.get(a)))track(a,true);}
+    @Override public void onActivityPaused(Activity a){}
+    @Override public void onActivityStopped(Activity a){if(sessions.containsKey(a))track(a,false);}
+    @Override public void onActivitySaveInstanceState(Activity a,Bundle b){}
+    @Override public void onActivityDestroyed(Activity a){
+        if(sessions.remove(a)!=null){
+            publish();
+            if(sessions.isEmpty()&&listening){unregisterReceiver(stopReceiver);listening=false;}
+        }
+    }
+
+    static final class Status {
+        boolean visible, retained, service;
+        final HashSet<Integer> pids=new HashSet<>();
+        boolean active(){return visible||retained||service;}
+    }
+    static String serviceModule(String name){
+        switch(name){
+            case "com.dedsec.butsystem.ServerService":return "com.dedsec.butsystem";
+            case "com.dedsec.deadmansswitch.EmergencyService":return "com.dedsec.deadmansswitch";
+            case "com.dedsec.applauncher.FKBackgroundWakeService":return "com.dedsec.fk";
+            case "com.dedsec.applauncher.GhostCameraReservationService":return "com.dedsec.ghostmode";
+            default:return null;
+        }
+    }
+    static Map<String,Status> snapshot(Context context){
+        LinkedHashMap<String,Status> result=new LinkedHashMap<>();
+        for(DedSecCatalog.Item item:DedSecCatalog.APPS)if(!"com.dedsec.monitor".equals(item.packageName))result.put(item.packageName,new Status());
+        ActivityManager am=context.getSystemService(ActivityManager.class);
+        if(am==null)return result;
+        HashSet<Integer> live=new HashSet<>();
+        List<ActivityManager.RunningAppProcessInfo> processes=am.getRunningAppProcesses();
+        if(processes!=null)for(ActivityManager.RunningAppProcessInfo p:processes)
+            if(p.uid==Process.myUid()&&(p.processName.equals(context.getPackageName())||p.processName.startsWith(context.getPackageName()+":")))live.add(p.pid);
+        live.add(Process.myPid());
+        File[] files=directory(context).listFiles();
+        if(files!=null)for(File file:files){
+            if(!file.getName().matches("[0-9]+\\.json"))continue;
+            try{
+                int pid=Integer.parseInt(file.getName().replace(".json",""));
+                if(!live.contains(pid)){if(processes!=null)new AtomicFile(file).delete();continue;}
+                if(file.length()>32768)continue;
+                byte[] bytes=new AtomicFile(file).readFully();
+                if(bytes.length>32768)continue;
+                JSONObject state=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
+                Iterator<String> keys=state.keys();
+                while(keys.hasNext()){
+                    String key=keys.next();Status s=result.get(key);if(s==null)continue;
+                    boolean visible=state.optBoolean(key);s.visible|=visible;s.retained|=!visible;s.pids.add(pid);
+                }
+            }catch(Exception ignored){}
+        }
+        // Android 8+ exposes services belonging to this application's own UID.
+        try{for(ActivityManager.RunningServiceInfo service:am.getRunningServices(100)){
+            if(service.uid!=Process.myUid()||service.service==null||!context.getPackageName().equals(service.service.getPackageName()))continue;
+            Status s=result.get(serviceModule(service.service.getClassName()));
+            if(s!=null&&service.started&&service.pid>0){s.service=true;s.pids.add(service.pid);}
+        }}catch(Exception ignored){}
+        return result;
+    }
+    static void stop(Context context,String key){
+        if(DedSecCatalog.byPackage(key)==null||"com.dedsec.monitor".equals(key))return;
+        context.sendBroadcast(new Intent(STOP).setPackage(context.getPackageName()).putExtra("module",key),CONTROL_PERMISSION);
+        String service=null;
+        if("com.dedsec.butsystem".equals(key))service="com.dedsec.butsystem.ServerService";
+        else if("com.dedsec.deadmansswitch".equals(key))service="com.dedsec.deadmansswitch.EmergencyService";
+        else if("com.dedsec.fk".equals(key))service=FKBackgroundWakeService.class.getName();
+        else if("com.dedsec.ghostmode".equals(key))service=GhostCameraReservationService.class.getName();
+        if(service!=null)context.stopService(new Intent().setClassName(context.getPackageName(),service));
+    }
+}
