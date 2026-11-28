@@ -404,11 +404,32 @@ jobs:
           cp "$apk" "$RUNNER_TEMP/$name"
           (cd "$RUNNER_TEMP" && sha256sum "$name" > launcher-arm64-SHA256SUMS.txt)
           tag="dedsec-launcher-v3.3.53-test-${GITHUB_RUN_ID}"
-          if ! gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.53 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. CI verification passed; physical device performance, the 50 MB idle HOME target and the 600 MB total Linux target are unverified. Not a stable auto-update release."; then
-            echo "::warning::GitHub release publication failed. Signed APK remains available in the ARM64 Actions artifact."
-            echo "Signed APK: Actions artifact DedSec-Launcher-3.3.53-ARM64 (release publication unavailable)" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$name"; then
-            echo "::warning::Release asset verification unavailable; use the signed Actions artifact."
-          fi
+          expected_size="$(stat -c %s "$RUNNER_TEMP/$name")"
+          checksum_size="$(stat -c %s "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt")"
+          verify_assets() {
+            local release
+            release="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")" || return 1
+            jq -e --arg name "$name" --argjson size "$expected_size" --argjson checksum_size "$checksum_size" '
+              .draft == false and
+              any(.assets[]; .name == $name and .state == "uploaded" and .size == $size and (.browser_download_url | length > 0)) and
+              any(.assets[]; .name == "launcher-arm64-SHA256SUMS.txt" and .state == "uploaded" and .size == $checksum_size)
+            ' <<< "$release" > /dev/null
+          }
+          for attempt in 1 2 3; do
+            if verify_assets; then
+              echo "Signed ARM64 APK release asset verified: $expected_size bytes"
+              exit 0
+            fi
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber || true
+            else
+              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.53 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. CI verification passed; physical device performance, the 50 MB idle HOME target and the 600 MB total Linux target are unverified. Not a stable auto-update release." || true
+            fi
+            if verify_assets; then
+              echo "Signed ARM64 APK release asset verified: $expected_size bytes"
+              exit 0
+            fi
+            sleep "$((attempt * 5))"
+          done
+          echo "::error::Signed APK release assets could not be verified. The Actions artifact is retained, but publication is not successful."
+          exit 1
