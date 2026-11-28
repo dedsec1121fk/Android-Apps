@@ -1181,12 +1181,15 @@ def main():
                 y=(t+b)//2;left=l+int((r-l)*.18);right=l+int((r-l)*.82)
                 measure("home",[(right,y,left,y),(left,y,right,y)]*4)
             else:raise TestFailure("No home grid found for measured swipes")
-            info=adb("shell","dumpsys","meminfo",APP_LAUNCHER,timeout=25,check=False)
+            pid=adb("shell","pidof",APP_LAUNCHER,timeout=10,check=False).strip().split()
+            info=adb("shell","dumpsys","meminfo",pid[0] if len(pid)==1 else APP_LAUNCHER,timeout=25,check=False)
+            (OUT/"launcher-idle-meminfo.txt").write_text(info,encoding="utf-8")
             matches=re.findall(r"TOTAL PSS:\s*(\d+)",info)
-            if matches:
+            if matches and len(pid)==1:
                 memory=int(matches[-1])
                 print("[EVIDENCE] Baseline launcher PSS "+str(memory)+
                       " KiB; initial interactive draw "+str(elapsed)+" s",flush=True)
+                print("[EVIDENCE] 50 MiB idle HOME target: "+("met" if memory<=50*1024 else "not met"),flush=True)
                 if memory>512*1024:
                     raise TestFailure("Launcher baseline exceeds 512 MiB on low-end emulator")
             else:
