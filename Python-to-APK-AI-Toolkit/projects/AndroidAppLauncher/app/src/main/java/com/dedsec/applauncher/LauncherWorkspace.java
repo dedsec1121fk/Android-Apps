@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Optional movable home grid with stable, sparse slot positions. */
+/** Movable home grid; removing an app closes gaps while explicit moves remain available. */
 final class LauncherWorkspace {
     private static final String KEY="workspace_slots";
     static final int MAX_SLOTS=700,MAX_PAGES=8;
@@ -33,13 +33,31 @@ final class LauncherWorkspace {
         int next=0;
         for(HomeActivity.LaunchEntry item:favorites){
             if(result.containsKey(item.pkg))continue;
-            while(occupied.contains(next) && next<MAX_SLOTS-1)next++;
+            while(next<MAX_SLOTS && occupied.contains(next))next++;
             if(next>=MAX_SLOTS)break;
             result.put(item.pkg,next);
             occupied.add(next);
             next++;
         }
+        // Stored positions include removed, hidden, or uninstalled entries.
+        // Only removal compacts; explicit moves into empty cells stay intact.
+        boolean removed=false;
+        if(record!=null){
+            java.util.Iterator<String> keys=record.keys();
+            while(keys.hasNext())if(!result.containsKey(keys.next())){removed=true;break;}
+        }
+        if(removed){
+            result=compact(result);
+            save(preferences,result);
+        }
         return result;
+    }
+    static LinkedHashMap<String,Integer> compact(Map<String,Integer> positions){
+        ArrayList<Map.Entry<String,Integer>> ordered=new ArrayList<>(positions.entrySet());
+        ordered.sort(Map.Entry.comparingByValue());
+        LinkedHashMap<String,Integer> packed=new LinkedHashMap<>();
+        for(Map.Entry<String,Integer> item:ordered)packed.put(item.getKey(),packed.size());
+        return packed;
     }
     static void save(SharedPreferences preferences,Map<String,Integer> positions){
         try{
