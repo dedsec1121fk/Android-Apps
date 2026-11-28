@@ -357,6 +357,16 @@ def stage_all()->None:
                 content=re.sub(r"(^package [^;]+;)",r"\1\nimport com.dedsec.applauncher.R;",content,count=1,flags=re.M)
             # Honor the host's explicit language selection in each integrated
             # native Activity, without changing standalone application sources.
+            if name=="DedSecsNetwork" and java.name=="MainActivity.java":
+                # Standalone Network retains its picker; only the integrated
+                # Activity is forced to use the launcher language.
+                start=content.index("    @Override protected void attachBaseContext(Context original)")
+                end=content.index("    @Override protected void onCreate",start)
+                content=content[:start]+("    @Override protected void attachBaseContext(Context original) { "
+                    "super.attachBaseContext(com.dedsec.applauncher.LauncherLanguage.wrap(original)); }\n\n")+content[end:]
+                start=content.index("        Button language=button(")
+                end=content.index("        tool=new Spinner(this);",start)
+                content=content[:start]+content[end:]
             if java.name=="MainActivity.java" and "attachBaseContext(" not in content:
                 pattern=r'(\bclass\s+MainActivity\s+extends\s+[\w.]+\s*\{)'
                 content=re.sub(pattern,lambda m:m.group(1)+
