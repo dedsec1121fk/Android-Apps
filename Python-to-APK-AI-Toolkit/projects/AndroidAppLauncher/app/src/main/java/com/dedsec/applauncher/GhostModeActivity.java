@@ -491,16 +491,16 @@ public final class GhostModeActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20),dp(12),dp(20),0);
         TextView info=new TextView(this);info.setText(t(
-            "Open Android Developer options > Wireless debugging > Pair device with pairing code. Use split screen. Enter the pairing port, six-digit code and connection port from the main Wireless debugging page. Only this phone is supported. Keep Wi-Fi enabled for restoration.",
-            "Άνοιξε Επιλογές προγραμματιστή > Ασύρματος εντοπισμός σφαλμάτων > Σύζευξη με κωδικό. Χρησιμοποίησε διαιρεμένη οθόνη. Εισήγαγε θύρα σύζευξης, εξαψήφιο κωδικό και θύρα σύνδεσης από την κύρια οθόνη. Μόνο αυτή η συσκευή υποστηρίζεται. Διατήρησε το Wi-Fi για επαναφορά."));
+            "Open Android Developer options > Wireless debugging > Pair device with pairing code. Use split screen. Enter the pairing port and six-digit code. Leave the connection port empty for automatic local discovery. Only this phone is supported. Keep Wi-Fi enabled for restoration.",
+            "Άνοιξε Επιλογές προγραμματιστή > Ασύρματος εντοπισμός σφαλμάτων > Σύζευξη με κωδικό. Χρησιμοποίησε διαιρεμένη οθόνη. Εισήγαγε θύρα σύζευξης και εξαψήφιο κωδικό. Άφησε κενή τη θύρα σύνδεσης για αυτόματο τοπικό εντοπισμό. Μόνο αυτή η συσκευή υποστηρίζεται. Διατήρησε το Wi-Fi για επαναφορά."));
         panel.addView(info);
         if(localPrivacy.pairedBefore()){TextView paired=new TextView(this);paired.setText(t("Previously paired? Enter the current connection port and choose Connect only. Pair again only if Android forgot the device.","Έχει γίνει σύζευξη; Εισήγαγε την τρέχουσα θύρα σύνδεσης και επίλεξε Μόνο σύνδεση. Νέα σύζευξη μόνο αν το Android ξέχασε τη συσκευή."));panel.addView(paired);}
         Button settingsLink=new Button(this);settingsLink.setText(t("Open Developer options","Άνοιγμα επιλογών προγραμματιστή"));settingsLink.setOnClickListener(v->open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));panel.addView(settingsLink);
         android.widget.EditText pairingPort=new android.widget.EditText(this),code=new android.widget.EditText(this),connectionPort=new android.widget.EditText(this);
         pairingPort.setHint(t("Pairing port","Θύρα σύζευξης"));pairingPort.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         code.setHint(t("Six-digit pairing code","Εξαψήφιος κωδικός"));code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        connectionPort.setHint(t("Connection port","Θύρα σύνδεσης"));connectionPort.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        if(localPrivacy.port()>0)connectionPort.setText(Integer.toString(localPrivacy.port()));
+        connectionPort.setHint(t("Connection port (optional)","Θύρα σύνδεσης (προαιρετική)"));connectionPort.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        // An empty port uses local service discovery; stale ports are not prefilled.
         for(android.widget.EditText field:new android.widget.EditText[]{pairingPort,code,connectionPort})panel.addView(field);
         ScrollView scroller=new ScrollView(this);scroller.addView(panel);
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
@@ -512,17 +512,19 @@ public final class GhostModeActivity extends Activity {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
                 try{
                     int pair=Integer.parseInt(pairingPort.getText().toString().trim());
-                    int port=Integer.parseInt(connectionPort.getText().toString().trim());
+                    String portText=connectionPort.getText().toString().trim();
+                    int port=portText.isEmpty()?0:Integer.parseInt(portText);
                     String pin=code.getText().toString();
-                    if(pair<1024||pair>65535||port<1024||port>65535||!pin.matches("[0-9]{6}"))throw new IllegalArgumentException();
+                    if(pair<1024||pair>65535||(port!=0&&(port<1024||port>65535))||!pin.matches("[0-9]{6}"))throw new IllegalArgumentException();
                     code.setText("");dialog.dismiss();setAdvancedBusy(true);
                     localPrivacy.submitPair(pair,pin,port,result->runOnUiThread(()->finishSetup(result)));
                 }catch(RuntimeException ex){Toast.makeText(this,t("Enter valid ports and pairing code","Εισήγαγε έγκυρες θύρες και κωδικό"),Toast.LENGTH_LONG).show();}
             });
             dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
                 try{
-                    int port=Integer.parseInt(connectionPort.getText().toString().trim());
-                    if(port<1024||port>65535)throw new IllegalArgumentException();
+                    String portText=connectionPort.getText().toString().trim();
+                    int port=portText.isEmpty()?0:Integer.parseInt(portText);
+                    if(port!=0&&(port<1024||port>65535))throw new IllegalArgumentException();
                     code.setText("");dialog.dismiss();setAdvancedBusy(true);
                     localPrivacy.submitConnect(port,result->runOnUiThread(()->finishSetup(result)));
                 }catch(RuntimeException ex){Toast.makeText(this,t("Enter a valid connection port","Εισήγαγε έγκυρη θύρα σύνδεσης"),Toast.LENGTH_LONG).show();}
@@ -546,7 +548,7 @@ public final class GhostModeActivity extends Activity {
         else if(!"PAIRED".equals(result)){
             new android.app.AlertDialog.Builder(this).setTitle(t("Not protected","Χωρίς προστασία")).setMessage(lastAdvanced)
                 .setPositiveButton(t("Retry connection","Επανάληψη σύνδεσης"),(d,w)->configureLocalPrivacy())
-                .setNegativeButton(t("System privacy switches","Διακόπτες απορρήτου"),(d,w)->{enableAfterSetup=false;restoreAfterSetup=false;showSystemSensorControls(true);})
+                .setNegativeButton(t("System privacy switches","Διακόπτες απορρήτου"),(d,w)->{enableAfterSetup=false;restoreAfterSetup=false;showSystemSensorControls(!localPrivacy.hasChanges());})
                 .setNeutralButton(android.R.string.cancel,(d,w)->{enableAfterSetup=false;restoreAfterSetup=false;}).show();
         }
     }
