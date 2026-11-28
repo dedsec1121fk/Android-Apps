@@ -296,9 +296,22 @@ jobs:
           # Preinstall the exact device image before assessing free userdata space.
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'emulator' 'system-images;android-33;google_apis;x86_64'
-          if (( $(free_kib) < 10*1024*1024 )); then
-            # Cached Gradle transforms may include large unpacked APK dependencies.
-            find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches" -maxdepth 2 -type d \( -name transforms -o -name 'transforms-*' \) -prune -exec rm -rf {} + || true
+          if (( $(free_kib) < 12*1024*1024 )); then
+            # Both APK variants and fixtures are already checksum-verified and
+            # copied outside the project. Only the emulator and signing remain.
+            # The launcher project contains generated preservation ZIPs, Linux
+            # images and embedded assets that duplicate bytes inside those APKs.
+            # Remove only the disposable checkout copy; never change repository assets.
+            chmod -R u+w "$launcher"
+            rm -rf "$launcher"
+            # Gradle has finished all compilation; remove cached build inputs
+            # rather than looking only for shallow transform directories.
+            gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+            rm -rf "$gradle_home/caches"
+            # Unrelated hosted runner toolchains are not needed by adb, the
+            # emulator, Java signing or the pinned GitHub Actions runtime.
+            sudo rm -rf /usr/share/swift /usr/local/swift /opt/hostedtoolcache/CodeQL /usr/local/lib/heroku /usr/local/share/chromium
+            sudo apt-get clean
           fi
           df -h "$HOME" "$RUNNER_TEMP"
           available="$(free_kib)"
