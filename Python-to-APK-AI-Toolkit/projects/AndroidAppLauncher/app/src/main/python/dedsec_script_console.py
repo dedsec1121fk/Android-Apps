@@ -7,7 +7,7 @@ import runpy
 import sys
 import time
 
-KEYS={"ctfgod","detective","tamagotchi","buzz","qr","filetype","password","tree","linkshield","smartnotes","fileconverter","petfriends","terminalarcade"}
+KEYS={"ctfgod","detective","tamagotchi","buzz","qr","filetype","password","tree","linkshield","smartnotes","fileconverter","petfriends","terminalarcade","loadingscreen"}
 _bridge=None
 
 class Output(io.TextIOBase):
@@ -59,6 +59,15 @@ def stop_game_audio(loop):
 def open_game_url(url):
     bridge=_bridge
     return bool(bridge is not None and bridge.openGameUrl(str(url)))
+
+def set_terminal_banner(art,seconds):
+    return bool(_bridge.setTerminalBanner(str(art),int(seconds)))
+
+def remove_terminal_banner():
+    return bool(_bridge.removeTerminalBanner())
+
+def update_terminal_banner_delay(seconds):
+    return bool(_bridge.updateTerminalBannerDelay(int(seconds)))
 
 def schedule_note_reminder(title, dt, text):
     """Only the Smart Notes activity can schedule its user-created reminder."""

@@ -18,7 +18,7 @@ import java.util.concurrent.*;
 /** Original scripts run in a separate app-owned process, never in the launcher UI interpreter. */
 public final class OriginalScriptActivity extends Activity {
     private static final Set<String> KEYS=new HashSet<>(Arrays.asList(
-        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends","terminalarcade"));
+        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends","terminalarcade","loadingscreen"));
     private static final int IMPORT=814,EXPORT=815;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final LinkedBlockingQueue<String> inputs=new LinkedBlockingQueue<>(1);
@@ -247,6 +247,15 @@ public final class OriginalScriptActivity extends Activity {
             try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(RuntimeException ignored){}
         });
         return true;
+    }
+    public boolean setTerminalBanner(String art,int seconds){
+        return "loadingscreen".equals(key)&&!closed&&TerminalLoadingScreen.save(this,art,seconds);
+    }
+    public boolean removeTerminalBanner(){
+        return "loadingscreen".equals(key)&&!closed&&TerminalLoadingScreen.remove(this);
+    }
+    public boolean updateTerminalBannerDelay(int seconds){
+        return "loadingscreen".equals(key)&&!closed&&TerminalLoadingScreen.updateDelay(this,seconds);
     }
     public boolean scheduleNoteReminder(String title,String iso,String text,long at){
         if(!"smartnotes".equals(key)||closed||at<=System.currentTimeMillis())return false;

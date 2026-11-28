@@ -14,7 +14,8 @@ public final class LocalTerminalActivity extends Activity{
 
     private TextView output;private EditText input;private ScrollView scroll;private Button run;
     private volatile Process process;private volatile boolean disposed;
-    private boolean greek;
+    private boolean greek,bannerActive;
+    private final android.os.Handler bannerHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private String t(String en,String el){return greek?el:en;}
     @Override protected void onCreate(Bundle state){
@@ -26,9 +27,19 @@ public final class LocalTerminalActivity extends Activity{
         scroll=new ScrollView(this);scroll.addView(output);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         input=new EditText(this);input.setSingleLine(true);input.setTextColor(Color.WHITE);input.setHint("uname -a");input.setHintTextColor(0xffcccccc);input.setTypeface(Typeface.MONOSPACE);root.addView(input,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout actions=new LinearLayout(this);run=new Button(this);run.setText(t("Run","Εκτέλεση"));run.setOnClickListener(v->execute());actions.addView(run,new LinearLayout.LayoutParams(0,-2,1));
-        Button stop=new Button(this);stop.setText(t("Stop","Διακοπή"));stop.setOnClickListener(v->{Process p=process;if(p!=null)p.destroyForcibly();});actions.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
+        Button stop=new Button(this);stop.setText(t("Stop","Διακοπή"));stop.setOnClickListener(v->{if(bannerActive){finishBanner();return;}Process p=process;if(p!=null)p.destroyForcibly();});actions.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
         Button clear=new Button(this);clear.setText(t("Clear","Καθαρισμός"));clear.setOnClickListener(v->output.setText(""));actions.addView(clear,new LinearLayout.LayoutParams(0,-2,1));root.addView(actions);
-        LauncherSafeInsets.apply(root);setContentView(root);append("Android Linux kernel / toybox shell\n$ ");
+        LauncherSafeInsets.apply(root);setContentView(root);
+        TerminalLoadingScreen.Config banner=TerminalLoadingScreen.read(this);
+        if(banner!=null&&banner.delay>0){
+            bannerActive=true;run.setEnabled(false);input.setEnabled(false);
+            output.setText(banner.art+"\n\n"+t("Stop to skip loading screen","Διακοπή για παράκαμψη"));
+            bannerHandler.postDelayed(this::finishBanner,banner.delay*1000L);
+        }else append("Android Linux kernel / toybox shell\n$ ");
+    }
+    private void finishBanner(){
+        if(disposed||!bannerActive)return;
+        bannerActive=false;bannerHandler.removeCallbacksAndMessages(null);output.setText("");input.setEnabled(true);run.setEnabled(true);append("Android Linux kernel / toybox shell\n$ ");
     }
     private void append(String text){if(disposed)return;CharSequence old=output.getText();if(old.length()+text.length()>100000){int trim=Math.min(old.length(),Math.max(0,old.length()+text.length()-80000));output.setText(old.subSequence(trim,old.length()));}output.append(text);scroll.post(()->scroll.fullScroll(ScrollView.FOCUS_DOWN));}
     private void execute(){
@@ -50,5 +61,5 @@ public final class LocalTerminalActivity extends Activity{
             finally{if(local!=null&&local.isAlive())local.destroyForcibly();process=null;runOnUiThread(()->{if(!disposed)run.setEnabled(true);});}
         },"dedsec-local-terminal").start();
     }
-    @Override protected void onDestroy(){disposed=true;Process p=process;if(p!=null)p.destroyForcibly();super.onDestroy();}
+    @Override protected void onDestroy(){disposed=true;bannerHandler.removeCallbacksAndMessages(null);Process p=process;if(p!=null)p.destroyForcibly();super.onDestroy();}
 }

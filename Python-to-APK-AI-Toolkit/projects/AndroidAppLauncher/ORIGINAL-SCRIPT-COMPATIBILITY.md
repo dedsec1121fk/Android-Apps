@@ -51,3 +51,6 @@ Timed quiz input expires normally while timed game polling keeps controls enable
 
 ## Portable archive formats restored
 The original converter's archive menu supports ZIP, TAR, TAR.GZ, TAR.BZ2, GZ and BZ2 through bounded local extraction. The replacement extraction function passed local synthetic tests for all six formats and rejected traversal and symbolic links; CI repeats these checks using both original editions. Extraction is limited to 256 MiB and 4096 members, with fresh output directories and cleanup on failure. RAR/7Z and external multimedia/document dependencies remain unsupported. Device-level import/export remains to be verified.
+
+## Loading Screen source port
+Both pinned original language editions retain their menu and ASCII artwork. Installing default or custom artwork, changing delay and removing the screen now use a private atomic configuration shared with LocalTerminalActivity. It displays the artwork on terminal launch, can be skipped with Stop, and never executes artwork or modifies Termux shell startup files. Delays are limited to 0–30 seconds. The actual native integration is pending Android verification; a bilingual bridge test is included in CI.

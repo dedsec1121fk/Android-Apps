@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 APP=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app"
 P=APP/"generated-embedded/python"
 records=json.loads((P/"dedsec_original_inventory.json").read_text(encoding="utf-8"))
-assert len(records)==26 and len({r["module"] for r in records})==26
+assert len(records)==28 and len({r["module"] for r in records})==28
 for r in records:
     p=P/(r["module"]+".py")
     assert p.is_file(),p
@@ -25,7 +25,7 @@ for r in records:
 # Validate the actual package used by dedsec_script_console, not only the flat files.
 package=P/"dedsec_original_scripts"
 for edition in ("en","el"):
-    for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends","terminalarcade"):
+    for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends","terminalarcade","loadingscreen"):
         path=package/(key+"_"+edition+".py")
         assert path.is_file(),path
         source=path.read_text(encoding="utf-8")
@@ -34,7 +34,7 @@ for edition in ("en","el"):
             db=next(ast.literal_eval(n.value) for n in ast.parse(source).body if isinstance(n,ast.Assign) and any(isinstance(k,ast.Name) and k.id=="_EMBEDDED_DB_B64" for k in n.targets))
             rows=[json.loads(x) for x in gzip.decompress(base64.b64decode(db,validate=True)).splitlines()]
             assert len(rows)==15000 and len({x["id"] for x in rows})==15000
-print("[PASS] 26 flat and 26 actual packaged original editions compile; Buzz record counts verified")
+print("[PASS] 28 flat and 28 actual packaged original editions compile; Buzz record counts verified")
 # Exercise the actual packaged Python bridge with safe local game startup/cancel.
 runner=r'''
 import pathlib,sys,tempfile
@@ -225,3 +225,37 @@ with tempfile.TemporaryDirectory() as directory:
 for lang in ("en","el"):
     subprocess.run([sys.executable,"-c",archive_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=30)
     print("[PASS] File Converter portable archive extraction, traversal and symlink rejection",lang,flush=True)
+
+loading_runner=r'''
+import importlib,sys,tempfile,os
+sys.path[:0]=[sys.argv[1],sys.argv[2]]
+import dedsec_script_console as console
+class Bridge:
+    banner=None
+    def setTerminalBanner(self,art,seconds):
+        if not 0<=seconds<=30 or not art.strip() or len(art)>8000:return False
+        self.banner=(art,seconds);return True
+    def updateTerminalBannerDelay(self,seconds):
+        if self.banner is None or not 0<=seconds<=30:return False
+        self.banner=(self.banner[0],seconds);return True
+    def removeTerminalBanner(self):
+        self.banner=None;return True
+with tempfile.TemporaryDirectory() as directory:
+    os.environ["HOME"]=directory
+    bridge=Bridge();console._bridge=bridge
+    app=importlib.import_module("dedsec_original_scripts.loadingscreen_"+sys.argv[3])
+    app.install_loading_screen(10)
+    assert bridge.banner[1]==10 and len(bridge.banner[0])>100
+    art=bridge.banner[0]
+    app.update_delay(5);assert bridge.banner==(art,5)
+    app.update_delay(-1);assert bridge.banner==(art,5)
+    app.remove_loading_screen();assert bridge.banner is None
+    values=iter(["Custom ASCII",""])
+    app.input=lambda:next(values)
+    app.install_custom_loading_screen(10)
+    assert "Custom ASCII" in bridge.banner[0]
+    assert not os.path.exists(os.path.join(directory,".bashrc"))
+'''
+for lang in ("en","el"):
+    subprocess.run([sys.executable,"-c",loading_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=15)
+    print("[PASS] Loading Screen original art, custom art, delay and removal bridge",lang,flush=True)

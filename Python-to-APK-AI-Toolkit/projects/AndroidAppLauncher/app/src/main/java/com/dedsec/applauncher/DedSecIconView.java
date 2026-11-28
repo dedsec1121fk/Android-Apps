@@ -26,7 +26,7 @@ final class DedSecIconView extends View {
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
             "DedSec Project Website","Offline Survival Project","Ghost-Mode",
-            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes","File Converter","Pet Friends","Terminal Arcade"};
+            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes","File Converter","Pet Friends","Terminal Arcade","Loading Screen"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
@@ -220,6 +220,10 @@ final class DedSecIconView extends View {
                 canvas.drawRoundRect(new RectF(13,58,87,84),6,6,p);
                 canvas.drawLine(47,60,47,34,p);canvas.drawCircle(47,24,10,p);
                 canvas.drawCircle(69,70,5,p);canvas.drawLine(22,70,33,70,p);break;
+            case 30: // terminal loading indicator
+                canvas.drawRoundRect(new RectF(15,18,85,82),6,6,p);
+                canvas.drawLine(15,35,85,35,p);canvas.drawLine(26,46,38,56,p);canvas.drawLine(38,56,26,66,p);
+                canvas.drawLine(45,68,73,68,p);canvas.drawLine(45,58,63,58,p);break;
             default: canvas.drawCircle(50,50,25,p);
         }
         canvas.restoreToCount(save);

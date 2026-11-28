@@ -86,7 +86,8 @@ final class DedSecCatalog {
         new Item("Smart Notes", "script.smartnotes", "Original notes, search, calendar and Android reminders", "Αρχικές σημειώσεις, αναζήτηση, ημερολόγιο και υπενθυμίσεις Android", "NOTE", 0xFFC99EF1, 26),
         new Item("File Converter", "script.fileconverter", "Original image and CSV/JSON conversion, image PDF and portable archive extraction", "Αρχική μετατροπή εικόνων και CSV/JSON, PDF εικόνων και εξαγωγή αρχείων", "CONV", 0xFFC99EF1, 27),
         new Item("Pet Friends", "script.petfriends", "Original virtual pet adventure with local saves and game audio", "Αρχική περιπέτεια κατοικιδίων με τοπική αποθήκευση και ήχο", "PAW", 0xFFC99EF1, 28),
-        new Item("Terminal Arcade", "script.terminalarcade", "Original collection of 40 terminal games; repaired Greek edition", "Αρχική συλλογή 40 παιχνιδιών τερματικού· αποκατεστημένη ελληνική έκδοση", "GAME", 0xFFC99EF1, 29)
+        new Item("Terminal Arcade", "script.terminalarcade", "Original collection of 40 terminal games; repaired Greek edition", "Αρχική συλλογή 40 παιχνιδιών τερματικού· αποκατεστημένη ελληνική έκδοση", "GAME", 0xFFC99EF1, 29),
+        new Item("Loading Screen", "script.loadingscreen", "Original ASCII loading screen for the local Android terminal", "Αρχική οθόνη φόρτωσης ASCII για το τοπικό τερματικό Android", "LOAD", 0xFFC99EF1, 30)
     ));
 
     static Item byPackage(String packageName) {

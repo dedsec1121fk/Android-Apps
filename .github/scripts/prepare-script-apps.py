@@ -22,6 +22,7 @@ APPS={
 "fileconverter":("Developer Base/File Converter.py","1ec8d79b8d796bdfe8976763eed70603508c9803","Βάση Προγραμματιστή/File Converter.py","898f20b14b3f63541a2c501942a79f9d73b53a23"),
 "petfriends":("Games/Pet Friends.py","7411959c971fbe16c7c416ee4aea9c8fe4b29622","Παιχνίδια/Pet Friends.py","61fe49ca818fc6831f40f691f50b7e7feb9f5508"),
 "terminalarcade":("Games/Terminal Arcade.py","0a54c15855fdc4ed8e60cebdc7be62e4d77420fc","Παιχνίδια/Terminal Arcade.py","56c55938f9ebc4cec7b480abc0ccb6181bcb6f65"),
+"loadingscreen":("Other Tools/Loading Screen.py","39e771b9e9c2f55920183237d132e30f34383e26","Άλλα Εργαλεία/Loading Screen.py","5855a7f23960d24cb5e7fcd1b6945d023346592d"),
 }
 def replace_function(source,name,body):
     tree=ast.parse(source)
@@ -31,6 +32,9 @@ def replace_function(source,name,body):
     replacement="\n".join(indent+l if l else "" for l in body.splitlines())+"\n"
     return "".join(lines[:node.lineno-1])+replacement+"".join(lines[node.end_lineno:])
 def patch(key,source):
+    if key=="loadingscreen":
+        from adapt_loading_screen import adapt
+        return adapt(source)
     if key=="petfriends":
         from adapt_pet_friends import adapt
         return adapt(source)

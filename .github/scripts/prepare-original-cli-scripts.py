@@ -22,6 +22,7 @@ ROWS=[
 ("fileconverter","Developer Base","Βάση Προγραμματιστή","File Converter","6730a9421925074637275044fa2ee2dc954c90a67ffac4adaf3167456c599e7d","15663375664cd5d61781234b4e9a36c2a8b091b9935a4f13fb148fa416d203b3"),
 ("petfriends","Games","Παιχνίδια","Pet Friends","9685b5bdcc498022e97ec8a340013dc823302c61f9b3ea31b46796ceae2f9de8","62ed11949a5ac71a53385ea741db3db86cfd602121c2564a62c24548cc23500c"),
 ("terminalarcade","Games","Παιχνίδια","Terminal Arcade","fcda2987977122a018e1aeb9e0476d9d45af2b83d9cf2af026a5969b38a8d95a","ef5479f0169b8936ecbd78893bc14719a2116dbeb33faefab4f4ce61ca63e314"),
+("loadingscreen","Other Tools","Άλλα Εργαλεία","Loading Screen","41e03f0a1b7c5b9691bc771dd89b2b943e6d7fc40c7b9267983ad27313a534e9","053c38e5401c5cdc98a21b9df722d7a071e7e28e6dbbd12c8d77d880880704f0"),
 ]
 # These are the only modules the Android console can run.
 PACKAGES={"qrcode":"qrcode","pillow":"Pillow","requests":"requests","rich":"rich","exifread":"ExifRead","colorama":"colorama","zxcvbn":"zxcvbn","cryptography":"cryptography"}
@@ -38,6 +39,9 @@ def patch_function(source,name,body):
     return "".join(lines)
 
 def adapt(key,source):
+    if key=="loadingscreen":
+        from adapt_loading_screen import adapt
+        return adapt(source)
     if key=="petfriends":
         from adapt_pet_friends import adapt
         return adapt(source)
