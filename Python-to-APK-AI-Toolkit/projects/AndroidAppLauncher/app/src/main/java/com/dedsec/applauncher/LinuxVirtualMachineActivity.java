@@ -28,7 +28,8 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private static final int PICK_IMAGE=7621;private static final long MAX_IMAGE=128L*1024*1024;
     private volatile boolean disposed;private boolean greek;private boolean foreground;
     private static final long MIB=1024L*1024;
-    private boolean hasHeadroom(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return !info.lowMemory && info.availMem>=Math.max(448*MIB,info.threshold+256*MIB);}
+    private boolean constrainedDevice(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return am.isLowRamDevice()||info.totalMem<5L*1024*MIB;}
+    private boolean hasHeadroom(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return !info.lowMemory && info.availMem>=Math.max(600*MIB,info.threshold+256*MIB);}
     private void closeForMemory(){if(disposed||web==null)return;Toast.makeText(this,t("Linux closed due to Android memory pressure. Unsaved changes may be lost.","Το Linux έκλεισε λόγω χαμηλής μνήμης. Μη αποθηκευμένες αλλαγές μπορεί να χαθούν."),Toast.LENGTH_LONG).show();finish();}
     private String t(String en,String el){return greek?el:en;}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -74,7 +75,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 }catch(Exception e){return denied();}
             }
         });
-        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&custom="+(customImage.isFile()?getPreferences(MODE_PRIVATE).getString("custom_sha",""):""));
+        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&low="+(constrainedDevice()?"1":"0")+"&custom="+(customImage.isFile()?getPreferences(MODE_PRIVATE).getString("custom_sha",""):""));
     }
     private void confirmImport(){
         new android.app.AlertDialog.Builder(this).setTitle(t("Replace custom Linux image?","Αντικατάσταση εικόνας Linux;"))
