@@ -7,3 +7,24 @@
 * Android platform: https://developer.android.com/training/permissions/explaining-access and https://source.android.com/docs/core/interaction/sensors/sensors-off. Android 12+ camera/microphone privacy controls and Android 10+ developer Sensors off tile are different mechanisms. Emergency calls can still use microphone; no hardware-power claim.
 
 Acceptance: on unlocked Samsung Android 13, start pairing notification, open system pairing dialog, reply with the real PIN without dismissing dialog, confirm pairing, return to Ghost ON, test actual camera frames and audio in another app, then restore with OFF. Test wrong PIN, expired notification, disabled notification permission, rotated port, locked screen and preexisting blocked sensor. Emulator shell tests do not verify the full notification pairing or physical device.
+
+
+## Extended comparative audit (2026-11-28)
+
+### Platform authority and limitations
+- Android 12+ public API exposes sensor toggle support but not the privileged setter. Official API: https://developer.android.com/reference/android/hardware/SensorPrivacyManager ; Android 13 implementation: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android13-gsi/core/java/android/hardware/SensorPrivacyManager.java .
+- The native sensor controls affect camera frames and recorded audio, not whether the application window opens. Emergency calls can restore microphone access. https://developer.android.com/training/permissions/explaining-access
+- Legacy admin camera policy is deprecated from Android 10; legacy requests can throw or be ignored, including older-target apps on Android 11+. This corrects SensorGuard's README assertion about classic admin working through Android 13. https://developer.android.com/reference/android/app/admin/DevicePolicyManager#setCameraDisabled(android.content.ComponentName,boolean)
+- Sensors Off is a separate developer tile that affects SensorService, CameraService, AudioPolicyService; telephony remains an exception. Do not represent it as hardware power isolation. https://source.android.com/docs/core/interaction/sensors/sensors-off
+
+### Source and dependency inspection
+- PrivacyFlip files inspected at revision cited above: SensorPrivacyToggle, CameraToggle, MicrophoneToggle, BasePrivacyToggle, StatusParsingUtils, LocationToggle. State confirmation and keyguard behavior are useful; its unconfirmed-success and default-allow parsing are not suitable for Ghost. F-Droid identifies GPL-3.0-only releases; the exact inspected Git revision has an MIT LICENSE file. Do not assume later versions have identical licensing.
+- LADB documents keeping Android pairing UI open; its notification-pairing PR is not proof of a merged/released feature. https://github.com/tytydraco/LADB and https://github.com/tytydraco/LADB/pull/141 .
+- SpyShield is monitoring rather than enforced sensor blocking. https://github.com/weby-dev/spyshield .
+- LibADB 3.1.1 SslUtils.java inspected: custom Conscrypt provider, default platform fallback, static TLS identity cache, accepting trust manager. Ghost restricts destinations to loopback; this is not an independent security audit. Upstream issues https://github.com/MuntashirAkon/libadb-android/issues/40 (hidden platform Conscrypt exporter), /issues/34 (stream closed on Android 14), /issues/32 (TLS context/key identity cache). Ghost already bundles Conscrypt 2.5.3 and persists a single encrypted key identity; runtime verification remains necessary.
+- SensorGuard README is available but app directory and LICENSE retrieval fail; no code from it was imported.
+
+### Radio control architecture and safe release gate
+- AOSP wireless ADB chooses a random TLS connection port; Wi-Fi/airplane mode can remove the channel needed to undo Ghost changes. https://android.googlesource.com/platform/packages/modules/adb/+/7799b4ba18dd0fc0298ccac65014ca533dacbddd/docs/dev/adb_wifi.md . Bluetooth/mobile-data/NFC should be independently capability-tested and restored; do not mutate transport-dependent controls without a tested recovery path. No arbitrary shell exposure or automatic privilege grants.
+- 3.3.43 retry run 46136780985: GitHub reports the Android 13 system sensor toggles/restoration step successful, while the build was still running at inspection time. This is direct emulator-shell verification, NOT embedded APK pairing or a hardware capture test. 3.3.44 run 46137639002 was pending at inspection.
+- Release acceptance: normal app camera frames and microphone audio before, during, after; existing blocked states preserved; independently verify connection failure, permission revocation, screen lock, process restart, port rotation, and no unintended radio changes. Physical Samsung A22 testing still needed. Avoid new build requests solely for documentation.
