@@ -1122,6 +1122,8 @@ public final class HomeActivity extends Activity {
         String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
         boolean searching=!needle.isEmpty();
         visible.clear();
+        final boolean pageOnly=!refreshDock&&!searching;
+        if(!pageOnly){
         allHome.clear();
         if(searching || !drawerMode){
             for(LaunchEntry e:installed){
@@ -1139,6 +1141,7 @@ public final class HomeActivity extends Activity {
             if(!searching || name.toLowerCase(Locale.ROOT).contains(needle))
                 allHome.add(new LaunchEntry(name,"folder:"+name,
                     getDrawable(android.R.drawable.ic_menu_agenda)));
+        }
         }
         if(searching){
             String micro=LauncherSearchTools.result(needle);
@@ -1167,9 +1170,11 @@ public final class HomeActivity extends Activity {
                 pageStatus.setText((homePage+1)+" / "+homePageCount);
             }
         }
-        homeGrid.setNumColumns(columns);
-        homeGrid.setHorizontalSpacing(dp(gridGap));
-        homeGrid.setVerticalSpacing(dp(gridGap));
+        if(!pageOnly){
+            homeGrid.setNumColumns(columns);
+            homeGrid.setHorizontalSpacing(dp(gridGap));
+            homeGrid.setVerticalSpacing(dp(gridGap));
+        }
         homeRenderVersion++;
         gridAdapter.notifyDataSetChanged();
         // Search typing never changes the dock. Rebuilding all dock views on
@@ -1177,8 +1182,10 @@ public final class HomeActivity extends Activity {
         if(!searching&&refreshDock)renderDock();
         if(widgetsOnHome && homeWorkspaceFrame!=null &&
             homeWorkspaceFrame.getWidth()>0)populateWidgets();
-        count.setText(String.valueOf(allHome.size()));
-        modeText.setText(getString(searching||!drawerMode?R.string.all_apps:R.string.pinned_apps));
+        if(!pageOnly){
+            count.setText(String.valueOf(allHome.size()));
+            modeText.setText(getString(searching||!drawerMode?R.string.all_apps:R.string.pinned_apps));
+        }
     }
 
     private void open(LaunchEntry e){
