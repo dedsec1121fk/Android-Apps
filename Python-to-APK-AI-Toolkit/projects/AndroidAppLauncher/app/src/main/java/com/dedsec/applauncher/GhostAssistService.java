@@ -5,11 +5,13 @@ import android.view.accessibility.AccessibilityEvent;
 
 /**
  * Opt-in, minimal accessibility companion for explicit Ghost-Mode user actions.
- * Does not inspect other apps, read the accessibility node tree, capture text,
- * perform automatic clicks, record gestures, or transmit any information.
+ * Only an explicitly started GhostQuickPrivacy session reads the visible
+ * Android SystemUI Quick Settings tile states. No app inspection, text capture,
+ * coordinate gestures, permission approvals, or network transmission.
  */
 public final class GhostAssistService extends AccessibilityService {
     private static volatile GhostAssistService connected;
+    private GhostQuickPrivacy operation;
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
@@ -20,21 +22,37 @@ public final class GhostAssistService extends AccessibilityService {
         // Deliberately ignore events; we do not inspect other applications.
     }
 
-    @Override public void onInterrupt() {}
+    @Override public void onInterrupt() {if(operation!=null)operation.cancel();}
 
     @Override public boolean onUnbind(android.content.Intent intent) {
+        if(operation!=null)operation.cancel();
         if(connected==this)connected=null;
         return super.onUnbind(intent);
     }
 
     @Override public void onDestroy() {
+        if(operation!=null)operation.cancel();
         if(connected==this)connected=null;
         super.onDestroy();
     }
 
     static boolean isConnected() { return connected!=null; }
 
-    /** User-requested action that opens system Quick Settings; switches stay manual. */
+    static boolean runQuick(boolean on,java.util.Set<String> keys,GhostQuickPrivacy.Callback callback){
+        GhostAssistService service=connected;
+        if(service==null||service.operation!=null)return false;
+        service.operation=new GhostQuickPrivacy(service,on,keys,result->{
+            service.operation=null;callback.done(result);
+        });
+        service.operation.start();
+        return true;
+    }
+    static void cancelQuick(){
+        GhostAssistService service=connected;
+        if(service!=null&&service.operation!=null)service.operation.cancel();
+    }
+
+    /** User-requested action that opens system Quick Settings. */
     static boolean showQuickSettings() {
         GhostAssistService service=connected;
         return service!=null
