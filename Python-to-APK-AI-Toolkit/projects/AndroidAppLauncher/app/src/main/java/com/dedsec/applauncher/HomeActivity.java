@@ -533,7 +533,7 @@ public final class HomeActivity extends Activity {
 
                 clockPanel.addView(brandRow,new LinearLayout.LayoutParams(-1,dp(40)));
                 LauncherStatusStrip telemetry=new LauncherStatusStrip(this,ink);
-                telemetry.setOnClickListener(v->startActivity(new Intent(this,PhoneSpecsActivity.class)));
+                telemetry.setOnClickListener(v->startModule(new Intent(this,PhoneSpecsActivity.class)));
                 clockPanel.addView(telemetry,new LinearLayout.LayoutParams(-1,dp(config.getBoolean("dashboard_extended",false)?205:125)));
             }
         }
@@ -1395,6 +1395,8 @@ public final class HomeActivity extends Activity {
             getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
     }
 
+    private void startModule(Intent intent){startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+
     private void openEmbedded(String packageName){
         try {
             if(DedSecCatalog.byPackage(packageName)==null)
@@ -1404,36 +1406,37 @@ public final class HomeActivity extends Activity {
                 Intent content=new Intent(this,OfflineContentActivity.class);
                 content.putExtra("mode","com.dedsec.offlinesurvival".equals(packageName)?
                     "survival":"website");
-                startActivity(content);
+                content.setData(Uri.parse("dedsec-module:"+packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
+                startModule(content);
                 return;
             }
             if(packageName.startsWith("script.")){
-                startActivity(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
+                startModule(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
                 return;
             }
             if("com.dedsec.monitor".equals(packageName)){startActivity(new Intent(this,AppMonitorActivity.class));return;}
-            if("com.dedsec.archive".equals(packageName)){startActivity(new Intent(this,PreservationArchiveActivity.class));return;}
+            if("com.dedsec.archive".equals(packageName)){startModule(new Intent(this,PreservationArchiveActivity.class));return;}
             if("com.dedsec.ghostmode".equals(packageName)){
-                startActivity(new Intent(this,GhostModeActivity.class));
+                startModule(new Intent(this,GhostModeActivity.class));
                 return;
             }
             if("com.dedsec.phonespecs".equals(packageName)){
-                startActivity(new Intent(this,PhoneSpecsActivity.class));
+                startModule(new Intent(this,PhoneSpecsActivity.class));
                 return;
             }
             if("com.dedsec.fk".equals(packageName)){
-                startActivity(new Intent(this,FKAssistantActivity.class));
+                startModule(new Intent(this,FKAssistantActivity.class));
                 return;
             }
             if("com.dedsec.linuxenvironment".equals(packageName)){
-                startActivity(new Intent(this,LinuxVirtualMachineActivity.class));return;
+                startModule(new Intent(this,LinuxVirtualMachineActivity.class));return;
             }
 
             if("com.dedsec.transfer".equals(packageName)){
-                startActivity(new Intent(this,DedSecTransferActivity.class));
+                startModule(new Intent(this,DedSecTransferActivity.class));
                 return;
             }
-            startActivity(new Intent().setClassName(getPackageName(),packageName+".MainActivity"));
+            startModule(new Intent().setClassName(getPackageName(),packageName+".MainActivity"));
         }catch(Exception error){
             new AlertDialog.Builder(this)
                 .setTitle(R.string.catalog)
