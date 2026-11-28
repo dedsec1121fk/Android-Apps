@@ -72,6 +72,7 @@ final class DedSecCatalog {
             "Consent-based phone file transfer and app inventory",
             "Μεταφορά αρχείων κινητού και λίστας εφαρμογών με συναίνεση",
             "MOVE", 0xFFC99EF1, 13),
+        new Item("App Monitor", "com.dedsec.monitor", "View and stop active built-in modules", "Προβολή και διακοπή ενεργών ενσωματωμένων εφαρμογών", "MON", 0xFFC99EF1, 31),
         new Item("Linux Environment", "com.dedsec.linuxenvironment", "Standalone offline Linux virtual machine", "Ανεξάρτητη εικονική μηχανή Linux", "LINUX", 0xFFC99EF1, 15),
         new Item("Save DedSec Project", "com.dedsec.archive", "Permanent offline preservation ZIP; export a copy", "Μόνιμο ενσωματωμένο ZIP διατήρησης· εξαγωγή αντιγράφου", "ZIP", 0xFFC99EF1, 16),
         new Item("CTF God", "script.ctfgod", "Original offline CTF puzzle game", "Αρχικό παιχνίδι γρίφων CTF", "CTF", 0xFFC99EF1, 17),
