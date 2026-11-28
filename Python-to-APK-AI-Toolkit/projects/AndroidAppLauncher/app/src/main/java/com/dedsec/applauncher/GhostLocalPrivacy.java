@@ -49,10 +49,12 @@ final class GhostLocalPrivacy {
         WORK.execute(()->{
             try{
                 if(Build.VERSION.SDK_INT<30)throw new IOException("Wireless debugging requires Android 11+");
-                if(pairPort<1024||pairPort>65535||(connectPort!=0&&(connectPort<1024||connectPort>65535))||!code.matches("[0-9]{6}"))
+                if((pairPort!=0&&(pairPort<1024||pairPort>65535))||(connectPort!=0&&(connectPort<1024||connectPort>65535))||!code.matches("[0-9]{6}"))
                     throw new IOException("Invalid pairing code or port");
                 try(Client client=new Client(context)){
-                    if(!client.pair(HOST,pairPort,code))throw new IOException("Pairing rejected");
+                    int port=pairPort;
+                    if(port==0){try{port=discoverLocalPort(AdbMdns.SERVICE_TYPE_TLS_PAIRING);}catch(Exception unavailable){callback.done("PAIR_PORT_NOT_FOUND");return;}}
+                    if(!client.pair(HOST,port,code))throw new IOException("Pairing rejected");
                     if(!setup().edit().putBoolean("paired_before",true).commit())throw new IOException("Cannot store pairing status");
                     try{connectCurrent(client,connectPort);requirePrimaryUser(client);}
                     catch(Exception connectFailure){callback.done("PAIRED_CONNECT_FAILED");return;}
@@ -77,10 +79,10 @@ final class GhostLocalPrivacy {
     // Discover only the phone's TLS connection service. AdbMdns checks local
     // interface ownership; the resolved address is never used as a destination.
     // The actual connection always goes to the hard-coded loopback address.
-    private int discoverLocalPort()throws Exception{
+    private int discoverLocalPort(String serviceType)throws Exception{
         CountDownLatch ready=new CountDownLatch(1);
         java.util.concurrent.atomic.AtomicInteger discovered=new java.util.concurrent.atomic.AtomicInteger(0);
-        AdbMdns mdns=new AdbMdns(context,AdbMdns.SERVICE_TYPE_TLS_CONNECT,(address,port)->{
+        AdbMdns mdns=new AdbMdns(context,serviceType,(address,port)->{
             if(address==null||port<1024||port>65535)return;
             try{
                 if(!address.isLoopbackAddress()&&java.net.NetworkInterface.getByInetAddress(address)==null)return;
@@ -95,11 +97,11 @@ final class GhostLocalPrivacy {
     }
     private void connectCurrent(Client client,int hint)throws Exception{
         int used=hint;
-        if(used==0)used=discoverLocalPort();
+        if(used==0)used=discoverLocalPort(AdbMdns.SERVICE_TYPE_TLS_CONNECT);
         try{connect(client,used);}
         catch(Exception first){
             client.disconnect();
-            int current=discoverLocalPort();
+            int current=discoverLocalPort(AdbMdns.SERVICE_TYPE_TLS_CONNECT);
             if(current==used)throw first;
             connect(client,current);used=current;
         }
