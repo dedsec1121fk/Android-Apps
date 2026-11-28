@@ -129,7 +129,7 @@
 <string name="default_icons">Αυθεντικά εικονίδια εφαρμογών</string>
 <string name="no_icon_packs">Δεν βρέθηκαν συμβατά πακέτα εικονιδίων</string>
 <string name="ghost_accessibility_label">Ghost-Mode: Βοήθεια Απορρήτου</string>
-<string name="ghost_accessibility_description">Προαιρετική υποβοήθηση για να ανοίγουν οι Γρήγορες ρυθμίσεις Android μόνο όταν ο χρήστης το ζητά από το Ghost-Mode. Δεν διαβάζει οθόνες, δεν συλλέγει πληκτρολογήσεις και δεν ενεργοποιεί μόνο του διακόπτες συστήματος.</string>
+<string name="ghost_accessibility_description">Προαιρετική υποβοήθηση Ghost Mode: μετά το πάτημα Ghost ON ή OFF διαβάζει και αλλάζει μόνο τους υποστηριζόμενους ορατούς διακόπτες στις Γρήγορες ρυθμίσεις Android και σταματά. Δεν ελέγχει άλλες εφαρμογές, δεν συλλέγει πληκτρολογήσεις και δεν εγκρίνει δικαιώματα.</string>
 <string name="ghost_assist_request">Το Ghost-Mode μπορεί προαιρετικά να ανοίγει τις Γρήγορες ρυθμίσεις χρησιμοποιώντας τις Υπηρεσίες προσβασιμότητας. Η ενεργοποίηση απαιτεί τη δική σου έγκριση στις ρυθμίσεις Android. Δεν μπορεί να αλλάξει αυτόματα όλους τους περιορισμένους διακόπτες.</string>
 <string name="ghost_assist_enable">Ενεργοποίηση προσβασιμότητας</string>
 <string name="ghost_assist_status_on">Προσβασιμότητα Ghost-Mode: ενεργή</string>
