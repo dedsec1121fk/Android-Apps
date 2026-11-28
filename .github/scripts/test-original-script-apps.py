@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Validate the staged exact editions and Android console contracts before Gradle."""
+import ast,json,re,sys,xml.etree.ElementTree as ET
+from pathlib import Path
+root=Path(__file__).resolve().parents[2]
+app=root/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app"
+java=app/"src/main/java/com/dedsec/applauncher"
+stage=app/"generated-embedded"
+data=json.loads((stage/"script-app-inventory.json").read_text())
+keys={x["app"] for x in data}
+assert len(keys)==9 and len(data)==18
+catalog=(java/"DedSecCatalog.java").read_text()
+activity=(java/"OriginalScriptActivity.java").read_text()
+host=(app/"src/main/python/dedsec_script_console.py").read_text()
+assert set(re.findall(r'new Item\("[^"]+", "script\.([a-z]+)"',catalog))==keys
+for key in keys:
+    assert '"'+key+'"' in activity and '"'+key+'"' in host
+    assert {x["locale"] for x in data if x["app"]==key}=={"en","el"}
+    for lang in ("en","el"):
+        path=stage/"python/dedsec_original_scripts"/(key+"_"+lang+".py")
+        text=path.read_text()
+        ast.parse(text,feature_version=(3,11))
+        compile(text,str(path),"exec")
+for file in ("dedsec_script_console.py","dedsec_script_host.py"):
+    compile((app/"src/main/python"/file).read_text(),file,"exec")
+assert "dedsec_original_scripts." in host
+assert "OriginalScriptActivity.class" in (java/"HomeActivity.java").read_text()
+manifest=ET.parse(app/"src/main/AndroidManifest.xml")
+ns="{http://schemas.android.com/apk/res/android}"
+node=next(x for x in manifest.iter("activity") if x.get(ns+"name")==".OriginalScriptActivity")
+assert node.get(ns+"exported")=="false" and node.get(ns+"process")==":scriptconsole"
+assert "getSharedPreferences(\"original_script_languages\"" in activity
+assert "ACTION_OPEN_DOCUMENT" in activity and "ACTION_CREATE_DOCUMENT" in activity
+print("[PASS] nine built-ins, 18 exact bilingual editions, Java catalog and console bridge agree")
