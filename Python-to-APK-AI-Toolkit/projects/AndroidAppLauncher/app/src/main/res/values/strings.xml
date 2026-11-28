@@ -337,7 +337,7 @@
     <string name="generated_icon_shape">Generated app icon shape</string>
     <string name="home_label_lines">Home label lines</string>
     <string name="drawer_label_lines">App drawer label lines</string>
-    <string name="performance_mode">Low-lag mode (reduce animation and text shadows)</string>
+    <string name="performance_mode">Low-memory mode</string>
     <string name="infinite_home_scroll">Loop home pages (infinite scroll)</string>
     <string name="dock_background_opacity">Dock background opacity (%)</string>
     <string name="drawer_animation_duration">Drawer opening animation (milliseconds)</string>
@@ -354,4 +354,8 @@
     <string name="icon_borders">Show icon borders</string>
     <string name="fk_bar_visible">Show FK bar on home</string>
     <string name="dashboard_extended">Extended system information</string>
+    <string name="gesture_left">Swipe left</string>
+    <string name="gesture_right">Swipe right</string>
+    <string name="gesture_two_finger_up">Two-finger swipe up</string>
+    <string name="show_dock_apps">Show dock app icons</string>
 </resources>
