@@ -159,6 +159,8 @@ jobs:
             cp "$net_apk" "$RUNNER_TEMP/native-apks/DedSecsNetwork-debug.apk"
           fi
           if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "AndroidAppLauncher" ]]; then
+            npm install --prefix /tmp/dedsec-vm-browser --no-save --no-audit --no-fund playwright-core@1.58.2
+            node .github/scripts/test-linux-vm-display.mjs
             python3 .github/scripts/test-launcher-search.py
             python3 .github/scripts/test-fk-local-intents.py
             if ! command -v xorriso >/dev/null; then sudo apt-get update && sudo apt-get install -y --no-install-recommends xorriso; fi
@@ -198,7 +200,7 @@ jobs:
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
             if [[ "$LAUNCHER_ABI" == "arm64-v8a" ]]; then
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'arm64-v8a'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.50'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.51'"
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
             else
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
@@ -215,7 +217,7 @@ jobs:
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "targetSdkVersion:'36'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.50'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.51'"
               python3 - "$app_apk" "$abi" <<'PY'
           import sys, zipfile, struct
           apk, abi = sys.argv[1:]
@@ -293,7 +295,7 @@ jobs:
         if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         env:
           TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
-          EXPECTED_LAUNCHER_VERSION: '3.3.50'
+          EXPECTED_LAUNCHER_VERSION: '3.3.51'
         shell: bash
         run: bash .github/scripts/sign-launcher-test.sh "$RUNNER_TEMP/native-apks"
 
@@ -321,7 +323,7 @@ jobs:
         if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         uses: actions/upload-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.50-ARM64
+          name: DedSec-Launcher-3.3.51-ARM64
           path: ${{ runner.temp }}/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk
           retention-days: 7
           compression-level: 0
@@ -336,13 +338,13 @@ jobs:
           set -euo pipefail
           apk="$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
-          name=DedSec-Launcher-3.3.50-ARM64-test.apk
+          name=DedSec-Launcher-3.3.51-ARM64-test.apk
           cp "$apk" "$RUNNER_TEMP/$name"
           (cd "$RUNNER_TEMP" && sha256sum "$name" > launcher-arm64-SHA256SUMS.txt)
-          tag="dedsec-launcher-v3.3.50-test-${GITHUB_RUN_ID}"
-          if ! gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.50 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. CI verification passed; physical device performance, the 50 MB idle HOME target and the 600 MB total Linux target are unverified. Not a stable auto-update release."; then
+          tag="dedsec-launcher-v3.3.51-test-${GITHUB_RUN_ID}"
+          if ! gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.51 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. CI verification passed; physical device performance, the 50 MB idle HOME target and the 600 MB total Linux target are unverified. Not a stable auto-update release."; then
             echo "::warning::GitHub release publication failed. Signed APK remains available in the ARM64 Actions artifact."
-            echo "Signed APK: Actions artifact DedSec-Launcher-3.3.50-ARM64 (release publication unavailable)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Signed APK: Actions artifact DedSec-Launcher-3.3.51-ARM64 (release publication unavailable)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx "$name"; then
