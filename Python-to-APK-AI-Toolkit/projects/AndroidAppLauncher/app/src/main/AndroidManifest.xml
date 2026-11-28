@@ -96,9 +96,9 @@
         </activity>
         <activity android:name=".AppMonitorActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="false" />
-        <activity android:name=".OfflineContentActivity" android:process=":workspace" android:exported="false" />
-        <activity android:name=".GhostModeActivity" android:exported="false" />
-        <activity android:name=".OriginalScriptActivity" android:exported="false" android:launchMode="singleTask" android:process=":scriptconsole" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".OfflineContentActivity" android:taskAffinity="${applicationId}.module0" android:process=":workspace" android:exported="false" />
+        <activity android:name=".GhostModeActivity" android:taskAffinity="${applicationId}.module1" android:exported="false" />
+        <activity android:name=".OriginalScriptActivity" android:taskAffinity="${applicationId}.module2" android:exported="false" android:launchMode="singleTask" android:process=":scriptconsole" android:configChanges="orientation|screenSize|keyboardHidden" />
         <receiver android:name=".GhostPairingNotification" android:exported="false" />
         <receiver android:name=".SmartNotesReminderReceiver" android:exported="false">
             <intent-filter>
@@ -106,15 +106,15 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <activity android:name=".PhoneSpecsActivity" android:exported="false" />
-        <activity android:name=".FKAssistantActivity" android:exported="false" />
-        <activity android:name=".PreservationArchiveActivity" android:exported="false" />
+        <activity android:name=".PhoneSpecsActivity" android:taskAffinity="${applicationId}.module3" android:exported="false" />
+        <activity android:name=".FKAssistantActivity" android:taskAffinity="${applicationId}.module4" android:exported="false" />
+        <activity android:name=".PreservationArchiveActivity" android:taskAffinity="${applicationId}.module5" android:exported="false" />
         <service android:name=".FKBackgroundWakeService" android:exported="false" android:foregroundServiceType="microphone" />
         <activity android:name=".LauncherPermissionsActivity" android:exported="false" />
-        <activity android:name=".DedSecTransferActivity" android:exported="false" />
-        <activity android:name=".LinuxEnvironmentActivity" android:exported="false" />
-        <activity android:name=".LocalTerminalActivity" android:exported="false" />
-        <activity android:name=".LinuxVirtualMachineActivity" android:process=":workspace" android:windowSoftInputMode="adjustResize" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".DedSecTransferActivity" android:taskAffinity="${applicationId}.module6" android:exported="false" />
+        <activity android:name=".LinuxEnvironmentActivity" android:taskAffinity="${applicationId}.module7" android:exported="false" />
+        <activity android:name=".LocalTerminalActivity" android:taskAffinity="${applicationId}.module8" android:exported="false" />
+        <activity android:name=".LinuxVirtualMachineActivity" android:taskAffinity="${applicationId}.module9" android:process=":workspace" android:windowSoftInputMode="adjustResize" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".LauncherNotificationDots"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true"
@@ -144,14 +144,14 @@
         </service>
         <!-- Each launch target is original Android Activity source, compiled into
              com.dedsec.applauncher; no nested APK installers or external packages. -->
-        <activity android:name="com.dedsec.network.MainActivity" android:process=":workspace" android:exported="false" />
-        <activity android:name="com.dedsec.devicesfinder.MainActivity" android:process=":workspace" android:exported="false" />
-        <activity android:name="com.dedsec.webcreator.MainActivity" android:process=":workspace" android:exported="false" />
-        <activity android:name="com.dedsec.connections.MainActivity" android:process=":workspace" android:exported="false" />
-        <activity android:name="com.dedsec.server.MainActivity" android:process=":workspace" android:exported="false" />
-        <activity android:name="com.dedsec.digitalfootprint.MainActivity" android:process=":workspace" android:exported="false" />
-        <activity android:name="com.dedsec.deadmansswitch.MainActivity" android:process=":workspace" android:exported="false" />
-        <activity android:name="com.dedsec.butsystem.MainActivity" android:process=":workspace" android:exported="false"
+        <activity android:name="com.dedsec.network.MainActivity" android:taskAffinity="${applicationId}.module10" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.devicesfinder.MainActivity" android:taskAffinity="${applicationId}.module11" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.webcreator.MainActivity" android:taskAffinity="${applicationId}.module12" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.connections.MainActivity" android:taskAffinity="${applicationId}.module13" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.server.MainActivity" android:taskAffinity="${applicationId}.module14" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.digitalfootprint.MainActivity" android:taskAffinity="${applicationId}.module15" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.deadmansswitch.MainActivity" android:taskAffinity="${applicationId}.module16" android:process=":workspace" android:exported="false" />
+        <activity android:name="com.dedsec.butsystem.MainActivity" android:taskAffinity="${applicationId}.module17" android:process=":workspace" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name="com.dedsec.butsystem.ServerService" android:process=":workspace" android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
