@@ -122,13 +122,13 @@ final class GhostLocalPrivacy {
         if(!dump.contains("SENSOR PRIVACY MANAGER STATE")||
            !dump.contains("storage_implementation="))return null;
         int user=-1,sensor=-1,type=-1;
-        boolean ambiguous=false,found=false;
+        boolean ambiguous=false,found=false,recognizedUser=false,recognizedSensor=false;
         Boolean result=null;
         for(String raw:dump.split("\\r?\\n")){
             String line=raw.trim();
             try{
-                if(line.startsWith("user_id=")){user=Integer.parseInt(line.substring(8).trim());sensor=-1;type=-1;}
-                else if(line.startsWith("sensor=")){sensor=Integer.parseInt(line.substring(7).trim());type=-1;}
+                if(line.startsWith("user_id=")){user=Integer.parseInt(line.substring(8).trim());if(user==0)recognizedUser=true;sensor=-1;type=-1;}
+                else if(line.startsWith("sensor=")){sensor=Integer.parseInt(line.substring(7).trim());if(user==0&&sensor==wanted)recognizedSensor=true;type=-1;}
                 else if(line.startsWith("toggle_type="))type=Integer.parseInt(line.substring(12).trim());
                 else if(line.startsWith("state_type=")&&user==0&&sensor==wanted){
                     int state=Integer.parseInt(line.substring(11).trim());
@@ -138,9 +138,10 @@ final class GhostLocalPrivacy {
                 }
             }catch(NumberFormatException invalid){return null;}
         }
-        if(ambiguous)return null;
-        // Missing persisted software state defaults to disabled on AOSP.
-        return found?result:Boolean.FALSE;
+        if(ambiguous||(recognizedSensor&&!found))return null;
+        // Only infer the AOSP default for a recognized primary-user state tree.
+        // A vendor dump without a primary user cannot establish a restorable snapshot.
+        return found?result:recognizedUser?Boolean.FALSE:null;
     }
     private Boolean state(Client client,String key)throws Exception{
         if("location".equals(key)){
@@ -148,6 +149,21 @@ final class GhostLocalPrivacy {
             return "true".equals(state)?Boolean.TRUE:"false".equals(state)?Boolean.FALSE:null;
         }
         return parseSensor(run(client,Operation.SENSOR_STATE,false),"camera".equals(key)?2:1);
+    }
+    void submitVerify(Callback callback){
+        WORK.execute(()->{
+            ArrayList<String> results=new ArrayList<>();
+            try(Client client=new Client(context)){
+                connect(client,port());requirePrimaryUser(client);
+                for(String key:new String[]{"camera","microphone"}){
+                    try{
+                        Boolean value=state(client,key);
+                        results.add(key+(value==null?":UNKNOWN":value?":PROTECTED":":ACCESS_ALLOWED"));
+                    }catch(Exception e){results.add(key+":FAILED");}
+                }
+            }catch(Exception e){results.add("CONNECTION_FAILED");}
+            callback.done(String.join("\n",results));
+        });
     }
     void submitApply(boolean on,boolean camera,boolean microphone,boolean location,Callback callback){
         WORK.execute(()->{
