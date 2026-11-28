@@ -26,3 +26,5 @@ Retry 3.3.53 after run 46172859318: disk preparation, Android boot, placement an
 Retry 3.3.53 after XML leaf-node and bounds parsing fixes.
 
 Retry 3.3.53 after 46178143994 passed placement and HOME memory (98.84 MB peak), but failed Phone Specs foreground detection. Recognize Android resumed/focused component formats, use the real drawer's keyboard activation as fallback, log launch diagnostics, check exact monitor row and stop confirmation and preserve HOME PID. Keep all validation and persistent signing unchanged.
+
+Retry 3.3.53 after run 46180396358 failed the third drawer cycle before module checks. Discard stale UIAutomator XML, verify the actual drawer and HOME windows before memory samples, allow bounded retries only when HOME remains visible, preserve three complete cycles, placement, App Monitor, 150 MB PSS ceiling and signing gates.
