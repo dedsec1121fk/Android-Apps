@@ -30,11 +30,12 @@ public final class LauncherNotificationDots extends NotificationListenerService 
                     changed.put(pkg,Math.min(99,changed.getOrDefault(pkg,0)+1));
                 }
             }
+            if(counts.equals(changed))return;
             counts.clear();
             counts.putAll(changed);
             notifyLauncher();
         }catch(SecurityException ignored){
-            counts.clear();notifyLauncher();
+            if(!counts.isEmpty()){counts.clear();notifyLauncher();}
         }
     }
     private void notifyLauncher(){
@@ -44,7 +45,7 @@ public final class LauncherNotificationDots extends NotificationListenerService 
         super.onListenerConnected();refresh();
     }
     @Override public void onListenerDisconnected(){
-        counts.clear();notifyLauncher();
+        if(!counts.isEmpty()){counts.clear();notifyLauncher();}
         super.onListenerDisconnected();
     }
     @Override public void onNotificationPosted(StatusBarNotification sbn){refresh();}
