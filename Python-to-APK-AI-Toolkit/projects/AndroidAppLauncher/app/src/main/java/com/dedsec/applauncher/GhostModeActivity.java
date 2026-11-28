@@ -68,11 +68,13 @@ public final class GhostModeActivity extends Activity {
         status=label("",13);
         if(Build.VERSION.SDK_INT>=31)button(t("Open Android camera and microphone switches","Διακόπτες κάμερας και μικροφώνου Android"),()->showSystemSensorControls(true));
         button(t("Enable Ghost accessibility assistance","Ενεργοποίηση βοήθειας προσβασιμότητας Ghost"),this::openQuickAuthorization);
-        label(t("No ADB, root or Shizuku. Add Camera access, Microphone access, Location, Airplane mode, Wi-Fi and Bluetooth to the first expanded Quick Settings page. Ghost only clicks supported, readable tiles. Missing or ambiguous switches stop the operation.","Χωρίς ADB, root ή Shizuku. Πρόσθεσε Πρόσβαση κάμερας, Πρόσβαση μικροφώνου, Τοποθεσία, Λειτουργία πτήσης, Wi-Fi και Bluetooth στην πρώτη πλήρη σελίδα γρήγορων ρυθμίσεων. Το Ghost αλλάζει μόνο αναγνωρίσιμους διακόπτες. Άγνωστος διακόπτης διακόπτει τη διαδικασία."),12);
+        label(t("Place the selected switches on the first expanded Quick Settings page. Ghost ON changes them; OFF restores the saved states.","Τοποθέτησε τους επιλεγμένους διακόπτες στην πρώτη πλήρη σελίδα γρήγορων ρυθμίσεων. Το Ghost ON τους αλλάζει· το OFF επαναφέρει τις αρχικές καταστάσεις."),12);
         button(t("Cancel current Ghost operation","Ακύρωση τρέχουσας λειτουργίας Ghost"),GhostAssistService::cancelQuick);
         label(t("Choose protections for Ghost ON","Επίλεξε προστασίες για το Ghost ON"),17);
-        choice("camera",t("Block camera","Αποκλεισμός κάμερας"));
-        choice("mic",t("Block microphone","Αποκλεισμός μικροφώνου"));
+        if(Build.VERSION.SDK_INT>=31){
+            choice("camera",t("Block camera","Αποκλεισμός κάμερας"));
+            choice("mic",t("Block microphone","Αποκλεισμός μικροφώνου"));
+        }else label(t("Device-wide sensor switches require Android 12 or later.","Οι καθολικοί διακόπτες αισθητήρων απαιτούν Android 12 ή νεότερο."),12);
         choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
         choice("wifi",t("Disable Wi-Fi","Απενεργοποίηση Wi-Fi"));
         choice("bluetooth",t("Disable Bluetooth","Απενεργοποίηση Bluetooth"));
@@ -605,9 +607,6 @@ public final class GhostModeActivity extends Activity {
     private void apply(boolean on){
         if(radiosBusy||workingAdvanced||workingQuick)return;
         if(!GhostAssistService.isConnected()){openQuickAuthorization();return;}
-        if(on&&Build.VERSION.SDK_INT<31&&(selected("camera")||selected("mic"))){
-            refresh(t("Native camera/microphone access tiles need Android 12+. Deselect them to use other controls.","Οι διακόπτες κάμερας/μικροφώνου απαιτούν Android 12+. Αποεπίλεξέ τους για τους υπόλοιπους ελέγχους."));return;
-        }
         if(on&&selected("airplane")){
             new android.app.AlertDialog.Builder(this).setTitle(t("Enable Ghost Mode?","Ενεργοποίηση Ghost Mode;"))
                 .setMessage(t("Airplane mode can interrupt calls and mobile connectivity. Ghost will change the selected Android switches and remember their previous states. You can always restore them in Android Quick Settings.","Η λειτουργία πτήσης μπορεί να διακόψει κλήσεις και σύνδεση κινητής. Το Ghost θα αλλάξει τους επιλεγμένους διακόπτες και θα αποθηκεύσει τις αρχικές καταστάσεις. Μπορείς πάντα να τις επαναφέρεις από τις γρήγορες ρυθμίσεις."))
@@ -619,7 +618,7 @@ public final class GhostModeActivity extends Activity {
     private void runQuick(boolean on){
         if(radiosBusy||workingAdvanced||workingQuick)return;
         java.util.Set<String> keys=new java.util.HashSet<>();
-        for(String key:new String[]{"camera","mic","location","wifi","bluetooth","airplane"})if(selected(key))keys.add(key);
+        for(String key:new String[]{"camera","mic","location","wifi","bluetooth","airplane"})if(selected(key)&&(Build.VERSION.SDK_INT>=31||(!"camera".equals(key)&&!"mic".equals(key))))keys.add(key);
         if(on&&keys.isEmpty()){refresh(t("Select at least one control.","Επίλεξε τουλάχιστον έναν διακόπτη."));return;}
         stopService(new Intent(this,GhostCameraReservationService.class));
         options.edit().putBoolean("reserve_camera",false).apply();
