@@ -1187,6 +1187,10 @@ public final class HomeActivity extends Activity {
                 startActivity(content);
                 return;
             }
+            if(packageName.startsWith("script.")){
+                startActivity(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)));
+                return;
+            }
             if("com.dedsec.archive".equals(packageName)){startActivity(new Intent(this,PreservationArchiveActivity.class));return;}
             if("com.dedsec.ghostmode".equals(packageName)){
                 startActivity(new Intent(this,GhostModeActivity.class));
