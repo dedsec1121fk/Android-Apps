@@ -21,14 +21,15 @@ final class LauncherStatusStrip extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int ink;
     private String[] lines={"BATTERY --","NETWORK --","RAM --","STORAGE --","PROCESSOR --","CPU --","ANDROID --","UPTIME --","DISPLAY --","RADIOS --"};
-    private final Runnable tick=new Runnable(){public void run(){if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE){refresh();postDelayed(this,10000);}}};
+    private boolean measuring;
+    private final Runnable tick=new Runnable(){public void run(){if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE){refresh();postDelayed(this,15000);}}};
     LauncherStatusStrip(Context c,int ink){super(c);this.ink=ink;paint.setTypeface(Typeface.MONOSPACE);}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();restart();}
     @Override protected void onDetachedFromWindow(){removeCallbacks(tick);super.onDetachedFromWindow();}
     @Override protected void onWindowVisibilityChanged(int v){super.onWindowVisibilityChanged(v);restart();}
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);restart();}
-    private void restart(){removeCallbacks(tick);if(isAttachedToWindow()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)post(tick);}
-    private void refresh(){lines=measure(getContext());setContentDescription(String.join(", ",lines));invalidate();}
+    private void restart(){removeCallbacks(tick);if(isAttachedToWindow()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(tick,800);}
+    private void refresh(){if(measuring)return;measuring=true;final Context context=getContext();new Thread(()->{String[] result=measure(context);post(()->{measuring=false;if(!isAttachedToWindow())return;lines=result;setContentDescription(String.join(", ",lines));invalidate();});},"launcher-telemetry").start();}
     static String summary(Context c,boolean greek){return (greek?"Στοιχεία συσκευής: ":"Device status: ")+String.join(". ",measure(c));}
     private static String gb(long n){return String.format(Locale.US,"%.1fG",n/1073741824.0);}
     private static String[] measure(Context c){
