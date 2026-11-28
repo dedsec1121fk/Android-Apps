@@ -1,0 +1,2 @@
+DedSec Desktop Linux 0.2.0 TEST
+Build shared amd64 native runtime and eleven individual app packages plus suite launcher. Verify checksums, actual DEB installation, each application's GUI, and Ubuntu 22.04/24.04 and Kali rolling compatibility in a single workflow. Linux Mint desktop and full feature parity remain separate verification requirements. Do not rebuild or publish Android APKs in this workflow.
