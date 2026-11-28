@@ -45,6 +45,22 @@ final class GhostLocalPrivacy {
     int port(){return setup().getInt("port",0);}
     boolean hasChanges(){return !snapshot().getAll().isEmpty();}
     interface Callback{void done(String result);}
+    // Pair only from the explicit notification reply; reconnect and apply in the foreground.
+    void submitPairOnly(String code,Callback callback){
+        WORK.execute(()->{
+            String result="PAIR_FAILED";
+            try{
+                if(Build.VERSION.SDK_INT<30||!code.matches("[0-9]{6}"))throw new IOException();
+                int port=discoverLocalPort(AdbMdns.SERVICE_TYPE_TLS_PAIRING);
+                try(Client client=new Client(context)){
+                    if(!client.pair(HOST,port,code))throw new IOException("Pairing rejected");
+                    if(!setup().edit().putBoolean("paired_before",true).remove("port").commit())throw new IOException();
+                    result="PAIR_ONLY_OK";
+                }
+            }catch(Exception ignored){}
+            callback.done(result);
+        });
+    }
     void submitPair(int pairPort,String code,int connectPort,Callback callback){
         WORK.execute(()->{
             try{
@@ -207,9 +223,17 @@ final class GhostLocalPrivacy {
             callback.done(String.join("\n",results));
         });
     }
+    // PrivacyFlip (MIT, Doru Moraru) documents that a shell command may exit
+    // successfully but leave sensor privacy unchanged while keyguard is locked.
+    // Refuse a locked-device mutation rather than reporting an ignored change.
+    private boolean locked(){
+        android.app.KeyguardManager manager=context.getSystemService(android.app.KeyguardManager.class);
+        return manager!=null&&manager.isDeviceLocked();
+    }
     void submitApply(boolean on,boolean camera,boolean microphone,boolean location,Callback callback){
         WORK.execute(()->{
             ArrayList<String> results=new ArrayList<>();
+            if(locked()){callback.done("DEVICE_LOCKED");return;}
             try(Client client=new Client(context)){
                 connectCurrent(client,port());
                 for(String key:new String[]{"camera","microphone","location"}){
@@ -223,6 +247,7 @@ final class GhostLocalPrivacy {
                         if(on&&!snapshot().contains(key)&&!snapshot().edit().putBoolean(key,previous).commit())
                             throw new IOException("Cannot save state");
                         Operation op="camera".equals(key)?Operation.CAMERA:"microphone".equals(key)?Operation.MICROPHONE:Operation.LOCATION;
+                        if(locked()){results.add(key+":LOCKED");continue;}
                         if(previous!=desired)run(client,op,desired);
                         Boolean after=null;
                         for(int attempt=0;attempt<5;attempt++){
