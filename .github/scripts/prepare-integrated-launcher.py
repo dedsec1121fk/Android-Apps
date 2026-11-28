@@ -500,7 +500,7 @@ def stage_all()->None:
             if name=="ButSystem" and java.name=="ServerService.java":
                 marker='pyEntry.callAttr("start", getDir("embedded_butsystem",0).getAbsolutePath(), wifiIp)'
                 if marker not in content:raise ValueError("ButSystem locale start anchor missing")
-                content=content.replace(marker,'pyEntry.callAttr("start", getDir("embedded_butsystem",0).getAbsolutePath(), wifiIp, getSharedPreferences("ui",0).getString("language","en"))',1)
+                content=content.replace(marker,'pyEntry.callAttr("start", getDir("embedded_butsystem",0).getAbsolutePath(), wifiIp, com.dedsec.applauncher.LauncherLanguage.current(this))',1)
             destination.write_text(content,encoding="utf-8")
             java_files+=1
         pythonroot=src/"python"
