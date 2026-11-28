@@ -65,3 +65,24 @@ The maintained Digital Footprint Finder source includes modern f-string expressi
 The Linux binary is assembled on Ubuntu 22.04 (older glibc baseline) and receives a real headless-display Tkinter startup test. GUI compatibility on other Linux distributions is not guaranteed.
 
 Service Stop/Exit now terminates the spawned process tree: Linux uses a dedicated process group and Windows uses `taskkill /T /F`. This prevents the original Connections child HTTP service from continuing after its launcher process is stopped. Normal OS shutdown is still recommended for graceful server data persistence.
+
+
+## Linux 0.2.0 TEST — individual native packages
+
+The new Debian-family packaging job targets Ubuntu, Kali Linux and Linux Mint on 64-bit x86 (amd64). One `dedsec-desktop-runtime` package holds the executable and libraries; eleven individual app packages and the optional `dedsec-desktop` suite package share it. Each installs a distinct application menu entry, icon and command under `/usr/bin`. No Android APK, Termux, root-running GUI, or multiple copies of the runtime are required.
+
+Download and verify the new release assets only after CI succeeds. From a folder containing all of the downloaded DEBs and DEB-SHA256SUMS.txt:
+
+    sha256sum -c DEB-SHA256SUMS.txt
+    sudo apt install ./*.deb
+
+For a single application, install its own DEB together with the shared runtime in the same apt transaction, rather than installing the entire collection. Example:
+
+    sudo apt install ./dedsec-desktop-runtime_0.2.0_amd64.deb ./dedsec-phonespecs_0.2.0_all.deb
+    dedsec-phonespecs
+
+The Linux CI checks real package creation, checksums, installation and every individual GUI in Ubuntu 22.04, Ubuntu 24.04 and Kali rolling containers. Ubuntu 22.04 is the binary build baseline; Linux Mint 21/22 target that Ubuntu/glibc family, but an actual Mint desktop test is still required. The packages currently target amd64; an ARM64 binary has not been built. The prior portable TAR remains available independently.
+
+Standalone app language selection is retained, stored in the user's configuration directory, and no longer opens the entire suite navigation. Linux hardware reporting includes available RAM and distribution information, and the network panel exposes local interface/route diagnostics with asynchronous DNS resolution.
+
+**Scope:** these package and startup tests do not demonstrate all interactive features or original Android-specific behavior. The table above still documents limitations, including the local-only Dead Man's Switch, basic native editor and network utilities, and FK without always-on microphone activation. The release must remain TEST until those gaps and physical desktop QA are resolved.
