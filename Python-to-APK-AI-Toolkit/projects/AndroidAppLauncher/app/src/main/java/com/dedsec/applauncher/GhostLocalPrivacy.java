@@ -22,6 +22,7 @@ import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import io.github.muntashirakon.adb.AbsAdbConnectionManager;
 import io.github.muntashirakon.adb.AdbStream;
+import io.github.muntashirakon.adb.android.AdbMdns;
 
 /**
  * Explicitly paired, loopback-only ADB privacy controls. No shell UI, exported
@@ -39,8 +40,8 @@ final class GhostLocalPrivacy {
     GhostLocalPrivacy(Context context){this.context=context.getApplicationContext();}
     private SharedPreferences setup(){return context.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
     private SharedPreferences snapshot(){return context.getSharedPreferences(SNAP,Context.MODE_PRIVATE);}
-    boolean configured(){return setup().getInt("port",0)>0;}
-    boolean pairedBefore(){return setup().getBoolean("paired_before",configured());}
+    boolean configured(){return setup().getInt("port",0)>0||setup().getBoolean("paired_before",false);}
+    boolean pairedBefore(){return configured();}
     int port(){return setup().getInt("port",0);}
     boolean hasChanges(){return !snapshot().getAll().isEmpty();}
     interface Callback{void done(String result);}
@@ -48,15 +49,15 @@ final class GhostLocalPrivacy {
         WORK.execute(()->{
             try{
                 if(Build.VERSION.SDK_INT<30)throw new IOException("Wireless debugging requires Android 11+");
-                if(pairPort<1024||pairPort>65535||connectPort<1024||connectPort>65535||!code.matches("[0-9]{6}"))
+                if(pairPort<1024||pairPort>65535||(connectPort!=0&&(connectPort<1024||connectPort>65535))||!code.matches("[0-9]{6}"))
                     throw new IOException("Invalid pairing code or port");
                 try(Client client=new Client(context)){
                     if(!client.pair(HOST,pairPort,code))throw new IOException("Pairing rejected");
                     if(!setup().edit().putBoolean("paired_before",true).commit())throw new IOException("Cannot store pairing status");
-                    try{connect(client,connectPort);requirePrimaryUser(client);}
+                    try{connectCurrent(client,connectPort);requirePrimaryUser(client);}
                     catch(Exception connectFailure){callback.done("PAIRED_CONNECT_FAILED");return;}
                 }
-                if(!setup().edit().putInt("port",connectPort).commit())throw new IOException("Cannot save connection port");
+                // connectCurrent persists the actual validated connection port.
                 callback.done("PAIRED");
             }catch(Exception e){callback.done("PAIR_FAILED");}
         });
@@ -64,14 +65,47 @@ final class GhostLocalPrivacy {
     void submitConnect(int connectPort,Callback callback){
         WORK.execute(()->{
             try{
-                if(Build.VERSION.SDK_INT<30||connectPort<1024||connectPort>65535)throw new IOException();
+                if(Build.VERSION.SDK_INT<30||(connectPort!=0&&(connectPort<1024||connectPort>65535)))throw new IOException();
                 try(Client client=new Client(context)){
-                    connect(client,connectPort);requirePrimaryUser(client);
+                    connectCurrent(client,connectPort);requirePrimaryUser(client);
                 }
-                if(!setup().edit().putInt("port",connectPort).commit())throw new IOException();
+                // connectCurrent persists the actual validated connection port.
                 callback.done("PAIRED");
             }catch(Exception e){callback.done("CONNECT_FAILED");}
         });
+    }
+    // Discover only the phone's TLS connection service. AdbMdns checks local
+    // interface ownership; the resolved address is never used as a destination.
+    // The actual connection always goes to the hard-coded loopback address.
+    private int discoverLocalPort()throws Exception{
+        CountDownLatch ready=new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger discovered=new java.util.concurrent.atomic.AtomicInteger(0);
+        AdbMdns mdns=new AdbMdns(context,AdbMdns.SERVICE_TYPE_TLS_CONNECT,(address,port)->{
+            if(address==null||port<1024||port>65535)return;
+            try{
+                if(!address.isLoopbackAddress()&&java.net.NetworkInterface.getByInetAddress(address)==null)return;
+                if(discovered.compareAndSet(0,port))ready.countDown();
+            }catch(java.net.SocketException ignored){}
+        });
+        try{
+            mdns.start();
+            if(!ready.await(6,TimeUnit.SECONDS))throw new IOException("Local wireless debugging service not found");
+            return discovered.get();
+        }finally{try{mdns.stop();}catch(RuntimeException ignored){}}
+    }
+    private void connectCurrent(Client client,int hint)throws Exception{
+        int used=hint;
+        if(used==0)used=discoverLocalPort();
+        try{connect(client,used);}
+        catch(Exception first){
+            client.disconnect();
+            int current=discoverLocalPort();
+            if(current==used)throw first;
+            connect(client,current);used=current;
+        }
+        requirePrimaryUser(client);
+        if(!setup().edit().putInt("port",used).putBoolean("paired_before",true).commit())
+            throw new IOException("Cannot save validated connection");
     }
     // Restricted to a paired primary-user phone. No user input is appended to a shell command.
     private static void connect(Client client,int port)throws Exception{
@@ -160,7 +194,7 @@ final class GhostLocalPrivacy {
         WORK.execute(()->{
             ArrayList<String> results=new ArrayList<>();
             try(Client client=new Client(context)){
-                connect(client,port());requirePrimaryUser(client);
+                connectCurrent(client,port());
                 for(String key:new String[]{"camera","microphone"}){
                     try{
                         Boolean value=state(client,key);
@@ -175,7 +209,7 @@ final class GhostLocalPrivacy {
         WORK.execute(()->{
             ArrayList<String> results=new ArrayList<>();
             try(Client client=new Client(context)){
-                connect(client,port());requirePrimaryUser(client);
+                connectCurrent(client,port());
                 for(String key:new String[]{"camera","microphone","location"}){
                     boolean selected="camera".equals(key)?camera:"microphone".equals(key)?microphone:location;
                     if(on&&!selected||!on&&!snapshot().contains(key))continue;
