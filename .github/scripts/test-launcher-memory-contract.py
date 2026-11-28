@@ -130,3 +130,11 @@ assert "handleMemoryPressure()" in activity and "DEDSEC_VM_ROTATE" in activity
 assert "onConfigurationChanged(" in activity and "SCREEN_ORIENTATION_SENSOR_LANDSCAPE" in activity
 assert 'vm.screen_set_scale(1,1)' in vm and 'screen.style.transform="scale("+fit.scale+")"' in vm
 print("[PASS] Linux VM single display transform, rotation lifecycle and advisory memory trim handling")
+
+assert 'greek()?"Μετακίνηση":"Move",greek()?"Όλες οι επιλογές":"All Options"' in home
+assert 'if(index==0)startPlacement(app);else contextMenu(app);' in home
+assert 'if(routePlacementTouch(event))return true;' in home
+assert 'LauncherWorkspace.move(config,allHome,app.pkg,absolute)' in home
+assert 'beginWorkspaceDrag(' not in home and 'routeWorkspaceDrag(' not in home
+assert 'if(movingApp!=null){cancelPlacement();return;}' in home
+print("[PASS] Explicit long-press move mode and preserved full icon actions")
