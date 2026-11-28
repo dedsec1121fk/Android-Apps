@@ -18,7 +18,7 @@ import java.util.concurrent.*;
 /** Original scripts run in a separate app-owned process, never in the launcher UI interpreter. */
 public final class OriginalScriptActivity extends Activity {
     private static final Set<String> KEYS=new HashSet<>(Arrays.asList(
-        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filechecker","password"));
+        "ctfgod","detective","tamagotchi","buzz","qr","filetype","password"));
     private static final int IMPORT=814,EXPORT=815;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final LinkedBlockingQueue<String> inputs=new LinkedBlockingQueue<>(1);
@@ -79,7 +79,7 @@ public final class OriginalScriptActivity extends Activity {
     private void showWorkspace(){
         home=new File(getFilesDir(),"original_scripts/"+key+"/"+language);
         new File(home,"Downloads").mkdirs();
-        if("filechecker".equals(key))new File(home,"Downloads/File Type Checker").mkdirs();
+        if("filetype".equals(key))new File(home,"Downloads/File Type Checker").mkdirs();
         importButton.setText(t("Import file","Εισαγωγή αρχείου"));exportButton.setText(t("Export file","Εξαγωγή αρχείου"));
         stop.setText(t("Stop","Διακοπή"));send.setText(t("Send","Αποστολή"));
     }
@@ -195,11 +195,12 @@ public final class OriginalScriptActivity extends Activity {
     }
     private void pickExport(){
         ArrayList<File> files=new ArrayList<>();collectFiles(home,files,0);
+        if("password".equals(key))files.removeIf(f->!f.getAbsolutePath().contains("/Password Master Backup/"));
         if(files.isEmpty()){Toast.makeText(this,t("No files yet","Δεν υπάρχουν αρχεία"),Toast.LENGTH_SHORT).show();return;}
         String[] names=new String[files.size()];for(int i=0;i<names.length;i++)names[i]=files.get(i).getAbsolutePath().substring(home.getAbsolutePath().length()+1);
         new AlertDialog.Builder(this).setTitle(t("Export a file","Εξαγωγή αρχείου")).setItems(names,(d,i)->{
             exportFile=files.get(i);
-            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,exportFile.getName()),EXPORT);
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(exportFile.getName().endsWith(".png")?"image/png":"application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,exportFile.getName()),EXPORT);
         }).setNegativeButton(android.R.string.cancel,null).show();
     }
     @Override protected void onActivityResult(int req,int result,Intent data){
@@ -213,7 +214,7 @@ public final class OriginalScriptActivity extends Activity {
                 }
                 name=name==null?"imported_file":name.replaceAll("[/\\\\\\p{Cntrl}]","_");
                 if(name.equals(".")||name.equals("..")||name.isEmpty())name="imported_file";
-                File folder=new File(current,"filechecker".equals(key)?"Downloads/File Type Checker":"Downloads");folder.mkdirs();
+                File folder=new File(current,"filetype".equals(key)?"Downloads/File Type Checker":"Downloads");folder.mkdirs();
                 File dest=new File(folder,name);int suffix=1;while(dest.exists())dest=new File(folder,suffix+++"_"+name);
                 try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(dest)){copy(in,out);}
                 write("\n"+t("Imported: ","Εισαγωγή: ")+dest.getAbsolutePath()+"\n");
