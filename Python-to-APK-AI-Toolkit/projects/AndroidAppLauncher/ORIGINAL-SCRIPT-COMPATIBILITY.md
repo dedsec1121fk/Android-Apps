@@ -16,3 +16,7 @@ New nine: CTF God, Detective, Tamagotchi, Buzz, QR Code Generator, Link Shield, 
 - Masker, Sod, Fake Pages (25), Personal Information Capture (17): not added as executable built-ins because the archive includes deceptive URL, flooding, impersonation or personal-data-capture functionality.
 
 Local checks: 18 adapted script sources compiled under host Python; English and Greek QR generated valid PNG files; English/Greek CTF God, Detective, Tamagotchi and English Buzz reached their initial interactive prompts. Greek Buzz checksum and all 15,000 records validated after repair. Full Android build and actual on-device usage remain pending. The prior Ghost Quick Settings fixture failed; its release gate is retained.
+
+
+## Next source integration (not an APK release)
+Smart Notes is the tenth original console app. Both source editions are pinned to the uploaded ZIP and use their original menu, note storage, search and calendar logic through an in-package curses adapter. Greek Unicode entry, save, search and view passed desktop simulation. Termux scheduled notifications are explicitly unsupported in this port; reminders can still be stored and managed. The icon is a new notebook glyph because no original standalone icon is present in the script. The preflight now stages the package actually imported by the runtime and validates its Buzz database as well. Android build, signed APK, notification implementation and on-device interaction are not yet verified.

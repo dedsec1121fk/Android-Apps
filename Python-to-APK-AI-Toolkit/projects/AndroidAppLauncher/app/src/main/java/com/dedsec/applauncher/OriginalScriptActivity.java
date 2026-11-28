@@ -18,7 +18,7 @@ import java.util.concurrent.*;
 /** Original scripts run in a separate app-owned process, never in the launcher UI interpreter. */
 public final class OriginalScriptActivity extends Activity {
     private static final Set<String> KEYS=new HashSet<>(Arrays.asList(
-        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password"));
+        "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes"));
     private static final int IMPORT=814,EXPORT=815;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final LinkedBlockingQueue<String> inputs=new LinkedBlockingQueue<>(1);
@@ -68,7 +68,24 @@ public final class OriginalScriptActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         row.addView(input,new LinearLayout.LayoutParams(0,-2,1));send=button(row,t("Send","Αποστολή"),this::sendInput);
         input.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEND){sendInput();return true;}return false;});
-        root.addView(row);LauncherSafeInsets.apply(root);setContentView(root);setWaiting(false,false);
+        root.addView(row);
+        if("smartnotes".equals(key)){
+            LinearLayout arrows=new LinearLayout(this);
+            button(arrows,"←",()->sendCommand("/left"));
+            button(arrows,"↑",()->sendCommand("/up"));
+            button(arrows,"↓",()->sendCommand("/down"));
+            button(arrows,"→",()->sendCommand("/right"));
+            button(arrows,"↵",()->sendCommand("/enter"));
+            root.addView(arrows);
+            LinearLayout actions=new LinearLayout(this);
+            button(actions,"Save / Αποθ.",()->sendCommand("/save"));
+            button(actions,"Esc",()->sendCommand("/esc"));
+            button(actions,"⌫",()->sendCommand("/backspace"));
+            button(actions,"Cancel / Άκυρο",()->sendCommand("/cancel"));
+            root.addView(actions);
+            output.setTextSize(11);
+        }
+        LauncherSafeInsets.apply(root);setContentView(root);setWaiting(false,false);
         showWorkspace();
         status.setText(t("Choose language to start the original script.","Επίλεξε γλώσσα για εκκίνηση του αρχικού script."));
     }
@@ -102,7 +119,7 @@ public final class OriginalScriptActivity extends Activity {
         if(running||closed)return;
         language=lang;getSharedPreferences("original_script_languages",MODE_PRIVATE).edit().putString(key,lang).apply();
         showWorkspace();clearOutput();inputs.clear();cancelled=false;running=true;nextLanguage=null;
-        status.setText(t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
+        status.setText("smartnotes".equals(key)?t("Reminders are stored; automatic notifications are not scheduled in this port.","Οι υπενθυμίσεις αποθηκεύονται, αλλά δεν προγραμματίζονται αυτόματες ειδοποιήσεις."):t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
         worker=new Thread(()->{
             try{
                 EmbeddedPythonRuntime.start(this);
@@ -153,6 +170,9 @@ public final class OriginalScriptActivity extends Activity {
         try{return timeout>0?inputs.poll(timeout,TimeUnit.MILLISECONDS):inputs.take();}
         catch(InterruptedException interrupted){return null;}
         finally{waiting=false;handler.post(()->setWaiting(false,false));}
+    }
+    private void sendCommand(String command){
+        if(waiting&&!cancelled&&inputs.offer(command)){waiting=false;setWaiting(false,false);}
     }
     private void sendInput(){
         if(waiting&&!cancelled){String text=input.getText().toString();if(inputs.offer(text)){waiting=false;setWaiting(false,false);}}

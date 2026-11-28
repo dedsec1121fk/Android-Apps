@@ -82,7 +82,8 @@ final class DedSecCatalog {
         new Item("Link Shield", "script.linkshield", "Original URL safety checker", "Αρχικός έλεγχος ασφάλειας URL", "URL", 0xFFC4B5FD, 22),
         new Item("Tree Explorer", "script.tree", "Original file tree explorer (imported workspace)", "Αρχικός εξερευνητής εισαγμένων αρχείων", "TREE", 0xFFC4B5FD, 23),
         new Item("File Type Checker", "script.filetype", "Original file type analyzer", "Αρχική ανάλυση τύπων αρχείων", "FILE", 0xFFC4B5FD, 24),
-        new Item("Password Master", "script.password", "Original password utility", "Αρχικό εργαλείο κωδικών", "PASS", 0xFFC4B5FD, 25)
+        new Item("Password Master", "script.password", "Original password utility", "Αρχικό εργαλείο κωδικών", "PASS", 0xFFC4B5FD, 25),
+        new Item("Smart Notes", "script.smartnotes", "Original notes, search, calendar and stored reminders (Android notification scheduling unavailable)", "Αρχικές σημειώσεις, αναζήτηση, ημερολόγιο και αποθηκευμένες υπενθυμίσεις (χωρίς αυτόματο προγραμματισμό ειδοποιήσεων)", "NOTE", 0xFF5DD6A4, 26)
     ));
 
     static Item byPackage(String packageName) {

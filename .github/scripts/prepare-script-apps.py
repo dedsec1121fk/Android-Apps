@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stage exact approved EN/EL editions from the user's supplied archive revision.
 No broad script discovery or runtime downloads. Only platform compatibility edits."""
-import ast, hashlib, urllib.parse, urllib.request, re, json
+import ast, hashlib, urllib.parse, urllib.request, re, json, gzip, base64
 from pathlib import Path
 
 REV="fa48d937707d2b66331593748982d8525e76c9ef"
@@ -18,6 +18,7 @@ APPS={
 "linkshield":("Network Tools/Link Shield.py","4d58abe0d24dbaa1af7fa32b7a05af6581f4b4fd","Εργαλεία Δικτύου/Link Shield.py","74f62aa481b247f6e526f7ba456dadc877f51d0e"),
 "tree":("Developer Base/Tree Explorer.py","73f553d99639066758196301f451049c81f7e519","Βάση Προγραμματιστή/Tree Explorer.py","19e2aa39cf593c2f08be0dd934250a13d843756f"),
 "password":("Other Tools/Password Master.py","90e747cc744f8e1f80f087ea975a50e7f4f8d7db","Άλλα Εργαλεία/Password Master.py","f26cdc04cb043038aa47816699cbb0c3b8eea1bb"),
+"smartnotes":("Developer Base/Smart Notes.py","4ca0fb61ad66cf4458ce52276896ae3548bc7b6a","Βάση Προγραμματιστή/Smart Notes.py","754755c0cc07dd8480c8180995805b955a960eab"),
 }
 def replace_function(source,name,body):
     tree=ast.parse(source)
@@ -29,9 +30,25 @@ def replace_function(source,name,body):
 def patch(key,source):
     # retain original game rules, content, menus and storage formats
     source=re.sub(r"os\.system\((?:\"clear\"|'clear')(?: if os\.name != (?:\"nt\"|'nt') else (?:\"cls\"|'cls'))?\)",'__import__("dedsec_script_host").clear()',source)
+    if key=="smartnotes":
+        source=source.replace("import curses","import dedsec_curses_compat as curses",1)
+        source=source.replace("0 <= ch <= 255","32 <= ch <= 0x10ffff")
+        source=replace_function(source,"ensure_termux_api","def ensure_termux_api():\n    return False")
+        source=replace_function(source,"schedule_termux_notification","def schedule_termux_notification(title, dt, text):\n    return False")
     if key=="tamagotchi":
         source=replace_function(source,"notify","def notify(title, text):\n    __import__('dedsec_script_host').notify(title, text)")
     if key=="buzz":
+        # Repair only the confirmed damaged base64 fragment in the Greek edition.
+        damaged="HkEHnxXtrrOK5YH3N7UZU48w+QvZMUέφτασεMTEII1iS42DyxSu3rgMUrFopf"
+        if damaged in source:
+            source=source.replace(damaged,"HkEHnxXtrrOK5YH3N7UZU48w+QvZMUhitMTEII1iS42DyxSu3rgMUrFopf",1)
+            db=next(ast.literal_eval(n.value) for n in ast.parse(source).body if isinstance(n,ast.Assign) and any(isinstance(k,ast.Name) and k.id=="_EMBEDDED_DB_B64" for k in n.targets))
+            payload=gzip.decompress(base64.b64decode(db,validate=True))
+            if hashlib.sha256(payload).hexdigest()!="3c7e3fab5029d82ecbca30869701675704f2d67540ff846c2b27ae9839ea730e":
+                raise ValueError("Greek Buzz recovery checksum")
+            rows=[json.loads(row) for row in payload.splitlines()]
+            if len(rows)!=15000 or len({row["id"] for row in rows})!=15000:
+                raise ValueError("Greek Buzz recovery record count")
         source=replace_function(source,"timed_input","def timed_input(prompt, timeout):\n    return __import__('dedsec_script_host').timed_input(prompt, timeout)")
     if key=="ctfgod":
         source=re.sub(r"ANDROID_ROOT = [^\n]+",'ANDROID_ROOT = Path.home() / "Downloads" / "CTF God"',source,count=1)

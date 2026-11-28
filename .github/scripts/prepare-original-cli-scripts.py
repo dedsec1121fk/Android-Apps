@@ -18,6 +18,7 @@ ROWS=[
 ("tree","Developer Base","Βάση Προγραμματιστή","Tree Explorer","f25757eb37838ad693ce2b86bbaa7eb9c83808149a19e7b47ad31277781d04a8","c80879b356f2d578db772fe28d21fe471ca701bcc6b60e51b50f3634b67d15d3"),
 ("filechecker","Developer Base","Βάση Προγραμματιστή","File Type Checker","ef30ab34591978e6e3134ad04ad3d16d4f80592b9ac2b6e0b2cbc0f10d0f2ff5","0add522ac03ee9cd483f6855dcff2e85b8702dfb3072a4c91baec8ee463291e1"),
 ("password","Other Tools","Άλλα Εργαλεία","Password Master","d369f111505874837c69be464fc7732d9659c16d7032169ed88dd4edc81f7480","a24e8f1c54cbeabcac05f182b915cc5301cf1bd50c1dd0b242db2f21a2b2b0b0"),
+("smartnotes","Developer Base","Βάση Προγραμματιστή","Smart Notes","8f935b52b4327bd2b2c7e7df7dd62ca123392212732e98e2414da49f23fecb44","681270be6c20586124d0fe0b0bbb5c90d15f360d420294655c003f60ab7d561b"),
 ]
 # These are the only modules the Android console can run.
 PACKAGES={"qrcode":"qrcode","pillow":"Pillow","requests":"requests","rich":"rich","exifread":"ExifRead","colorama":"colorama","zxcvbn":"zxcvbn","cryptography":"cryptography"}
@@ -47,6 +48,12 @@ def adapt(key,source):
             if len(rows)!=15000 or len({row["id"] for row in rows})!=15000:raise ValueError("Greek Buzz question recovery incomplete")
             print("[ORIGINAL CLI] Greek Buzz database recovered; 15000 original rows; CRC verified",flush=True)
         source=patch_function(source,"timed_input","from dedsec_script_console import timed_input as android_timed_input\nreturn android_timed_input(prompt, timeout)")
+    if key=="smartnotes":
+        source=source.replace("import curses","import dedsec_curses_compat as curses",1)
+        source=source.replace("0 <= ch <= 255","32 <= ch <= 0x10ffff")
+        # Termux job scheduling cannot be reproduced by this console.
+        source=patch_function(source,"ensure_termux_api","return False")
+        source=patch_function(source,"schedule_termux_notification","return False")
     if key=="tamagotchi":
         source=patch_function(source,"notify","from dedsec_script_console import notify\nnotify(title, text)")
     if key=="filechecker":
@@ -94,4 +101,10 @@ def stage():
             print("[ORIGINAL CLI]",key,lang,expected,flush=True)
     (OUT/"dedsec_original_inventory.json").write_text(json.dumps(records,indent=2,ensure_ascii=False),encoding="utf-8")
     return PACKAGES
-if __name__=="__main__":stage()
+if __name__=="__main__":
+    stage()
+    # The preflight must stage the exact package the Java console imports,
+    # not just the flat legacy inventory used by the APK verifier.
+    import subprocess, sys
+    subprocess.run([sys.executable,str(ROOT/".github/scripts/prepare-script-apps.py")],check=True)
+

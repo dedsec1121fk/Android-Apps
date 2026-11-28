@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 APP=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app"
 P=APP/"generated-embedded/python"
 records=json.loads((P/"dedsec_original_inventory.json").read_text(encoding="utf-8"))
-assert len(records)==18 and len({r["module"] for r in records})==18
+assert len(records)==20 and len({r["module"] for r in records})==20
 for r in records:
     p=P/(r["module"]+".py")
     assert p.is_file(),p
@@ -22,7 +22,19 @@ for r in records:
         db=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(k,ast.Name) and k.id=="_EMBEDDED_DB_B64" for k in n.targets))
         rows=[json.loads(x) for x in gzip.decompress(base64.b64decode(db,validate=True)).splitlines()]
         assert len(rows)==15000 and len({x["id"] for x in rows})==15000
-print("[PASS] 18 original modules compile; each Buzz edition has 15,000 valid records")
+# Validate the actual package used by dedsec_script_console, not only the flat files.
+package=P/"dedsec_original_scripts"
+for edition in ("en","el"):
+    for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes"):
+        path=package/(key+"_"+edition+".py")
+        assert path.is_file(),path
+        source=path.read_text(encoding="utf-8")
+        compile(source,str(path),"exec")
+        if key=="buzz":
+            db=next(ast.literal_eval(n.value) for n in ast.parse(source).body if isinstance(n,ast.Assign) and any(isinstance(k,ast.Name) and k.id=="_EMBEDDED_DB_B64" for k in n.targets))
+            rows=[json.loads(x) for x in gzip.decompress(base64.b64decode(db,validate=True)).splitlines()]
+            assert len(rows)==15000 and len({x["id"] for x in rows})==15000
+print("[PASS] 20 flat and 20 actual packaged original editions compile; Buzz record counts verified")
 # Exercise the actual packaged Python bridge with safe local game startup/cancel.
 runner=r'''
 import pathlib,sys,tempfile
@@ -31,7 +43,7 @@ import dedsec_script_console as console
 class Bridge:
     seen=False
     finished=False
-    def write(self,s): pass
+    def write(self,s): sys.__stderr__.write(s)
     def clearOutput(self): pass
     def isCancelled(self): return self.finished
     def readLine(self,timeout,secret):
@@ -48,3 +60,36 @@ for key in ("ctfgod","detective","tamagotchi","buzz"):
     for lang in ("en","el"):
         subprocess.run([sys.executable,"-c",runner,str(P),str(APP/"src/main/python"),key,lang],check=True,timeout=30)
         print("[PASS] Original console game startup",key,lang,flush=True)
+
+# Exercise both Smart Notes menus with actual packaged source, not a rewrite.
+notes_runner=r'''
+import json, pathlib, sys, tempfile
+sys.path[:0]=[sys.argv[1],sys.argv[2]]
+import dedsec_script_console as console
+lang=sys.argv[3]
+name="Example" if lang=="en" else "Δοκιμή"
+body="Hello" if lang=="en" else "Καλημέρα"
+class Bridge:
+    def __init__(self):
+        self.commands=iter(["/enter",name,"/enter",body,"/save","/down","/enter",name,"/enter","v","b","b","/esc"])
+        self.frames=[]; self.finished=False
+    def clearOutput(self): pass
+    def write(self,s): self.frames.append(s)
+    def isCancelled(self): return self.finished
+    def readLine(self,timeout,secret):
+        try: return next(self.commands)
+        except StopIteration:
+            self.finished=True
+            return None
+with tempfile.TemporaryDirectory() as home:
+    b=Bridge()
+    console.run("smartnotes",lang,home,b)
+    notes=json.loads((pathlib.Path(home)/".smart_notes.json").read_text())
+    assert notes[name]==body,notes
+    assert any(body in frame for frame in b.frames)
+    assert not b.finished
+    assert not (pathlib.Path(home)/".smart_notes_error.log").exists()
+'''
+for lang in ("en","el"):
+    subprocess.run([sys.executable,"-c",notes_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=30)
+    print("[PASS] Smart Notes original add/search/view/Unicode persistence",lang,flush=True)

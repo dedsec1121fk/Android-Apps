@@ -8,7 +8,7 @@ java=app/"src/main/java/com/dedsec/applauncher"
 stage=app/"generated-embedded"
 data=json.loads((stage/"script-app-inventory.json").read_text())
 keys={x["app"] for x in data}
-assert len(keys)==9 and len(data)==18
+assert len(keys)==10 and len(data)==20
 catalog=(java/"DedSecCatalog.java").read_text()
 activity=(java/"OriginalScriptActivity.java").read_text()
 host=(app/"src/main/python/dedsec_script_console.py").read_text()
@@ -21,7 +21,7 @@ for key in keys:
         text=path.read_text()
         ast.parse(text,feature_version=(3,11))
         compile(text,str(path),"exec")
-for file in ("dedsec_script_console.py","dedsec_script_host.py"):
+for file in ("dedsec_script_console.py","dedsec_script_host.py","dedsec_curses_compat.py"):
     compile((app/"src/main/python"/file).read_text(),file,"exec")
 assert "dedsec_original_scripts." in host
 assert "OriginalScriptActivity.class" in (java/"HomeActivity.java").read_text()
@@ -31,4 +31,4 @@ node=next(x for x in manifest.iter("activity") if x.get(ns+"name")==".OriginalSc
 assert node.get(ns+"exported")=="false" and node.get(ns+"process")==":scriptconsole"
 assert "getSharedPreferences(\"original_script_languages\"" in activity
 assert "ACTION_OPEN_DOCUMENT" in activity and "ACTION_CREATE_DOCUMENT" in activity
-print("[PASS] nine built-ins, 18 exact bilingual editions, Java catalog and console bridge agree")
+print("[PASS] ten built-ins, 20 exact bilingual editions, Java catalog and console bridge agree")

@@ -23,7 +23,7 @@ final class DedSecIconView extends View {
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
             "DedSec Project Website","Offline Survival Project","Ghost-Mode",
-            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master"};
+            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
@@ -201,6 +201,10 @@ final class DedSecIconView extends View {
                 canvas.drawLine(57,16,57,32,p);canvas.drawLine(57,32,73,32,p);canvas.drawCircle(47,52,13,p);canvas.drawLine(57,62,66,71,p);break;
             case 25: // password key
                 canvas.drawCircle(35,36,16,p);canvas.drawLine(46,47,79,80,p);canvas.drawLine(64,65,77,52,p);canvas.drawLine(72,73,83,62,p);break;
+            case 26: // notes notebook
+                canvas.drawRoundRect(new RectF(24,15,76,85),6,6,p);
+                for(int y:new int[]{29,47,65}){canvas.drawLine(17,y,32,y,p);canvas.drawLine(40,y,65,y,p);}
+                break;
             default: canvas.drawCircle(50,50,25,p);
         }
         canvas.restoreToCount(save);
