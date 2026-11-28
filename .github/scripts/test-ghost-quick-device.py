@@ -145,7 +145,9 @@ public static void main(String[] a)throws Exception{
             adb("logcat","-c")
             open_fixture()
             time.sleep(3)
-            assert press("ON")=="ON_READBACK","Ghost ON did not verify via actual tiles"
+            on_result=press("ON")
+            print("Ghost ON actual result:",on_result,flush=True)
+            assert on_result=="ON_READBACK","Ghost ON did not verify via actual tiles: "+on_result
             assert sensor(2) and sensor(1) and not location(),"Independent system readback disagrees with app"
             print("[PASS] production ADB-free accessibility path blocked both sensors and location")
             assert press("OFF")=="OFF_READBACK","Ghost OFF did not verify restoration"
