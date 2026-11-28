@@ -29,11 +29,13 @@ java="""public class GhostParserTest {
         check(parseSensor(head+user+mic+camera,1),true);
         check(parseSensor(head+user+mic+camera,2),false);
         check(parseSensor(head+user,1),false);
-        check(parseSensor(head+"user_id=10\\n"+mic,1),false);
+        check(parseSensor(head+"user_id=10\\n"+mic,1),null);
         check(parseSensor(head+user+mic+"sensor=1\\n toggle_type=2\\n state_type=1\\n",1),null);
         check(parseSensor(head+user+"sensor=2\\n toggle_type=1\\n state_type=7\\n",2),null);
         check(parseSensor("unknown OEM output",1),null);
-        System.out.println("Ghost sensor state parsing: 7 assertions passed");
+        check(parseSensor(head,1),null);
+        check(parseSensor(head+user+"sensor=1\\n toggle_type=1\\n",1),null);
+        System.out.println("Ghost sensor state parsing: 9 assertions passed");
     }
 }
 """
