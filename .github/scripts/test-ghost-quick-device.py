@@ -3,7 +3,7 @@
 ADB is only the external test harness on a disposable emulator, never the app backend.
 """
 from pathlib import Path
-import re, subprocess, tempfile, time, sys, shutil, os
+import re, subprocess, tempfile, time, sys, shutil, os, shlex
 root=Path(__file__).resolve().parents[2]
 main=root/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main"
 src=main/"java/com/dedsec/applauncher"
@@ -111,7 +111,7 @@ public static void main(String[] a)throws Exception{
         initial=(sensor(2),sensor(1),location())
         def restore_setting(key,value):
             if value=="null":adb("shell","settings","delete","secure",key)
-            else:adb("shell","settings","put","secure",key,value)
+            else:adb("shell","settings put secure "+shlex.quote(key)+" "+shlex.quote(value))
         def logs():
             return adb("logcat","-d","-s","GhostQuickQA:I","*:S")
         def launch():
@@ -147,6 +147,10 @@ public static void main(String[] a)throws Exception{
             time.sleep(3)
             on_result=press("ON")
             print("Ghost ON actual result:",on_result,flush=True)
+            if on_result!="ON_READBACK":
+                # Diagnostics from disposable emulator only; never weaken production readback.
+                adb("shell","uiautomator","dump","/sdcard/ghost-qa-window.xml")
+                print(adb("shell","cat","/sdcard/ghost-qa-window.xml")[:30000],flush=True)
             assert on_result=="ON_READBACK","Ghost ON did not verify via actual tiles: "+on_result
             assert sensor(2) and sensor(1) and not location(),"Independent system readback disagrees with app"
             print("[PASS] production ADB-free accessibility path blocked both sensors and location")

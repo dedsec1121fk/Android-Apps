@@ -632,6 +632,7 @@ public final class GhostModeActivity extends Activity {
             onButton.setEnabled(true);offButton.setEnabled(true);
             if("ON_READBACK".equals(raw)){
                 ghostRequested=true;
+                sensorBlockVerified=keys.contains("camera")&&keys.contains("mic");
                 lastQuickResult=t("Selected system switch states confirmed at last check.","Οι επιλεγμένες καταστάσεις διακοπτών επιβεβαιώθηκαν στον τελευταίο έλεγχο.");
             }else if("OFF_READBACK".equals(raw)){
                 ghostRequested=false;
@@ -697,9 +698,9 @@ public final class GhostModeActivity extends Activity {
         status.setText((lastQuickResult.isEmpty()?t("ADB-free Quick Settings mode — sensor states not checked yet","Λειτουργία γρήγορων ρυθμίσεων χωρίς ADB — οι αισθητήρες δεν έχουν ελεγχθεί"):lastQuickResult)+"\n"+t("Device management: ","Διαχείριση συσκευής: ")+(owner()?"Device Owner":active()?t("Device Admin","Διαχειριστής"):t("not enabled","ανενεργή"))
             +"\n"+t("Airplane mode: ","Λειτουργία πτήσης: ")+(airplane?"ON":"OFF")
             +"\n"+t("Location: ","Τοποθεσία: ")+(locationEnabled()?"ON":"OFF")
-            +"\n"+t("Camera: ","Κάμερα: ")+camera
+            +"\n"+t("Camera: ","Κάμερα: ")+(sensorBlockVerified?t("system switch blocked at last check","αποκλεισμένη στον τελευταίο έλεγχο"):camera)
             +"\n"+t("Camera reservation: ","Δέσμευση κάμερας: ")+GhostCameraReservationService.state()
-            +"\n"+t("Microphone: ","Μικρόφωνο: ")+mic
+            +"\n"+t("Microphone: ","Μικρόφωνο: ")+(sensorBlockVerified?t("system switch blocked at last check","αποκλεισμένο στον τελευταίο έλεγχο"):mic)
             +"\nWi-Fi: "+stateText("wifi")+"\nBluetooth: "+stateText("bluetooth")
             +"\n"+t("Selected apps: ","Επιλεγμένες εφαρμογές: ")+options.getStringSet("protected_apps",java.util.Collections.emptySet()).size()
             +"\n"+t("Saved policy changes: ","Αποθηκευμένες αλλαγές πολιτικής: ")+saved.getAll().size()

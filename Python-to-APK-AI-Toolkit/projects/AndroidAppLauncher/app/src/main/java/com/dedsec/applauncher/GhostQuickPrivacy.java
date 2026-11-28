@@ -19,7 +19,8 @@ final class GhostQuickPrivacy {
     private static final String[] OFF_ORDER={"airplane","wifi","bluetooth","location","mic","camera"};
     private static final Set<String> PANELS=new HashSet<>(Arrays.asList(
         "quick_settings_panel","quick_qs_panel","quick_settings_container","qs_panel",
-        "qs_tile_layout","tile_layout","qs_paged_tile_layout","sec_qs_panel","quick_panel"));
+        "qs_tile_layout","tile_layout","qs_paged_tile_layout","sec_qs_panel","quick_panel",
+        "qs_frame","qs_container","qs_scroll_view","expanded_qs_scroll_view","qqs_tile_layout"));
     private static final Map<String,String[]> LABELS=new HashMap<>();
     static {
         LABELS.put("camera",new String[]{"camera access","πρόσβαση κάμερας","πρόσβαση στην κάμερα"});
@@ -54,7 +55,7 @@ final class GhostQuickPrivacy {
     }
     void start(){
         if(!unlocked()){finish("LOCKED");return;}
-        expires=SystemClock.elapsedRealtime()+35000;
+        expires=SystemClock.elapsedRealtime()+42000;
         for(String key:ON_ORDER)if(saved.contains(key))original.put(key,saved.getBoolean(key,false));
         if(on){
             for(String key:ON_ORDER)if(selected.contains(key))wanted.put(key,"airplane".equals(key));
@@ -69,8 +70,8 @@ final class GhostQuickPrivacy {
         }
         if(wanted.isEmpty()){finish("NO_CHANGES");return;}
         if(!GhostAssistService.showQuickSettings()){finish("OPEN_FAILED");return;}
-        stepDeadline=SystemClock.elapsedRealtime()+3500;
-        handler.postDelayed(this::preflight,450);
+        stepDeadline=SystemClock.elapsedRealtime()+7500;
+        handler.postDelayed(this::preflight,650);
     }
     private boolean active(){
         if(finished)return false;
@@ -196,7 +197,7 @@ final class GhostQuickPrivacy {
         return id!=null&&id.startsWith(PKG+":id/")&&PANELS.contains(id.substring((PKG+":id/").length()));
     }
     private static boolean labelInside(AccessibilityNodeInfo node,String key,int depth){
-        if(depth>2||!node.isVisibleToUser()||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return false;
+        if(depth>4||!node.isVisibleToUser()||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return false;
         if(labelMatches(key,node.getText())||labelMatches(key,node.getContentDescription()))return true;
         for(int i=0;i<Math.min(node.getChildCount(),12);i++){
             AccessibilityNodeInfo child=node.getChild(i);
@@ -205,11 +206,24 @@ final class GhostQuickPrivacy {
         }
         return false;
     }
+    // AOSP may flatten the non-focusable panel in the accessibility tree.
+    // In that case recognize only a real SystemUI Switch containing its exact
+    // native tile_label resource. Do not accept arbitrary text or dialog buttons.
+    private static boolean nativeTileLabel(AccessibilityNodeInfo node,String key,int depth){
+        if(depth>4||!node.isVisibleToUser()||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return false;
+        if((PKG+":id/tile_label").equals(node.getViewIdResourceName())&&labelMatches(key,node.getText()))return true;
+        for(int i=0;i<Math.min(node.getChildCount(),12);i++){
+            AccessibilityNodeInfo child=node.getChild(i);if(child==null)continue;
+            try{if(nativeTileLabel(child,key,depth+1))return true;}finally{child.recycle();}
+        }
+        return false;
+    }
     private static void collect(AccessibilityNodeInfo node,String key,boolean panel,int depth,int[] budget,List<AccessibilityNodeInfo> matches){
         if(depth>22||budget[0]--<=0||matches.size()>1||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return;
         boolean inside=panel||isPanel(node);
-        if(inside&&node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&node.isCheckable()
-            &&labelInside(node,key,0)){
+        boolean nativeTile="android.widget.Switch".contentEquals(node.getClassName()==null?"":node.getClassName())&&nativeTileLabel(node,key,0);
+        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&node.isCheckable()
+            &&((inside&&labelInside(node,key,0))||nativeTile)){
             matches.add(AccessibilityNodeInfo.obtain(node));return;
         }
         for(int i=0;i<node.getChildCount()&&budget[0]>0;i++){
