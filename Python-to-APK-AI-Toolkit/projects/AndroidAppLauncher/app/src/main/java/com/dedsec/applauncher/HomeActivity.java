@@ -860,7 +860,7 @@ public final class HomeActivity extends Activity {
     private View iconWithBadge(View icon,String packageName,int size){
         FrameLayout frame=new FrameLayout(this);
         frame.addView(icon,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
-        int number=LauncherNotificationDots.count(packageName);
+        int number=notificationDots&&!packageName.startsWith("embedded:")?LauncherNotificationDots.count(packageName):0;
         if(notificationDots && !packageName.startsWith("embedded:") && number>0){
             GradientDrawable background=new GradientDrawable();
             background.setShape(GradientDrawable.OVAL);
@@ -1855,8 +1855,13 @@ public final class HomeActivity extends Activity {
         sectionList.setItemsCanFocus(true);
         sectionList.setSelector(android.R.color.transparent);
         sectionList.setClipToPadding(false);
+        sectionList.setScrollingCacheEnabled(false);
+        sectionList.setSmoothScrollbarEnabled(true);
         sectionList.setPadding(0,0,0,dp(24));
         final ArrayList<Object> sectionRows=new ArrayList<>();
+        final LinkedHashMap<String,View> sectionCache=new LinkedHashMap<String,View>(8,.75f,true){
+            @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){return size()>(memoryConstrained?4:7);}
+        };
         final BaseAdapter sectionAdapter=new BaseAdapter(){
             @Override public int getCount(){return sectionRows.size();}
             @Override public Object getItem(int pos){return sectionRows.get(pos);}
@@ -1868,12 +1873,17 @@ public final class HomeActivity extends Activity {
             @Override public View getView(int pos,View old,ViewGroup parent){
                 Object item=sectionRows.get(pos);
                 if(item instanceof String){
-                    TextView header=text((String)item,15,true);
+                    TextView header=old instanceof TextView?(TextView)old:text((String)item,15,true);
+                    header.setText((String)item);
                     header.setTextColor(accentColor);header.setPadding(dp(6),dp(10),dp(6),dp(6));
                     header.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(42)));
                     return header;
                 }
                 @SuppressWarnings("unchecked") java.util.List<LaunchEntry> row=(java.util.List<LaunchEntry>)item;
+                StringBuilder identity=new StringBuilder();for(LaunchEntry entry:row)identity.append(entry.pkg).append('\u001f');
+                String binding=identity.toString();
+                if(old!=null&&binding.equals(old.getTag()))return old;
+                View cached=sectionCache.get(binding);if(cached!=null&&cached.getParent()==null)return cached;
                 LinearLayout line=new LinearLayout(HomeActivity.this);line.setOrientation(LinearLayout.HORIZONTAL);
                 for(LaunchEntry entry:row){
                     View v=tile(entry,true);
@@ -1885,6 +1895,7 @@ public final class HomeActivity extends Activity {
                     line.addView(v,cell);
                 }
                 for(int n=row.size();n<drawerColumns;n++){LinearLayout.LayoutParams filler=new LinearLayout.LayoutParams(0,1,1);filler.rightMargin=n<drawerColumns-1?dp(clamp(config.getInt("drawer_gap",8),0,24)):0;line.addView(new View(HomeActivity.this),filler);}
+                line.setTag(binding);sectionCache.put(binding,line);
                 return line;
             }
         };
@@ -2063,7 +2074,7 @@ public final class HomeActivity extends Activity {
         dialog.show();
         dialog.getWindow().setLayout(-1,-1);
         ActivityManager memory=(ActivityManager)getSystemService(Context.ACTIVITY_SERVICE);
-        boolean lowRam=memory!=null&&memory.isLowRamDevice();
+        boolean lowRam=memoryConstrained||(memory!=null&&memory.isLowRamDevice());
         if(!lowRam && !config.getBoolean("performance_mode",false) &&
                 config.getBoolean("drawer_animations",true)){
             int duration=clamp(config.getInt("drawer_animation_duration",115),
@@ -2074,7 +2085,7 @@ public final class HomeActivity extends Activity {
             }
         }
         dialog.setOnDismissListener(d->{
-            viewCache.clear();
+            viewCache.clear();sectionCache.clear();
             grid.setAdapter(null);
             sectionList.setAdapter(null);
             if(drawer==dialog)drawer=null;

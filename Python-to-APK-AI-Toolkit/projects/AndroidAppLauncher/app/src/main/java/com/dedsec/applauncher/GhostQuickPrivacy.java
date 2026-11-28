@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import java.util.*;
 
 /** A single, explicitly requested Quick Settings operation. No ADB, shell,
@@ -232,15 +233,34 @@ final class GhostQuickPrivacy {
         }
     }
     private AccessibilityNodeInfo find(String key){
-        AccessibilityNodeInfo root=service.getRootInActiveWindow();
-        if(root==null)return null;
         ArrayList<AccessibilityNodeInfo> matches=new ArrayList<>();
+        int[] budget={500};
+        HashSet<Integer> windowsSeen=new HashSet<>();
         try{
-            if(!PKG.contentEquals(root.getPackageName()==null?"":root.getPackageName()))return null;
-            int[] budget={400};collect(root,key,false,0,budget,matches);
+            // QS can be a separate interactive SystemUI window while Android
+            // still reports the underlying Activity as the active root.
+            // Inspect system windows only, and never traverse app content.
+            for(AccessibilityWindowInfo window:service.getWindows()){
+                try{
+                    if(window.getType()!=AccessibilityWindowInfo.TYPE_SYSTEM)continue;
+                    AccessibilityNodeInfo root=window.getRoot();
+                    if(root==null)continue;
+                    try{
+                        if(!PKG.contentEquals(root.getPackageName()==null?"":root.getPackageName()))continue;
+                        if(windowsSeen.add(root.getWindowId()))collect(root,key,false,0,budget,matches);
+                    }finally{root.recycle();}
+                }finally{window.recycle();}
+            }
+            AccessibilityNodeInfo active=service.getRootInActiveWindow();
+            if(active!=null){
+                try{
+                    if(PKG.contentEquals(active.getPackageName()==null?"":active.getPackageName())&&windowsSeen.add(active.getWindowId()))
+                        collect(active,key,false,0,budget,matches);
+                }finally{active.recycle();}
+            }
             if(budget[0]>0&&matches.size()==1)return matches.remove(0);
             return null;
-        }finally{root.recycle();for(AccessibilityNodeInfo node:matches)node.recycle();}
+        }finally{for(AccessibilityNodeInfo node:matches)node.recycle();}
     }
     void cancel(){finish("CANCELLED");}
     private void finish(String result){

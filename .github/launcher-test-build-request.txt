@@ -1,2 +1,2 @@
 DedSec Launcher 3.3.46 ARM64 TEST
-Pure black #000000 DedSec icon backgrounds, #C99EF1 glyphs, grey launcher panels unchanged. Native Smart Notes inexact reminder scheduling; original bilingual notes and deleted-reminder suppression. Ghost QA waits for real accessibility connection; keep independent Android 13 state restoration gate. Standalone APK rebuilds remain separate.
+Pure black icons, original bilingual File Converter portable formats, tested Smart Notes reminder bridge, reduced redundant home and drawer rendering, bounded caches and lower animation cost. Ghost checks actual SystemUI windows only during explicit privacy operations; keep real Android 13 verification gate. No standalone rebuild in this job.

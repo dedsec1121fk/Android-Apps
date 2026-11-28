@@ -35,3 +35,7 @@ print('[PASS] launcher redundant refresh and animation work source guards')
 assert 'import java.util.HashMap;' in home
 assert 'homeRenderVersion' in home and 'binding.equals(old.getTag())' in home
 assert 'homePage=next;\n        showHomeApps(false);' in home
+
+assert 'sectionCache.clear()' in home and 'sectionCache.get(binding)' in home
+assert 'sectionList.setScrollingCacheEnabled(false)' in home
+assert 'boolean lowRam=memoryConstrained' in home

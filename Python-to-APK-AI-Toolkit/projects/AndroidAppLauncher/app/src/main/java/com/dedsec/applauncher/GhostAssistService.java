@@ -41,8 +41,18 @@ public final class GhostAssistService extends AccessibilityService {
     static boolean runQuick(boolean on,java.util.Set<String> keys,GhostQuickPrivacy.Callback callback){
         GhostAssistService service=connected;
         if(service==null||service.operation!=null)return false;
+        // Interactive windows are requested only for this explicit operation.
+        // Production traversal rejects all non-SystemUI roots.
+        android.accessibilityservice.AccessibilityServiceInfo info=service.getServiceInfo();
+        if(info==null)return false;
+        final int previousFlags=info.flags;
+        info.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        service.setServiceInfo(info);
         service.operation=new GhostQuickPrivacy(service,on,keys,result->{
-            service.operation=null;callback.done(result);
+            service.operation=null;
+            android.accessibilityservice.AccessibilityServiceInfo restore=service.getServiceInfo();
+            if(restore!=null){restore.flags=previousFlags;service.setServiceInfo(restore);}
+            callback.done(result);
         });
         service.operation.start();
         return true;
