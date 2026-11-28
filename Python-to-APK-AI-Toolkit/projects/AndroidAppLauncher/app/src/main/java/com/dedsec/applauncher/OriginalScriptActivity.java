@@ -100,16 +100,41 @@ public final class OriginalScriptActivity extends Activity {
         importButton.setText(t("Import file","Εισαγωγή αρχείου"));exportButton.setText(t("Export file","Εξαγωγή αρχείου"));
         stop.setText(t("Stop","Διακοπή"));send.setText(t("Send","Αποστολή"));
     }
+    private boolean switching;
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         String requested=intent.getStringExtra("script");
-        if(requested!=null&&(!requested.equals(key)||!language.equals(intent.getStringExtra("launcher_language"))))
-            Toast.makeText(this,t("Close this script before opening another.","Κλείσε αυτό το script πριν ανοίξεις άλλο."),Toast.LENGTH_LONG).show();
+        String requestedLanguage=intent.getStringExtra("launcher_language");
+        if(requested==null||!KEYS.contains(requested)||(!"en".equals(requestedLanguage)&&!"el".equals(requestedLanguage)))return;
+        if(switching||closed||(requested.equals(key)&&requestedLanguage.equals(language)))return;
+        Runnable change=()->{
+            if(switching||closed)return;
+            switching=true;
+            final Thread pending=worker;
+            cancelSession();
+            new Thread(()->{
+                if(pending!=null)try{pending.join(4000);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
+                handler.post(()->{
+                    switching=false;
+                    if(closed||isFinishing())return;
+                    if(pending!=null&&pending.isAlive()){
+                        Toast.makeText(this,t("Current session is still closing. Try again.","Η συνεδρία κλείνει ακόμα. Δοκίμασε ξανά."),Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    setIntent(intent);
+                    recreate();
+                });
+            },"original-script-switch").start();
+        };
+        if(running)new AlertDialog.Builder(this)
+            .setMessage(t("Switch to the requested app? Unsaved changes may be lost.","Μετάβαση στην επιλεγμένη εφαρμογή; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))
+            .setPositiveButton(android.R.string.ok,(d,w)->change.run()).setNegativeButton(android.R.string.cancel,null).show();
+        else change.run();
     }
     public boolean isCancelled(){return cancelled||closed;}
     public boolean isTimedGame(){return "petfriends".equals(key)||"terminalarcade".equals(key);}
     private void start(String lang){
-        if(running||closed)return;
+        if(running||closed||switching)return;
         language=lang;
         showWorkspace();clearOutput();inputs.clear();cancelled=false;running=true;stop.setText(t("Stop","Διακοπή"));
         status.setText("smartnotes".equals(key)?t("Reminder notifications require permission; delivery may be delayed by Android.","Οι ειδοποιήσεις υπενθυμίσεων απαιτούν άδεια· το Android μπορεί να καθυστερήσει την παράδοση."):t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
