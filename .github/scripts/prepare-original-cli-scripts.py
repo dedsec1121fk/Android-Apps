@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Stage explicitly reviewed original script editions, verified against the supplied ZIP.
+No changes to gameplay, algorithms, menus, or source translations. Only Android adapters.
+"""
+from pathlib import Path
+import hashlib, urllib.parse, urllib.request, json, ast
+REV="fa48d937707d2b66331593748982d8525e76c9ef"
+ROOT=Path(__file__).resolve().parents[2]
+OUT=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/generated-embedded/python"
+# Each digest is taken from the user's supplied ZIP, not from a mutable branch.
+ROWS=[
+("ctfgod","Games","Παιχνίδια","CTF God","ac6abdaebf04ce489956cf2cfbffe4d3920c59ec51d840c8225cbe5a3ed78deb","3bc74603673880426418b920a1af71760f74243c5176cdd0bce6da03cc81df8c"),
+("detective","Games","Παιχνίδια","Detective","428239d84b9d4eb64f7c7ae0e9b38f9a93acfe9e8f210e72e4cf52654cc5ba4d","1f616957ffd19834d8ff42bd2abce04990d3658e812099a404860bb24ed282b0"),
+("tamagotchi","Games","Παιχνίδια","Tamagotchi","91587ed5c52893ffa2d4de2a9a376583f41b7a20cc5241bc52b4aa940bd4654a","b1f219b5b48057161d7785357016baac6cf8e9a97b7c7ac4b0888ed0c3c3e79e"),
+("buzz","Games","Παιχνίδια","Buzz","a7754e8f1861ea04f4d72c7ed137995dca16313ddc840ce661cd16574f9e4e80","c7cba062dc1e1bea249605f4c1d5deb05da9b55b56c243e7f47dc"),
+("qr","Network Tools","Εργαλεία Δικτύου","QR Code Generator","46b5538ed465ffcdab3945ecd295dc89f9bdf34380d0a7b28a184d1411010624","4af4a2e86783b653b5f59ac7cbef6823dd44566cd7e8310016817e26959d2cd4"),
+("linkshield","Network Tools","Εργαλεία Δικτύου","Link Shield","90014a9df3e3b180581a86110e3f390d13e71fd2bd4f3c0509b76c83e8c8458a","a2094c720e1f823f95846b023c151d4d64f598edbbf5fd31fc3bbdf2586be4d8"),
+("tree","Developer Base","Βάση Προγραμματιστή","Tree Explorer","f25757eb37838ad693ce2b86bbaa7eb9c83808149a19e7b47ad31277781d04a8","c80879b356f2d578db772fe28d21f471ca701bcc6b60e51b50f3634b67d15d3"),
+("filechecker","Developer Base","Βάση Προγραμματιστή","File Type Checker","ef30ab34591978e6e3134ad04ad3d16d4f80592b9ac2b6e0b2cbc0f10d0f2ff5","0add522ac03ee9cd483f6855dcff2e85b8702dfb3072a4c91baec8ee463291e1"),
+("password","Other Tools","Άλλα Εργαλεία","Password Master","d369f111505874837c69be464fc7732d9659c16d7032169ed88dd4edc81f7480","a24e8f1c54cbeabcac05f182b915cc5301cf1bd50c1dd0b242db2f21a2b2b0b0"),
+]
+# These are the only modules the Android console can run.
+PACKAGES={"qrcode":"qrcode","pillow":"Pillow","requests":"requests","rich":"rich","exifread":"ExifRead","colorama":"colorama","zxcvbn":"zxcvbn","cryptography":"cryptography"}
+
+def patch_function(source,name,body):
+    """Replace a platform-dependent function body only; preserve declaration."""
+    tree=ast.parse(source)
+    matches=[n for n in ast.walk(tree) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name==name]
+    if len(matches)!=1:raise ValueError("Unexpected function anchor "+name)
+    node=matches[0]
+    lines=source.splitlines(keepends=True)
+    indent=" "*(node.col_offset+4)
+    lines[node.body[0].lineno-1:node.end_lineno]=[indent+x+"\n" for x in body.splitlines()]
+    return "".join(lines)
+
+def adapt(key,source):
+    if key=="buzz":
+        source=patch_function(source,"timed_input","from dedsec_script_console import timed_input as android_timed_input\nreturn android_timed_input(prompt, timeout)")
+    if key=="tamagotchi":
+        source=patch_function(source,"notify","from dedsec_script_console import notify\nnotify(title, text)")
+    if key=="filechecker":
+        source=patch_function(source,"get_target_dir","return os.path.join(os.path.expanduser('~'), 'Downloads', FOLDER_NAME)")
+        source=patch_function(source,"install_dependencies","import rich, requests, exifread")
+    if key=="qr":
+        source=patch_function(source,"install_and_import","__import__(package)")
+    if key=="linkshield":
+        source=patch_function(source,"termux_clipboard_get","from dedsec_script_console import clipboard_get\nreturn clipboard_get()")
+        source=patch_function(source,"install_requests","import requests")
+        source=patch_function(source,"pkg_install","print('System package installation is unavailable in the Android app.')")
+    if key=="tree":
+        # Do not install shell aliases in the Android application sandbox.
+        source=patch_function(source,"install_self","print('Already installed inside DedSec Launcher.')\nreturn 0")
+        source=source.replace('Path("/sdcard")','(Path.home() / "Downloads")')
+    if key=="password":
+        source=patch_function(source,"copy_clipboard","from dedsec_script_console import clipboard_set\nclipboard_set(text)")
+        source=source.replace('if not os.path.exists("/storage/emulated/0"):','if True:')
+        # Dependencies are prepackaged; a runtime pip or process restart is not supported.
+        source=source.replace('    subprocess.check_call([sys.executable, "-m", "pip", "install", "--upgrade", "pip"])','    raise RuntimeError("Bundled password dependencies unavailable")')
+    # The original clear-screen actions are handled by the in-app console.
+    return source
+
+def stage():
+    OUT.mkdir(parents=True,exist_ok=True)
+    records=[]
+    for key,en,el,name,sha_en,sha_el in ROWS:
+        for lang,folder,expected in (("en",en,sha_en),("el","Ελληνική Έκδοση/"+el,sha_el)):
+            path="Scripts/"+folder+"/"+name+".py"
+            url="https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+REV+"/"+urllib.parse.quote(path)
+            with urllib.request.urlopen(url,timeout=45) as resp:data=resp.read(4_000_001)
+            if hashlib.sha256(data).hexdigest()!=expected:raise ValueError("Uploaded ZIP source mismatch: "+path)
+            source=adapt(key,data.decode("utf-8-sig"))
+            module="dedsec_original_"+key+"_"+lang
+            compile(source,module+".py","exec")
+            (OUT/(module+".py")).write_text(source,encoding="utf-8")
+            records.append({"module":module,"original_path":path,"original_sha256":expected})
+            print("[ORIGINAL CLI]",key,lang,expected,flush=True)
+    (OUT/"dedsec_original_inventory.json").write_text(json.dumps(records,indent=2,ensure_ascii=False),encoding="utf-8")
+    return PACKAGES
+if __name__=="__main__":stage()
