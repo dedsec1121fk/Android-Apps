@@ -176,12 +176,18 @@ def check_monitor():
     shell("input keyevent KEYCODE_HOME")
     wait_home()
     open_built_in("App Monitor")
-    nodes=wait_nodes(lambda nodes: nodes if any(n.get("text")=="Phone Specs" for n in nodes) and any(n.get("text")=="Background session" for n in nodes) else None,"Monitor did not list retained Phone Specs background session")
+    def phone_row(nodes):
+        # Find the smallest subtree for the Phone Specs row so another
+        # module's state or Stop control cannot satisfy this assertion.
+        for node in reversed(nodes):
+            children=list(node.iter("node"))
+            labels={child.get("text") for child in children}
+            if {"Phone Specs","Background session","Stop"}<=labels:
+                buttons=[child for child in children if child.get("text")=="Stop" and child.get("enabled")=="true"]
+                if len(buttons)==1:return buttons[0]
+        return None
+    stop=wait_nodes(phone_row,"Monitor did not list retained Phone Specs background session with enabled Stop")
     home_pid=shell("pidof "+PKG)
-    tree=layout()
-    row=next((n for n in tree.iter("node") if any(child.get("text")=="Phone Specs" for child in n.iter("node")) and any(child.get("text")=="Stop" for child in n.iter("node")) and sum(child.get("text")=="Stop" for child in n.iter("node"))==1),None)
-    assert row is not None,"Phone Specs stop row unavailable"
-    stop=next(n for n in row.iter("node") if n.get("text")=="Stop" and n.get("enabled")=="true")
     x,y=visible_center(stop)
     shell(f"input tap {x} {y}")
     confirmation=wait_nodes(lambda nodes: next((n for n in nodes if n.get("resource-id")=="android:id/button1" and n.get("text")=="Stop"),None),"Stop confirmation unavailable")
