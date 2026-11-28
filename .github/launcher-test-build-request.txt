@@ -1,2 +1,2 @@
 DedSec Launcher 3.3.46 ARM64 TEST
-Home icon-border and FK visibility controls, live columns × rows preview, per-control reset, consistent #C99EF1/#29292B built-in branding, extended system details, Smart Notes bilingual script and revised Ghost native tile discovery. Preserve mandatory Android 13 privacy and source checks. Standalone APK icons require separate rebuilds.
+Pure black #000000 DedSec icon backgrounds, #C99EF1 glyphs, grey launcher panels unchanged. Native Smart Notes inexact reminder scheduling; original bilingual notes and deleted-reminder suppression. Ghost QA waits for real accessibility connection; keep independent Android 13 state restoration gate. Standalone APK rebuilds remain separate.
