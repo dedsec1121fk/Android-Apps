@@ -79,6 +79,8 @@ final class DedSecCatalog {
         new Item("Tamagotchi", "script.tamagotchi", "Original virtual pet game", "Αρχικό παιχνίδι εικονικού κατοικιδίου", "PET", 0xFFC4B5FD, 19),
         new Item("Buzz", "script.buzz", "Original quiz game", "Αρχικό παιχνίδι ερωτήσεων", "BUZ", 0xFFC4B5FD, 20),
         new Item("QR Code Generator", "script.qr", "Original QR code creator", "Αρχική δημιουργία κωδικών QR", "QR", 0xFFC4B5FD, 21),
+        new Item("Link Shield", "script.linkshield", "Original URL safety checker", "Αρχικός έλεγχος ασφάλειας URL", "URL", 0xFFC4B5FD, 22),
+        new Item("Tree Explorer", "script.tree", "Original file tree explorer (imported workspace)", "Αρχικός εξερευνητής εισαγμένων αρχείων", "TREE", 0xFFC4B5FD, 23),
         new Item("File Type Checker", "script.filetype", "Original file type analyzer", "Αρχική ανάλυση τύπων αρχείων", "FILE", 0xFFC4B5FD, 24),
         new Item("Password Master", "script.password", "Original password utility", "Αρχικό εργαλείο κωδικών", "PASS", 0xFFC4B5FD, 25)
     ));
