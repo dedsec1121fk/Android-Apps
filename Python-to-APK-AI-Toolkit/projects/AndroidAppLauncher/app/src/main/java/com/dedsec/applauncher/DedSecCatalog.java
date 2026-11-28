@@ -73,7 +73,16 @@ final class DedSecCatalog {
             "Μεταφορά αρχείων κινητού και λίστας εφαρμογών με συναίνεση",
             "MOVE", 0xFF56DDBB, 13),
         new Item("Linux Environment", "com.dedsec.linuxenvironment", "Standalone offline Linux virtual machine", "Ανεξάρτητη εικονική μηχανή Linux", "LINUX", 0xFFF5BB63, 15),
-        new Item("Save DedSec Project", "com.dedsec.archive", "Permanent offline preservation ZIP; export a copy", "Μόνιμο ενσωματωμένο ZIP διατήρησης· εξαγωγή αντιγράφου", "ZIP", 0xFFC99EF1, 16)
+        new Item("Save DedSec Project", "com.dedsec.archive", "Permanent offline preservation ZIP; export a copy", "Μόνιμο ενσωματωμένο ZIP διατήρησης· εξαγωγή αντιγράφου", "ZIP", 0xFFC99EF1, 16),
+        new Item("CTF God", "script.ctfgod", "Original offline CTF puzzle game", "Αρχικό παιχνίδι γρίφων CTF", "CTF", 0xFFC4B5FD, 17),
+        new Item("Detective", "script.detective", "Original detective story game", "Αρχικό παιχνίδι μυστηρίου", "DET", 0xFFC4B5FD, 18),
+        new Item("Tamagotchi", "script.tamagotchi", "Original virtual pet game", "Αρχικό παιχνίδι εικονικού κατοικιδίου", "PET", 0xFFC4B5FD, 19),
+        new Item("Buzz", "script.buzz", "Original quiz game", "Αρχικό παιχνίδι ερωτήσεων", "BUZ", 0xFFC4B5FD, 20),
+        new Item("QR Code Generator", "script.qr", "Original QR code creator", "Αρχική δημιουργία κωδικών QR", "QR", 0xFFC4B5FD, 21),
+        new Item("Link Shield", "script.linkshield", "Original URL safety checker", "Αρχικός έλεγχος ασφάλειας URL", "URL", 0xFFC4B5FD, 22),
+        new Item("Tree Explorer", "script.tree", "Original file tree explorer", "Αρχικός εξερευνητής αρχείων", "TREE", 0xFFC4B5FD, 23),
+        new Item("File Type Checker", "script.filechecker", "Original file type analyzer", "Αρχική ανάλυση τύπων αρχείων", "FILE", 0xFFC4B5FD, 24),
+        new Item("Password Master", "script.password", "Original password utility", "Αρχικό εργαλείο κωδικών", "PASS", 0xFFC4B5FD, 25)
     ));
 
     static Item byPackage(String packageName) {
