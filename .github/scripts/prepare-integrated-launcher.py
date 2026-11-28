@@ -685,6 +685,7 @@ def stage_all()->None:
     output.write_text("\n".join(gradle_lines)+"\n",encoding="utf-8")
     (GENERATED/"source-inventory.json").write_text(json.dumps({
         "source_projects":[name for name,_,_ in SOURCES],
+        "original_cli_modules":[r["module"] for r in json.loads((PYTHON/"dedsec_original_inventory.json").read_text(encoding="utf-8"))],
         "java_files":java_files,"python_files":source_python,
         "python_packages":list(pip_specs.values()),
         "contains_apks":False
