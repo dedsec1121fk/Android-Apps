@@ -23,7 +23,7 @@ final class GhostQuickPrivacy {
     private static final Map<String,String[]> LABELS=new HashMap<>();
     static {
         LABELS.put("camera",new String[]{"camera access","πρόσβαση κάμερας","πρόσβαση στην κάμερα"});
-        LABELS.put("mic",new String[]{"microphone access","πρόσβαση μικροφώνου","πρόσβαση στο μικρόφωνο"});
+        LABELS.put("mic",new String[]{"mic access","microphone access","πρόσβαση μικροφώνου","πρόσβαση στο μικρόφωνο"});
         LABELS.put("location",new String[]{"location","τοποθεσία"});
         LABELS.put("airplane",new String[]{"airplane mode","flight mode","λειτουργία πτήσης"});
         LABELS.put("wifi",new String[]{"wi-fi","wifi"});
@@ -82,8 +82,8 @@ final class GhostQuickPrivacy {
         if(!active())return;
         Map<String,Boolean> states=new LinkedHashMap<>();
         for(String key:wanted.keySet()){
-            Boolean value=read(key);
-            if(value==null){
+            Boolean value=read(key),independent=publicState(key);
+            if(value==null||(independent!=null&&!independent.equals(value))){
                 if(SystemClock.elapsedRealtime()<stepDeadline){handler.postDelayed(this::preflight,200);return;}
                 finish("MISSING:"+key);return;
             }
@@ -196,7 +196,7 @@ final class GhostQuickPrivacy {
         return id!=null&&id.startsWith(PKG+":id/")&&PANELS.contains(id.substring((PKG+":id/").length()));
     }
     private static boolean labelInside(AccessibilityNodeInfo node,String key,int depth){
-        if(depth>2)return false;
+        if(depth>2||!node.isVisibleToUser()||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return false;
         if(labelMatches(key,node.getText())||labelMatches(key,node.getContentDescription()))return true;
         for(int i=0;i<Math.min(node.getChildCount(),12);i++){
             AccessibilityNodeInfo child=node.getChild(i);
@@ -223,8 +223,8 @@ final class GhostQuickPrivacy {
         ArrayList<AccessibilityNodeInfo> matches=new ArrayList<>();
         try{
             if(!PKG.contentEquals(root.getPackageName()==null?"":root.getPackageName()))return null;
-            collect(root,key,false,0,new int[]{400},matches);
-            if(matches.size()==1)return matches.remove(0);
+            int[] budget={400};collect(root,key,false,0,budget,matches);
+            if(budget[0]>0&&matches.size()==1)return matches.remove(0);
             return null;
         }finally{root.recycle();for(AccessibilityNodeInfo node:matches)node.recycle();}
     }
