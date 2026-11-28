@@ -28,6 +28,7 @@ def fixture():
         "launcher":'<map><boolean name="performance_mode" value="true"/><boolean name="home_refresh_v334" value="true"/><boolean name="drawer" value="true"/><boolean name="show_dock" value="true"/><boolean name="show_drawer_button" value="true"/><boolean name="dashboard_butterfly" value="true"/></map>',
     }.items():
         shell(f"run-as {PKG} sh -c 'cat > shared_prefs/{name}.xml'",data='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>'+xml)
+    shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity")
     shell(f"am start -W -n {PKG}/.HomeActivity")
     time.sleep(12)
 
@@ -180,7 +181,6 @@ def main():
     apk=Path(sys.argv[1])
     assert apk.is_file()
     print(adb("install","--no-streaming","-r",str(apk),timeout=240))
-    shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity")
     fixture()
     records=[]
     try:
