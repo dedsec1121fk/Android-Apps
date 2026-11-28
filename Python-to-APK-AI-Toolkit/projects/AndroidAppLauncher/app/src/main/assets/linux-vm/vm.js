@@ -11,13 +11,38 @@ function selectProfile(){const graphical=$("distro").value==="tinycore";for(cons
 $("distro").addEventListener("change",selectProfile);selectProfile();
 function status(message){$("status").textContent=message;}
 function keyForSelection(){const p=$("distro").value;return (p==="tinycore"?"v4:":"v2:")+p+":"+$("ram").value+(p.startsWith("custom")?":"+custom:"");}
-function fitScreen(){if(!vm)return;const box=$("display"),screen=$("screen"),canvas=screen.querySelector("canvas"),text=screen.firstElementChild;const graphical=canvas&&getComputedStyle(canvas).display!=="none";const w=graphical?(canvas.width||screenWidth):Math.max(1,text.scrollWidth||screenWidth),h=graphical?(canvas.height||screenHeight):Math.max(1,text.scrollHeight||screenHeight);const scale=Math.min(box.clientWidth/w,box.clientHeight/h);if(!Number.isFinite(scale)||scale<=0)return;try{vm.screen_set_scale(scale,scale);}catch(_){}screen.style.left=Math.max(0,(box.clientWidth-w*scale)/2)+"px";screen.style.top=Math.max(0,(box.clientHeight-h*scale)/2)+"px";}
-window.addEventListener("resize",fitScreen);
-if(window.ResizeObserver)new ResizeObserver(fitScreen).observe($("display"));
-window.setVmExpanded=value=>{document.body.classList.toggle("expanded",value);$("expand").textContent=value?t("Exit full screen","Έξοδος πλήρους οθόνης"):t("Full screen","Πλήρης οθόνη");requestAnimationFrame(fitScreen);};
-$("expand").textContent=t("Full screen","Πλήρης οθόνη");$("keyboard").textContent=t("Keyboard","Πληκτρολόγιο");
+// v86 scales text about its own center and can double small VGA modes.
+ // Measure its actual unscaled child, then fit the entire screen once.
+function fitGeometry(boxW,boxH,w,h){
+ if(![boxW,boxH,w,h].every(n=>Number.isFinite(n)&&n>0))return null;
+ const scale=Math.min(boxW/w,boxH/h);
+ return {scale,left:(boxW-w*scale)/2,top:(boxH-h*scale)/2};
+}
+function fitScreen(){
+ if(!vm)return;
+ const box=$("display"),screen=$("screen"),canvas=screen.querySelector("canvas"),text=screen.firstElementChild;
+ const graphical=canvas&&getComputedStyle(canvas).display!=="none";
+ const child=graphical?canvas:text;
+ if(!child)return;
+ // Offset dimensions exclude the outer CSS transform, including on repeated fits.
+ try{vm.screen_set_scale(1,1);}catch(_){}
+ const w=child.offsetWidth||screenWidth,h=child.offsetHeight||screenHeight;
+ const fit=fitGeometry(box.clientWidth,box.clientHeight,w,h);
+ if(!fit)return;
+ screen.style.width=w+"px";screen.style.height=h+"px";
+ screen.style.left=fit.left+"px";screen.style.top=fit.top+"px";
+ screen.style.transform="scale("+fit.scale+")";
+}
+let fitFrame=0;
+function scheduleFit(){if(fitFrame)return;fitFrame=requestAnimationFrame(()=>{fitFrame=0;fitScreen();});}
+window.addEventListener("resize",scheduleFit);
+window.visualViewport?.addEventListener("resize",scheduleFit);
+if(window.ResizeObserver)new ResizeObserver(scheduleFit).observe($("display"));
+window.dedsecFit=scheduleFit;
+window.setVmExpanded=value=>{document.body.classList.toggle("expanded",value);$("expand").textContent=value?t("Exit full screen","Έξοδος πλήρους οθόνης"):t("Full screen","Πλήρης οθόνη");scheduleFit();};
+$("expand").textContent=t("Full screen","Πλήρης οθόνη");$("keyboard").textContent=t("Keyboard","Πληκτρολόγιο");$("rotate").textContent=t("Rotate","Περιστροφή");$("rotate").onclick=()=>console.log("DEDSEC_VM_ROTATE");
 $("expand").onclick=()=>{const next=!document.body.classList.contains("expanded");window.setVmExpanded(next);console.log(next?"DEDSEC_VM_EXPAND":"DEDSEC_VM_EXIT");};
-$("keyboard").onclick=()=>{const form=$("input-form"),show=!form.classList.contains("keyboard-open");form.classList.toggle("keyboard-open",show);document.querySelector(".keys").classList.toggle("keyboard-open",show);if(show&&!$("command").disabled)$("command").focus();else $("command").blur();requestAnimationFrame(fitScreen);};
+$("keyboard").onclick=()=>{const form=$("input-form"),show=!form.classList.contains("keyboard-open");form.classList.toggle("keyboard-open",show);document.querySelector(".keys").classList.toggle("keyboard-open",show);if(show&&!$("command").disabled)$("command").focus();else $("command").blur();scheduleFit();};
 
 function flush(){flushScheduled=false;const term=$("terminal");term.textContent=(term.textContent+buffer).slice(-60000);buffer="";term.scrollTop=term.scrollHeight;}
 function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(buffer.length>60000)buffer=buffer.slice(-30000);if(!flushScheduled){flushScheduled=true;setTimeout(flush,60);}}
@@ -36,8 +61,8 @@ async function start(saved){
   else if(activeDistro==="tinycore"){options.cdrom={url:"tinycore.iso",async:false};options.boot_order=0x123;$("terminal").hidden=true;}
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}
   vm=new V86(options);busy=false;controls();vm.add_listener("serial0-output-byte",output);
-  vm.add_listener("screen-set-size",size=>{screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);screenHeight=size[2]?size[1]:Math.max(200,size[1]*16);setTimeout(fitScreen,100);});
-  vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot){try{await vm.restore_state(snapshot);}finally{snapshot=null;}}if(token!==generation)return;ready=true;if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));}controls();fitScreen();}catch(e){status(String(e));}});
+  vm.add_listener("screen-set-size",size=>{screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);screenHeight=size[2]?size[1]:Math.max(200,size[1]*16);setTimeout(scheduleFit,100);});
+  vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot){try{await vm.restore_state(snapshot);}finally{snapshot=null;}}if(token!==generation)return;ready=true;if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));}controls();scheduleFit();}catch(e){status(String(e));}});
   vm.add_listener("download-error",e=>status(t("Boot asset error","Σφάλμα εικόνας")+": "+String(e)));
  }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}busy=false;controls();}
 }
@@ -62,5 +87,6 @@ $("fit").onclick=fitScreen;
 $("stop").onclick=async()=>{if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(_){}vm=null;busy=false;buffer="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));status(t("Ready to boot","Έτοιμο"));controls();};
 $("clear").onclick=async()=>{if(vm||busy||!confirm(t("Delete the saved session?","Διαγραφή αποθηκευμένης συνεδρίας;")))return;try{const d=await db(),tx=d.transaction("sessions","readwrite");tx.objectStore("sessions").delete(keyForSelection());tx.oncomplete=()=>{d.close();status(t("Saved session deleted","Η αποθήκευση διαγράφηκε"));};}catch(e){status(String(e));}};
 window.dedsecPause=async()=>{activityHidden=true;if(ready&&running&&!busy){pausedByActivity=true;await vm.stop();running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}};
-window.dedsecResume=async()=>{activityHidden=false;if(ready&&pausedByActivity&&!busy){pausedByActivity=false;await vm.run();running=true;status(t("Linux running","Linux ενεργό"));}};
+window.dedsecResume=async()=>{activityHidden=false;scheduleFit();if(ready&&pausedByActivity&&!busy){pausedByActivity=false;await vm.run();running=true;status(t("Linux running","Linux ενεργό"));}};
+window.dedsecMemoryWarning=()=>{if(activityHidden){window.dedsecPause();return;}status(t("Android memory pressure · save your session when safe","Χαμηλή μνήμη Android · αποθήκευσε τη συνεδρία όταν είναι ασφαλές"));};
 window.addEventListener("error",e=>status(t("VM error: ","Σφάλμα VM: ")+e.message));controls();
