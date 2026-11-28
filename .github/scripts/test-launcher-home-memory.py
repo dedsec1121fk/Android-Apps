@@ -31,12 +31,12 @@ def wait_android_ready():
         try:
             boot=shell("getprop sys.boot_completed")
             ui=shell("pidof com.android.systemui || true")
-            unlocked=shell("cmd user is-user-unlocked 0")
+            unlocked=shell("am get-started-user-state 0")
             packages=shell("cmd package path com.android.systemui")
             focus=shell("dumpsys window | grep mCurrentFocus || true")
             if "Application Not Responding: com.android.systemui" in focus:
                 raise SystemUiNotResponding(focus)
-            if boot=="1" and ui and unlocked=="true" and packages.startswith("package:") and focus and "null" not in focus:
+            if boot=="1" and ui and unlocked=="RUNNING_UNLOCKED" and packages.startswith("package:") and focus and "null" not in focus:
                 consecutive+=1
                 if consecutive>=3:
                     print("[PASS] Android boot, unlocked user, package manager and System UI ready",flush=True)
@@ -367,7 +367,8 @@ def main():
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
         check_monitor()
     except SystemUiNotResponding as error:
-        SYSTEM_UI_FAILURE.write_text(json.dumps({"reason":str(error),"samples":records},indent=2))
+        if all(record["pss_kib"]*1024<=LIMIT_BYTES for record in records):
+            SYSTEM_UI_FAILURE.write_text(json.dumps({"reason":str(error),"samples":records},indent=2))
         print(shell("logcat -b events -d -t 1500 | grep -E 'am_anr|am_crash' || true"),flush=True)
         raise
     finally:
