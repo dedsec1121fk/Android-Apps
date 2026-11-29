@@ -1,0 +1,42 @@
+name: Publish verified DedSec Apps catalog and preservation
+
+on:
+  workflow_run:
+    workflows:
+      - Build DedSec Launcher and standalone Network (requested, main only)
+      - Build DedSec Desktop Windows and Linux (manual, TEST only)
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: public-apps-catalog-3-3-57
+  cancel-in-progress: false
+
+jobs:
+  distribute:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate publication script
+        run: python3 -m py_compile .github/scripts/publish-apps-catalog.py .github/scripts/prepare-preservation-archive.py
+      - name: Gate all platforms and publish exact public assets
+        env:
+          GH_TOKEN: ${{ secrets.DEDSEC_PUBLIC_RELEASE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "::error::DEDSEC_PUBLIC_RELEASE_TOKEN is required for public project, TEST site and preservation workflow access"; exit 1; }
+          python3 .github/scripts/publish-apps-catalog.py
