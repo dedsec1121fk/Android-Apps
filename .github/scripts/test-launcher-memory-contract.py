@@ -178,3 +178,18 @@ build=(main.parents[1]/"build.gradle").read_text()
 assert '1db0a32ae82bd217db9fc7c254ed6b258b64dbb1' in build
 assert 'charonOutput.bytes = art' in build
 print("[PASS] Adjustable terminal display, optional installed app usage, wallpaper and margin settings")
+
+folders=(java/"LauncherFolders.java").read_text()
+assert 'repository_folders_v1' in folders and 'seedRepositoryFolders(this)' in home
+for category in ("Developer Base","Games","Network Tools","Other Tools","DedSec Tools"):
+    assert 'return "'+category+'"' in folders
+assert 'if(folders.isEmpty()){createForApp(a,pkg,refresh);return;}' in folders
+assert 'folders.remove(name);save(a,folders);refresh.run();' in folders
+assert 'LauncherFolders.grouped(this)' in home and 'LauncherFolders.detach(this,app.pkg)' in home
+assert 'firstInstallTime' in home and 'last_opened_' in home and 'drawerSortOptions()' in home
+assert 'sortButton.setOnClickListener' in home and 'drawer_builtin_tab_' in home
+hold=home.split('private void showIconHoldMenu(',1)[1].split('private void bindTileGesture(',1)[0]
+assert 'drawer.dismiss()' not in hold
+assert 'if(index==0)startPlacement(app);else contextMenu(app);' in hold
+assert 'static boolean validLayoutKey(String key)' in workspace and 'key.startsWith("folder:")' in workspace
+print("[PASS] Repository folder defaults, move-out and create-on-add, persistent drawer sorting and category controls")
