@@ -431,6 +431,9 @@ def main():
             open_drawer()
             time.sleep(4)
             wait_nodes(drawer_search,"App drawer lost before memory sample")
+            if cycle==0:
+                wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Pre-Installed Apps · 31"),None),"Pre-installed app count must include all 31 built-ins inside the five seeded folders")
+                print("[PASS] Drawer count reports 31 apps, not five folders",flush=True)
             records.append(sample(f"drawer-{cycle+1}"))
             shell("input keyevent KEYCODE_BACK")
             wait_home()
