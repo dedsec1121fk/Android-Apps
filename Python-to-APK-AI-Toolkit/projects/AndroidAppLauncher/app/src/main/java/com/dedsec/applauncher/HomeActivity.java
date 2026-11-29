@@ -405,6 +405,20 @@ public final class HomeActivity extends Activity {
     private void processFkNavigation(Intent intent){
         if(languageRequired)return;
         if(intent==null)return;
+        if(intent.getBooleanExtra("offline_check_launcher_update",false)){
+            intent.removeExtra("offline_check_launcher_update");
+            getWindow().getDecorView().post(()->{
+                showSettings();
+                LauncherUpdateManager.checkManually(this,()->{
+                    if(isFinishing()||isDestroyed())return;
+                    refreshUpdateSettings();
+                    AlertDialog.Builder result=new AlertDialog.Builder(this).setTitle(R.string.updates_heading).setMessage(LauncherUpdateManager.describe(this));
+                    if(LauncherUpdateManager.ready(this))result.setPositiveButton(R.string.updates_install,(d,w)->LauncherUpdateManager.install(this));
+                    result.setNegativeButton(android.R.string.ok,null).show();
+                });
+            });
+            return;
+        }
         if(intent.getBooleanExtra("fk_launcher_settings",false)){intent.removeExtra("fk_launcher_settings");getWindow().getDecorView().post(()->showSettings());return;}
         String pkg=intent.getStringExtra("fk_open_embedded");
         if(pkg==null || DedSecCatalog.byPackage(pkg)==null)return;
