@@ -139,6 +139,17 @@ def workspace_slots():
         if node.get("name")=="workspace_slots":return json.loads(node.text or "{}")
     return {}
 
+def check_dashboard_resize():
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+    x,y=center_of("Resize system information")
+    shell(f"input tap {x} {y}")
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and (n.get("text") or "").startswith("Width (%):")),None),"Dashboard width resize control missing")
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and (n.get("text") or "").startswith("Information height:")),None),"Dashboard height resize control missing")
+    shell("input keyevent KEYCODE_BACK")
+    wait_home()
+    print("[PASS] Dashboard resize controls accessible directly on HOME",flush=True)
+
 def check_placement():
     # Repository folder grouping is seeded on fresh HOME. Test a real folder's persistent position.
     folder_xml=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
@@ -442,6 +453,7 @@ def main():
             records.append(sample(f"home-after-drawer-{cycle+1}"))
         logs=shell("logcat -d -s DedSecDrawer:D")
         assert logs.count("Reused drawer views")>=2,"Drawer views rebuilt during ordinary navigation"
+        check_dashboard_resize()
         check_placement()
         records.append(sample("home-after-move"))
         assert len({x["pid"] for x in records})==1,"HOME process restarted during test"
