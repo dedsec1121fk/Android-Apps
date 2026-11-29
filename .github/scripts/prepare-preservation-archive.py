@@ -145,6 +145,28 @@ def main():
             bundle.writestr(item+"/SHA256SUMS.txt","".join(f"{entry['sha256']}  {name}\n" for name,entry in sorted(apk_records.items())))
             bundle.writestr(item+"/manifest.json",json.dumps({"schema_version":1,"source":"Pinned public preservation status (reconstructed metadata, not an Internet Archive manifest)","source_reference":APK_SNAPSHOT_REF,"files":apk_records},indent=2))
             for item,files in [(n,["current-working-tree.tar.gz"]) for n in ITEMS]:
+                if item=="dedsec-project-repository-snapshots":
+                    # Never reuse a stale Internet Archive working tree for the
+                    # main public project. Pin the current GitHub revision.
+                    api="https://api.github.com/repos/dedsec1121fk/DedSec/commits/main"
+                    with request(api) as response:
+                        revision=json.loads(response.read(2*1024*1024))["sha"]
+                    if not re.fullmatch(r"[a-f0-9]{40}",revision):
+                        raise RuntimeError("Invalid DedSec revision")
+                    name="current-working-tree.tar.gz"
+                    url="https://codeload.github.com/dedsec1121fk/DedSec/tar.gz/"+revision
+                    path=work/name
+                    digest,size=download(url,path,LIMIT-total)
+                    import tarfile
+                    with tarfile.open(path,"r:gz") as tree:
+                        if not any(member.name.endswith("/README.md") and member.isfile() for member in tree):
+                            raise RuntimeError("DedSec working tree is incomplete")
+                    total+=size;bundle.write(path,item+"/"+name);path.unlink()
+                    bundle.writestr(item+"/SHA256SUMS.txt",f"{digest}  {name}\n")
+                    bundle.writestr(item+"/manifest.json",json.dumps({"schema_version":1,"repository":"dedsec1121fk/DedSec","revision":revision,"source_url":url,"files":{name:{"sha256":digest,"size":size}},"note":"Pinned current GitHub source tree; release assets preserved separately."},indent=2))
+                    inventory.append({"path":item+"/"+name,"sha256":digest,"bytes":size,"source":url,"revision":revision})
+                    print("[PRESERVED] latest DedSec source",revision,size,flush=True)
+                    continue
                 url="https://archive.org/download/dedsec1121fk-"+item+"/"
                 for meta in ["SHA256SUMS.txt","manifest.json"]:
                     path=work/meta;digest,size=download(url+meta,path,32*1024*1024)
@@ -160,7 +182,7 @@ def main():
                     inventory.append({"path":item+"/"+name,"sha256":digest,"bytes":size,"source":url+name})
                     print("[PRESERVED]",item,name,size,flush=True)
             bundle.writestr("PRESERVATION.json",json.dumps({"source":"https://github.com/dedsec1121fk/Save-DedSec-Project","built_at":datetime.now(timezone.utc).isoformat(),"objects":inventory},indent=2))
-            bundle.writestr("README.txt","Current working-tree snapshots and APK dependencies; no Git history or live Wayback captures. Extract the nested archives only on demand.\n")
+            bundle.writestr("README.txt","Current pinned DedSec GitHub working tree, archived snapshots of the other selected repositories and pinned APK dependencies. No Git history or live Wayback captures. GitHub Release binaries are separate, to avoid embedding the launcher within its own archive. Extract the nested archives only on demand.\n")
         if len(inventory)!=13:raise RuntimeError("Incomplete preservation set")
         with zipfile.ZipFile(partial) as z:
             if z.testzip() is not None:raise RuntimeError("ZIP CRC verification failed")
