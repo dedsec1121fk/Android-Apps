@@ -120,6 +120,20 @@ def sanitize_offline_credits(root: Path) -> None:
     print(f"[OFFLINE CREDITS] {root.name}: removed {removed} visible helper entries, "
           f"sanitized {touched} offline files; production source unchanged", flush=True)
 
+def adapt_offline_boot(publish):
+    boot=publish/"assets/boot.js"
+    source=boot.read_text(encoding="utf-8")
+    # This WebView already serves all resources from a local ZIP. It has no
+    # network service-worker origin and must never wait for PWA warming.
+    anchor="if(!published){state.cache={ratio:1,status:'source'};return;}"
+    if anchor not in source:raise RuntimeError("Website boot contract changed")
+    source=source.replace(anchor,"if(location.hostname==='dedsec.offline'){state.cache={ratio:1,status:'embedded-zip'};return;}\n  "+anchor,1)
+    source=source.replace("function failure(reason){if(done||failed)return;","function failure(reason){if(done||failed)return;if(location.hostname==='dedsec.offline'){state.errors.push(reason);dismiss('degraded');return;}",1)
+    source=source.replace("if(root.dataset.accountEmbedded==='true')","if(location.hostname==='dedsec.offline')foreground=false;\nif(root.dataset.accountEmbedded==='true')",1)
+    boot.write_text(source,encoding="utf-8")
+    if "embedded-zip" not in boot.read_text():raise RuntimeError("Offline boot adaptation failed")
+    print("[OFFLINE] Embedded startup bypasses PWA warming; normal browser boot untouched")
+
 def pack(source, output):
     files = 0
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
@@ -146,6 +160,7 @@ def main():
         if not (publish / "index.html").is_file():
             raise RuntimeError("Website publication lacks index.html")
         sanitize_offline_credits(publish)
+        adapt_offline_boot(publish)
         # Offline content is intentionally sanitized, so record the live site's
         # startup manifest version independently instead of comparing altered hashes.
         live_version=""
