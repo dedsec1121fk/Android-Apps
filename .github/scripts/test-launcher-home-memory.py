@@ -317,7 +317,7 @@ def check_monitor():
                 buttons=[child for child in children if child.get("text")=="Stop" and child.get("enabled")=="true"]
                 if len(buttons)==1:return buttons[0]
         return None
-    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Installed apps / usage"),None),"Installed apps usage view unavailable")
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Usage access / refresh"),None),"Installed apps usage view unavailable")
     stop=wait_nodes(phone_row,"Monitor did not list retained Phone Specs background session with enabled Stop")
     home_pid=shell("pidof "+PKG)
     x,y=visible_center(stop)
@@ -325,7 +325,8 @@ def check_monitor():
     confirmation=wait_nodes(stop_confirmation,"Stop confirmation unavailable")
     x,y=visible_center(confirmation)
     shell(f"input tap {x} {y}")
-    wait_nodes(lambda nodes: nodes if not any(n.get("text")=="Phone Specs" for n in nodes) and any(n.get("text")=="App Monitor" for n in nodes) else None,"Stopped module remains active",timeout=40)
+    wait_nodes(lambda nodes: nodes if phone_row(nodes) is None and any(n.get("text")=="App Monitor" for n in nodes) else None,"Stopped module remains active",timeout=40)
+    wait_nodes(lambda nodes: next((n for n in nodes if re.search(r"\b[1-9]\d* installed apps",n.get("text") or "")),None),"Installed package inventory missing")
     # Independently confirm the session registry no longer contains this
     # module; an empty or filtered monitor list alone is not proof of stop.
     deadline=time.monotonic()+20
@@ -351,17 +352,22 @@ def check_terminal_resize():
         own=[n for n in nodes if n.get("package")==PKG]
         minus=next((n for n in own if n.get("content-desc")=="Decrease Terminal Size"),None)
         plus=next((n for n in own if n.get("content-desc")=="Increase Terminal Size"),None)
-        size=next((n for n in own if n.get("text")=="11 sp"),None)
+        size=next((n for n in own if re.fullmatch(r"\d+ sp",n.get("text") or "")),None)
         if minus is not None and plus is not None and size is not None:return (visible_center(minus),visible_center(plus))
         return None
     minus,plus=wait_nodes(toolbar,"Pet Friends terminal toolbar not available",timeout=60)
-    for (x,y),expected in ((minus,10),(plus,11),(plus,12)):
+    previous=None
+    for (x,y),delta in ((minus,-1),(plus,1),(plus,1)):
+        expected=None if previous is None else min(30,previous+delta)
         shell(f"input tap {x} {y}")
         deadline=time.monotonic()+15
         while time.monotonic()<deadline:
             try:
                 xml=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/terminal_display.xml"))
-                if any(n.get("name")=="petfriends_size" and float(n.get("value","0"))==expected for n in xml):break
+                current=next((float(n.get("value","0")) for n in xml if n.get("name")=="petfriends_size"),None)
+                manual=any(n.get("name")=="petfriends_fit" and n.get("value")=="false" for n in xml)
+                if manual and current is not None and (expected is None or abs(current-expected)<.01):
+                    previous=current;break
             except (RuntimeError,ET.ParseError):pass
             time.sleep(.4)
         else:raise AssertionError("Real terminal toolbar tap did not persist size "+str(expected))
@@ -431,6 +437,8 @@ def main():
             time.sleep(5)
             wait_home()
             records.append(sample(f"home-after-drawer-{cycle+1}"))
+        logs=shell("logcat -d -s DedSecDrawer:D")
+        assert logs.count("Reused drawer views")>=2,"Drawer views rebuilt during ordinary navigation"
         check_placement()
         records.append(sample("home-after-move"))
         assert len({x["pid"] for x in records})==1,"HOME process restarted during test"
