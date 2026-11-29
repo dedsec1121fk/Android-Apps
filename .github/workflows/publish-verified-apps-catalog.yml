@@ -1,6 +1,12 @@
 name: Publish verified DedSec Apps catalog to TEST then production
 
 on:
+  workflow_run:
+    workflows:
+      - Build DedSec Launcher and standalone Network (requested, main only)
+      - Build DedSec Desktop Linux (TEST only)
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
     paths: ['.github/apps-catalog-publication-request.txt']
@@ -16,13 +22,13 @@ concurrency:
 
 jobs:
   distribute:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: main
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
