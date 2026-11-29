@@ -6,8 +6,8 @@ proof="$RUNNER_TEMP/launcher-arm64-install-proof.txt"
 rm -f "$proof"
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test -s "$apk"
-expected_version="${EXPECTED_LAUNCHER_VERSION:-3.3.68}"
-expected_code="${EXPECTED_LAUNCHER_CODE:-88}"
+expected_version="${EXPECTED_LAUNCHER_VERSION:-3.3.69}"
+expected_code="${EXPECTED_LAUNCHER_CODE:-89}"
 previous="${2:-}"
 abi="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
 echo "Android advertised ABIs: $abi"
@@ -62,8 +62,8 @@ if [[ -n "$previous" ]]; then
     fi
     printf '%s\n' "$result"
     grep -Fx Success <<< "$result" >/dev/null
-    adb shell dumpsys package "$pkg" | grep -F 'versionName=3.3.64'
-    install_checked "Actual upgrade from published 3.3.64 release" -r
+    adb shell dumpsys package "$pkg" | grep -F 'versionName=3.3.68'
+    install_checked "Actual upgrade from published 3.3.68 release" -r
 else
     echo "::error::Prior release required for actual upgrade verification"
     exit 1
@@ -71,5 +71,5 @@ fi
 sha256sum "$apk" > "$proof"
 printf 'Android API %s; native bridge %s\n' "$sdk" "$bridge" >> "$proof"
 echo 'PASS signed ARM64 install and same-certificate update' >> "$proof"
-echo 'PASS upgrade from published 3.3.64 with automatic ABI selection' >> "$proof"
+echo 'PASS upgrade from published 3.3.68 with automatic ABI selection' >> "$proof"
 cat "$proof"
