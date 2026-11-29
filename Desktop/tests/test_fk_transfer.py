@@ -13,6 +13,14 @@ import dedsec_transfer as transfer
 import fk_assistant as fk
 
 class FKTests(unittest.TestCase):
+    def test_expanded_offline_commands(self):
+        self.assertEqual(fk.respond('Hey FK calculate (12+8)*3'),('60',None))
+        self.assertEqual(fk.respond('υπολόγισε 200*15%'),('30',None))
+        self.assertIsNone(fk.respond('calculate 1/0')[1])
+        self.assertIsNone(fk.respond('calculate 2**9999')[1])
+        self.assertIsNone(fk.respond('system info')[1])
+        self.assertEqual(fk.respond('open downloads')[1][0],'folder')
+
     def test_local_commands_are_explicit(self):
         self.assertIsNone(fk.respond("time")[1])
         self.assertEqual(fk.respond("transfer")[1][0],"transfer")
