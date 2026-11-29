@@ -40,7 +40,7 @@ public final class OfflineContentActivity extends Activity {
     private android.widget.Button updateCheck;
     private volatile File survivalRoot;
     private volatile org.json.JSONObject bundledSource;
-    private boolean checkingUpdate;
+    private boolean checkingUpdate,checkedWebsiteThisVisit;
     private boolean greek(){return "el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());}
     private String t(String en,String el){return greek()?el:en;}
     private boolean survival;
@@ -51,6 +51,7 @@ public final class OfflineContentActivity extends Activity {
     private static final int PORT=18811;
     private static final String HOST="dedsec.offline";
     private static final String PUBLIC_SITE="ded-sec.space";
+    private boolean websiteHost(String host){return HOST.equalsIgnoreCase(host)||PUBLIC_SITE.equalsIgnoreCase(host)||"www.ded-sec.space".equalsIgnoreCase(host)||"dedsec1121fk.github.io".equalsIgnoreCase(host);}
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -74,6 +75,11 @@ public final class OfflineContentActivity extends Activity {
         updateCheck=new android.widget.Button(this);updateCheck.setAllCaps(false);
         updateCheck.setText(t("Check Updates","Έλεγχος Ενημερώσεων"));updateCheck.setEnabled(false);
         updateCheck.setOnClickListener(v->checkContent(true));updates.addView(updateCheck);
+        if(!survival){
+            android.widget.Button live=new android.widget.Button(this);live.setAllCaps(false);live.setText(t("Live Site","Ζωντανή Σελίδα"));
+            live.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ded-sec.space/")));}catch(Exception e){showError(e);}});
+            updates.addView(live);
+        }
         root.addView(updates,new LinearLayout.LayoutParams(-1,-2));
         browser=new WebView(this);
         browser.setBackgroundColor(0xFF080812);
@@ -83,11 +89,17 @@ public final class OfflineContentActivity extends Activity {
         web.setAllowFileAccess(false);
         web.setAllowContentAccess(false);
         web.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        if(!survival){
+            // The embedded site's virtual HTTPS origin must not use a stale
+            // browser HTTP cache. Every local request resolves against the ZIP.
+            web.setCacheMode(WebSettings.LOAD_NO_CACHE);
+            web.setBlockNetworkLoads(true);
+        }
         browser.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request) {
                 Uri uri=request.getUrl();
                 if(!survival &&
-                    (HOST.equals(uri.getHost()) || PUBLIC_SITE.equalsIgnoreCase(uri.getHost())))
+                    websiteHost(uri.getHost()))
                     return localAsset(uri.getPath());
                 // Do not fetch online accounts, APIs or analytics from the offline copy.
                 if(!survival && !"127.0.0.1".equals(uri.getHost()))
@@ -98,7 +110,7 @@ public final class OfflineContentActivity extends Activity {
                 Uri uri=request.getUrl();
                 String host=uri.getHost();
                 if(HOST.equals(host) || (survival && "127.0.0.1".equals(host)))return false;
-                if(!survival && PUBLIC_SITE.equalsIgnoreCase(host)
+                if(!survival && websiteHost(host)
                     && hasPackagedPath(uri.getPath())) {
                     Uri local=uri.buildUpon().scheme("https").authority(HOST).build();
                     view.loadUrl(local.toString());
@@ -141,7 +153,8 @@ public final class OfflineContentActivity extends Activity {
         String path=requestPath.replaceFirst("^/+","");
         if(path.isEmpty())path="index.html";
         return archive.getEntry(path)!=null
-            || (path.endsWith("/") && archive.getEntry(path+"index.html")!=null);
+            || (path.endsWith("/") && archive.getEntry(path+"index.html")!=null)
+            || (!path.endsWith("/")&&!path.substring(path.lastIndexOf('/')+1).contains(".")&&(archive.getEntry(path+"/index.html")!=null||archive.getEntry(path+".html")!=null));
     }
 
     private File copyArchive(String name)throws Exception {
@@ -250,7 +263,8 @@ public final class OfflineContentActivity extends Activity {
         updateCheck.setEnabled(true);
         android.content.SharedPreferences prefs=getSharedPreferences("offline_content_checks",MODE_PRIVATE);
         String key=survival?"survival_last_check":"website_last_check";
-        if(System.currentTimeMillis()-prefs.getLong(key,0)>=86400000L)checkContent(false);
+        if(!survival&&!checkedWebsiteThisVisit){checkedWebsiteThisVisit=true;checkContent(false);}
+        else if(survival&&System.currentTimeMillis()-prefs.getLong(key,0)>=86400000L)checkContent(false);
     }
     private void checkContent(boolean manual){
         if(checkingUpdate||bundledSource==null||closing)return;
@@ -359,8 +373,11 @@ public final class OfflineContentActivity extends Activity {
                 throw new SecurityException("Invalid path");
             ZipEntry file=snapshot.getEntry(path);
             if(file==null && path.endsWith("/"))file=snapshot.getEntry(path+"index.html");
-            if(file==null)return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
-            String extension=MimeTypeMap.getFileExtensionFromUrl(path).toLowerCase(Locale.ROOT);
+            if(file==null && !path.endsWith("/") && !path.substring(path.lastIndexOf('/')+1).contains(".")){
+                file=snapshot.getEntry(path+"/index.html");if(file==null)file=snapshot.getEntry(path+".html");
+            }
+            if(file==null)return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+            String resolved=file.getName();int dot=resolved.lastIndexOf('.');String extension=dot<0?"":resolved.substring(dot+1).toLowerCase(Locale.ROOT);
             String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
             if("js".equals(extension) || "mjs".equals(extension))mime="application/javascript";
             if("svg".equals(extension))mime="image/svg+xml";
