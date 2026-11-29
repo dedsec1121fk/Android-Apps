@@ -212,10 +212,14 @@ assert 'offline_check_launcher_update' in home and 'offline_check_launcher_updat
 assert 'callAttr("restart"' in offline and '86400000L' in offline
 print("[PASS] Exact dock slots, public signed update feed and bounded verified offline database updates")
 
-# No placeholder replacement during a visible default-icon bind.
+# Default icon cold loads must be off the UI thread; no generic flash.
 bind=home.split("private void bindDefaultIcon(",1)[1].split("private Drawable originalIcon(",1)[0]
-assert "compactIcon(entry,key)" in bind and "runOnUiThread" not in bind
-assert "iconLoader.execute" not in bind and "postDelayed" not in bind
+assert "compactIcon(entry,key)" in bind and "iconLoader.execute" in bind
+assert "runOnUiThread" in bind and "loadDefaultIcon(view,entry,key,0)" in bind
+assert "routeDockPlacement(event)" in home and "LauncherAdvanced.moveDock(this,movingDockApp.pkg,slot)" in home
+assert "dockTargets.put(index,slot)" in home
+assert "Folder app grid" in folders and "folderMemberArtwork(entry)" in folders
+assert "canvas.drawPath(folder,paint)" in folders
 lock=(java/"GhostAppLock.java").read_text()
 mock=(java/"GhostMockLocationService.java").read_text()
 ghost=(java/"GhostModeActivity.java").read_text()
