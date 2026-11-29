@@ -2194,13 +2194,18 @@ public final class HomeActivity extends Activity {
         }
     }
     private void showDrawer(){
-        if(drawer!=null){if(!drawer.isShowing()){drawer.show();android.util.Log.d("DedSecDrawer","Reused drawer views");}return;}
-        android.util.Log.d("DedSecDrawer","Created drawer views");
+        if(drawer!=null){if(!drawer.isShowing()){drawer.show();android.util.Log.i("DedSecDrawer","Reused drawer views");}return;}
+        android.util.Log.i("DedSecDrawer","Created drawer views");
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar){
             @Override public void onBackPressed(){hideDrawer();}
             @Override public boolean dispatchTouchEvent(MotionEvent event){
         return super.dispatchTouchEvent(event);}
         };
+        dialog.setOnKeyListener((d,key,event)->{
+            if(key!=android.view.KeyEvent.KEYCODE_BACK)return false;
+            if(event.getAction()==android.view.KeyEvent.ACTION_UP&&!event.isCanceled())hideDrawer();
+            return true;
+        });
         dialog.getWindow();
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -2616,7 +2621,9 @@ public final class HomeActivity extends Activity {
                 root.animate().alpha(1f).setDuration(duration).start();
             }
         }
+        if(Build.VERSION.SDK_INT>=33)dialog.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY,this::hideDrawer);
         dialog.setOnDismissListener(d->{
+            android.util.Log.i("DedSecDrawer","Disposed drawer views");
             drawerSearchHandler.removeCallbacksAndMessages(null);
             viewCache.clear();sectionCache.clear();
             grid.setAdapter(null);
