@@ -93,7 +93,6 @@ public final class OfflineContentActivity extends Activity {
             // The embedded site's virtual HTTPS origin must not use a stale
             // browser HTTP cache. Every local request resolves against the ZIP.
             web.setCacheMode(WebSettings.LOAD_NO_CACHE);
-            web.setBlockNetworkLoads(true);
         }
         browser.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request) {
@@ -102,7 +101,7 @@ public final class OfflineContentActivity extends Activity {
                     websiteHost(uri.getHost()))
                     return localAsset(uri.getPath());
                 // Do not fetch online accounts, APIs or analytics from the offline copy.
-                if(!survival && !"127.0.0.1".equals(uri.getHost()))
+                if(!survival)
                     return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
                 return super.shouldInterceptRequest(view,request);
             }
