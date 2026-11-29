@@ -43,11 +43,13 @@ try{
    page.on("response",r=>{if(r.url().startsWith(base)&&r.status()>=400&&!r.url().endsWith("/favicon.ico"))errors.push(r.status()+" "+r.url());});
    await page.goto(base+"/",{waitUntil:"domcontentloaded",timeout:90000});
    await page.waitForFunction(()=>typeof go==="function"&&typeof openRecord==="function"&&document.querySelectorAll("[data-go]").length>0,{},{timeout:90000});
+   await page.waitForFunction(()=>document.querySelector("#statRecords")?.textContent.trim()!=="—",{},{timeout:90000});
    const nav=mobile?"#mobileNav":"#desktopNav";
+   console.log("[SURVIVAL viewport]",mobile?"mobile":"desktop",await page.evaluate(()=>({width:innerWidth,height:innerHeight,sidebar:getComputedStyle(document.querySelector(".sidebar")).display,mobileNav:getComputedStyle(document.querySelector("#mobileNav")).display})));
    const act=async id=>{
       const button=page.locator(nav+' [data-go="'+id+'"]');
-      if(await button.count()&&await button.first().isVisible())await button.first().click();
-      else await page.evaluate(id=>{const b=document.querySelector('#desktopNav [data-go="'+id+'"]');if(!b)throw Error("missing "+id);b.click()},id);
+      assert.equal(await button.count(),1,"Missing or duplicate navigation entry: "+id);
+      await button.first().click();
       await page.waitForFunction(id=>document.querySelector(".section.active")?.id===id,id,{timeout:15000});
    };
    // Check the entire original section catalog, not only JS function existence.
@@ -58,19 +60,25 @@ try{
       if(await page.locator("html").getAttribute("lang")!==lang){await page.locator("#langBtn").click();await page.waitForFunction(lang=>document.documentElement.lang===lang,lang);}
       await act("search");
       await page.locator("#searchInput").fill(lang==="en"?"water":"νερό");
-      await page.locator("#searchBtn").click();
+      // No forced or synthetic clicks: pointer interception is a real failure.
+      await Promise.all([
+        page.waitForResponse(r=>r.url().includes("/api/search?")&&r.url().includes("lang="+lang)&&r.ok(),{timeout:90000}),
+        page.locator("#searchBtn").click()
+      ]);
       await page.locator("#searchResults .result").first().waitFor({timeout:90000});
       await page.locator("#searchResults .result").first().click();
       await page.locator("#recordModal.open").waitFor({timeout:30000});
       assert((await page.locator("#recordTitle").innerText()).trim(),"Empty record");
-      await page.evaluate(()=>closeModal("recordModal"));
+      await page.locator("#recordModal .modal-head button").click();
+      await page.locator("#recordModal.open").waitFor({state:"hidden"});
       await act("browse");
       await page.locator("#categoryGrid .category").first().waitFor({timeout:30000});
       await page.locator("#categoryGrid .category").first().click();
       await page.locator("#categoryResults .result").first().waitFor({timeout:30000});
       await page.locator("#categoryResults .result").first().click();
       await page.locator("#recordModal.open").waitFor({timeout:30000});
-      await page.evaluate(()=>closeModal("recordModal"));
+      await page.locator("#recordModal .modal-head button").click();
+      await page.locator("#recordModal.open").waitFor({state:"hidden"});
       console.log("[PASS] Survival "+(mobile?"mobile":"desktop")+" "+lang+" section, search, category and record navigation");
    }
    assert.deepEqual(errors,[],"Browser JavaScript or local API failure");
