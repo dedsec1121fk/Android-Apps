@@ -242,7 +242,8 @@ def open_drawer():
             found=drawer_search(nodes)
             if found is not None:return found
             if not any(n.get("package")==PKG and n.get("content-desc")=="Open app drawer" for n in nodes):raise
-            print("[Drawer tap retry]",attempt+1,flush=True)
+            print("[Drawer tap retry]",attempt+1,"coordinates",x,y,flush=True)
+            print(shell("logcat -d -t 1500 -s DedSecDrawer:I WindowManager:W InputDispatcher:W || true"),flush=True)
     raise AssertionError("App drawer not displayed after three confirmed HOME taps")
 
 def open_built_in(name):
@@ -337,6 +338,7 @@ def check_monitor():
     shell("input keyevent KEYCODE_HOME")
     wait_home()
     open_built_in("App Monitor")
+    print("[PASS] Drawer opens and launches a module after Recents and HOME",flush=True)
     def phone_row(nodes):
         # Find the smallest subtree for the Phone Specs row so another
         # module's state or Stop control cannot satisfy this assertion.
