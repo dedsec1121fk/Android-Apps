@@ -62,3 +62,5 @@ Build 3.3.60 after user reported Samsung invalid package on 3.3.59. Keep applica
 Retry 3.3.62 after updating original-script source contract for viewport-aware startup; retain all install, release and device gates.
 
 3.3.63 ARM64 TEST: count unique visible launchable applications inside drawer folders, not folder tiles. Emulator must report Pre-Installed Apps · 31 on fresh grouped layout. Retain 3.3.62 changes, real upgrade from checksum-pinned published 3.3.61 and signed release round-trip checks.
+
+3.3.64 ARM64 TEST: replace OEM-dependent widget picker with provider inventory and explicit Android bind approval, persist pending widget ID across recreation, expose dashboard width/information height/butterfly height resize from HOME, trim unused placeholders and prohibit vertical favorites scrolling unless more than three actual rows are present. Preserve prior changes, persistent signing, actual published 3.3.61 upgrade and byte-for-byte release verification. Physical widget selection/resize remain device acceptance checks.
