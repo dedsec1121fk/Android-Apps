@@ -252,7 +252,7 @@ def open_built_in(name):
     shell("input text "+name.replace(" ","%s"))
     # Use the explicit unique-result launch action, not a possibly obscured tile.
     result=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")==name),None),"Search did not yield unique result: "+name)
-    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity","Pet Friends":"OriginalScriptActivity"}[name]
+    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity","Pet Friends":"OriginalScriptActivity","Offline Survival Project":"OfflineContentActivity"}[name]
     def foreground():
         # Android versions differ in how ActivityTaskManager labels the
         # resumed activity. WindowManager also provides the focused window.
@@ -405,6 +405,31 @@ def check_terminal_resize():
     wait_home()
     print("[PASS] Pet Friends terminal resizing controls and each persisted size",flush=True)
 
+def check_survival_navigation():
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+    open_built_in("Offline Survival Project")
+    deadline=time.monotonic()+150
+    while time.monotonic()<deadline:
+        logs=shell("logcat -d -s DedSecOffline:I")
+        if "SURVIVAL_NAVIGATION_READY actual search navigation click passed" in logs:break
+        if "SURVIVAL_NAVIGATION_FAILED" in logs or "OFFLINE_PREPARATION_FAILED" in logs:
+            raise AssertionError("Offline Survival failed to initialize: "+logs[-3000:])
+        time.sleep(2)
+    else:raise AssertionError("Offline Survival navigation did not become ready")
+    # Actual screen tap: verify the Search page becomes active using its input.
+    x,y=center_of("Search everything","text",timeout=60)
+    shell(f"input tap {x} {y}")
+    def search_field(nodes):
+        return next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText" and ("water" in (n.get("text") or "").lower() or "search" in (n.get("text") or "").lower() or "search" in (n.get("content-desc") or "").lower())),None)
+    field=wait_nodes(search_field,"Survival screen tap did not open Search",timeout=40)
+    x,y=visible_center(field);shell(f"input tap {x} {y}");shell("input text water")
+    shell("input keyevent KEYCODE_ENTER")
+    # Browser tests independently check actual records and all section routes.
+    print("[PASS] Offline Survival actual Android WebView search screen tap",flush=True)
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+
 def check_dock_move():
     shell("input keyevent KEYCODE_HOME")
     wait_home()
@@ -495,6 +520,7 @@ def main():
         check_monitor()
         check_terminal_resize()
         check_dock_move()
+        check_survival_navigation()
     except SystemUiNotResponding as error:
         if all(record["pss_kib"]*1024<=LIMIT_BYTES for record in records):
             SYSTEM_UI_FAILURE.write_text(json.dumps({"reason":str(error),"samples":records},indent=2))
