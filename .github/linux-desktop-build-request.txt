@@ -7,3 +7,6 @@ Linux-only 0.2.2 TEST: build all eleven standalone apps and suite launcher with 
 
 
 Linux 0.2.3: add original Offline Survival standalone package and suite launcher entry, verify unchanged original source from one public revision, desktop/mobile browser interactions against real local server and both language databases, actual frozen/installed local server and all independent app packages. Compare original desktop engines and explicit adaptation. Preserve Ubuntu 22.04, Ubuntu 24.04 and Kali gates; Mint physical acceptance outstanding. No Windows release.
+
+
+Retry after run 46308978487: original Survival server returned HTTP 200, but Node Undici asserted on unconsumed readiness response. Use bounded Node HTTP probe that drains response; preserve all real browser navigation, record, package and GUI checks.
