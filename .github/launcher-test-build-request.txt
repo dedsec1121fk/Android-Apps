@@ -78,3 +78,5 @@ Retry 3.3.64 after run 46287020925 showed one unnecessary disposal during first 
 3.3.68 ARM64 TEST: every wallpaper selection updates phone HOME, optional lock screen (default both), migrate old launcher-only preference, report independent lock-screen failure without discarding successful system wallpaper. Keep native wallpaper surface, prior refresh/Recents tests and signed APK installation/upgrade validation.
 
 Retry 3.3.68 after run 46301718252 failed Android resource merge: removed duplicate HomeWallpaperTheme and added exact-one source assertion. Retain all system wallpaper, Recents, refresh and install verification gates.
+
+Retry 3.3.68 after run 46301718252 failed duplicate HomeWallpaperTheme resource merging. Use current source with exactly one theme and one manifest attribute. Run source contract before SDK setup; preserve all runtime, signing and install tests.
