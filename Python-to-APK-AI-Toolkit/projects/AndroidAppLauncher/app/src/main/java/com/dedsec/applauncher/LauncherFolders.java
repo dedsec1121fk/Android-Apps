@@ -31,6 +31,52 @@ final class LauncherFolders {
     private static final int MAX_FOLDERS=20, MAX_MEMBERS=100;
     private LauncherFolders(){}
 
+    // Seed only once; deleting a folder deliberately never recreates it.
+    // Group the supported catalog, not unported repository scripts.
+    static void seedRepositoryFolders(Context c){
+        SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+        if(p.getBoolean("repository_folders_v1",false))return;
+        LinkedHashMap<String,LinkedHashSet<String>> folders=read(c);
+        LinkedHashSet<String> assigned=new LinkedHashSet<>();
+        for(LinkedHashSet<String> values:folders.values())assigned.addAll(values);
+        for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+            String key="embedded:"+item.packageName;
+            if(assigned.contains(key))continue;
+            String name=repositoryFolder(item.packageName);
+            if(!folders.containsKey(name)&&folders.size()>=MAX_FOLDERS)continue;
+            LinkedHashSet<String> members=folders.computeIfAbsent(name,k->new LinkedHashSet<>());
+            if(members.size()<MAX_MEMBERS)members.add(key);
+        }
+        save(c,folders);p.edit().putBoolean("repository_folders_v1",true).apply();
+    }
+    static String repositoryFolder(String pkg){
+        switch(pkg){
+            case "com.dedsec.deadmansswitch":case "com.dedsec.server":case "com.dedsec.devicesfinder":
+            case "com.dedsec.webcreator":case "script.fileconverter":case "script.filetype":case "script.smartnotes":case "script.tree":
+                return "Developer Base";
+            case "script.ctfgod":case "script.detective":case "script.tamagotchi":case "script.buzz":case "script.petfriends":case "script.terminalarcade":
+                return "Games";
+            case "com.dedsec.network":case "com.dedsec.connections":case "com.dedsec.digitalfootprint":case "script.qr":case "script.linkshield":
+                return "Network Tools";
+            case "script.password":case "script.loadingscreen":return "Other Tools";
+            default:return "DedSec Tools";
+        }
+    }
+    static LinkedHashSet<String> grouped(Context c){
+        LinkedHashSet<String> result=new LinkedHashSet<>();
+        for(LinkedHashSet<String> values:read(c).values())result.addAll(values);
+        return result;
+    }
+    static void detach(Context c,String pkg){
+        LinkedHashMap<String,LinkedHashSet<String>> folders=read(c);
+        boolean changed=false;
+        for(LinkedHashSet<String> values:folders.values())changed|=values.remove(pkg);
+        if(changed)save(c,folders);
+    }
+    private static String t(Context c,String en,String el){
+        return "el".equals(c.getResources().getConfiguration().getLocales().get(0).getLanguage())?el:en;
+    }
+
     /** Fast original folder artwork; matches selected global folder palette/shape. */
     static View icon(Context c,String name){
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
@@ -149,6 +195,7 @@ final class LauncherFolders {
             })
             .setPositiveButton("Save folder",(d,w)->{
                 LinkedHashMap<String,LinkedHashSet<String>> folders=read(a);
+                for(Map.Entry<String,LinkedHashSet<String>> entry:folders.entrySet())if(!entry.getKey().equals(name))entry.getValue().removeAll(selection);
                 folders.put(name,selection);
                 save(a,folders);refresh.run();
             })
@@ -171,7 +218,7 @@ final class LauncherFolders {
     }
     static void remove(Activity a,String name,Runnable refresh){
         new AlertDialog.Builder(a).setTitle("Delete folder")
-            .setMessage("Remove '"+name+"' from the home screen? Apps remain installed.")
+            .setMessage(t(a,"Delete '"+name+"'? Its apps return to the regular app list. No apps are uninstalled.","Διαγραφή '"+name+"'; Οι εφαρμογές επιστρέφουν στη λίστα χωρίς απεγκατάσταση."))
             .setPositiveButton("Delete",(d,w)->{
                 LinkedHashMap<String,LinkedHashSet<String>> folders=read(a);
                 folders.remove(name);save(a,folders);refresh.run();
@@ -180,17 +227,36 @@ final class LauncherFolders {
     }
     static void addToFolder(Activity a,String pkg,Runnable refresh){
         LinkedHashMap<String,LinkedHashSet<String>> folders=read(a);
-        if(folders.isEmpty()){Toast.makeText(a,"Create a home folder first.",Toast.LENGTH_LONG).show();return;}
-        String[] names=folders.keySet().toArray(new String[0]);
-        new AlertDialog.Builder(a).setTitle("Add app to folder")
-            .setItems(names,(d,index)->{
+        if(folders.isEmpty()){createForApp(a,pkg,refresh);return;}
+        ArrayList<String> names=new ArrayList<>(folders.keySet());
+        names.add(t(a,"+ Create Folder","+ Νέος Φάκελος"));
+        new AlertDialog.Builder(a).setTitle(t(a,"Add App to Folder","Προσθήκη σε Φάκελο"))
+            .setItems(names.toArray(new String[0]),(d,index)->{
+                if(index==names.size()-1){createForApp(a,pkg,refresh);return;}
                 LinkedHashMap<String,LinkedHashSet<String>> current=read(a);
-                LinkedHashSet<String> members=current.get(names[index]);
-                if(members!=null && members.size()<MAX_MEMBERS){
+                LinkedHashSet<String> members=current.get(names.get(index));
+                if(members!=null && (members.contains(pkg)||members.size()<MAX_MEMBERS)){
+                    for(LinkedHashSet<String> values:current.values())values.remove(pkg);
                     members.add(pkg);save(a,current);refresh.run();
                 }
             })
             .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private static void createForApp(Activity a,String pkg,Runnable refresh){
+        if(read(a).size()>=MAX_FOLDERS){Toast.makeText(a,t(a,"Folder limit reached","Όριο φακέλων"),Toast.LENGTH_SHORT).show();return;}
+        EditText name=new EditText(a);name.setSingleLine(true);name.setHint(t(a,"Folder Name","Όνομα Φακέλου"));
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(t(a,"Create Folder","Νέος Φάκελος")).setView(name)
+            .setPositiveButton(t(a,"Create","Δημιουργία"),null).setNegativeButton(android.R.string.cancel,null).create();
+        dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+            String value=name.getText().toString().trim();
+            LinkedHashMap<String,LinkedHashSet<String>> current=read(a);
+            if(value.isEmpty()||value.length()>32||value.contains("|")||current.containsKey(value)||current.size()>=MAX_FOLDERS){
+                name.setError(t(a,"Choose a unique name, up to 32 characters","Μοναδικό όνομα έως 32 χαρακτήρες"));return;
+            }
+            for(LinkedHashSet<String> values:current.values())values.remove(pkg);
+            LinkedHashSet<String> members=new LinkedHashSet<>();members.add(pkg);current.put(value,members);
+            save(a,current);dialog.dismiss();refresh.run();
+        }));dialog.show();
     }
     static void manage(Activity a,List<HomeActivity.LaunchEntry> apps,Runnable refresh){
         LinkedHashMap<String,LinkedHashSet<String>> folders=read(a);
@@ -199,8 +265,14 @@ final class LauncherFolders {
         new AlertDialog.Builder(a).setTitle("Home folders")
             .setItems(names.toArray(new String[0]),(d,index)->{
                 if(index==names.size()-1)create(a,apps,refresh);
-                else selectMembers(a,apps,names.get(index),
-                    folders.get(names.get(index)),refresh);
+                else{
+                    String name=names.get(index);
+                    new AlertDialog.Builder(a).setTitle(name)
+                        .setItems(new String[]{t(a,"Edit Members","Επεξεργασία"),t(a,"Delete Folder","Διαγραφή Φακέλου")},(menu,action)->{
+                            if(action==0)selectMembers(a,apps,name,read(a).getOrDefault(name,new LinkedHashSet<>()),refresh);
+                            else remove(a,name,refresh);
+                        }).setNegativeButton(android.R.string.cancel,null).show();
+                }
             })
             .setNegativeButton(android.R.string.cancel,null).show();
     }
