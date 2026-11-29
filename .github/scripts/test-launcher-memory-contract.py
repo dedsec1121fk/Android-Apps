@@ -283,3 +283,14 @@ assert 'if(affected.contains(entry.pkg)){changed=true;break;}' not in discovery
 assert 'if(!initial&&!changedPackages.contains(entry.pkg))' in discovery or '(!initial&&!changedPackages.contains(entry.pkg))' in discovery
 assert 'entry.artworkBinding()' in home
 print('[PASS] Unchanged package metadata does not trigger home/drawer refresh or artwork decoding')
+
+# HOME must expose the OS wallpaper surface instead of hiding it behind an opaque window.
+assert components['.HomeActivity'].get(ns+'theme')=='@style/HomeWallpaperTheme'
+styles=ET.parse(main/'res/values/styles.xml').getroot()
+wallpaper_theme=next(style for style in styles.findall('style') if style.get('name')=='HomeWallpaperTheme')
+attributes={item.get('name'):item.text for item in wallpaper_theme.findall('item')}
+assert attributes['android:windowShowWallpaper']=='true'
+assert attributes['android:windowBackground']=='@android:color/transparent'
+assert 'FLAG_SHOW_WALLPAPER' in home and 'updateHomeWallpaperSurface()' in home
+assert 'system?Color.TRANSPARENT' in home and 'wallpaperPreview.setImageDrawable(null)' in home
+print('[PASS] System wallpaper-backed HOME window with transparent surface and local fallback')
