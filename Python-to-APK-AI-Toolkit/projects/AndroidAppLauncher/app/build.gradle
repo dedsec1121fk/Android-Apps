@@ -10,8 +10,8 @@ android {
         applicationId "com.dedsec.applauncher"
         minSdk 26
         targetSdk 36
-        versionCode 74
-        versionName "3.3.54"
+        versionCode 75
+        versionName "3.3.55"
         ndk {
             // Build universal by default; TEST distribution builds small phone-specific APKs.
             def targetAbis = (project.findProperty("dedsecAbis") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
@@ -84,12 +84,16 @@ if (file("generated-embedded/dependencies.gradle").exists()) {
 // no colors, composition, objects or stylistic design are recreated.
 // The checksum is compared against the local original-derived raster.
 def originalIconOutput = file("$buildDir/generated/original-icon/res/drawable-nodpi/ic_dedsec_uploaded.webp")
+def charonOutput = file("$buildDir/generated/original-icon/res/drawable-nodpi/dedsec_wall_charon.jpg")
+def charonRevision = "63692382d53a46dde11a3214fbf71b3b074fe6b0"
+def charonBlob = "1db0a32ae82bd217db9fc7c254ed6b258b64dbb1"
 def originalIconChunks = (0..4).collect { index ->
     file("../launcher-art/original-upload.part" + String.format("%02d", index))
 }
 tasks.register("materializeOriginalLauncherIcon") {
     inputs.files(originalIconChunks)
-    outputs.file(originalIconOutput)
+    inputs.property('charonGitBlob',charonBlob)
+    outputs.files(originalIconOutput,charonOutput)
     doLast {
         def encoded = originalIconChunks.collect { it.getText("UTF-8").trim() }.join("")
         def binary = java.util.Base64.getDecoder().decode(encoded)
@@ -102,6 +106,25 @@ tasks.register("materializeOriginalLauncherIcon") {
             throw new GradleException("Unexpected source image size")
         originalIconOutput.parentFile.mkdirs()
         originalIconOutput.bytes = binary
+        // Original Charon artwork: immutable public project revision, verified
+        // against its Git blob ID, never fetched by the running launcher.
+        byte[] art = null
+        if (charonOutput.isFile()) art = charonOutput.bytes
+        def blobHash = { byte[] value ->
+            def sha = java.security.MessageDigest.getInstance("SHA-1")
+            sha.update(("blob "+value.length+"\u0000").getBytes("UTF-8"))
+            sha.digest(value).collect { String.format("%02x",it & 0xff) }.join("")
+        }
+        if (art == null || blobHash(art) != charonBlob) {
+            def connection = new URL("https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+charonRevision+"/Extra%20Content/Images/New%20Charon.jpg").openConnection()
+            connection.connectTimeout = 15000
+            connection.readTimeout = 30000
+            connection.inputStream.withCloseable { stream -> art = stream.readNBytes(1157929) }
+        }
+        if (art.length != 1157928 || blobHash(art) != charonBlob)
+            throw new GradleException("Original Charon wallpaper failed Git blob integrity verification")
+        charonOutput.parentFile.mkdirs()
+        charonOutput.bytes = art
     }
 }
 // Ensure this exact user art is generated on every clean CI build and before
