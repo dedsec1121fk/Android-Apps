@@ -83,6 +83,7 @@ final class LauncherLayoutTransfer {
                         LauncherPersonalization.COUNT-1,gesture));
                 }
                 j.put("dock_apps",safeDock(p.getString("dock_apps","")));
+                j.put("dock_slots",safeDockSlots(p.getString("dock_slots","{}"),p.getString("dock_apps","")));
                 j.put("dock_icon_size",bounded(p.getInt("dock_icon_size",42),28,56,"dock icons"));
                 j.put("drawer_groups",safeGroups(p.getString("drawer_groups","{}")));
                 for(int i=1;i<=3;i++)j.put("drawer_builtin_tab_"+i,p.getBoolean("drawer_builtin_tab_"+i,true));
@@ -182,6 +183,7 @@ final class LauncherLayoutTransfer {
                         LauncherPersonalization.COUNT-1,gesture));
                 }
                 String dockApps=safeDock(j.optString("dock_apps",""));
+                String dockSlots=safeDockSlots(j.optString("dock_slots","{}"),dockApps);
                 int dockIcons=bounded(j.optInt("dock_icon_size",42),28,56,"dock icon size");
                 String drawerGroups=safeGroups(j.optString("drawer_groups","{}"));
                 JSONObject customLabels=safeMappings(j.optJSONObject("custom_labels"),false);
@@ -235,7 +237,7 @@ final class LauncherLayoutTransfer {
                     .putBoolean("performance_mode",performanceMode)
                     .putBoolean("show_page_indicator",pageIndicator)
                     .putBoolean("icon_label_shadows",labelShadows)
-                    .putString("dock_apps",dockApps).putInt("dock_icon_size",dockIcons)
+                    .putString("dock_apps",dockApps).putString("dock_slots",dockSlots).putInt("dock_icon_size",dockIcons)
                     .putString("drawer_groups",drawerGroups)
                     .putBoolean("drawer_builtin_tab_1",j.optBoolean("drawer_builtin_tab_1",true))
                     .putBoolean("drawer_builtin_tab_2",j.optBoolean("drawer_builtin_tab_2",true))
@@ -366,6 +368,21 @@ final class LauncherLayoutTransfer {
                 throw new IllegalArgumentException("Invalid custom label");
         }
         return clean;
+    }
+    private static String safeDockSlots(String raw,String apps){
+        if(raw==null||raw.length()>6500)throw new IllegalArgumentException("Invalid dock positions");
+        try{
+            JSONObject positions=new JSONObject(raw);
+            java.util.HashSet<String> members=new java.util.HashSet<>(java.util.Arrays.asList(safeDock(apps).split("\\|")));
+            java.util.HashSet<Integer> used=new java.util.HashSet<>();
+            java.util.Iterator<String> keys=positions.keys();
+            while(keys.hasNext()){
+                String key=keys.next();int slot=positions.getInt(key);
+                if(!members.contains(key)||!LauncherWorkspace.validLayoutKey(key)||slot<0||slot>=32||!used.add(slot))
+                    throw new IllegalArgumentException("Invalid dock position");
+            }
+            return positions.toString();
+        }catch(org.json.JSONException error){throw new IllegalArgumentException("Invalid dock positions",error);}
     }
     private static String safeDock(String text){
         if(text==null||text.length()>6500)return "";
