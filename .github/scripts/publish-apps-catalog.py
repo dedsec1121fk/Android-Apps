@@ -132,7 +132,8 @@ def main():
     passed(46211145127,"Smoke Test Standalone DedSec Tools on Android")
     # The nine separate APKs already have their own immutable release/signatures.
     # Confirm the older combined release's underlying successful build too.
-    require(api(f"repos/{SOURCE}/actions/runs/45165966758")["conclusion"]=="success","Standalone source build did not pass")
+    for evidence in (45165966758,45073984936,45167735824,45168638945):
+        require(api(f"repos/{SOURCE}/actions/runs/{evidence}")["conclusion"]=="success",f"Prior standalone distribution evidence did not pass: {evidence}")
     steps=[s for job in api(f"repos/{SOURCE}/actions/runs/{run_id}/jobs")["jobs"] for s in job["steps"]]
     for gate in ("Enforce successful full HOME validation","Enforce exact signed ARM64 install evidence","Publish verified private ARM64 TEST release"):
         require(any(s["name"]==gate and s["conclusion"]=="success" for s in steps),"Missing launcher release gate: "+gate)
@@ -142,7 +143,20 @@ def main():
         root=Path(tmp);work=root/"assets";work.mkdir()
         lt=f"dedsec-launcher-v{version}-test-{run_id}";wt=f"dedsec-desktop-windows-v0.2.0-test-{win_id}"
         rows=[checked_asset(lt,f"DedSec-Launcher-{version}-ARM64-test.apk","Android","DedSec Launcher "+version+" ARM64 TEST",work)]
-        for name,label in zip(APK_NAMES,APK_LABELS):rows.append(checked_asset(APK_TAG,name,"Android",label+" — individual TEST",work))
+        for name,label in zip(APK_NAMES,APK_LABELS):
+            row=checked_asset(APK_TAG,name,"Android",label+" — individual TEST",work)
+            local=Path("APPS")/Path(name).stem/name
+            if local.is_file():require(digest(local)==row["sha256"],"Standalone APK changed since verified release: "+name)
+            rows.append(row)
+        tools=Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0"
+        for row in rows:
+            run(str(tools/"apksigner"),"verify",str(work/row["filename"]))
+            badge=output(str(tools/"aapt"),"dump","badging",str(work/row["filename"]))
+            version_match=re.search(r"versionName='([^']+)'",badge)
+            package_match=re.search(r"package: name='([^']+)'",badge)
+            require(version_match and package_match,"Missing APK metadata "+row["filename"])
+            row["version"]=version_match.group(1);row["packageName"]=package_match.group(1)
+            if row["filename"].startswith("DedSec-Launcher-"):require(row["version"]==version and row["packageName"]=="com.dedsec.applauncher","Launcher metadata mismatch")
         rows.append(checked_asset(wt,"DedSecDesktop-Windows.zip","Windows","DedSec Desktop 0.2.0 TEST",work))
         rows.append(checked_asset(LINUX_TAG,"DedSecDesktop-Linux.tar.gz","Linux","DedSec Desktop 0.2.0 TEST",work))
         linux=release(SOURCE,LINUX_TAG)
@@ -195,14 +209,19 @@ def main():
         print("Verified public release and both catalogs:",tag)
         # Build a fresh export after the public folder and links exist. Never
         # include release binaries in the APK itself or nest it in its own ZIP.
-        subprocess.run(["python3",".github/scripts/prepare-preservation-archive.py"],check=True)
-        archive=Path("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/assets/save_dedsec_project.zip")
-        final=work/"Save-DedSec-Project.zip";archive.rename(final)
-        sums=work/"Save-DedSec-Project.zip.sha256";sums.write_text(digest(final)+"  "+final.name+"\n")
+        final=work/"Save-DedSec-Project.zip"
+        sums=work/"Save-DedSec-Project.zip.sha256"
         current=release(PUBLIC,tag)
-        if not any(a["name"]==final.name for a in current["assets"]):
+        if any(a["name"]==final.name for a in current["assets"]):
+            for p in (final,sums):run("gh","release","download",tag,"--repo",PUBLIC,"--pattern",p.name,"--dir",str(work))
+        else:
+            subprocess.run(["python3",".github/scripts/prepare-preservation-archive.py"],check=True)
+            archive=Path("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/assets/save_dedsec_project.zip")
+            archive.rename(final)
+            sums.write_text(digest(final)+"  "+final.name+"\n")
             run("gh","release","upload",tag,str(final),str(sums),"--repo",PUBLIC)
         current=release(PUBLIC,tag)
+        require(sums.read_text().split()[0]==digest(final),"Preservation checksum mismatch")
         for p in (final,sums):
             a=find_asset(current,p.name)
             require(a["size"]==p.stat().st_size and a["digest"]=="sha256:"+digest(p),"Public preservation export digest mismatch")
