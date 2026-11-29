@@ -7,9 +7,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from dedsec_desktop import APP_LIST
+from dedsec_desktop import APP_LIST, DESKTOP_VERSION
 
-VERSION = "0.2.1"
+VERSION = DESKTOP_VERSION
 RUNTIME = "dedsec-desktop-runtime"
 PREFIX = "/opt/dedsec-desktop"
 DESKTOP_ID = "dedsec"
@@ -56,6 +56,7 @@ Icon={name}
 Terminal=false
 Categories=Utility;
 StartupNotify=true
+StartupWMClass={name}
 """)
     # Unique accessible icon; no external downloads or binary assets.
     symbol = {"suite":"DS","network":"NET","butsystem":"BS","connections":"CN",
