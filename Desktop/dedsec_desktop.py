@@ -28,6 +28,8 @@ import sys
 import threading
 import webbrowser
 
+DESKTOP_VERSION = "0.2.2"
+
 try:
     from . import dedsec_transfer, fk_assistant
 except ImportError:
@@ -94,6 +96,13 @@ def subprocess_command(name: str) -> list[str]:
     if getattr(sys, "frozen", False):
         return [sys.executable, "--core-app", name]
     return [sys.executable, str(Path(__file__).resolve()), "--core-app", name]
+
+
+def desktop_app_command(name: str) -> list[str]:
+    if name not in APP_NAMES:
+        raise ValueError("Unknown desktop app")
+    base = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(Path(__file__).resolve())]
+    return [*base, "--app", name]
 
 
 def _is_windows() -> bool:
@@ -386,12 +395,17 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
     class Desktop(tk.Tk):
         def __init__(self):
             super().__init__()
-            self.title(APP_NAMES[initial][0] if initial else "DedSec Desktop — Windows & Linux")
+            self.title(APP_NAMES[initial][0] if initial else "DedSec Desktop — Linux")
+            self.wm_class = "dedsec-" + (initial or "desktop")
             self.geometry("1020x710")
             self.minsize(720, 520)
-            self.configure(bg="#100b19")
+            self.configure(bg="#151515")
             self.language = load_language(initial)
-            self.current = initial or "network"
+            self.current = initial or "suite"
+            self.app_windows = {}
+            self.monitor_signature = None
+            self.follow_console = tk.BooleanVar(value=True)
+            self.console_font_size = tk.IntVar(value=11)
             self.process = None
             self.shared_website = None
             self.messages = queue.Queue()
@@ -400,20 +414,31 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             self.network_cidr = tk.StringVar(value="192.168.1.0/24")
             self.approved = tk.BooleanVar(value=False)
             self.status = tk.StringVar(value="")
-            shell = tk.Frame(self, bg="#100b19")
+            shell = tk.Frame(self, bg="#151515")
             shell.pack(fill="both", expand=True, padx=14, pady=12)
-            self.side = tk.Frame(shell, bg="#211532", width=220)
+            self.side = tk.Frame(shell, bg="#242424", width=220)
             self.side.pack(side="left", fill="y", padx=(0, 12))
-            self.body = tk.Frame(shell, bg="#100b19")
+            self.body = tk.Frame(shell, bg="#151515")
             self.body.pack(side="left", fill="both", expand=True)
-            self.content = tk.Frame(self.body, bg="#100b19")
+            self.content = tk.Frame(self.body, bg="#151515")
             self.content.pack(fill="both", expand=True)
-            tk.Label(self.body, textvariable=self.status, bg="#100b19",
+            tk.Label(self.body, textvariable=self.status, bg="#151515",
                      fg="#cbb6fc", anchor="w").pack(fill="x")
+            console_controls = tk.Frame(self.body, bg="#151515")
+            console_controls.pack(fill="x", pady=(5, 0))
+            for caption, delta in (("A−", -1), ("A+", 1)):
+                tk.Button(console_controls, text=caption, command=lambda d=delta:self.zoom_console(d)).pack(side="left")
+            tk.Checkbutton(console_controls, text=self.t("Follow output", "Αυτόματη κύλιση"), variable=self.follow_console, bg="#151515", fg="#eeeeee", selectcolor="#333333").pack(side="left", padx=8)
             self.console = scrolledtext.ScrolledText(
-                self.body, height=11, bg="#080610", fg="#e6dbfd",
-                insertbackground="#ffffff", wrap="word", font=("Courier", 10))
-            self.console.pack(fill="x", pady=(8, 0))
+                self.body, height=11, bg="#000000", fg="#e6dbfd",
+                insertbackground="#ffffff", wrap="none", font=("Courier", 11))
+            self.console.pack(fill="both", expand=False, pady=(8, 0))
+            horizontal = tk.Scrollbar(self.body, orient="horizontal", command=self.console.xview)
+            self.console.configure(xscrollcommand=horizontal.set)
+            horizontal.pack(fill="x")
+            self.console.bind("<Control-MouseWheel>", lambda event:self.zoom_console(1 if event.delta>0 else -1))
+            self.console.bind("<Control-Button-4>", lambda event:self.zoom_console(1))
+            self.console.bind("<Control-Button-5>", lambda event:self.zoom_console(-1))
             self.protocol("WM_DELETE_WINDOW", self.close)
             self.menu()
             self.select(self.current)
@@ -425,18 +450,30 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
         def log(self, value: str) -> None:
             self.messages.put(str(value))
 
+        def zoom_console(self, delta):
+            size = max(6, min(30, self.console_font_size.get() + delta))
+            self.console_font_size.set(size)
+            self.console.configure(font=("Courier", size))
+            return "break"
+
         def flush(self):
+            appended = False
             try:
                 for _ in range(200):
                     item = self.messages.get_nowait()
-                    self.console.insert("end", item.rstrip() + "\n")
+                    self.console.insert("end", item.rstrip("\r\n") + "\n")
+                    appended = True
 
             except queue.Empty:
                 pass
-            lines = int(self.console.index("end-1c").split(".")[0])
-            if lines > 2000:
-                self.console.delete("1.0", f"{lines - 1999}.0")
-            self.console.see("end")
+            if appended:
+                lines = int(self.console.index("end-1c").split(".")[0])
+                if lines > 2000:
+                    self.console.delete("1.0", f"{lines - 1999}.0")
+                if self.follow_console.get():
+                    self.console.see("end")
+            if not initial:
+                self.update_window_monitor()
             if self.process and self.process.poll() is not None:
                 self.status.set(self.t("Process exited", "Η διεργασία τερματίστηκε") +
                                 f" ({self.process.returncode})")
@@ -447,16 +484,18 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             for widget in self.side.winfo_children():
                 widget.destroy()
             tk.Label(self.side, text="DedSec Desktop", font=("Arial", 17, "bold"),
-                     bg="#211532", fg="#d3bfff").pack(padx=8, pady=12)
+                     bg="#242424", fg="#d3bfff").pack(padx=8, pady=12)
             tk.Button(self.side, text="EN / ΕΛ", command=self.change_language,
-                      bg="#6f42bf", fg="white").pack(fill="x", padx=8, pady=(0, 8))
+                      bg="#c99ef1", fg="#151515").pack(fill="x", padx=8, pady=(0, 8))
+            if not initial:
+                tk.Button(self.side, text=self.t("Home / App Monitor", "Αρχική / εφαρμογές"), command=lambda:self.select("suite")).pack(fill="x", padx=8, pady=3)
             for key, en, el, kind in APP_LIST:
                 if initial and key != initial:
                     continue
                 caption = el if self.language == "el" else en
-                tk.Button(self.side, text=caption, anchor="w", bg="#33204a",
+                tk.Button(self.side, text=caption, anchor="w", bg="#303030",
                           fg="white", wraplength=190,
-                          command=lambda selected=key:self.select(selected)
+                          command=lambda selected=key:self.select(selected) if initial else self.open_app_window(selected)
                           ).pack(fill="x", padx=8, pady=3)
 
         def change_language(self):
@@ -466,7 +505,7 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             except OSError as error:
                 self.log(str(error))
             self.menu()
-            self.select(self.current)
+            self.select(self.current, force=True)
 
         def clear(self):
             for widget in self.content.winfo_children():
@@ -474,18 +513,23 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
 
         def label(self, en: str, el: str, size: int = 12):
             return tk.Label(self.content, text=self.t(en, el), anchor="w",
-                            justify="left", bg="#100b19", fg="#f0e7fd",
+                            justify="left", bg="#151515", fg="#f0e7fd",
                             wraplength=660, font=("Arial", size))
 
         def button(self, en: str, el: str, handler):
             b = tk.Button(self.content, text=self.t(en, el), command=handler,
-                          bg="#6f42bf", fg="white", padx=14, pady=8)
+                          bg="#c99ef1", fg="#151515", padx=14, pady=8)
             b.pack(anchor="w", pady=7)
             return b
 
-        def select(self, key):
+        def select(self, key, force=False):
+            if not force and self.current == key and self.content.winfo_children():
+                return
             self.current = key
             self.clear()
+            if key == "suite":
+                self.suite_panel()
+                return
             name = APP_NAMES[key]
             self.label(name[0], name[1], 19).pack(fill="x", pady=(0, 12))
             if name[2] == "original":
@@ -504,6 +548,56 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
                 self.fk_panel()
             elif key == "transfer":
                 self.transfer_panel()
+
+        def open_app_window(self, key):
+            if key not in APP_NAMES:
+                return
+            current = self.app_windows.get(key)
+            if current is not None and current.poll() is None:
+                self.status.set(self.t("Already open — use your desktop taskbar", "Ήδη ανοιχτή — χρησιμοποίησε τη γραμμή εργασιών"))
+                return
+            try:
+                self.app_windows[key] = subprocess.Popen(desktop_app_command(key), **engine_spawn_options())
+                self.status.set(self.t("Opened: ", "Άνοιξε: ") + APP_NAMES[key][0])
+                self.update_window_monitor()
+            except OSError as error:
+                messagebox.showerror("DedSec", str(error))
+
+        def suite_panel(self):
+            self.label("DedSec Desktop • " + str(len(APP_LIST)) + " apps", "DedSec Desktop • " + str(len(APP_LIST)) + " εφαρμογές", 19).pack(fill="x", pady=(0, 8))
+            self.label("Each app opens in its own window. Closing this launcher does not close its apps.", "Κάθε εφαρμογή ανοίγει σε δικό της παράθυρο. Το κλείσιμο του launcher δεν κλείνει τις εφαρμογές.").pack(fill="x")
+            self.monitor = ttk.Treeview(self.content, columns=("state", "pid"), show="tree headings", height=11)
+            self.monitor.heading("#0", text=self.t("Application", "Εφαρμογή"))
+            self.monitor.heading("state", text=self.t("Status", "Κατάσταση"))
+            self.monitor.heading("pid", text="PID")
+            self.monitor.column("#0", width=250)
+            self.monitor.column("state", width=100)
+            self.monitor.column("pid", width=75)
+            self.monitor.pack(fill="both", expand=True, pady=8)
+            self.monitor.bind("<Double-1>", lambda event:self.open_selected())
+            self.button("Open selected app", "Άνοιγμα εφαρμογής", self.open_selected)
+            self.monitor_signature = None
+            self.update_window_monitor()
+
+        def open_selected(self):
+            selected = self.monitor.selection()
+            if selected:
+                self.open_app_window(selected[0])
+
+        def update_window_monitor(self):
+            if self.current != "suite" or not hasattr(self, "monitor") or not self.monitor.winfo_exists():
+                return
+            live = tuple((key, proc.pid) for key, proc in self.app_windows.items() if proc.poll() is None)
+            if live == self.monitor_signature:
+                return
+            self.monitor_signature = live
+            running = dict(live)
+            for key, en, el, _ in APP_LIST:
+                values = (self.t("Open", "Ανοιχτή") if key in running else self.t("Not launched here", "Δεν άνοιξε εδώ"), running.get(key, "—"))
+                if self.monitor.exists(key):
+                    self.monitor.item(key, values=values)
+                else:
+                    self.monitor.insert("", "end", iid=key, text=self.t(en, el), values=values)
 
         def original_panel(self, key):
             self.label(
@@ -610,7 +704,7 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             tk.Checkbutton(self.content, variable=self.approved,
                            text=self.t("I own or administer this network",
                                        "Είμαι ιδιοκτήτης ή διαχειριστής του δικτύου"),
-                           bg="#100b19", fg="#eddbff",
+                           bg="#151515", fg="#eddbff",
                            selectcolor="#382653").pack(anchor="w")
             def scan():
                 cidr = self.network_cidr.get()
@@ -726,7 +820,7 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             tk.Checkbutton(self.content,variable=spoken,
                 text=self.t("Speak FK response when command is submitted",
                             "Εκφώνηση απάντησης μετά την εντολή"),
-                bg="#100b19",fg="white",selectcolor="#382653").pack(anchor="w")
+                bg="#151515",fg="white",selectcolor="#382653").pack(anchor="w")
             def execute():
                 message,action=fk_assistant.respond(command.get(),
                     greek=self.language=="el")
