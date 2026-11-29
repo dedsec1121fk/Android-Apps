@@ -1,7 +1,14 @@
 <div align="center">
-  <h1>Android Apps — AI Build Repository</h1>
-  <p><strong>Standalone Android APK builds, source packages, build workflows, and AI maintenance documentation.</strong></p>
+  <h1>DedSec Apps — Android and Desktop</h1>
+  <p><strong>Android APKs, Windows and Linux executables, source packages, build workflows and maintenance documentation.</strong></p>
 </div>
+## Maintenance and distribution / Συντήρηση και διανομή
+
+**[Human maintenance handbook](Documentation/Maintenance/README.md)** — complete starting point for source navigation, local builds, testing, signing, debugging, desktop packaging, publication and preservation. No assistant is required. [Optional assistant-assisted development](Documentation/Maintenance/Optional-AI-Workflow.md) remains separate. The existing APK source/build toolkit paths are retained for compatibility.
+
+For the public distribution catalog, see [DedSec Project](https://github.com/dedsec1121fk/DedSec). TEST build descriptions below are historical release records, not a claim that the latest queued build has succeeded. Refer to the exact successful workflow and immutable release assets for the current version.
+
+
 
 ---
 
@@ -95,9 +102,9 @@ The new build fixes the blank purple icon masks (recognizable two-tone rendering
 
 [Detailed integration and real-device acceptance checks](Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/INTEGRATION-QA.md). The [Android 16 deep QA](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42569264853) **passed 10/10**: eight integrated source screens and three concurrently working local backends (HTTP 200 on 6970, 5000, and 8080). Android 8 startup, physical-device emergency features, remote services, full feature parity, and production signing are **separate verification gates**. Historical Lite/Offline-APK-bundle sections below describe older designs, **not the current build**.
 
-This repository is the working repository used to help **AI systems maintain, convert, build, sign, validate, and publish Android APKs** for compatible DedSec Project tools and standalone apps.
+This repository contains the maintained sources, build, signing, testing and distribution workflows for compatible DedSec Project Android and desktop apps.
 
-The repository is intentionally organized so an AI maintainer can understand both the finished APK outputs and the build source used to reproduce them.
+The repository separates finished artifacts from their build sources so maintainers can reproduce and verify each release.
 
 <details>
 <summary><strong>Main-only development, branch consolidation and minimum GitHub Actions</strong></summary>
@@ -145,7 +152,7 @@ The launcher now has **repository updates** in its Customize screen. It targets 
 <details>
 <summary><strong>Purpose of this repository</strong></summary>
 
-This repository is not only an APK download location. Its main purpose is to give an AI maintainer enough structured context to:
+The repository provides the source and maintenance references needed to:
 
 - understand how an existing Python/Termux project was converted into a standalone Android application;
 - preserve the behavior of an existing app while replacing platform-specific dependencies with Android-native equivalents;
@@ -216,7 +223,7 @@ Before changing an Android app:
 <details>
 <summary><strong>DedSec Project AI documentation</strong></summary>
 
-The `DedSec Project Docs/` folder contains JSON files designed to give AI maintainers durable project context without relying on chat history.
+The `DedSec Project Docs/` folder contains structured project reference files for maintainers.
 
 They describe:
 
@@ -350,9 +357,9 @@ The current compatibility baseline used by the Android projects in this reposito
 
 > **Για επιστροφή στην πλήρη Αγγλική έκδοση, πατήστε [Εδώ](#english-readme).**
 
-Αυτό το αποθετήριο είναι το αποθετήριο εργασίας που χρησιμοποιείται για να βοηθά **συστήματα AI να συντηρούν, μετατρέπουν, χτίζουν, υπογράφουν, ελέγχουν και δημοσιεύουν Android APK** για συμβατά εργαλεία του DedSec Project και αυτόνομες εφαρμογές.
+Το αποθετήριο περιέχει πηγαίο κώδικα, διαδικασίες μεταγλώττισης, υπογραφής, δοκιμών και δημοσίευσης για εφαρμογές Android και υπολογιστών του DedSec Project.
 
-Η δομή του αποθετηρίου είναι σκόπιμα οργανωμένη έτσι ώστε ένα AI που κάνει συντήρηση να μπορεί να καταλάβει τόσο τα τελικά APK όσο και τον πηγαίο κώδικα/build source που απαιτείται για την αναπαραγωγή τους.
+Η δομή διαχωρίζει τα τελικά αρχεία από τον πηγαίο κώδικα και τις διαδικασίες αναπαραγωγής και επαλήθευσής τους.
 
 <details>
 <summary><strong>Εργασία μόνο στο main, συγχώνευση branches και ελάχιστα GitHub Actions</strong></summary>
@@ -400,7 +407,7 @@ The current compatibility baseline used by the Android projects in this reposito
 <details>
 <summary><strong>Σκοπός του αποθετηρίου</strong></summary>
 
-Το αποθετήριο δεν είναι μόνο χώρος λήψης APK. Ο βασικός σκοπός του είναι να δίνει σε ένα AI maintainer αρκετό δομημένο context ώστε να μπορεί να:
+Το αποθετήριο περιέχει πηγαίο κώδικα και τεκμηρίωση για τις ακόλουθες εργασίες:
 
 - καταλαβαίνει πώς ένα υπάρχον Python/Termux project μετατράπηκε σε αυτόνομη Android εφαρμογή;
 - διατηρεί τη συμπεριφορά της υπάρχουσας εφαρμογής αντικαθιστώντας platform-specific εξαρτήσεις με Android-native λειτουργίες;
