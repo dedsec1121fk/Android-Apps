@@ -5,7 +5,7 @@ This handbook is for human maintainers. No conversational history or assistant i
 | Guide | Scope |
 |---|---|
 | [Android builds and troubleshooting](Android.md) | Launcher, independent APKs, signatures and physical device QA |
-| [Desktop builds](Desktop.md) | Windows, Linux native executable and Debian packages |
+| [Desktop builds](Desktop.md) | Linux native executable and Debian packages |
 | [Publication and preservation](Release-and-Preservation.md) | Public Apps catalog, TEST site, verified downloads, update channels and preservation |
 | [Optional assistant-assisted development](Optional-AI-Workflow.md) | Optional coding workflow; no assistant required |
 
