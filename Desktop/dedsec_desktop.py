@@ -28,7 +28,7 @@ import sys
 import threading
 import webbrowser
 
-DESKTOP_VERSION = "0.2.2"
+DESKTOP_VERSION = "0.2.3"
 
 try:
     from . import dedsec_transfer, fk_assistant
@@ -48,6 +48,7 @@ APP_LIST = [
     ("phonespecs", "Phone / PC Specs", "Στοιχεία υπολογιστή", "native"),
     ("fk", "FK — Personal Assistant", "FK — Προσωπικός βοηθός", "native"),
     ("transfer", "DedSec Transfer", "Μεταφορά DedSec", "native"),
+    ("survival", "Offline Survival Project", "Offline Survival Project", "original-local-web"),
 ]
 APP_NAMES = {key: (en, el, kind) for key, en, el, kind in APP_LIST}
 ENGINE_FILES = {
@@ -104,6 +105,25 @@ def desktop_app_command(name: str) -> list[str]:
     base = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(Path(__file__).resolve())]
     return [*base, "--app", name]
 
+
+def survival_root() -> Path:
+    root=generated_dir()/"survival"
+    if not (root/"Offline Survival.py").is_file():
+        raise FileNotFoundError("Original Offline Survival source missing; run Desktop/prepare_survival.py")
+    return root
+
+def run_survival_server(port: int) -> int:
+    root=survival_root()
+    script=root/"Offline Survival.py"
+    module=runpy.run_path(str(script),run_name="dedsec_desktop_survival")
+    source=module["_consolidated_web_source"](module["_EMBEDDED_WEB_SOURCE"])
+    ns={"__name__":"dedsec_desktop_survival_server","__file__":str(script)}
+    exec(compile(source,str(script),"exec"),ns)
+    return ns["main"](["--host","127.0.0.1","--port",str(port),"--no-browser"])
+
+def survival_server_command(port: int) -> list[str]:
+    base=[sys.executable] if getattr(sys,"frozen",False) else [sys.executable,str(Path(__file__).resolve())]
+    return [*base,"--survival-server",str(port)]
 
 def _is_windows() -> bool:
     return os.name == "nt"
@@ -547,6 +567,8 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
                 self.fk_panel()
             elif key == "transfer":
                 self.transfer_panel()
+            elif key == "survival":
+                self.survival_panel()
 
         def open_app_window(self, key):
             if key not in APP_NAMES:
@@ -610,6 +632,53 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
                     self.monitor.item(key, values=values)
                 else:
                     self.monitor.insert("", "end", iid=key, text=self.t(en, el), values=values)
+
+        def survival_panel(self):
+            self.label("Original bilingual offline knowledge database and local Command Center. Opens in your installed browser; no external server or internet required.",
+                       "Αρχική δίγλωσση βάση γνώσεων και τοπικό Command Center. Ανοίγει στον browser χωρίς εξωτερικό διακομιστή ή διαδίκτυο.").pack(fill="x",pady=8)
+            self.survival_port=None
+            self.button("Start Offline Survival", "Εκκίνηση Offline Survival", self.start_survival)
+            self.button("Open Command Center", "Άνοιγμα Command Center", lambda:self.open_survival(""))
+            self.button("Open Knowledge Reader", "Άνοιγμα αναγνώστη", lambda:self.open_survival("reader.html"))
+            self.button("Stop local server", "Διακοπή τοπικού διακομιστή", self.stop_engine)
+
+        def start_survival(self):
+            if self.process and self.process.poll() is None:
+                self.open_survival("")
+                return
+            try:
+                survival_root()
+                with socket.socket() as sock:
+                    sock.bind(("127.0.0.1",0))
+                    port=sock.getsockname()[1]
+                self.process=subprocess.Popen(survival_server_command(port),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",env={**os.environ,"PYTHONUNBUFFERED":"1"},**engine_spawn_options())
+                self.survival_port=port
+                self.status.set(self.t("Starting local server", "Εκκίνηση τοπικού διακομιστή"))
+                process=self.process
+                def reader():
+                    for line in process.stdout:self.log(line)
+                threading.Thread(target=reader,daemon=True).start()
+                self.await_survival(process,port,0)
+            except (OSError,ValueError) as error:
+                messagebox.showerror("DedSec",str(error))
+
+        def await_survival(self,process,port,attempt):
+            if self.process is not process or process.poll() is not None:
+                return
+            try:
+                with socket.create_connection(("127.0.0.1",port),timeout=.1):pass
+            except OSError:
+                if attempt<80:self.after(250,lambda:self.await_survival(process,port,attempt+1))
+                else:self.log("Local server startup timed out")
+                return
+            self.status.set(self.t("Local server ready","Τοπικός διακομιστής έτοιμος"))
+            self.open_survival("")
+
+        def open_survival(self,suffix):
+            if self.survival_port and self.process and self.process.poll() is None:
+                webbrowser.open(f"http://127.0.0.1:{self.survival_port}/"+suffix)
+            else:
+                self.log(self.t("Start the local server first","Εκκίνησε πρώτα τον τοπικό διακομιστή"))
 
         def original_panel(self, key):
             self.label(
@@ -999,6 +1068,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gui-smoke",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--gui-interaction-smoke",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--core-app",choices=ENGINE_FILES,help=argparse.SUPPRESS)
+    parser.add_argument("--survival-server",type=int,help=argparse.SUPPRESS)
     parser.add_argument("--import-smoke",choices=ENGINE_FILES,help=argparse.SUPPRESS)
     args, additional = parser.parse_known_args(argv)
     if args.list:
@@ -1013,6 +1083,9 @@ def main(argv: list[str] | None = None) -> int:
         runpy.run_path(str(original),run_name="dedsec_import_smoke")
         print("ORIGINAL ENGINE IMPORT OK:",args.import_smoke)
         return 0
+    if args.survival_server is not None:
+        if not 1<=args.survival_server<=65535:parser.error("Invalid loopback port")
+        return run_survival_server(args.survival_server)
     if args.core_app:
         run_engine(args.core_app,additional)
         return 0
