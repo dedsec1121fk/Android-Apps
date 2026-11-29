@@ -67,10 +67,10 @@ public final class OriginalScriptActivity extends Activity {
         wrapTerminal=terminalPrefs.getBoolean(key+"_wrap",false);
         autoFollow=terminalPrefs.getBoolean(key+"_follow",!isTimedGame());
         LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        button(toolbar,"A−",()->resizeTerminal(-1));
+        button(toolbar,"A−",()->resizeTerminal(-1)).setContentDescription(t("Decrease Terminal Size","Μείωση μεγέθους τερματικού"));
         zoomLabel=new TextView(this);zoomLabel.setGravity(android.view.Gravity.CENTER);zoomLabel.setTextColor(Color.WHITE);
         toolbar.addView(zoomLabel,new LinearLayout.LayoutParams(0,-2,1));
-        button(toolbar,"A+",()->resizeTerminal(1));
+        button(toolbar,"A+",()->resizeTerminal(1)).setContentDescription(t("Increase Terminal Size","Αύξηση μεγέθους τερματικού"));
         button(toolbar,t("Display","Οθόνη"),this::terminalSettings);
         root.addView(toolbar);
         scroll=new ScrollView(this);scroll.setFillViewport(true);
@@ -276,7 +276,7 @@ public final class OriginalScriptActivity extends Activity {
             if(!frameScheduled){frameScheduled=true;handler.postDelayed(()->{
                 String frame;
                 synchronized(outputLock){frame=gameFrame;gameFrame=null;frameScheduled=false;}
-                if(!closed&&frame!=null&&output!=null)output.setText(frame);
+                if(!closed&&frame!=null&&output!=null&&!android.text.TextUtils.equals(output.getText(),frame))output.setText(frame);
             },40);}
         }
     }
