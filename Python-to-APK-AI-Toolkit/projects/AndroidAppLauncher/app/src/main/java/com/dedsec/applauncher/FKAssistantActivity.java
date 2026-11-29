@@ -506,32 +506,45 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         }
     }
     private boolean openApp(String target){
-        String query=FKLocalIntents.normalize(target);
+        String query=FKLocalIntents.normalize(target).replaceAll("[^\\p{L}\\p{N}]+","");
         if(query.isEmpty())return false;
-        Intent lookup=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        PackageManager pm=getPackageManager();
-        for(ResolveInfo info:pm.queryIntentActivities(lookup,0)){
-            if(info.activityInfo==null)continue;
-            String name=FKLocalIntents.normalize(String.valueOf(info.loadLabel(pm)));
-            if(name.equals(query) || name.contains(query)){
-                Intent open=new Intent(Intent.ACTION_MAIN);
-                open.addCategory(Intent.CATEGORY_LAUNCHER);
-                open.setClassName(info.activityInfo.packageName,info.activityInfo.name);
-                launch(open);return true;
-            }
-        }
+        java.util.TreeMap<String,Runnable> exact=new java.util.TreeMap<>(),partial=new java.util.TreeMap<>();
         for(DedSecCatalog.Item item:DedSecCatalog.APPS){
-            if(FKLocalIntents.normalize(item.name).contains(query)){
-                Intent home=new Intent(this,HomeActivity.class);
-                home.putExtra("fk_open_embedded",item.packageName);
-                launch(home);return true;
-            }
+            String name=FKLocalIntents.normalize(item.name).replaceAll("[^\\p{L}\\p{N}]+","");
+            boolean alias=("offlinewebsite".equals(query)&&"com.dedsec.projectwebsite".equals(item.packageName));
+            if(!alias&&!name.contains(query))continue;
+            Runnable action=()->{Intent home=new Intent(this,HomeActivity.class);home.putExtra("fk_open_embedded",item.packageName);launch(home);};
+            (alias||name.equals(query)?exact:partial).put(item.name+" (DedSec)",action);
         }
-        return false;
+        PackageManager pm=getPackageManager();
+        for(ResolveInfo info:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)){
+            if(info.activityInfo==null||info.activityInfo.packageName.equals(getPackageName()))continue;
+            String label=String.valueOf(info.loadLabel(pm));
+            String name=FKLocalIntents.normalize(label).replaceAll("[^\\p{L}\\p{N}]+","");
+            if(!name.contains(query))continue;
+            Runnable action=()->{Intent open=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(info.activityInfo.packageName,info.activityInfo.name);
+                if(!GhostAppLock.protect(this,info.activityInfo.packageName,()->launch(open)))launch(open);};
+            (name.equals(query)?exact:partial).put(label+" ("+info.activityInfo.packageName+")",action);
+        }
+        java.util.TreeMap<String,Runnable> matches=exact.isEmpty()?partial:exact;
+        if(matches.isEmpty())return false;
+        if(matches.size()==1){matches.firstEntry().getValue().run();return true;}
+        String[] labels=matches.keySet().toArray(new String[0]);
+        new android.app.AlertDialog.Builder(this).setTitle(t("Which app?","Ποια εφαρμογή;")).setItems(labels,(d,i)->matches.get(labels[i]).run()).setNegativeButton(android.R.string.cancel,null).show();
+        return true;
     }
     private boolean handleNaturalCommand(FKLocalIntents.Match match){
         if(match==null)return false;
         switch(match.action){
+            case "calculate":
+                try{say(FKCalculator.evaluate(match.value));}catch(RuntimeException e){say(t("Invalid calculation. Try (12 + 8) * 3 or 200 * 15%.","Μη έγκυρος υπολογισμός. Δοκίμασε (12 + 8) * 3 ή 200 * 15%."));}return true;
+            case "location_settings":launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));return true;
+            case "notification_settings":launch(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return true;
+            case "accessibility_settings":launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));return true;
+            case "battery_settings":launch(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY));return true;
+            case "privacy_settings":launch(new Intent("android.settings.PRIVACY_SETTINGS"));return true;
+            case "downloads":launch(new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS));return true;
+            case "offline_help":say(t("Local commands and calculations work offline. Free-form answers require an imported compatible local model or optional online AI. I never run generated commands automatically.","Οι τοπικές εντολές και οι υπολογισμοί λειτουργούν εκτός σύνδεσης. Για ελεύθερη συνομιλία χρειάζεται συμβατό τοπικό μοντέλο ή προαιρετικό online AI."));return true;
             case "hello":
                 say(t("Hello! Ask me something or try a phone command.",
                     "Γεια σου! Ρώτησέ με κάτι ή δώσε μια εντολή κινητού."));
@@ -656,111 +669,10 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         String input=FKLocalIntents.wakeCommand(raw);
         if(input==null||input.isEmpty()){wakeHint();return;}
         addConversation(true,raw);
-        if(localAI!=null&&localAI.isChecked()&&(input.endsWith("?")||input.endsWith(";")||input.toLowerCase(Locale.ROOT).matches("^(how|why|what|explain|write|generate|create|πώς|πως|γιατί|γιατι|τι|γράψε|γραψε|εξήγησε)\\b.*"))){askOffline(input);return;}
         if(handleNaturalCommand(FKLocalIntents.parse(input)))return;
         if(localAI!=null&&localAI.isChecked()){askOffline(input);return;}
         if(useAI!=null && useAI.isChecked()){askConversationalAI(input);return;}
-        String v=input.toLowerCase(Locale.ROOT);
-        if(v.equals("time")||v.contains("what time")||v.equals("ώρα")||v.contains("τι ώρα")){
-            say(DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()));return;
-        }
-        if(v.equals("date")||v.contains("today")||v.equals("ημερομηνία")||v.contains("σήμερα")){
-            say(DateFormat.getDateInstance(DateFormat.FULL).format(new Date()));return;
-        }
-        if(v.contains("battery")||v.contains("μπαταρ")){
-            BatteryManager battery=(BatteryManager)getSystemService(BATTERY_SERVICE);
-            int percent=battery==null?-1:battery.getIntProperty(
-                BatteryManager.BATTERY_PROPERTY_CAPACITY);
-            say(percent<0?t("Battery unavailable.","Δεν υπάρχουν στοιχεία μπαταρίας."):
-                t("Battery: ","Μπαταρία: ")+percent+"%");return;
-        }
-        if(v.equals("transfer")||v.contains("μεταφορά")||v.contains("μεταφερε")||
-                v.contains("transfer phone")){
-            launch(new Intent(this,DedSecTransferActivity.class));return;
-        }
-        if(v.contains("wi-fi")||v.contains("wifi")||v.contains("γουάι φάι")){
-            launch(new Intent(Settings.ACTION_WIFI_SETTINGS));return;
-        }
-        if(v.equals("settings")||v.equals("ρυθμίσεις")||v.contains("open settings")){
-            launch(new Intent(Settings.ACTION_SETTINGS));return;
-        }
-        if(v.contains("camera")||v.contains("κάμερα")){
-            launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));return;
-        }
-        if(v.startsWith("call ")||v.startsWith("dial ")||v.startsWith("κάλεσε ")){
-            String number=input.substring(input.indexOf(' ')+1).replaceAll("[^0-9+]","");
-            if(number.isEmpty()){say(t("Say a phone number.","Πες έναν αριθμό."));return;}
-            launch(new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"+number)));
-            say(t("Dialer opened; confirm the call yourself.","Άνοιξε ο τηλεφωνητής· επιβεβαίωσε την κλήση."));return;
-        }
-        if(v.startsWith("timer ")||v.startsWith("χρονόμετρο ")){
-            String number=v.replaceAll("[^0-9]","");
-            if(number.isEmpty()){say(t("Try timer 5 for five minutes.","Δοκίμασε χρονόμετρο 5."));return;}
-            try{
-                int minutes=Integer.parseInt(number);
-                if(minutes<1||minutes>1440)throw new NumberFormatException();
-                Intent timer=new Intent(AlarmClock.ACTION_SET_TIMER);
-                timer.putExtra(AlarmClock.EXTRA_LENGTH,minutes*60);
-                timer.putExtra(AlarmClock.EXTRA_MESSAGE,"FK timer");
-                timer.putExtra(AlarmClock.EXTRA_SKIP_UI,false);
-                launch(timer);return;
-            }catch(NumberFormatException bad){
-                say(t("Use a number from 1 to 1440.","Χρησιμοποίησε αριθμό 1–1440."));return;
-            }
-        }
-        if(v.startsWith("alarm ")||v.startsWith("ξυπνητήρι ")){
-            String tail=v.substring(v.indexOf(' ')+1).trim();
-            String[] parts=tail.split("[:.]");
-            try{
-                int h=Integer.parseInt(parts[0]),m=parts.length>1?Integer.parseInt(parts[1]):0;
-                if(h<0||h>23||m<0||m>59)throw new NumberFormatException();
-                Intent alarm=new Intent(AlarmClock.ACTION_SET_ALARM);
-                alarm.putExtra(AlarmClock.EXTRA_HOUR,h);
-                alarm.putExtra(AlarmClock.EXTRA_MINUTES,m);
-                alarm.putExtra(AlarmClock.EXTRA_SKIP_UI,false);
-                launch(alarm);return;
-            }catch(NumberFormatException bad){
-                say(t("Use alarm HH:MM, e.g. alarm 07:30.",
-                    "Δώσε ώρα ΩΩ:ΛΛ, π.χ. ξυπνητήρι 07:30."));return;
-            }
-        }
-        for(String prefix:new String[]{"open ","launch ","άνοιξε ","ανοιξε "})
-            if(v.startsWith(prefix)){
-                String target=input.substring(prefix.length());
-                if(!openApp(target))
-                    say(t("App not found. Check the app's name.",
-                        "Δεν βρέθηκε εφαρμογή. Έλεγξε την ονομασία."));
-                return;
-            }
-        for(String prefix:new String[]{"search ","αναζήτησε ","ψάξε "})
-            if(v.startsWith(prefix)){
-                String target=input.substring(prefix.length()).trim();
-                if(!target.isEmpty()){
-                    launch(new Intent(Intent.ACTION_VIEW,Uri.parse(
-                        "https://www.google.com/search?q="+Uri.encode(target))));
-                    return;
-                }
-            }
-        for(String prefix:new String[]{"navigate ","directions ","πλοήγηση "})
-            if(v.startsWith(prefix)){
-                String target=input.substring(prefix.length()).trim();
-                if(!target.isEmpty()){
-                    launch(new Intent(Intent.ACTION_VIEW,Uri.parse(
-                        "geo:0,0?q="+Uri.encode(target))));
-                    return;
-                }
-            }
-
-        if(useAI!=null && useAI.isChecked()){
-            askConversationalAI(input);
-            return;
-        }
-        say(t("FK currently handles app launching, clock, date, battery, camera, "
-            +"Wi-Fi, Android settings, transfer, alarms, timers, dialer, search and navigation. "
-            +"Use a supported command; no hidden AI service is running.",
-            "Το FK υποστηρίζει εκκίνηση εφαρμογών, ώρα, ημερομηνία, μπαταρία, "
-            +"κάμερα, Wi-Fi, ρυθμίσεις, μεταφορά, ξυπνητήρι, χρονόμετρο, κλήσεις "
-            +"μέσω τηλεφωνητή, αναζήτηση και πλοήγηση. Δεν εκτελείται κρυφή υπηρεσία AI."));
+        say(t("I couldn't match that request. Try Hey FK help, calculate 12 * 5, or open an app by name. For open-ended questions enable a local model or optional online AI.","Δεν αναγνώρισα το αίτημα. Δοκίμασε Γεια FK βοήθεια, υπολόγισε 12 * 5 ή άνοιξε μια εφαρμογή. Για ελεύθερες ερωτήσεις ενεργοποίησε τοπικό μοντέλο ή προαιρετικό online AI."));
     }
     @Override protected void onResume(){super.onResume();FKBackgroundWakeService.suspendForAssistant(this,true);}
     @Override protected void onPause(){
