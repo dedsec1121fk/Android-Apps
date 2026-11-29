@@ -112,7 +112,7 @@ def stage():
                 source=arcade(raw,english_arcade if lang=="el" else None)
             else:source=patch(key,raw)
             (dest/(key+"_"+lang+".py")).write_text(source,encoding="utf-8")
-            inventory.append({"app":key,"locale":lang,"source":path,"git_blob":actual})
+            inventory.append({"app":key,"locale":lang,"source":path,"git_blob":actual,"adapted_sha256":hashlib.sha256((dest/(key+"_"+lang+".py")).read_bytes()).hexdigest()})
     (PY.parent/"script-app-inventory.json").write_text(json.dumps(inventory,ensure_ascii=False,indent=2),encoding="utf-8")
     print("[SCRIPT APPS] verified",len(inventory),"original editions",flush=True)
 
