@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from dedsec_desktop import APP_LIST
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 RUNTIME = "dedsec-desktop-runtime"
 PREFIX = "/opt/dedsec-desktop"
 DESKTOP_ID = "dedsec"
