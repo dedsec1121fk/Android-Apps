@@ -85,3 +85,6 @@ Retry 3.3.68 after 46302804557: signed APK and actual system wallpaper surface, 
 
 
 3.3.69 ARM64 TEST: adapt original Offline Survival web scripts to older WebViews without changing source database or original server; fresh loopback origin, test actual navigation button and add Reader fallback. Browser interaction tests cover all original section routes, bilingual search/category and record opening on mobile and desktop. Android emulator exercises launcher entry and touch navigation. Recheck all original script editions and native source hashes, upgrade from verified signed 3.3.68; retain all HOME, memory, signing and release gates.
+
+
+Retry after run 46308974845: original File Type Checker intentionally creates/scans a folder rather than presenting a menu. Test folder creation and actual benign imported-file SHA256 report in both languages; fix Rich verdict markup and binary magic comparison. Add missing test dependency and fix Survival browser readiness HTTP probe. Preserve all installation and UI gates.
