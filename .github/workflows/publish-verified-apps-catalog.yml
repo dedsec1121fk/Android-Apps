@@ -14,7 +14,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: public-apps-catalog-3-3-57
+  group: public-apps-catalog-3-3-58
   cancel-in-progress: false
 
 jobs:
