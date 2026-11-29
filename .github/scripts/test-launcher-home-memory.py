@@ -147,6 +147,13 @@ def check_placement():
     assert "embedded:script.fileconverter" in folders["Developer Base"]
     assert "embedded:com.dedsec.network" in folders["Network Tools"]
     assert "embedded:script.password" in folders["Other Tools"]
+    x,y=center_of("Developer Base")
+    shell(f"input tap {x} {y}")
+    center_of("Folder app grid")
+    # Real clickable app icon cells, rather than an AlertDialog text list.
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("clickable")=="true" and n.get("content-desc") not in ("","Folder app grid")),None),"Folder icon cells missing")
+    shell("input keyevent KEYCODE_BACK")
+    time.sleep(.5)
     hold_app("Developer Base")
     tap_text("All Options")
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Edit Group Members"),None),"Full context menu lost")
@@ -369,7 +376,10 @@ def check_dock_move():
     shell(f"input swipe {x} {y} {x} {y} 850")
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Move in Dock"),None),"Dock-specific move menu missing")
     tap_text("Move in Dock")
-    tap_text("Page 2 · Slot 3 — Empty")
+    x,y=center_of("Next dock page")
+    shell(f"input tap {x} {y}")
+    x,y=center_of("Dock slot 7")
+    shell(f"input tap {x} {y}")
     deadline=time.monotonic()+15
     while time.monotonic()<deadline:
         xml=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
