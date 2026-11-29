@@ -14,6 +14,14 @@ final class LauncherWorkspace {
     private static final String KEY="workspace_slots";
     static final int MAX_SLOTS=700,MAX_PAGES=8;
     private LauncherWorkspace(){}
+    static boolean validLayoutKey(String key){
+        if(key==null)return false;
+        if(key.startsWith("folder:")){
+            String name=key.substring(7);
+            return !name.trim().isEmpty()&&name.length()<=32&&name.indexOf('|')<0&&name.chars().noneMatch(Character::isISOControl);
+        }
+        return key.matches("[a-zA-Z0-9._:-]{1,160}");
+    }
 
     static LinkedHashMap<String,Integer> read(
         SharedPreferences preferences,List<HomeActivity.LaunchEntry> favorites){
@@ -65,7 +73,7 @@ final class LauncherWorkspace {
             JSONObject state=new JSONObject();
             for(Map.Entry<String,Integer> row:positions.entrySet()){
                 String name=row.getKey();int slot=row.getValue();
-                if(name.matches("[a-zA-Z0-9._:-]{1,160}") &&
+                if(validLayoutKey(name) &&
                     slot>=0 && slot<MAX_SLOTS)state.put(name,slot);
             }
             preferences.edit().putString(KEY,state.toString()).apply();
@@ -122,7 +130,7 @@ final class LauncherWorkspace {
             HashSet<Integer> slots=new HashSet<>();
             while(names.hasNext()){
                 String name=names.next();int slot=record.getInt(name);
-                if(!name.matches("[a-zA-Z0-9._:-]{1,160}") ||
+                if(!validLayoutKey(name) ||
                     slot<0 || slot>=MAX_SLOTS || !slots.add(slot))
                     throw new IllegalArgumentException("Invalid workspace position");
             }
