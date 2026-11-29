@@ -126,7 +126,7 @@ final class LauncherFolders {
             Iterator<String> names=object.keys();
             while(names.hasNext() && result.size()<MAX_FOLDERS){
                 String name=names.next();
-                if(name.isEmpty() || name.length()>32)continue;
+                if(name.trim().isEmpty()||name.length()>32||name.contains("|")||name.chars().anyMatch(Character::isISOControl))continue;
                 JSONArray values=object.optJSONArray(name);
                 if(values==null)continue;
                 LinkedHashSet<String> packages=new LinkedHashSet<>();
@@ -161,14 +161,14 @@ final class LauncherFolders {
         }
         EditText name=new EditText(a);
         name.setSingleLine(true);
-        name.setHint("Folder name");
+        name.setHint(t(a,"Folder Name","Όνομα Φακέλου"));
         name.setPadding(24,15,24,15);
-        new AlertDialog.Builder(a).setTitle("Create folder")
+        new AlertDialog.Builder(a).setTitle(t(a,"Create Folder","Νέος Φάκελος"))
             .setView(name)
             .setPositiveButton("Next",(d,w)->{
                 String folder=name.getText().toString().trim();
                 if(folder.isEmpty() || folder.length()>32 || folders.containsKey(folder)
-                    || folder.contains("|")){
+                    || folder.contains("|")||folder.chars().anyMatch(Character::isISOControl)){
                     Toast.makeText(a,"Use a new folder name of up to 32 characters.",Toast.LENGTH_LONG).show();
                     return;
                 }
@@ -188,12 +188,12 @@ final class LauncherFolders {
             labels[i]=available.get(i).label;
             checked[i]=selection.contains(available.get(i).pkg);
         }
-        new AlertDialog.Builder(a).setTitle("Apps in "+name)
+        new AlertDialog.Builder(a).setTitle(t(a,"Apps in ","Εφαρμογές σε ")+name)
             .setMultiChoiceItems(labels,checked,(dialog,index,enabled)->{
                 String key=available.get(index).pkg;
                 if(enabled)selection.add(key);else selection.remove(key);
             })
-            .setPositiveButton("Save folder",(d,w)->{
+            .setPositiveButton(t(a,"Save Folder","Αποθήκευση Φακέλου"),(d,w)->{
                 LinkedHashMap<String,LinkedHashSet<String>> folders=read(a);
                 for(Map.Entry<String,LinkedHashSet<String>> entry:folders.entrySet())if(!entry.getKey().equals(name))entry.getValue().removeAll(selection);
                 folders.put(name,selection);
@@ -217,7 +217,7 @@ final class LauncherFolders {
             .setNegativeButton(android.R.string.cancel,null).show();
     }
     static void remove(Activity a,String name,Runnable refresh){
-        new AlertDialog.Builder(a).setTitle("Delete folder")
+        new AlertDialog.Builder(a).setTitle(t(a,"Delete Folder","Διαγραφή Φακέλου"))
             .setMessage(t(a,"Delete '"+name+"'? Its apps return to the regular app list. No apps are uninstalled.","Διαγραφή '"+name+"'; Οι εφαρμογές επιστρέφουν στη λίστα χωρίς απεγκατάσταση."))
             .setPositiveButton("Delete",(d,w)->{
                 LinkedHashMap<String,LinkedHashSet<String>> folders=read(a);
@@ -250,7 +250,7 @@ final class LauncherFolders {
         dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
             String value=name.getText().toString().trim();
             LinkedHashMap<String,LinkedHashSet<String>> current=read(a);
-            if(value.isEmpty()||value.length()>32||value.contains("|")||current.containsKey(value)||current.size()>=MAX_FOLDERS){
+            if(value.isEmpty()||value.length()>32||value.contains("|")||value.chars().anyMatch(Character::isISOControl)||current.containsKey(value)||current.size()>=MAX_FOLDERS){
                 name.setError(t(a,"Choose a unique name, up to 32 characters","Μοναδικό όνομα έως 32 χαρακτήρες"));return;
             }
             for(LinkedHashSet<String> values:current.values())values.remove(pkg);
@@ -261,8 +261,8 @@ final class LauncherFolders {
     static void manage(Activity a,List<HomeActivity.LaunchEntry> apps,Runnable refresh){
         LinkedHashMap<String,LinkedHashSet<String>> folders=read(a);
         ArrayList<String> names=new ArrayList<>(folders.keySet());
-        names.add("+ Create folder");
-        new AlertDialog.Builder(a).setTitle("Home folders")
+        names.add(t(a,"+ Create Folder","+ Νέος Φάκελος"));
+        new AlertDialog.Builder(a).setTitle(t(a,"Home Folders","Φάκελοι Αρχικής"))
             .setItems(names.toArray(new String[0]),(d,index)->{
                 if(index==names.size()-1)create(a,apps,refresh);
                 else{
