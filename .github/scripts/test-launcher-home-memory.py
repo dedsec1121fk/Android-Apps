@@ -338,23 +338,29 @@ def check_monitor():
 
 def check_terminal_resize():
     open_built_in("Pet Friends")
-    def label(value):
-        return lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")==value),None)
-    wait_nodes(label("11 sp"),"Pet Friends initial terminal size unavailable",timeout=40)
-    for control,expected in (("A−","10 sp"),("A+","11 sp"),("A+","12 sp")):
-        node=wait_nodes(label(control),"Missing terminal font control "+control)
-        x,y=visible_center(node)
+    # Capture both stable toolbar controls in a single hierarchy. The real-time
+    # game's output redraws independently and may keep later UI dumps busy.
+    def toolbar(nodes):
+        own=[n for n in nodes if n.get("package")==PKG]
+        minus=next((n for n in own if n.get("content-desc")=="Decrease Terminal Size"),None)
+        plus=next((n for n in own if n.get("content-desc")=="Increase Terminal Size"),None)
+        size=next((n for n in own if n.get("text")=="11 sp"),None)
+        if minus is not None and plus is not None and size is not None:return (visible_center(minus),visible_center(plus))
+        return None
+    minus,plus=wait_nodes(toolbar,"Pet Friends terminal toolbar not available",timeout=60)
+    for (x,y),expected in ((minus,10),(plus,11),(plus,12)):
         shell(f"input tap {x} {y}")
-        wait_nodes(label(expected),"Terminal size did not change to "+expected)
-    deadline=time.monotonic()+15
-    while time.monotonic()<deadline:
-        xml=shell(f"run-as {PKG} cat shared_prefs/terminal_display.xml")
-        if any(n.get("name")=="petfriends_size" and float(n.get("value","0"))==12 for n in ET.fromstring(xml)):break
-        time.sleep(.5)
-    else:raise AssertionError("Terminal font size was not persisted")
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            try:
+                xml=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/terminal_display.xml"))
+                if any(n.get("name")=="petfriends_size" and float(n.get("value","0"))==expected for n in xml):break
+            except (RuntimeError,ET.ParseError):pass
+            time.sleep(.4)
+        else:raise AssertionError("Real terminal toolbar tap did not persist size "+str(expected))
     shell("input keyevent KEYCODE_HOME")
     wait_home()
-    print("[PASS] Pet Friends terminal resizing controls and persisted size",flush=True)
+    print("[PASS] Pet Friends terminal resizing controls and each persisted size",flush=True)
 
 def check_dock_move():
     shell("input keyevent KEYCODE_HOME")
