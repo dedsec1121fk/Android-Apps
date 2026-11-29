@@ -8,6 +8,7 @@ import runpy
 import threading
 
 _SERVERS = {}
+_HTTP = {}
 _LOCK = threading.RLock()
 
 def start(root, port):
@@ -34,13 +35,40 @@ def start(root, port):
                 ns = {"__name__": "dedsec_android_survival_server",
                       "__file__": str(pathlib.Path(root) / "Offline Survival.py")}
                 exec(compile(source, ns["__file__"], "exec"), ns)
+                base_server = ns["ThreadingHTTPServer"]
+                class ManagedServer(base_server):
+                    def serve_forever(self, *args, **kwargs):
+                        with _LOCK:
+                            _HTTP[port] = self
+                        return super().serve_forever(*args, **kwargs)
+                ns["ThreadingHTTPServer"] = ManagedServer
                 ns["main"](["--host", "127.0.0.1", "--port", str(port), "--no-browser"])
             except Exception as exc:
                 import traceback
                 traceback.print_exc()
-                _SERVERS.pop(port, None)
+            finally:
+                with _LOCK:
+                    _HTTP.pop(port, None)
+                    if _SERVERS.get(port) is threading.current_thread():
+                        _SERVERS.pop(port, None)
 
         thread = threading.Thread(target=serve, name="dedsec-survival-web", daemon=True)
         _SERVERS[port] = thread
         thread.start()
         return True
+
+def restart(root, port):
+    """Refresh the original server's database caches without killing HOME or user state."""
+    port = int(port)
+    with _LOCK:
+        thread = _SERVERS.get(port)
+        server = _HTTP.get(port)
+    if thread and thread.is_alive():
+        if server is None:
+            raise RuntimeError("Survival server is still starting")
+        server.shutdown()
+        thread.join(10)
+        if thread.is_alive():
+            raise RuntimeError("Survival server did not stop")
+        server.server_close()
+    return start(root, port)
