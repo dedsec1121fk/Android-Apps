@@ -286,7 +286,13 @@ public final class HomeActivity extends Activity {
     static final class LaunchEntry {
         final String label, pkg, launcherClass;
         final Drawable icon;
-        long installedAt;
+        long installedAt,updatedAt;
+        int iconResource,applicationIconResource;
+        boolean sameCatalogEntry(LaunchEntry b){
+            return pkg.equals(b.pkg)&&label.equals(b.label)&&java.util.Objects.equals(launcherClass,b.launcherClass)
+                &&installedAt==b.installedAt&&updatedAt==b.updatedAt&&iconResource==b.iconResource&&applicationIconResource==b.applicationIconResource;
+        }
+        String artworkBinding(){return pkg+":"+updatedAt+":"+iconResource+":"+applicationIconResource;}
         final boolean placeholder;
         LaunchEntry(String label,String pkg,Drawable icon) {
             this(label,pkg,icon,false,null);
@@ -698,7 +704,7 @@ public final class HomeActivity extends Activity {
             @Override public long getItemId(int position){return position;}
             @Override public View getView(int position,View old,ViewGroup parent){
                 LaunchEntry entry=visible.get(position);
-                String binding=homeRenderVersion+":"+position+":"+entry.pkg;
+                String binding=homeRenderVersion+":"+position+":"+entry.artworkBinding();
                 if(old!=null&&binding.equals(old.getTag()))return old;
                 View result=tile(entry,false,position);
                 result.setTag(binding);
@@ -1358,6 +1364,8 @@ public final class HomeActivity extends Activity {
         if(appRefreshRunning||(!firstLoad&&dirtyPackages.isEmpty()))return;
         appRefreshRunning=true;
         final HashSet<String> affected=new HashSet<>(dirtyPackages);
+        final HashMap<String,LaunchEntry> previous=new HashMap<>(installedByPackage);
+        final boolean initial=firstLoad;
         dirtyPackages.clear();
         final int generation=++refreshGeneration;
         // Do not drop all artwork caches on every onResume. Rebuilding
@@ -1375,7 +1383,9 @@ public final class HomeActivity extends Activity {
                     if(!packages.add(pkg)||pkg.equals(getPackageName()))continue;
                     CharSequence label=activity.loadLabel(pm);
                     LaunchEntry entry=new LaunchEntry(label==null?pkg:label.toString(),pkg,null,activity.activityInfo.name);
-                    try{entry.installedAt=pm.getPackageInfo(pkg,0).firstInstallTime;}catch(PackageManager.NameNotFoundException ignored){}
+                    try{android.content.pm.PackageInfo metadata=pm.getPackageInfo(pkg,0);entry.installedAt=metadata.firstInstallTime;entry.updatedAt=metadata.lastUpdateTime;}catch(PackageManager.NameNotFoundException ignored){}
+                    entry.iconResource=activity.getIconResource();
+                    entry.applicationIconResource=activity.activityInfo.applicationInfo.icon;
                     found.add(entry);
                 }
                 // Integrated DedSec source modules run inside THIS application's
@@ -1389,34 +1399,37 @@ public final class HomeActivity extends Activity {
                 }
                 Collator collator=Collator.getInstance();
                 Collections.sort(found,(a,b)->collator.compare(a.label,b.label));
-                if(!affected.isEmpty()){
-                    for(String key:originalIcons.snapshot().keySet())
-                        for(String pkg:affected)if(key.startsWith(pkg+"/")){originalIcons.remove(key);break;}
-                }
-                // Warm only a bounded number of likely-visible icons. Never retain every installed app.
-                int warmed=0;
+                // PACKAGE_CHANGED also fires for dynamic component toggles,
+                // services and other background maintenance. Only a changed
+                // launchable component, label, icon or APK revision merits a redraw.
+                HashSet<String> changedPackages=new HashSet<>();
                 for(LaunchEntry entry:found){
-                    if(entry.launcherClass==null)continue;
-                    if(warmed>=12)break;
-                    try{compactIcon(entry,entry.pkg+"/"+entry.launcherClass);warmed++;}catch(RuntimeException ignored){}
+                    LaunchEntry old=previous.get(entry.pkg);
+                    if(old==null||!old.sameCatalogEntry(entry))changedPackages.add(entry.pkg);
+                }
+                for(String pkg:previous.keySet())if(!packages.contains(pkg)&&!pkg.startsWith("embedded:"))changedPackages.add(pkg);
+                final boolean changed=initial||!changedPackages.isEmpty()||previous.size()!=found.size();
+                if(changed){
+                    for(String key:originalIcons.snapshot().keySet())
+                        for(String pkg:changedPackages)if(key.startsWith(pkg+"/")){originalIcons.remove(key);break;}
+                    // Warm only startup or newly changed artwork, never on a no-op event.
+                    int warmed=0;
+                    for(LaunchEntry entry:found){
+                        if(entry.launcherClass==null||(!initial&&!changedPackages.contains(entry.pkg)))continue;
+                        if(warmed>=12)break;
+                        try{compactIcon(entry,entry.pkg+"/"+entry.launcherClass);warmed++;}catch(RuntimeException ignored){}
+                    }
                 }
                 runOnUiThread(()->{
                     appRefreshRunning=false;
                     if(generation!=refreshGeneration || isDestroyed())return;
-                    boolean changed=firstLoad||installed.size()!=found.size();
-                    if(!changed)for(int i=0;i<found.size();i++){
-                        LaunchEntry a=installed.get(i),b=found.get(i);
-                        if(!a.pkg.equals(b.pkg)||!a.label.equals(b.label)||!java.util.Objects.equals(a.launcherClass,b.launcherClass)){changed=true;break;}
-                    }
                     if(!dirtyPackages.isEmpty())packageHandler.postDelayed(discoverChangedApps,350);
-                    if(!changed){
-                        // A package update can replace icon artwork without changing label/class.
-                        for(LaunchEntry entry:found)if(affected.contains(entry.pkg)){changed=true;break;}
-                    }
                     if(!changed)return;
+                    android.util.Log.i("DedSecLayout","Catalog changed: "+changedPackages.size()+" packages");
                     // Affected artwork was invalidated before preloading on the discovery worker.
-                    installed.clear(); installed.addAll(found);
-                    installedByPackage.clear();for(LaunchEntry entry:found)installedByPackage.put(entry.pkg,entry);
+                    installed.clear();
+                    for(LaunchEntry entry:found){LaunchEntry old=previous.get(entry.pkg);installed.add(old!=null&&old.sameCatalogEntry(entry)?old:entry); }
+                    installedByPackage.clear();for(LaunchEntry entry:installed)installedByPackage.put(entry.pkg,entry);
                     // Seed every built-in and device-preinstalled app once on
                     // install or upgrade. Subsequent user removals are respected.
                     if(!config.getBoolean("embedded_favorites_v334",false)){
@@ -1457,6 +1470,7 @@ public final class HomeActivity extends Activity {
     }
     private void showHomeApps(boolean refreshDock){
         if(search==null || homeGrid==null)return;
+        android.util.Log.i("DedSecLayout","Home layout render");
         // A home layout refresh is not a drawer layout change. Preserve the
         // existing drawer hierarchy; update its data only for real membership changes.
         if(refreshDock&&drawerCatalogChanged!=null){
@@ -2352,12 +2366,13 @@ public final class HomeActivity extends Activity {
             @Override public long getItemId(int p){return p;}
             @Override public View getView(int p,View old,ViewGroup parent){
                 LaunchEntry app=matches.get(p);
-                if(old!=null && app.pkg.equals(old.getTag()))return old;
-                View cached=viewCache.get(app.pkg);
+                String binding=app.artworkBinding();
+                if(old!=null && binding.equals(old.getTag()))return old;
+                View cached=viewCache.get(binding);
                 if(cached!=null && cached.getParent()==null)return cached;
                 View result=tile(app,true);
-                result.setTag(app.pkg);
-                viewCache.put(app.pkg,result);
+                result.setTag(binding);
+                viewCache.put(binding,result);
                 return result;
             }
         };
@@ -2413,7 +2428,7 @@ public final class HomeActivity extends Activity {
                     return header;
                 }
                 @SuppressWarnings("unchecked") java.util.List<LaunchEntry> row=(java.util.List<LaunchEntry>)item;
-                StringBuilder identity=new StringBuilder();for(LaunchEntry entry:row)identity.append(entry.pkg).append('\u001f');
+                StringBuilder identity=new StringBuilder();for(LaunchEntry entry:row)identity.append(entry.artworkBinding()).append('\u001f');
                 String binding=identity.toString();
                 if(old!=null&&binding.equals(old.getTag()))return old;
                 View cached=sectionCache.get(binding);if(cached!=null&&cached.getParent()==null)return cached;
@@ -2610,7 +2625,7 @@ public final class HomeActivity extends Activity {
             @Override public void afterTextChanged(Editable s){}
         });
         drawerHomeState=drawerMembershipState();
-        drawerCatalogChanged=()->{drawerHomeState=drawerMembershipState();viewCache.clear();sectionCache.clear();refreshFiltered.run();};
+        drawerCatalogChanged=()->{android.util.Log.i("DedSecLayout","Drawer catalog render");drawerHomeState=drawerMembershipState();viewCache.clear();sectionCache.clear();refreshFiltered.run();};
         drawerResetSearch=()->{if(find.length()>0){find.setText("");find.clearFocus();root.requestFocus();}};
         refreshFiltered.run();
         FrameLayout drawerBackground=new FrameLayout(this);
@@ -3750,7 +3765,7 @@ public final class HomeActivity extends Activity {
         // with HOME cold startup, role changes and initial window layout.
         if(!languageRequired&&fkWakeResumed&&hasWindowFocus()&&defaultHomeActive()
             &&config.getBoolean("hardware_show_logo",true)
-            &&!wallpaperIsCurrent()
+            &&config.getInt("wallpaper_applied_choice",-1)!=wallpaper
             &&requestedWallpaper!=wallpaper
             &&android.os.SystemClock.elapsedRealtime()>=wallpaperRetryAfter)
             wallpaperHandler.postDelayed(automaticWallpaper,5000);
