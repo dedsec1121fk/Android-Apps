@@ -151,6 +151,11 @@ def adapt_survival_web(root):
             # APIs introduced after Android 8's WebView; leave original semantics intact.
             original="""if(!String.prototype.replaceAll){Object.defineProperty(String.prototype,'replaceAll',{value:function(search,replacement){if(search instanceof RegExp){if(!search.global)throw new TypeError('replaceAll requires a global RegExp');return this.replace(search,replacement)}return this.split(String(search)).join(String(replacement))},configurable:true,writable:true})}
 if(!Object.fromEntries){Object.fromEntries=function(entries){var out={};for(var pair of entries){Object.defineProperty(out,pair[0],{value:pair[1],writable:true,enumerable:true,configurable:true})}return out}}
+if(!Array.prototype.at){Object.defineProperty(Array.prototype,'at',{value:function(index){index=Math.trunc(Number(index)||0);if(index<0)index+=this.length;return index<0||index>=this.length?undefined:this[index]},configurable:true,writable:true})}
+if(!Array.prototype.flatMap){Object.defineProperty(Array.prototype,'flatMap',{value:function(fn,ctx){var out=[];this.forEach(function(item,i,array){var mapped=fn.call(ctx,item,i,array);if(Array.isArray(mapped))mapped.forEach(function(v){out.push(v)});else out.push(mapped)});return out},configurable:true,writable:true})}
+if(!String.prototype.matchAll){Object.defineProperty(String.prototype,'matchAll',{value:function(regexp){if(regexp instanceof RegExp&&!regexp.global)throw new TypeError('matchAll requires global RegExp');var re=regexp instanceof RegExp?new RegExp(regexp.source,regexp.flags):new RegExp(regexp,'g');re.lastIndex=regexp instanceof RegExp?regexp.lastIndex:0;var matches=[],m;while((m=re.exec(String(this)))!==null){matches.push(m);if(m[0]==='')re.lastIndex++}return matches},configurable:true,writable:true})}
+if(window.Blob&&!Blob.prototype.text){Blob.prototype.text=function(){var blob=this;return new Promise(function(resolve,reject){var reader=new FileReader();reader.onload=function(){resolve(reader.result)};reader.onerror=function(){reject(reader.error)};reader.readAsText(blob)})}}
+
 """+original
         if name==scripts[-1]:
             original+="\nwindow.__dedsecSurvivalScriptsLoaded=true;\n"
