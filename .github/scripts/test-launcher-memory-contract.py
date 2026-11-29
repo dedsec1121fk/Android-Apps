@@ -158,3 +158,23 @@ assert "WallpaperManager.FLAG_SYSTEM|WallpaperManager.FLAG_LOCK" in home
 assert "drawerLogo.setImageBitmap" in home and "wallpaper_applied_choice" in home
 assert 'if(!explicit&&!defaultHomeActive())return;' in home
 print("[PASS] Private built-in monitor, scoped stop, independent tasks and theme-aware system/drawer wallpaper")
+
+# Resizable terminals, explicit Android usage access, original artwork and
+# wallpaper choices must remain wired to actual UI and persistent preferences.
+assert 'terminalPrefs=getSharedPreferences("terminal_display",MODE_PRIVATE)' in console
+assert 'output.setTextSize(terminalSize)' in console and 'ScaleGestureDetector' in console
+assert 'setHorizontallyScrolling(!wrapTerminal)' in console
+assert 'putFloat(key+"_size",terminalSize)' in console
+assert 'if(autoFollow)scroll.post' in console
+assert 'android.permission.PACKAGE_USAGE_STATS' in {n.get(ns+"name") for n in manifest.getroot().findall("uses-permission")}
+assert 'if(!usageAllowed())' in monitor and 'ACTION_USAGE_ACCESS_SETTINGS' in monitor
+assert 'queryAndAggregateUsageStats(now-86400000L,now)' in monitor
+assert 'ACTION_APPLICATION_DETAILS_SETTINGS' in monitor and 'forceStopPackage' not in monitor
+assert 'R.drawable.dedsec_wall_charon' in home and 'wallpaperResource(wallpaper)' in home
+assert 'wallpaper_scope' in home and 'drawer_wallpaper' in home and 'wallpaper_scale' in home
+assert 'home_outer_margin' in home and 'home_vertical_margin' in home
+assert 'if(scope==0)return;' in home
+build=(main.parents[1]/"build.gradle").read_text()
+assert '1db0a32ae82bd217db9fc7c254ed6b258b64dbb1' in build
+assert 'charonOutput.bytes = art' in build
+print("[PASS] Adjustable terminal display, optional installed app usage, wallpaper and margin settings")
