@@ -110,6 +110,19 @@ final class OfflineContentUpdates {
             if((old instanceof JSONObject&&!(value instanceof JSONObject))||(old instanceof JSONArray&&!(value instanceof JSONArray)))
                 throw new IOException("Database schema changed; update the launcher");
         }
+        JSONObject languages=next.getJSONObject("languages");
+        for(String language:new String[]{"en","el"}){
+            JSONArray groups=languages.getJSONObject(language).getJSONArray("source_groups");
+            if(groups.length()==0)throw new IOException("Empty language database");
+            for(int i=0;i<groups.length();i++){
+                JSONObject group=groups.getJSONObject(i);
+                String path=group.getString("path");
+                if(path.isEmpty()||path.startsWith("/")||path.contains("..")||path.contains("\\"))
+                    throw new IOException("Invalid database source path");
+                JSONArray records=group.getJSONArray("records");
+                for(int n=0;n<records.length();n++)records.getJSONObject(n);
+            }
+        }
         AtomicFile atomic=new AtomicFile(target);
         FileOutputStream out=null;
         try{out=atomic.startWrite();out.write(bytes);atomic.finishWrite(out);}
