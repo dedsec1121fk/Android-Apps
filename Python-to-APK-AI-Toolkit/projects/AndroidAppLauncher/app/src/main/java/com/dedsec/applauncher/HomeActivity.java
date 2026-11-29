@@ -204,21 +204,14 @@ public final class HomeActivity extends Activity {
         String key=entry.pkg+"/"+entry.launcherClass;
         Bitmap cached=originalIcons.get(key);
         if(cached!=null){view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),cached));return;}
-        view.setImageResource(android.R.drawable.sym_def_app_icon);
-        java.lang.ref.WeakReference<ImageView> ref=new java.lang.ref.WeakReference<>(view);
+        // Never show a generic icon and replace it after the tile appears.
+        // Load the bounded drawable once on a cache miss, then retain its
+        // compact bitmap; subsequent binds reuse the identical artwork.
         try{
-            iconLoader.execute(()->{
-                if(ref.get()==null||Thread.currentThread().isInterrupted()||isDestroyed())return;
-                Bitmap loaded=compactIcon(entry,key);
-                if(loaded==null)return;
-                runOnUiThread(()->{
-                    ImageView target=ref.get();
-                    if(target!=null&&!isDestroyed()&&!isFinishing()&&defaultArtwork())target.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),loaded));
-                });
-            });
-        }catch(java.util.concurrent.RejectedExecutionException ignored){
-            view.postDelayed(()->{if(view.isAttachedToWindow()&&!isDestroyed()&&defaultArtwork())bindDefaultIcon(view,entry);},250);
-        }
+            Bitmap loaded=compactIcon(entry,key);
+            if(loaded!=null){view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),loaded));return;}
+        }catch(RuntimeException ignored){}
+        view.setImageResource(android.R.drawable.sym_def_app_icon);
     }
     private Drawable originalIcon(LaunchEntry entry){
         if(entry.icon!=null)return entry.icon;
@@ -1287,6 +1280,17 @@ public final class HomeActivity extends Activity {
                 }
                 Collator collator=Collator.getInstance();
                 Collections.sort(found,(a,b)->collator.compare(a.label,b.label));
+                if(!affected.isEmpty()){
+                    for(String key:originalIcons.snapshot().keySet())
+                        for(String pkg:affected)if(key.startsWith(pkg+"/")){originalIcons.remove(key);break;}
+                }
+                // Warm only a bounded number of likely-visible icons. Never retain every installed app.
+                int warmed=0;
+                for(LaunchEntry entry:found){
+                    if(entry.launcherClass==null)continue;
+                    if(warmed>=12)break;
+                    try{compactIcon(entry,entry.pkg+"/"+entry.launcherClass);warmed++;}catch(RuntimeException ignored){}
+                }
                 runOnUiThread(()->{
                     appRefreshRunning=false;
                     if(generation!=refreshGeneration || isDestroyed())return;
@@ -1301,10 +1305,7 @@ public final class HomeActivity extends Activity {
                         for(LaunchEntry entry:found)if(affected.contains(entry.pkg)){changed=true;break;}
                     }
                     if(!changed)return;
-                    if(!affected.isEmpty()){
-                        for(String key:originalIcons.snapshot().keySet())
-                            for(String pkg:affected)if(key.startsWith(pkg+"/")){originalIcons.remove(key);break;}
-                    }
+                    // Affected artwork was invalidated before preloading on the discovery worker.
                     installed.clear(); installed.addAll(found);
                     installedByPackage.clear();for(LaunchEntry entry:found)installedByPackage.put(entry.pkg,entry);
                     // Seed every built-in and device-preinstalled app once on
@@ -1433,13 +1434,14 @@ public final class HomeActivity extends Activity {
                 this::refreshFolderLayout);
             return;
         }
+        if(e.pkg.startsWith("embedded:")){openEmbedded(e.pkg.substring(9));return;}
+        if(GhostAppLock.protect(this,e.pkg,()->launchUnlocked(e)))return;
+        launchUnlocked(e);
+    }
+    private void launchUnlocked(LaunchEntry e){
         config.edit().putLong("last_opened_"+e.pkg,System.currentTimeMillis()).putInt("opened_"+e.pkg,
             Math.min(2000000000,config.getInt("opened_"+e.pkg,0)+1)).apply();
-        if(e.pkg.startsWith("embedded:")){
-            openEmbedded(e.pkg.substring("embedded:".length()));
-            return;
-        }
-        try{
+         try{
             Intent launch=null;
             if(e.launcherClass!=null){
                 launch=new Intent(Intent.ACTION_MAIN);
@@ -1460,6 +1462,12 @@ public final class HomeActivity extends Activity {
     private void startModule(Intent intent){startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
 
     private void openEmbedded(String packageName){
+        if(GhostAppLock.protect(this,"embedded:"+packageName,()->openEmbeddedUnlocked(packageName)))return;
+        openEmbeddedUnlocked(packageName);
+    }
+    private void openEmbeddedUnlocked(String packageName){
+        String key="embedded:"+packageName;
+        config.edit().putLong("last_opened_"+key,System.currentTimeMillis()).putInt("opened_"+key,Math.min(2000000000,config.getInt("opened_"+key,0)+1)).apply();
         try {
             if(DedSecCatalog.byPackage(packageName)==null)
                 throw new SecurityException("Unknown embedded module");
@@ -1875,13 +1883,11 @@ public final class HomeActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(R.string.app_shortcuts)
                 .setItems(labels.toArray(new String[0]),(dialog,index)->{
                     ShortcutInfo shortcut=entries.get(index);
-                    try{
-                        launcherApps.startShortcut(shortcut.getPackage(),shortcut.getId(),
-                            null,null,shortcut.getUserHandle());
-                    }catch(Exception e){
-                        Toast.makeText(this,getString(R.string.error,e.getMessage()),
-                            Toast.LENGTH_LONG).show();
-                    }
+                    Runnable launch=()->{
+                        try{launcherApps.startShortcut(shortcut.getPackage(),shortcut.getId(),null,null,shortcut.getUserHandle());}
+                        catch(Exception e){Toast.makeText(this,getString(R.string.error,e.getMessage()),Toast.LENGTH_LONG).show();}
+                    };
+                    if(!GhostAppLock.protect(this,shortcut.getPackage(),launch))launch.run();
                 }).setNegativeButton(R.string.close,null).show();
         }catch(Exception error){
             Toast.makeText(this,getString(R.string.error,error.getMessage()),
