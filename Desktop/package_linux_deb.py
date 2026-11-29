@@ -61,7 +61,7 @@ StartupWMClass={name}
     # Unique accessible icon; no external downloads or binary assets.
     symbol = {"suite":"DS","network":"NET","butsystem":"BS","connections":"CN",
               "deadmansswitch":"DM","server":"SV","devices":"DF","footprint":"FP",
-              "webcreator":"WEB","phonespecs":"PC","fk":"FK","transfer":"TR"}[key]
+              "webcreator":"WEB","phonespecs":"PC","fk":"FK","transfer":"TR","survival":"OSP"}[key]
     write(root, "usr/share/icons/hicolor/scalable/apps/" + name + ".svg",
           f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="8" fill="#000"/><rect x="3" y="3" width="58" height="58" rx="7" fill="none" stroke="#c99ef1" stroke-width="2"/><text x="32" y="39" font-family="sans-serif" font-size="19" font-weight="bold" text-anchor="middle" fill="#c99ef1">{symbol}</text></svg>\n')
 
