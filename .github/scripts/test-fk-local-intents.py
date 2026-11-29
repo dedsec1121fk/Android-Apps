@@ -60,6 +60,15 @@ final class FKIntentSmoke {
         expect("delete all files",null,null);
         expect("open arbitrary://unsupported","open_app","arbitrary://unsupported");
         expect("set timer for 9999 minutes","timer_invalid","");
+        expect("calculate (12+8)*3","calculate","(12+8)*3");
+        expect("υπολόγισε 200 * 15%","calculate","200 * 15%");
+        expect("search wifi troubleshooting","search","wifi troubleshooting");
+        expect("open notification settings","notification_settings","");
+        expect("ρυθμίσεις τοποθεσίας","location_settings","");
+        expect("open ghost mode","open_app","ghost mode");
+        if(!"60".equals(FKCalculator.evaluate("(12+8)*3"))||!"30".equals(FKCalculator.evaluate("200*15%")))throw new AssertionError("arithmetic");
+        try{FKCalculator.evaluate("1/0");throw new AssertionError("zero division accepted");}catch(ArithmeticException expected){}
+        try{FKCalculator.evaluate("exec()");throw new AssertionError("code accepted");}catch(IllegalArgumentException expected){}
         System.out.println("[PASS] FK Greek/English command routing: "+passed+" assertions");
     }
 }
@@ -71,7 +80,7 @@ def main():
         pkg.mkdir(parents=True)
         (pkg/"FKIntentSmoke.java").write_text(TEST,encoding="utf-8")
         subprocess.run(["javac","-encoding","UTF-8","-d",str(tmp),
-                        str(SOURCE),str(pkg/"FKIntentSmoke.java")],
+                        str(SOURCE),str(SOURCE.with_name("FKCalculator.java")),str(pkg/"FKIntentSmoke.java")],
                         check=True,timeout=40)
         subprocess.run(["java","-cp",str(tmp),
                         "com.dedsec.applauncher.FKIntentSmoke"],
