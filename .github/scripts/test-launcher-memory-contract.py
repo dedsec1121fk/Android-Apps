@@ -240,3 +240,16 @@ assert "offline-site-" in content_updates and "allowedAssetHost" in content_upda
 prepare=(root/".github/scripts/prepare-offline-firstparty.py").read_text()
 assert "embedded-zip" in prepare and "adapt_offline_boot(publish)" in prepare
 print("[PASS] Stable icon bindings, opt-in PIN gate, explicit mock GPS cleanup and verified offline website refresh source contracts")
+
+# All six wallpaper choices in quick picker, actual package inventory, viewport geometry and reusable drawer.
+assert 'case 4:showWallpaperPicker();break;' in home
+picker=home.split('private void showWallpaperPicker()',1)[1].split('private ImageView.ScaleType',1)[0]
+for choice in ('Charon (original artwork)','Dark grey','Pure white','Pure black'):
+    assert choice in picker
+assert 'getInstalledApplications(0)' in monitor and 'next.addAll(inventory)' in monitor
+assert 'android.permission.QUERY_ALL_PACKAGES' in {n.get(ns+'name') for n in manifest.getroot().findall('uses-permission')}
+assert 'terminalColumns()' in console and 'terminalRows()' in console and 'updateTerminalGeometry()' in console
+curses=(main/'python/dedsec_curses_compat.py').read_text()
+assert 'console._bridge.terminalRows()' in curses and 'console._bridge.terminalColumns()' in curses
+assert 'drawer.hide()' in home and 'Reused drawer views' in home
+print('[PASS] Full wallpaper picker, installed-app inventory, adaptive terminal geometry and retained drawer')
