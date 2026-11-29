@@ -1,0 +1,1 @@
+Build current Windows desktop 0.2.0 TEST from maintained Desktop source, including FK and Transfer. Existing tested Linux 0.2.0 artifacts remain unchanged. Publication requires successful launcher and Windows builds.
