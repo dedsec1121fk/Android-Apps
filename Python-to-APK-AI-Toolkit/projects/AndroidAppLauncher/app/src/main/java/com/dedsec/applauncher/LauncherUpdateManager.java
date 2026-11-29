@@ -31,15 +31,15 @@ import java.util.Locale;
 
 /**
  * Private GitHub source repo cannot be fetched by anonymous Android clients.
- * Read this tiny, publicly readable manifest from the user's public website
+ * Read this tiny, publicly readable manifest from the user's public DedSec Project
  * repository; APK release assets are served by that same public GitHub repo.
  *
  * No tokens/keys/passwords are shipped in the APK. No silent installs.
  */
 final class LauncherUpdateManager {
     static final String PREF="launcher_updates";
-    static final String FEED="https://raw.githubusercontent.com/dedsec1121fk/dedsec1121fk.github.io/main/launcher-updates/stable.json";
-    static final String RELEASE_PREFIX="https://github.com/dedsec1121fk/dedsec1121fk.github.io/releases/download/";
+    static final String FEED="https://raw.githubusercontent.com/dedsec1121fk/DedSec/main/launcher-updates/stable.json";
+    static final String RELEASE_PREFIX="https://github.com/dedsec1121fk/DedSec/releases/download/";
     static final String STATUS_ACTION="com.dedsec.applauncher.UPDATE_STATUS";
     static final String STATUS_PERMISSION="com.dedsec.applauncher.permission.INTERNAL_UPDATE_STATUS";
     private static final String TAG="DedSecUpdates";
@@ -137,7 +137,7 @@ final class LauncherUpdateManager {
         return "el".equals(c.getResources().getConfiguration().getLocales().get(0).getLanguage());
     }
 
-    static void checkOnce(Context c,boolean manual) {
+    static synchronized void checkOnce(Context c,boolean manual) {
         if(!enabled(c) && !manual)return;
         SharedPreferences p=prefs(c);
         p.edit().putString("state","checking").apply();
