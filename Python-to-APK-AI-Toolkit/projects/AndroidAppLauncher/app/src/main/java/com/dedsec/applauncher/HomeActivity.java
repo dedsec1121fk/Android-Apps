@@ -276,6 +276,7 @@ public final class HomeActivity extends Activity {
     static final class LaunchEntry {
         final String label, pkg, launcherClass;
         final Drawable icon;
+        long installedAt;
         final boolean placeholder;
         LaunchEntry(String label,String pkg,Drawable icon) {
             this(label,pkg,icon,false,null);
@@ -339,7 +340,7 @@ public final class HomeActivity extends Activity {
         compactHome=config.getBoolean("compact_home",false);
         freeLayout=config.getBoolean("free_layout",false);
         layoutLocked=config.getBoolean("lock_layout",false);
-        drawerSort=clamp(config.getInt("drawer_sort",0),0,3);
+        drawerSort=clamp(config.getInt("drawer_sort",0),0,6);
         labelTint=clamp(config.getInt("label_tint",0),0,3);
         wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
         swipeDownAction=clamp(config.getInt("swipe_down_action",0),0,2);
@@ -427,6 +428,10 @@ public final class HomeActivity extends Activity {
             default:return foregroundColor;
         }
     }
+    private String[] drawerSortOptions(){
+        return greek()?new String[]{"Α–Ω","Ω–Α","Αγαπημένα πρώτα","Συχνότερη χρήση","Νεότερες","Παλαιότερες","Τελευταία χρήση (Launcher)"}:
+            new String[]{"A–Z","Z–A","Favorites First","Most Used","Newest Installed","Oldest Installed","Last Used (Launcher)"};
+    }
     private void sortDrawer(ArrayList<LaunchEntry> entries){
         Collator collator=Collator.getInstance();
         Collections.sort(entries,(a,b)->{
@@ -438,6 +443,16 @@ public final class HomeActivity extends Activity {
                 int x=config.getInt("opened_"+a.pkg,0);
                 int y=config.getInt("opened_"+b.pkg,0);
                 if(x!=y)return Integer.compare(y,x);
+            }
+            if(drawerSort==4||drawerSort==5){
+                if(a.installedAt==0&&b.installedAt!=0)return 1;
+                if(b.installedAt==0&&a.installedAt!=0)return -1;
+                int date=Long.compare(a.installedAt,b.installedAt);
+                if(date!=0)return drawerSort==4?-date:date;
+            }
+            if(drawerSort==6){
+                int date=Long.compare(config.getLong("last_opened_"+b.pkg,0),config.getLong("last_opened_"+a.pkg,0));
+                if(date!=0)return date;
             }
             int names=collator.compare(LauncherAdvanced.customLabel(this,a.pkg,a.label),
                 LauncherAdvanced.customLabel(this,b.pkg,b.label));
@@ -884,8 +899,7 @@ public final class HomeActivity extends Activity {
 
     private void showIconHoldMenu(LaunchEntry app){
         if(movingApp!=null||app.placeholder)return;
-        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
-        if(app.pkg.startsWith("result:")){open(app);return;}
+        if(app.pkg.startsWith("result:")){return;}
         String[] choices={greek()?"Μετακίνηση":"Move",greek()?"Όλες οι επιλογές":"All Options"};
         new AlertDialog.Builder(this).setTitle(app.label).setItems(choices,(d,index)->{
             if(index==0)startPlacement(app);else contextMenu(app);
@@ -923,6 +937,7 @@ public final class HomeActivity extends Activity {
     private void startPlacement(LaunchEntry app){
         if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}
         if(movingApp!=null)return;
+        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
         placementOriginalPage=homePage;placementWasFree=freeLayout;
         movingApp=app;placementTouch=false;
         if(search!=null){searchRenderHandler.removeCallbacks(renderSearchResults);if(search.length()>0)search.setText("");search.clearFocus();searchRenderHandler.removeCallbacks(renderSearchResults);}
@@ -955,7 +970,10 @@ public final class HomeActivity extends Activity {
         if(movingApp==null||slot<0||slot>=columns*rows)return;
         LaunchEntry app=movingApp;
         if(!app.pkg.startsWith("folder:")&&!hasInstalled(app.pkg)){cancelPlacement();return;}
-        if(!app.pkg.startsWith("folder:")&&drawerMode){pinned.add(app.pkg);savePins();}
+        if(!app.pkg.startsWith("folder:")){
+            LauncherFolders.detach(this,app.pkg);
+            if(drawerMode){pinned.add(app.pkg);savePins();}
+        }
         int destination=homePage;
         int absolute=destination*Math.max(1,columns*rows)+slot;
         if(absolute>=LauncherWorkspace.MAX_SLOTS){cancelPlacement();return;}
@@ -1224,14 +1242,19 @@ public final class HomeActivity extends Activity {
                     String pkg=activity.activityInfo.packageName;
                     if(!packages.add(pkg)||pkg.equals(getPackageName()))continue;
                     CharSequence label=activity.loadLabel(pm);
-                    found.add(new LaunchEntry(label==null?pkg:label.toString(),
-                        pkg,null,activity.activityInfo.name));
+                    LaunchEntry entry=new LaunchEntry(label==null?pkg:label.toString(),pkg,null,activity.activityInfo.name);
+                    try{entry.installedAt=pm.getPackageInfo(pkg,0).firstInstallTime;}catch(PackageManager.NameNotFoundException ignored){}
+                    found.add(entry);
                 }
                 // Integrated DedSec source modules run inside THIS application's
                 // process, independently of whether their standalone APKs exist.
                 // The separate installs can still appear as normal Android apps.
-                for(DedSecCatalog.Item item:DedSecCatalog.APPS)
-                    found.add(new LaunchEntry(item.name,"embedded:"+item.packageName,null));
+                long launcherInstalled=0;
+                try{launcherInstalled=pm.getPackageInfo(getPackageName(),0).firstInstallTime;}catch(PackageManager.NameNotFoundException ignored){}
+                for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+                    LaunchEntry entry=new LaunchEntry(item.name,"embedded:"+item.packageName,null);
+                    entry.installedAt=launcherInstalled;found.add(entry);
+                }
                 Collator collator=Collator.getInstance();
                 Collections.sort(found,(a,b)->collator.compare(a.label,b.label));
                 runOnUiThread(()->{
@@ -1263,6 +1286,7 @@ public final class HomeActivity extends Activity {
                     }
                     if(!config.getBoolean("preservation_favorite_seeded",false)){pinned.add("embedded:com.dedsec.archive");savePins();config.edit().putBoolean("preservation_favorite_seeded",true).apply();}
                     if(!config.getBoolean("monitor_favorite_seeded",false)){pinned.add("embedded:com.dedsec.monitor");savePins();config.edit().putBoolean("monitor_favorite_seeded",true).apply();}
+                    LauncherFolders.seedRepositoryFolders(this);
                     firstLoad=false;
                     showHomeApps();
                     if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
@@ -1288,6 +1312,9 @@ public final class HomeActivity extends Activity {
     private final android.os.Handler searchRenderHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable renderSearchResults=this::showHomeApps;
     private void showHomeApps(){showHomeApps(true);}
+    private void refreshFolderLayout(){
+        showHomeApps();if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
+    }
     private void showHomeApps(boolean refreshDock){
         if(search==null || homeGrid==null)return;
         String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
@@ -1296,9 +1323,10 @@ public final class HomeActivity extends Activity {
         final boolean pageOnly=!refreshDock&&!searching;
         if(!pageOnly){
         allHome.clear();
+        Set<String> grouped=searching?Collections.emptySet():LauncherFolders.grouped(this);
         if(searching || !drawerMode){
             for(LaunchEntry e:installed){
-                if(hidden.contains(e.pkg))continue;
+                if(hidden.contains(e.pkg)||grouped.contains(e.pkg))continue;
                 if(!searching || e.label.toLowerCase(Locale.ROOT).contains(needle)
                     || LauncherAdvanced.customLabel(this,e.pkg,e.label)
                         .toLowerCase(Locale.ROOT).contains(needle)
@@ -1306,7 +1334,7 @@ public final class HomeActivity extends Activity {
             }
         }else{
             // Favorites retain the exact order selected by the user.
-            for(String key:pinned){LaunchEntry e=installedByPackage.get(key);if(e!=null&&!hidden.contains(key))allHome.add(e);}
+            for(String key:pinned){LaunchEntry e=installedByPackage.get(key);if(e!=null&&!hidden.contains(key)&&!grouped.contains(key))allHome.add(e);}
         }
         for(String name:LauncherFolders.read(this).keySet()){
             if(!searching || name.toLowerCase(Locale.ROOT).contains(needle))
@@ -1361,6 +1389,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(LaunchEntry e){
+        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
         if(e.pkg.startsWith("result:")){
             android.content.ClipboardManager clipboard=
                 (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -1370,11 +1399,11 @@ public final class HomeActivity extends Activity {
             return;
         }
         if(e.pkg.startsWith("folder:")){
-            LauncherFolders.show(this,e.pkg.substring(7),installed,this::open,
-                this::showHomeApps);
+            LauncherFolders.show(this,e.pkg.substring(7),visibleFolderApps(),this::open,
+                this::refreshFolderLayout);
             return;
         }
-        config.edit().putInt("opened_"+e.pkg,
+        config.edit().putLong("last_opened_"+e.pkg,System.currentTimeMillis()).putInt("opened_"+e.pkg,
             Math.min(2000000000,config.getInt("opened_"+e.pkg,0)+1)).apply();
         if(e.pkg.startsWith("embedded:")){
             openEmbedded(e.pkg.substring("embedded:".length()));
@@ -1771,6 +1800,8 @@ public final class HomeActivity extends Activity {
                         config.edit().putInt("workspace_pages",Math.max(page+1,
                             config.getInt("workspace_pages",1))).apply();
                         // Refresh favorites before changing the selected slot.
+                        if(!app.pkg.startsWith("folder:"))LauncherFolders.detach(this,app.pkg);
+                        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
                         showHomeApps();
                         LauncherWorkspace.move(config,allHome,app.pkg,
                             page*perPage+index);
@@ -1828,17 +1859,23 @@ public final class HomeActivity extends Activity {
         }
     }
 
+    private ArrayList<LaunchEntry> visibleFolderApps(){
+        ArrayList<LaunchEntry> result=new ArrayList<>();
+        for(LaunchEntry entry:installed)if(!hidden.contains(entry.pkg))result.add(entry);
+        return result;
+    }
     private void contextMenu(LaunchEntry e){
         if(e.pkg.startsWith("folder:")){
             String[] folderActions={getString(R.string.open),
                 getString(LauncherAdvanced.dock(this).contains(e.pkg)?
                     R.string.remove_from_dock:R.string.add_to_dock),
-                getString(R.string.edit_group_members),getString(R.string.place_on_home)};
+                getString(R.string.edit_group_members),getString(R.string.place_on_home),greek()?"Διαγραφή Φακέλου":"Delete Folder"};
             new AlertDialog.Builder(this).setTitle(e.label).setItems(folderActions,(d,index)->{
                 if(index==3)placeOnWorkspace(e);
+                else if(index==4)LauncherFolders.remove(this,e.pkg.substring(7),this::refreshFolderLayout);
                 else if(index==0||index==2)
-                    LauncherFolders.show(this,e.pkg.substring(7),installed,this::open,
-                        this::showHomeApps);
+                    LauncherFolders.show(this,e.pkg.substring(7),visibleFolderApps(),this::open,
+                        this::refreshFolderLayout);
                 else LauncherAdvanced.toggleDock(this,e,this::renderDock);
             }).show();
             return;
@@ -1857,7 +1894,7 @@ public final class HomeActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
                 if(n==0)open(e);
                 else if(n==2)hideApp(e);
-                else if(n==3)LauncherFolders.addToFolder(this,e.pkg,this::showHomeApps);
+                else if(n==3)LauncherFolders.addToFolder(this,e.pkg,this::refreshFolderLayout);
                 else if(n==4)LauncherAdvanced.rename(this,e.pkg,e.label,this::showHomeApps);
                 else if(n==5)LauncherAdvanced.toggleDock(this,e,this::renderDock);
                 else if(n==6)LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);
@@ -1889,7 +1926,7 @@ public final class HomeActivity extends Activity {
                     else pinned.add(e.pkg);
                     savePins();showHomeApps();break;
                 case 2:hideApp(e);break;
-                case 3:LauncherFolders.addToFolder(this,e.pkg,this::showHomeApps);break;
+                case 3:LauncherFolders.addToFolder(this,e.pkg,this::refreshFolderLayout);break;
                 case 4:LauncherAdvanced.rename(this,e.pkg,e.label,this::showHomeApps);break;
                 case 5:LauncherAdvanced.toggleDock(this,e,this::renderDock);break;
                 case 6:LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);break;
@@ -1910,7 +1947,12 @@ public final class HomeActivity extends Activity {
     }
 
     private boolean preInstalled(LaunchEntry entry){
-        return entry.pkg.startsWith("embedded:");
+        if(entry.pkg.startsWith("embedded:"))return true;
+        if(!entry.pkg.startsWith("folder:"))return false;
+        Set<String> members=LauncherFolders.read(this).get(entry.pkg.substring(7));
+        if(members==null||members.isEmpty())return false;
+        for(String pkg:members)if(!pkg.startsWith("embedded:"))return false;
+        return true;
     }
     private void addDrawerSection(ArrayList<Object> rows,String label,ArrayList<LaunchEntry> entries){
         rows.add(label+" · "+entries.size());
@@ -1950,6 +1992,11 @@ public final class HomeActivity extends Activity {
         FrameLayout.LayoutParams gear=new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.END|Gravity.CENTER_VERTICAL);
         gear.rightMargin=dp(52);
         drawerHeader.addView(drawerSettings,gear);
+        Button sortButton=button("⇅");sortButton.setTextSize(20);
+        sortButton.setContentDescription(greek()?"Ταξινόμηση εφαρμογών":"Sort Apps");
+        FrameLayout.LayoutParams sortParams=new FrameLayout.LayoutParams(dp(48),dp(52),Gravity.END|Gravity.CENTER_VERTICAL);
+        sortParams.rightMargin=dp(104);drawerHeader.addView(sortButton,sortParams);
+        centered.rightMargin=dp(152);centered.leftMargin=dp(8);title.setLayoutParams(centered);
         drawerHeader.addView(closeDrawer,new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.END|Gravity.CENTER_VERTICAL));
         if(hardware())drawerHeader.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.frame(lightTheme),LauncherHardwareSkin.line(lightTheme),true));
         root.addView(drawerHeader,new LinearLayout.LayoutParams(-1,dp(52)));
@@ -2201,8 +2248,9 @@ public final class HomeActivity extends Activity {
         final Runnable refreshFiltered=()->{
             allMatches.clear();
             String query=find.getText().toString().toLowerCase(Locale.ROOT).trim();
+            Set<String> grouped=query.isEmpty()&&(drawerTab[0]==0||drawerTab[0]==2)?LauncherFolders.grouped(this):Collections.emptySet();
             for(LaunchEntry entry:installed){
-                if(hidden.contains(entry.pkg))continue;
+                if(hidden.contains(entry.pkg)||grouped.contains(entry.pkg))continue;
                 if(drawerTab[0]==1 && !pinned.contains(entry.pkg))continue;
                 if(drawerTab[0]==2 && !entry.pkg.startsWith("embedded:"))continue;
                 if(drawerTab[0]==3)continue;
@@ -2214,12 +2262,12 @@ public final class HomeActivity extends Activity {
                     && !entry.pkg.toLowerCase(Locale.ROOT).contains(query))continue;
                 allMatches.add(entry);
             }
-            if(drawerTab[0]==0 || drawerTab[0]==3){
+            if(drawerTab[0]==0 || drawerTab[0]==2 || drawerTab[0]==3){
                 for(String name:LauncherFolders.read(this).keySet()){
                     if(!query.isEmpty()&&!name.toLowerCase(Locale.ROOT).contains(query))
                         continue;
-                    allMatches.add(new LaunchEntry(name,"folder:"+name,
-                        getDrawable(android.R.drawable.ic_menu_agenda)));
+                    LaunchEntry folder=new LaunchEntry(name,"folder:"+name,getDrawable(android.R.drawable.ic_menu_agenda));
+                    if(drawerTab[0]!=2||preInstalled(folder))allMatches.add(folder);
                 }
             }
             sortDrawer(allMatches);
@@ -2246,6 +2294,10 @@ public final class HomeActivity extends Activity {
             drawerPage[0]=0;
             displayPage.run();
         };
+        sortButton.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(greek()?"Ταξινόμηση":"Sort Apps")
+            .setSingleChoiceItems(drawerSortOptions(),drawerSort,(d,index)->{
+                drawerSort=index;config.edit().putInt("drawer_sort",index).apply();refreshFiltered.run();d.dismiss();
+            }).setNegativeButton(android.R.string.cancel,null).show());
         HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
         categoryScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout categories=new LinearLayout(this);
@@ -2893,8 +2945,9 @@ public final class HomeActivity extends Activity {
                 config.edit().putInt("drawer_scroll_mode",selected).commit();
                 if(drawer!=null && drawer.isShowing())drawer.dismiss();
             });
-        slider(body,R.string.drawer_sort,0,3,drawerSort,v->{
+        addChoice(body,R.string.drawer_sort,drawerSortOptions(),drawerSort,v->{
             drawerSort=v;config.edit().putInt("drawer_sort",v).apply();
+            if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
         });
         slider(body,R.string.drawer_item_spacing,0,24,
             clamp(config.getInt("drawer_gap",8),0,24),value->{
@@ -3016,7 +3069,7 @@ public final class HomeActivity extends Activity {
         body.addView(reorder,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,homeSection);
         Button folders=button(getString(R.string.home_folders));
-        folders.setOnClickListener(v->LauncherFolders.manage(this,installed,this::showHomeApps));
+        folders.setOnClickListener(v->LauncherFolders.manage(this,installed,this::refreshFolderLayout));
         body.addView(folders,new LinearLayout.LayoutParams(-1,dp(48)));
         addChoice(body,R.string.folder_icon_color,
             greek()?new String[]{"Μωβ","Γαλάζιο","Πράσινο","Πορτοκαλί","Ροζ","Απαλό μωβ"}:
