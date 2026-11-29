@@ -24,7 +24,7 @@ class LinuxPackagingTests(unittest.TestCase):
                 self.assertIn(pkg.PREFIX+"/DedSecDesktop", text)
                 if key != "suite":
                     self.assertIn("--app "+key, text)
-                entry = (root/"usr/share/applications"/(name+".desktop")).read_text()
+                entry = (root/"usr/share/applications"/(name+".desktop")).read_text(encoding="utf-8")
                 self.assertIn("Exec="+name+"\n", entry)
                 self.assertIn("Name[el]="+el, entry)
                 self.assertTrue((root/"usr/share/icons/hicolor/scalable/apps"/(name+".svg")).is_file())
