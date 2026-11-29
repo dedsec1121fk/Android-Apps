@@ -388,15 +388,14 @@ def _local_switch_generate(workspace: Path) -> Path:
     return workspace / "index.html"
 
 
-def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
+def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_smoke: bool = False) -> None:
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext, ttk
 
     class Desktop(tk.Tk):
         def __init__(self):
-            super().__init__()
+            super().__init__(className="dedsec-" + (initial or "desktop"))
             self.title(APP_NAMES[initial][0] if initial else "DedSec Desktop — Linux")
-            self.wm_class = "dedsec-" + (initial or "desktop")
             self.geometry("1020x710")
             self.minsize(720, 520)
             self.configure(bg="#151515")
@@ -408,7 +407,7 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             self.console_font_size = tk.IntVar(value=11)
             self.process = None
             self.shared_website = None
-            self.messages = queue.Queue()
+            self.messages = queue.Queue(maxsize=4096)
             self.workspace = tk.StringVar(value=str(Path.home() / "DedSec-Switch-Local"))
             self.network_target = tk.StringVar(value="localhost")
             self.network_cidr = tk.StringVar(value="192.168.1.0/24")
@@ -448,7 +447,10 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             return el if self.language == "el" else en
 
         def log(self, value: str) -> None:
-            self.messages.put(str(value))
+            try:
+                self.messages.put_nowait(str(value))
+            except queue.Full:
+                pass
 
         def zoom_console(self, delta):
             size = max(6, min(30, self.console_font_size.get() + delta))
@@ -931,6 +933,30 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
             self.destroy()
 
     root = Desktop()
+    if interaction_smoke:
+        try:
+            root.update_idletasks()
+            original = tuple(root.content.winfo_children())
+            root.select(root.current)
+            assert tuple(root.content.winfo_children()) == original, "Unchanged panel was rebuilt"
+            root.follow_console.set(False)
+            root.console.insert("end", "\n".join(str(i) for i in range(100)))
+            root.console.yview_moveto(0)
+            root.update_idletasks()
+            root.flush()
+            assert root.console.yview()[0] < .1, "Idle console moved"
+            root.zoom_console(2)
+            assert root.console_font_size.get() == 13
+            if not initial:
+                original_items = root.monitor.get_children()
+                assert len(original_items) == len(APP_LIST)
+                root.update_window_monitor()
+                assert root.monitor.get_children() == original_items
+                assert root.monitor_signature == ()
+            print("GUI INTERACTION OK:", initial or "suite")
+        finally:
+            root.close()
+        return
     if smoke:
         root.update_idletasks()
         root.after(350, root.close)
@@ -944,6 +970,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--list",action="store_true",help="List integrated desktop tools")
     parser.add_argument("--app", choices=APP_NAMES, help="Open one desktop module")
     parser.add_argument("--gui-smoke",action="store_true",help=argparse.SUPPRESS)
+    parser.add_argument("--gui-interaction-smoke",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--core-app",choices=ENGINE_FILES,help=argparse.SUPPRESS)
     parser.add_argument("--import-smoke",choices=ENGINE_FILES,help=argparse.SUPPRESS)
     args, additional = parser.parse_known_args(argv)
@@ -965,7 +992,7 @@ def main(argv: list[str] | None = None) -> int:
     if additional:
         parser.error("unrecognized arguments: " + " ".join(additional))
     try:
-        launch_gui(args.app,smoke=args.gui_smoke)
+        launch_gui(args.app,smoke=args.gui_smoke,interaction_smoke=args.gui_interaction_smoke)
     except ImportError as error:
         print("Tkinter is required for the graphical interface:",error,file=sys.stderr)
         return 2
