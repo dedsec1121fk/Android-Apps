@@ -91,3 +91,6 @@ Retry after run 46308974845: original File Type Checker intentionally creates/sc
 
 
 Retry 46310998139: original batch scanner regression cleared; REST anonymous rate quota blocked source snapshot. Resolve immutable main SHA through public git ls-remote and apply shared responsive navigation layout fix, including independently scrolling content and navigation, to Android snapshot. Require real desktop/mobile browser clicks, matching language API responses, Android WebView interaction and all existing signed upgrade tests.
+
+
+Retry 46313092890: all four original Survival browser click/search/category/record tests passed, compilation and persistent signing passed, actual HOME peak 80.47 MB and retained Phone Specs task passed. Drawer failed reopening after APP_SWITCH and HOME; dispose cached dialog at actual task transitions, explicitly show retained drawer on ordinary reopen, log real dock clicks and collect input/window diagnostics. Preserve all existing real touch, memory, monitor, Survival WebView, signed upgrade and publication gates. Linux 0.2.3 already verified; do not rebuild Linux.
