@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Validate the staged exact editions and Android console contracts before Gradle."""
-import ast,json,re,sys,xml.etree.ElementTree as ET
+import ast,hashlib,json,re,sys,xml.etree.ElementTree as ET
 from pathlib import Path
 root=Path(__file__).resolve().parents[2]
 app=root/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app"
@@ -18,6 +18,9 @@ for key in keys:
     assert {x["locale"] for x in data if x["app"]==key}=={"en","el"}
     for lang in ("en","el"):
         path=stage/"python/dedsec_original_scripts"/(key+"_"+lang+".py")
+        record=next(x for x in data if x["app"]==key and x["locale"]==lang)
+        assert re.fullmatch(r"[0-9a-f]{40}",record["git_blob"])
+        assert hashlib.sha256(path.read_bytes()).hexdigest()==record["adapted_sha256"],str(path)
         text=path.read_text()
         ast.parse(text,feature_version=(3,11))
         compile(text,str(path),"exec")
