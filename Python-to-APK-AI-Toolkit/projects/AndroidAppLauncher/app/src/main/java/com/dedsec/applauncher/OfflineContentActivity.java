@@ -36,7 +36,13 @@ public final class OfflineContentActivity extends Activity {
     @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
 
     private WebView browser;
-    private TextView loading;
+    private TextView loading,updateStatus;
+    private android.widget.Button updateCheck;
+    private volatile File survivalRoot;
+    private volatile org.json.JSONObject bundledSource;
+    private boolean checkingUpdate;
+    private boolean greek(){return "el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());}
+    private String t(String en,String el){return greek()?el:en;}
     private boolean survival;
     private volatile ZipFile snapshot;
     private volatile boolean closing=false;
@@ -60,6 +66,15 @@ public final class OfflineContentActivity extends Activity {
         loading.setTextSize(16);
         loading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         root.addView(loading,new LinearLayout.LayoutParams(-1,76));
+        android.widget.LinearLayout updates=new android.widget.LinearLayout(this);
+        updates.setGravity(Gravity.CENTER_VERTICAL);
+        updateStatus=new TextView(this);updateStatus.setTextColor(Color.WHITE);updateStatus.setTextSize(12);
+        updateStatus.setText(t("Offline copy","Αντίγραφο εκτός σύνδεσης"));
+        updates.addView(updateStatus,new LinearLayout.LayoutParams(0,-2,1));
+        updateCheck=new android.widget.Button(this);updateCheck.setAllCaps(false);
+        updateCheck.setText(t("Check Updates","Έλεγχος Ενημερώσεων"));updateCheck.setEnabled(false);
+        updateCheck.setOnClickListener(v->checkContent(true));updates.addView(updateCheck);
+        root.addView(updates,new LinearLayout.LayoutParams(-1,-2));
         browser=new WebView(this);
         browser.setBackgroundColor(0xFF080812);
         WebSettings web=browser.getSettings();
@@ -106,14 +121,16 @@ public final class OfflineContentActivity extends Activity {
                     websiteLoaded=true;
                     Log.i(LOG,"WEBSITE_PAGE_READY "+url);
                     loading.setVisibility(View.GONE);
+                    contentReady();
                 }else if(survival && url!=null && url.startsWith("http://127.0.0.1:")){
                     Log.i(LOG,"SURVIVAL_PAGE_READY "+url);
                     loading.setVisibility(View.GONE);
+                    contentReady();
                 }
             }
         });
         root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));
-        setContentView(root);
+        LauncherSafeInsets.apply(root);setContentView(root);
         new Thread(this::prepare,"dedsec-offline-content").start();
     }
 
@@ -128,9 +145,10 @@ public final class OfflineContentActivity extends Activity {
     }
 
     private File copyArchive(String name)throws Exception {
-        File output=new File(getCacheDir(),name);
+        long stamp=getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
+        File output=new File(getCacheDir(),stamp+"-"+name);
         if(output.length()>1024)return output;
-        File partial=new File(getCacheDir(),name+".partial");
+        File partial=new File(getCacheDir(),stamp+"-"+name+".partial");
         try(InputStream input=getAssets().open(name);
             FileOutputStream stream=new FileOutputStream(partial)) {
             byte[] data=new byte[65536];int read;
@@ -181,6 +199,10 @@ public final class OfflineContentActivity extends Activity {
                 }
                 if(closing){opened.close();return;}
                 snapshot=opened;
+                ZipEntry metadata=opened.getEntry(".dedsec-source.json");
+                if(metadata!=null)try(InputStream in=opened.getInputStream(metadata)){
+                    bundledSource=OfflineContentUpdates.object(OfflineContentUpdates.read(in,32768));
+                }
                 runOnUiThread(()->{
                     if(closing || browser==null)return;
                     loading.setText("Loading the offline DedSec Project website…");
@@ -188,8 +210,13 @@ public final class OfflineContentActivity extends Activity {
                 });
                 return;
             }
-            File data=new File(getFilesDir(),"embedded_survival");
+            int version=getPackageManager().getPackageInfo(getPackageName(),0).versionCode;
+            File data=new File(getFilesDir(),"embedded_survival_v"+version);
             unpack(archive,data);
+            survivalRoot=data;
+            try(InputStream in=new FileInputStream(new File(data,".dedsec-source.json"))){
+                bundledSource=OfflineContentUpdates.object(OfflineContentUpdates.read(in,32768));
+            }
             EmbeddedPythonRuntime.start(this);
             Python.getInstance().getModule("offline_survival_android")
                 .callAttr("start",data.getAbsolutePath(),PORT);
@@ -216,6 +243,112 @@ public final class OfflineContentActivity extends Activity {
             Log.e(LOG,"OFFLINE_PREPARATION_FAILED",error);
             runOnUiThread(()->{if(!closing)showError(error);});
         }
+    }
+
+    private void contentReady(){
+        if(bundledSource==null||checkingUpdate)return;
+        updateCheck.setEnabled(true);
+        android.content.SharedPreferences prefs=getSharedPreferences("offline_content_checks",MODE_PRIVATE);
+        String key=survival?"survival_last_check":"website_last_check";
+        if(System.currentTimeMillis()-prefs.getLong(key,0)>=86400000L)checkContent(false);
+    }
+    private void checkContent(boolean manual){
+        if(checkingUpdate||bundledSource==null||closing)return;
+        checkingUpdate=true;updateCheck.setEnabled(false);
+        updateStatus.setText(t("Checking public source…","Έλεγχος δημόσιας πηγής…"));
+        new Thread(()->{
+            try{
+                if(survival){
+                    OfflineContentUpdates.SurvivalStatus result=OfflineContentUpdates.survival(survivalRoot,bundledSource);
+                    runOnUiThread(()->{
+                        if(closing)return;
+                        completeCheck();
+                        String status=result.databaseChanged?t("Database update available","Διαθέσιμη ενημέρωση βάσης"):
+                            result.sourceChanged?t("Repository revision differs; app update may be available","Διαφορετική έκδοση αποθετηρίου· πιθανή ενημέρωση εφαρμογής"):
+                            t("Database and source revision match","Η βάση και η έκδοση πηγής συμφωνούν");
+                        updateStatus.setText(status);
+                        if(result.databaseChanged||result.sourceChanged||manual){
+                            AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(t("Offline Survival Updates","Ενημερώσεις Offline Survival"))
+                                .setMessage(status+(result.sourceChanged?t("\nApp code and full library updates use a signed launcher APK.","\nΟ κώδικας και η πλήρης βιβλιοθήκη ενημερώνονται με υπογεγραμμένο APK."):
+                                    ""));
+                            if(result.databaseChanged)dialog.setPositiveButton(t("Update Database","Ενημέρωση Βάσης"),(d,w)->applyDatabase(result));
+                            if(result.sourceChanged)dialog.setNeutralButton(t("Check App Update","Έλεγχος Εφαρμογής"),(d,w)->checkLauncherUpdate());
+                            dialog.setNegativeButton(android.R.string.cancel,null).show();
+                        }
+                    });
+                }else{
+                    OfflineContentUpdates.WebsiteStatus result=OfflineContentUpdates.website(bundledSource);
+                    runOnUiThread(()->{
+                        if(closing)return;
+                        completeCheck();
+                        String status=result.liveChanged?t("Live website has changed since this APK was built","Η ζωντανή ιστοσελίδα άλλαξε μετά τη δημιουργία του APK"):
+                            result.sourceChanged?t("Website repository revision differs","Διαφορετική έκδοση αποθετηρίου ιστοσελίδας"):
+                            !result.liveKnown?t("Live version baseline unavailable; repository matches","Μη διαθέσιμη αρχική ζωντανή έκδοση· η πηγή συμφωνεί"):
+                            t("No change detected","Δεν εντοπίστηκε αλλαγή");
+                        updateStatus.setText(status);
+                        if(result.liveChanged||result.sourceChanged||manual)
+                            new AlertDialog.Builder(this).setTitle(t("Website Updates","Ενημερώσεις Ιστοσελίδας"))
+                                .setMessage(status+t("\nThe offline website is refreshed by a signed launcher APK. Open the live site separately if needed.","\nΤο αντίγραφο ενημερώνεται με υπογεγραμμένο APK. Άνοιξε τη ζωντανή ιστοσελίδα αν χρειάζεται."))
+                                .setPositiveButton(t("Check Launcher Update","Έλεγχος Launcher"),(d,w)->checkLauncherUpdate())
+                                .setNeutralButton(t("Open Website","Άνοιγμα Ιστοσελίδας"),(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ded-sec.space/"))))
+                                .setNegativeButton(android.R.string.cancel,null).show();
+                    });
+                }
+            }catch(Exception error){runOnUiThread(()->{
+                if(closing)return;
+                checkingUpdate=false;updateCheck.setEnabled(true);
+                updateStatus.setText(t("Update check unavailable — offline copy retained","Αδυναμία ελέγχου — το αντίγραφο διατηρείται"));
+                if(manual)new AlertDialog.Builder(this).setMessage(String.valueOf(error.getMessage())).setPositiveButton(android.R.string.ok,null).show();
+            });}
+        },"dedsec-offline-update-check").start();
+    }
+    private void completeCheck(){
+        checkingUpdate=false;updateCheck.setEnabled(true);
+        getSharedPreferences("offline_content_checks",MODE_PRIVATE).edit()
+            .putLong(survival?"survival_last_check":"website_last_check",System.currentTimeMillis()).apply();
+    }
+    private void checkLauncherUpdate(){
+        LauncherUpdateManager.checkManually(this,()->{
+            if(closing)return;
+            AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(t("Signed Launcher Update","Υπογεγραμμένη Ενημέρωση Launcher"))
+                .setMessage(LauncherUpdateManager.describe(this));
+            if(LauncherUpdateManager.ready(this))dialog.setPositiveButton(t("Install","Εγκατάσταση"),(d,w)->LauncherUpdateManager.install(this));
+            dialog.setNegativeButton(android.R.string.ok,null).show();
+        });
+    }
+    private void applyDatabase(OfflineContentUpdates.SurvivalStatus update){
+        if(checkingUpdate||closing)return;
+        checkingUpdate=true;updateCheck.setEnabled(false);
+        updateStatus.setText(t("Downloading and verifying database…","Λήψη και επαλήθευση βάσης…"));
+        new Thread(()->{
+            boolean saved=false;
+            try{
+                OfflineContentUpdates.updateDatabase(survivalRoot,update);saved=true;
+                Python.getInstance().getModule("offline_survival_android").callAttr("restart",survivalRoot.getAbsolutePath(),PORT);
+                boolean ready=false;
+                for(int i=0;i<60;i++){
+                    try{
+                        HttpURLConnection c=(HttpURLConnection)new URL("http://127.0.0.1:"+PORT+"/").openConnection();
+                        c.setConnectTimeout(700);c.setReadTimeout(700);
+                        int code=c.getResponseCode();c.disconnect();if(code==200){ready=true;break;}
+                    }catch(Exception ignored){}
+                    Thread.sleep(350);
+                }
+                if(!ready)throw new IllegalStateException("Local server restart unavailable");
+                runOnUiThread(()->{
+                    if(closing)return;
+                    completeCheck();updateStatus.setText(t("Database updated and loaded","Η βάση ενημερώθηκε και φορτώθηκε"));browser.reload();
+                });
+            }catch(Exception error){
+                final boolean downloaded=saved;
+                runOnUiThread(()->{
+                    if(closing)return;
+                    checkingUpdate=false;updateCheck.setEnabled(true);
+                    updateStatus.setText(downloaded?t("Database saved; reopen the launcher to reload","Η βάση αποθηκεύτηκε· άνοιξε ξανά τον launcher"):
+                        t("Database update failed; old data retained","Αποτυχία ενημέρωσης· διατηρούνται τα παλιά δεδομένα"));
+                });
+            }
+        },"dedsec-survival-database-update").start();
     }
 
     private WebResourceResponse localAsset(String requestPath) {
