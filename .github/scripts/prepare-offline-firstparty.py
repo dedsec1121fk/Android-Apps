@@ -23,11 +23,18 @@ REPOSITORIES = {
 }
 
 def revision(name):
-    request = urllib.request.Request(f"https://api.github.com/repos/dedsec1121fk/{name}/commits/main",
-        headers={"User-Agent":"DedSec-Android-offline-build","Accept":"application/vnd.github+json"})
-    with urllib.request.urlopen(request,timeout=30) as response:
-        sha=json.loads(response.read(2*1024*1024))["sha"]
-    if not re.fullmatch(r"[a-f0-9]{40}",sha):raise RuntimeError("Invalid public source revision")
+    # Git's public ref advertisement is not the REST API's anonymous quota.
+    # Resolve the exact commit first and still download only that immutable SHA.
+    if name not in REPOSITORIES.values():raise ValueError("Unknown first-party repository")
+    url=f"https://github.com/dedsec1121fk/{name}.git"
+    result=subprocess.run(["git","ls-remote","--exit-code",url,"refs/heads/main"],
+                          check=True,capture_output=True,text=True,timeout=45)
+    refs=result.stdout.strip().splitlines()
+    if len(refs)!=1:raise RuntimeError("Unexpected public revision response")
+    sha,ref=refs[0].split()
+    if ref!="refs/heads/main" or not re.fullmatch(r"[a-f0-9]{40}",sha):
+        raise RuntimeError("Invalid public source revision")
+    print("[OFFLINE SOURCE]",name,sha,flush=True)
     return sha
 
 def git_blob(file):
@@ -134,6 +141,55 @@ def adapt_offline_boot(publish):
     if "embedded-zip" not in boot.read_text():raise RuntimeError("Offline boot adaptation failed")
     print("[OFFLINE] Embedded startup bypasses PWA warming; normal browser boot untouched")
 
+def adapt_survival_layout(root):
+    """Apply only the responsive interaction repair to the original web UI."""
+    web=root/"web"
+    css=web/"styles.css"
+    original=css.read_text(encoding="utf-8")
+    if ".sidebar" not in original or ".mobile-nav" not in original or ".searchbox" not in original:
+        raise RuntimeError("Survival layout contract changed")
+    css.write_text(original+"""
+/* DedSec packaged layout: navigation and content own separate scroll regions. */
+@media screen {
+  html,body{height:100%;margin:0;overflow:hidden;scroll-behavior:auto}
+  body{display:flex;flex-direction:column;height:100vh;height:100dvh}
+  .shell{flex:1 1 auto;min-height:0;height:auto;overflow:hidden;align-items:stretch}
+  .sidebar{position:relative;top:auto;height:auto;min-height:0;min-width:0;max-width:100%;overflow:hidden;display:flex;flex-direction:column}
+  .sidebar .nav{min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+  .sidebar .nav button{min-width:0}
+  .sidebar .nav button span{min-width:0;overflow-wrap:anywhere}
+  .main{min-width:0;min-height:0;max-width:100%;overflow:auto;scroll-behavior:auto;overflow-wrap:anywhere}
+  .searchbox{position:relative;top:auto;z-index:auto}
+}
+@media screen and (min-width:761px){
+  .shell{display:grid;grid-template-columns:250px minmax(0,1fr)}
+  .mobile-nav{display:none}
+}
+@media screen and (max-width:760px){
+  .shell{display:flex;flex-direction:column}
+  .sidebar{display:none}
+  .main{flex:1 1 auto;padding-bottom:24px}
+  .mobile-nav{position:relative;inset:auto;width:100%;max-width:100vw;box-sizing:border-box;border-radius:14px 14px 0 0;flex:none;overflow-x:auto;overflow-y:hidden;scroll-snap-type:none;padding-bottom:calc(7px + env(safe-area-inset-bottom,0px))}
+  .searchbox{flex-wrap:wrap}
+  .searchbox input{flex:1 1 130px}
+}
+@media print{html,body,.shell,.main{height:auto;overflow:visible}}
+""",encoding="utf-8")
+    app=web/"app.js"
+    script=app.read_text(encoding="utf-8")
+    anchor="window.scrollTo({top:0});"
+    if anchor not in script:raise RuntimeError("Survival navigation scroll contract changed")
+    script=script.replace(anchor,"var pane=document.querySelector('.main');if(pane)pane.scrollTop=0;window.scrollTo(0,0);",1)
+    # Rebuilding the navigation buttons should not reset horizontal or vertical scroll.
+    anchor="function nav(){"
+    if anchor not in script:raise RuntimeError("Survival navigation renderer changed")
+    script=script.replace(anchor,anchor+"var desktopScroll=$('#desktopNav').scrollTop,mobileScroll=$('#mobileNav').scrollLeft;",1)
+    anchor="$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));}"
+    if anchor not in script:raise RuntimeError("Survival navigation binding changed")
+    script=script.replace(anchor,"$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));$('#desktopNav').scrollTop=desktopScroll;$('#mobileNav').scrollLeft=mobileScroll;}",1)
+    app.write_text(script,encoding="utf-8")
+    print("[OFFLINE SURVIVAL] Responsive navigation/content scroll repair applied",flush=True)
+
 def adapt_survival_web(root):
     """Keep original scripts and global bindings; normalize syntax for older Android WebView."""
     web=root/"web"
@@ -216,6 +272,7 @@ def main():
             raise RuntimeError("Offline Survival database is missing")
         if not (survival / "Offline Survival Reader.html").is_file():
             raise RuntimeError("Offline Survival bilingual Reader is missing")
+        adapt_survival_layout(survival)
         adapt_survival_web(survival)
         (survival/".dedsec-source.json").write_text(json.dumps({"revision":survival_revision,
             "databaseBlob":git_blob(survival/"Offline Survival Database.json"),
