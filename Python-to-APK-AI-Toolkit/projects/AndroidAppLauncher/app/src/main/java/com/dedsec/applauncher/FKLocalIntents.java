@@ -70,6 +70,18 @@ final class FKLocalIntents {
             v=v.substring(3).trim();
         }
         if(v.isEmpty())return null;
+        if(v.matches("(please |παρακαλω )?(calculate|compute|υπολογισε) .+"))return new Match("calculate",v.replaceFirst("^(please |παρακαλω )?(calculate|compute|υπολογισε) +",""));
+        if(v.matches("(how much is|what is|ποσο κανει|ποσο ειναι) [0-9 .+*/()%−×÷-]+\\??"))return new Match("calculate",v.replaceFirst("^(how much is|what is|ποσο κανει|ποσο ειναι) +","").replace("?",""));
+        if(v.matches("(open |show |ανοιξε |δειξε )?(location settings|gps settings|ρυθμισεις τοποθεσιας)"))return new Match("location_settings","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(notification settings|ρυθμισεις ειδοποιησεων)"))return new Match("notification_settings","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(accessibility settings|ρυθμισεις προσβασιμοτητας)"))return new Match("accessibility_settings","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(battery settings|ρυθμισεις μπαταριας)"))return new Match("battery_settings","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(privacy settings|ρυθμισεις απορρητου)"))return new Match("privacy_settings","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(downloads|download folder|ληψεις)"))return new Match("downloads","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(ghost mode|ghost-mode|app monitor|offline survival|offline website|phone specs)"))return new Match("open_app",v.replaceFirst("^(open |show |ανοιξε |δειξε )",""));
+        if(v.matches("(are you offline|do you need internet|χρειαζεσαι ιντερνετ|λειτουργεις εκτος συνδεσης)\\??"))return new Match("offline_help","");
+        if(v.matches("(search|look up|google|ψαξε|αναζητησε) .+"))return new Match("search",v.replaceFirst("^(search|look up|google|ψαξε|αναζητησε) +",""));
+        if(v.matches("(navigate|directions|take me to|οδηγιες για|πηγαινε με|πλοηγηση) .+"))return new Match("navigate",v.replaceFirst("^(navigate|directions|take me to|οδηγιες για|πηγαινε με|πλοηγηση) +",""));
         if(v.matches("(open |launch |start |ανοιξε |ξεκινα )?(linux vm|linux virtual machine|virtual linux|εικονικη μηχανη linux)"))return new Match("linux_vm","");
         if(v.matches("(open |launch |start |ανοιξε |ξεκινα )?(dedsec os|dedsec desktop|desktop mode|γραφικο περιβαλλον)"))return new Match("desktop","");
         if(v.matches("(open |launch |start |ανοιξε |ξεκινα )?(linux environment|linux mode|termux setup|linux setup|περιβαλλον linux)"))return new Match("linux","");
