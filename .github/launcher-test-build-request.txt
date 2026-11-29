@@ -80,3 +80,5 @@ Retry 3.3.64 after run 46287020925 showed one unnecessary disposal during first 
 Retry 3.3.68 after run 46301718252 failed Android resource merge: removed duplicate HomeWallpaperTheme and added exact-one source assertion. Retain all system wallpaper, Recents, refresh and install verification gates.
 
 Retry 3.3.68 after run 46301718252 failed duplicate HomeWallpaperTheme resource merging. Use current source with exactly one theme and one manifest attribute. Run source contract before SDK setup; preserve all runtime, signing and install tests.
+
+Retry 3.3.68 after 46302804557: signed APK and actual system wallpaper surface, 78.50 MB HOME peak and retained Recents task passed; screenshot assertion used literal escaped text instead of binary PNG signature. Correct binary verification, retain screenshot evidence and disclose emulator focus limitation. Continue all HOME, exact signed install and release checks.
