@@ -94,3 +94,6 @@ Retry 46310998139: original batch scanner regression cleared; REST anonymous rat
 
 
 Retry 46313092890: all four original Survival browser click/search/category/record tests passed, compilation and persistent signing passed, actual HOME peak 80.47 MB and retained Phone Specs task passed. Drawer failed reopening after APP_SWITCH and HOME; dispose cached dialog at actual task transitions, explicitly show retained drawer on ordinary reopen, log real dock clicks and collect input/window diagnostics. Preserve all existing real touch, memory, monitor, Survival WebView, signed upgrade and publication gates. Linux 0.2.3 already verified; do not rebuild Linux.
+
+
+Retry 46315406395: passed compilation, signing, original source/browser checks, 113.06 MB peak HOME, post-Recents drawer, Monitor, terminal and dock. Actual WebView tap opened Search, as confirmed by captured hierarchy containing Search results, Search button and the unique blank EditText. Fix incorrect placeholder-dependent accessibility selector; assert typed query and nonzero actual database results using native taps or original Enter handler. Keep all prior gates, exact signed install and upgrade. Linux already verified.
