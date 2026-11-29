@@ -5,10 +5,11 @@
     <item name="android:navigationBarColor">#29292B</item>
     <item name="android:windowLightStatusBar">false</item>
   </style>
-  <style name="HomeWallpaperTheme" parent="AppTheme">
+<style name="HomeWallpaperTheme" parent="AppTheme">
     <item name="android:windowShowWallpaper">true</item>
     <item name="android:windowBackground">@android:color/transparent</item>
     <item name="android:windowIsTranslucent">false</item>
+    <item name="android:windowDisablePreview">true</item>
   </style>
   <style name="HomeWallpaperTheme" parent="AppTheme">
     <item name="android:windowShowWallpaper">true</item>
