@@ -119,8 +119,8 @@ def commit(root,message):
         run("git","-C",str(root),"push","origin","main")
 def main():
     version=re.search(r'versionName\s+"([0-9]+\.[0-9]+\.[0-9]+)"',Path("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/build.gradle").read_text()).group(1)
-    # This explicit request is limited to 3.3.57; future versions need a new reviewed distribution request.
-    if version!="3.3.57":print("Distribution request not for this version");return
+    # This explicit request is limited to 3.3.58; future versions need a new reviewed distribution request.
+    if version!="3.3.58":print("Distribution request not for this version");return
     launcher=latest("native-bilingual-android.yml")
     windows=latest("dedsec-desktop-windows-linux.yml")
     if launcher["conclusion"]!="success" or windows["conclusion"]!="success" or "windows-desktop-only" not in windows["display_title"]:
