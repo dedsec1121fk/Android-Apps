@@ -5,15 +5,64 @@ No always-on microphone, cloud AI, background services or broad OS permissions.
 from __future__ import annotations
 from datetime import datetime
 import os
+import ast
+import operator
+import platform
+import re
+import math
+import unicodedata
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 from urllib.parse import quote_plus
 
+def calculate(value: str) -> str:
+    value=value.replace("×","*").replace("÷","/").replace("−","-")
+    value=re.sub(r"(?<=[0-9])%", "/100", value)
+    if len(value)>160 or not re.fullmatch(r"[0-9 .+*/()-]+",value):
+        raise ValueError("Invalid expression")
+    tree=ast.parse(value.strip(),mode="eval")
+    ops={ast.Add:operator.add,ast.Sub:operator.sub,ast.Mult:operator.mul,ast.Div:operator.truediv}
+    def visit(node,depth=0):
+        if depth>24:raise ValueError("Expression too deep")
+        if isinstance(node,ast.Constant) and type(node.value) in (int,float):result=float(node.value)
+        elif isinstance(node,ast.UnaryOp) and type(node.op) in (ast.UAdd,ast.USub):
+            result=visit(node.operand,depth+1)*(-1 if isinstance(node.op,ast.USub) else 1)
+        elif isinstance(node,ast.BinOp) and type(node.op) in ops:result=ops[type(node.op)](visit(node.left,depth+1),visit(node.right,depth+1))
+        else:raise ValueError("Unsupported expression")
+        if not math.isfinite(result):raise ValueError("Result out of range")
+        return result
+    return format(visit(tree.body),".12g")
+
+def fold(value):
+    return "".join(c for c in unicodedata.normalize("NFD",value.casefold()) if not unicodedata.combining(c))
+
 def respond(message: str, greek: bool = False) -> tuple[str, tuple[str, str] | None]:
     value = message.strip()
+    value=re.sub(r"^(?:hey|hi|hello|γεια)\s+fk[\s,:!]+","",value,flags=re.I).strip()
     v = value.casefold()
+    normalized=fold(value)
+    for prefix in ("calculate ","compute ","υπολογισε "):
+        if normalized.startswith(prefix):
+            try:return (calculate(normalized[len(prefix):]),None)
+            except (ValueError,SyntaxError,ArithmeticError):return ("Μη έγκυρος υπολογισμός." if greek else "Invalid calculation.",None)
+    if normalized in {"disk space","free space","storage","αποθηκευτικος χωρος"}:
+        total,used,free=shutil.disk_usage(Path.home())
+        return (f"{'Ελεύθερα' if greek else 'Free'}: {free/2**30:.2f} GiB / {total/2**30:.2f} GiB",None)
+    if normalized in {"system info","device specs","computer specs","πληροφοριες συστηματος"}:
+        return (f"{platform.system()} {platform.release()} · {platform.machine()} · CPU threads: {os.cpu_count() or '?'}",None)
+    if normalized in {"ram","memory usage","μνημη"}:
+        try:
+            values={line.split(":")[0]:int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines() if line.startswith(("MemTotal:","MemAvailable:"))}
+            return (f"RAM: {values['MemAvailable']/1024:.0f} MiB / {values['MemTotal']/1024:.0f} MiB available",None)
+        except (OSError,KeyError,ValueError):return ("RAM data unavailable",None)
+    if normalized in {"downloads","open downloads","ληψεις","ανοιξε ληψεις"}:
+        return ("Άνοιγμα λήψεων" if greek else "Opening Downloads",("folder",str(Path.home()/"Downloads")))
+    if normalized in {"website","open website","ιστοσελιδα"}:
+        return ("DedSec Project",("url","https://ded-sec.space/"))
+    if normalized in {"offline","do you need internet","χρειαζεσαι ιντερνετ"}:
+        return ("Οι τοπικές εντολές λειτουργούν χωρίς σύνδεση." if greek else "Local commands run offline. Browser searches need internet.",None)
     if not v:
         return ("Γράψε μια εντολή." if greek else "Type a command.", None)
     if v in {"time", "ώρα", "τι ώρα είναι"}:
@@ -21,9 +70,9 @@ def respond(message: str, greek: bool = False) -> tuple[str, tuple[str, str] | N
     if v in {"date", "ημερομηνία", "σήμερα"}:
         return (datetime.now().strftime("%A, %d %B %Y"), None)
     if v in {"help", "βοήθεια", "commands"}:
-        return (("Ώρα, ημερομηνία, άνοιξε αρχεία, άνοιξε μεταφορά, αναζήτησε θέμα."
+        return (("Ώρα, ημερομηνία, υπολόγισε, μνήμη, πληροφορίες συστήματος, λήψεις, άνοιξε αρχεία, μεταφορά, αναζήτησε θέμα."
                  if greek else
-                 "Time, date, open files, open transfer, search QUERY."), None)
+                 "Time, date, calculate EXPRESSION, system info, RAM, disk space, downloads, website, open files, open transfer, search QUERY."), None)
     if v in {"transfer", "μεταφορά", "άνοιξε μεταφορά"}:
         return (("Άνοιγμα DedSec Transfer" if greek else "Opening DedSec Transfer",
                  ("transfer", "")))
@@ -42,20 +91,10 @@ def respond(message: str, greek: bool = False) -> tuple[str, tuple[str, str] | N
 
 def speak(message: str) -> bool:
     """Speak only when user presses Read aloud. Never invokes a shell."""
-    if sys.platform == "win32":
-        exe = shutil.which("powershell") or shutil.which("pwsh")
-        if not exe:
-            return False
-        # Send text through stdin rather than interpolating it into a command.
-        script = ("Add-Type -AssemblyName System.Speech; "
-                  "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                  "$s.Speak([Console]::In.ReadToEnd())")
-        cmd = [exe, "-NoProfile", "-NonInteractive", "-Command", script]
-    else:
-        executable = shutil.which("espeak-ng") or shutil.which("espeak")
-        if not executable:
-            return False
-        cmd = [executable, "--stdin"]
+    executable = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not executable:
+        return False
+    cmd = [executable, "--stdin"]
     try:
         subprocess.run(cmd, input=message, text=True, timeout=22, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
