@@ -80,7 +80,7 @@
 <string name="update_install_title">Εγκατάσταση DedSec Launcher %1$s;</string>
 <string name="update_install_confirm">Εσύ αποφασίζεις αν θα εγκατασταθεί. Το Android ζητά επιβεβαίωση και απορρίπτει διαφορετική υπογραφή. Ο παλιός launcher παραμένει μέχρι να εγκρίνει το Android την ενημέρωση.</string>
 <string name="updates_last">Κατάσταση ενημέρωσης</string>
-<string name="updates_source">Δημόσιο κανάλι εκδόσεων GitHub</string>
+<string name="updates_source">Πηγή: δημόσιο αποθετήριο DedSec Project (GitHub)</string>
   <string name="layout_backup">Φορητό αντίγραφο διάταξης launcher</string>
   <string name="layout_backup_note">Αποθήκευσε μόνο τη διάταξη, τα αγαπημένα, τη γλώσσα και την επιλογή ταπετσαρίας. Δεν περιλαμβάνονται κωδικοί, δεδομένα εφαρμογών ή στοιχεία έκτακτης ανάγκης. Κάνε εξαγωγή πριν απεγκαταστήσεις τη debug έκδοση και εισαγωγή μετά την εγκατάσταση της stable.</string>
   <string name="layout_export">Εξαγωγή διάταξης (JSON)</string>
