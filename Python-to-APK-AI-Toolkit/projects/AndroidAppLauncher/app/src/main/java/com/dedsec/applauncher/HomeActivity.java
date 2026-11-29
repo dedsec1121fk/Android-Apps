@@ -1342,7 +1342,7 @@ public final class HomeActivity extends Activity {
                 drawerButton.setTextSize(27);
                 drawerButton.setContentDescription(movingDockApp!=null?(greek()?"Ακύρωση μετακίνησης":"Cancel dock move"):getString(R.string.open_drawer));
                 if(movingDockApp!=null)drawerButton.setText("×");
-                drawerButton.setOnClickListener(v->{if(movingDockApp!=null)cancelDockPlacement();else showDrawer();});
+                drawerButton.setOnClickListener(v->{android.util.Log.i("DedSecDrawer","Dock drawer button clicked");if(movingDockApp!=null)cancelDockPlacement();else showDrawer();});
                 drawerButton.setOnLongClickListener(v->{
                     showHomeEditMenu();return true;});
                 GradientDrawable icon=new GradientDrawable();
@@ -2237,8 +2237,26 @@ public final class HomeActivity extends Activity {
             if(drawerResetSearch!=null)drawerResetSearch.run();
         }
     }
+    private void disposeDrawerForTaskTransition(){
+        Dialog old=drawer;
+        if(old==null)return;
+        drawer=null;
+        drawerCatalogChanged=null;
+        drawerResetSearch=null;
+        old.dismiss();
+        android.util.Log.i("DedSecDrawer","Disposed cached drawer at HOME task transition");
+    }
     private void showDrawer(){
-        if(drawer!=null){if(!drawer.isShowing()){drawer.show();android.util.Log.i("DedSecDrawer","Reused drawer views");}return;}
+        if(isFinishing()||isDestroyed())return;
+        android.util.Log.i("DedSecDrawer","Open requested; HOME focus="+hasWindowFocus());
+        if(drawer!=null){
+            // A Dialog hidden with hide() can retain a WindowManager record
+            // across task transitions. Explicitly show it; don't rely on the
+            // framework's logical isShowing() flag as proof of visibility.
+            drawer.show();
+            android.util.Log.i("DedSecDrawer","Reused drawer views");
+            return;
+        }
         android.util.Log.i("DedSecDrawer","Created drawer views");
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar){
             @Override public void onBackPressed(){hideDrawer();}
@@ -4259,6 +4277,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onPause(){
         wallpaperHandler.removeCallbacks(automaticWallpaper);
         if(languageRequired){super.onPause();return;}
+        disposeDrawerForTaskTransition();
         if(movingDockApp!=null)cancelDockPlacement();
         if(movingApp!=null)cancelPlacement();
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
@@ -4281,7 +4300,7 @@ public final class HomeActivity extends Activity {
         setIntent(intent);
         // A fresh system HOME request must not restore an obsolete drawer window.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
-            hideDrawer();
+            disposeDrawerForTaskTransition();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
         }
