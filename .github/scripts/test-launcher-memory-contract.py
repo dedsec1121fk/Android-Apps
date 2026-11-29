@@ -253,3 +253,12 @@ curses=(main/'python/dedsec_curses_compat.py').read_text()
 assert 'console._bridge.terminalRows()' in curses and 'console._bridge.terminalColumns()' in curses
 assert 'drawer.hide()' in home and 'Reused drawer views' in home
 print('[PASS] Full wallpaper picker, installed-app inventory, adaptive terminal geometry and retained drawer')
+
+# OEM-independent widget provider picker and explicit bind approval; dashboard resize and real home rows.
+assert 'widgetManager.getInstalledProviders()' in home and 'bindAppWidgetIdIfAllowed' in home
+assert 'AppWidgetManager.ACTION_APPWIDGET_BIND' in home and 'requestCode==BIND_WIDGET' in home
+assert 'state.putInt("pending_widget",pendingWidget)' in home
+assert 'showDashboardResize()' in home and 'dashboard_width_percent' in home and 'dashboard_telemetry_height' in home
+assert 'homeContentRows>3' in home and 'setVerticalScrollBarEnabled(homeCanScroll())' in home
+assert 'while(!visible.isEmpty()&&visible.get(visible.size()-1).placeholder)' in home
+print('[PASS] OEM-independent widget binding, resizable system information and three-row scroll threshold')
