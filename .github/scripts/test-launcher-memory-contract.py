@@ -290,7 +290,9 @@ print('[PASS] Unchanged package metadata does not trigger home/drawer refresh or
 # HOME must expose the OS wallpaper surface instead of hiding it behind an opaque window.
 assert components['.HomeActivity'].get(ns+'theme')=='@style/HomeWallpaperTheme'
 styles=ET.parse(main/'res/values/styles.xml').getroot()
-wallpaper_theme=next(style for style in styles.findall('style') if style.get('name')=='HomeWallpaperTheme')
+wallpaper_themes=[style for style in styles.findall('style') if style.get('name')=='HomeWallpaperTheme']
+assert len(wallpaper_themes)==1, 'Duplicate or missing HomeWallpaperTheme'
+wallpaper_theme=wallpaper_themes[0]
 attributes={item.get('name'):item.text for item in wallpaper_theme.findall('item')}
 assert attributes['android:windowShowWallpaper']=='true'
 assert attributes['android:windowBackground']=='@android:color/transparent'
