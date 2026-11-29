@@ -34,7 +34,14 @@ def passed(run_id,workflow):
     require(r["head_branch"]=="main" and r["conclusion"]=="success" and r["name"]==workflow,f"Build/test gate did not pass: {run_id}")
     return r
 def release(repo,tag):
-    return api(f"repos/{repo}/releases/tags/{tag}")
+    try:return api(f"repos/{repo}/releases/tags/{tag}")
+    except subprocess.CalledProcessError:
+        # Draft releases may not yet have a Git tag. Authenticated listing
+        # can see the draft, allowing safe verification before publication.
+        items=api(f"repos/{repo}/releases?per_page=100")
+        matches=[r for r in items if r["tag_name"]==tag]
+        require(len(matches)==1,"Missing release "+tag)
+        return matches[0]
 def find_asset(rel,name):
     matches=[a for a in rel["assets"] if a["name"]==name and a["state"]=="uploaded"]
     require(len(matches)==1 and matches[0]["size"]>0 and re.fullmatch(r"sha256:[a-f0-9]{64}",matches[0].get("digest") or ""),f"Missing verified asset {name}")
@@ -154,7 +161,7 @@ def main():
         old=project/"APK's";apps=project/"Apps"
         if old.exists():
             require(not apps.exists(),"Both old and new Apps folders exist")
-            run("git","mv",str(old),str(apps),cwd=project)
+            run("git","mv","APK's","Apps",cwd=project)
         apps.mkdir(exist_ok=True)
         manifest={"schema":1,"channel":"test","launcherVersion":version,"launcherRun":run_id,"windowsRun":win_id,"linuxRun":46155575746,"releaseTag":tag,"assets":rows}
         (apps/"downloads.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
@@ -181,11 +188,25 @@ def main():
             require(asset["size"]==a["bytes"] and asset["digest"]=="sha256:"+a["sha256"],"Public upload does not match original: "+a["filename"])
         sums=find_asset(rel,"SHA256SUMS.txt")
         require(sums["size"]==checksum.stat().st_size and sums["digest"]=="sha256:"+digest(checksum),"Public checksum asset mismatch")
+        require(latest("native-bilingual-android.yml")["id"]==run_id and latest("dedsec-desktop-windows-linux.yml")["id"]==win_id,"A newer build was requested during upload; do not publish obsolete assets")
         if rel["draft"]:run("gh","release","edit",tag,"--repo",PUBLIC,"--draft=false","--prerelease","--latest=false")
         commit(project,"Distribute verified Android and desktop TEST apps in Apps catalog")
         commit(site,"Update TEST Apps category and verified public downloads")
         print("Verified public release and both catalogs:",tag)
-        # Refresh preservation only after both catalog pushes, never recurse into the APK itself.
+        # Build a fresh export after the public folder and links exist. Never
+        # include release binaries in the APK itself or nest it in its own ZIP.
+        subprocess.run(["python3",".github/scripts/prepare-preservation-archive.py"],check=True)
+        archive=Path("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/assets/save_dedsec_project.zip")
+        final=work/"Save-DedSec-Project.zip";archive.rename(final)
+        sums=work/"Save-DedSec-Project.zip.sha256";sums.write_text(digest(final)+"  "+final.name+"\n")
+        current=release(PUBLIC,tag)
+        if not any(a["name"]==final.name for a in current["assets"]):
+            run("gh","release","upload",tag,str(final),str(sums),"--repo",PUBLIC)
+        current=release(PUBLIC,tag)
+        for p in (final,sums):
+            a=find_asset(current,p.name)
+            require(a["size"]==p.stat().st_size and a["digest"]=="sha256:"+digest(p),"Public preservation export digest mismatch")
+        print("Verified standalone preservation ZIP:",final.stat().st_size)
         run("gh","workflow","run","internet-archive.yml","--repo","dedsec1121fk/Save-DedSec-Project","-f","group=dedsec-project")
         print("Preservation workflow dispatched; archive completion must be verified independently.")
 if __name__=="__main__":main()
