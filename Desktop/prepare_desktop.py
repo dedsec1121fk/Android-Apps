@@ -45,6 +45,22 @@ def _read_archive(folder: Path, name: str) -> zipfile.ZipFile:
     raw = base64.b64decode(re.sub(r"\s+", "", encoded), validate=True)
     return zipfile.ZipFile(io.BytesIO(raw))
 
+def adapt_engine(key: str, raw: bytes, member: str) -> str:
+    source_text = raw.decode("utf-8-sig")
+    compile(source_text, member, "exec")
+    # Connections spawns its own server interpreter. A frozen desktop
+    # launcher must re-enter the same executable with explicit arguments.
+    if key == "connections":
+        old = 'cmd = [sys.executable, __file__, "--server"]'
+        replacement = ('cmd = ([sys.executable, "--core-app", "connections", "--server"] '
+                       'if getattr(sys, "frozen", False) '
+                       'else [sys.executable, __file__, "--server"])')
+        if source_text.count(old) != 1:
+            raise ValueError("Connections server bootstrap changed; review before packaging")
+        source_text = source_text.replace(old, replacement)
+        compile(source_text, member, "exec")
+    return source_text
+
 def stage(destination: Path = DEST, root: Path = ROOT) -> dict:
     destination.mkdir(parents=True, exist_ok=True)
     inventory = {}
@@ -61,25 +77,15 @@ def stage(destination: Path = DEST, root: Path = ROOT) -> dict:
                 if entry.file_size > 4_000_000 or entry.is_dir():
                     raise ValueError("Invalid original Python engine")
                 raw = archive.read(member)
-        source_text = raw.decode("utf-8-sig")
-        compile(source_text, member, "exec")
-        # Connections spawns its own server interpreter. A frozen desktop
-        # launcher must re-enter the same executable with explicit arguments.
-        if key == "connections":
-            old = 'cmd = [sys.executable, __file__, "--server"]'
-            replacement = ('cmd = ([sys.executable, "--core-app", "connections", "--server"] '
-                           'if getattr(sys, "frozen", False) '
-                           'else [sys.executable, __file__, "--server"])')
-            if source_text.count(old) != 1:
-                raise ValueError("Connections server bootstrap changed; review before packaging")
-            source_text = source_text.replace(old, replacement)
-            compile(source_text, member, "exec")
+        source_text = adapt_engine(key, raw, member)
         target = destination / filename
         target.write_text(source_text, encoding="utf-8")
         inventory[key] = {
             "source": f"{project}/{member}",
             "file": filename,
             "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+            "original_sha256": hashlib.sha256(raw).hexdigest(),
+            "adaptation": "frozen Connections process bootstrap" if key=="connections" else "UTF-8 source staging",
             "bytes": target.stat().st_size,
         }
     (destination / "inventory.json").write_text(
@@ -88,7 +94,7 @@ def stage(destination: Path = DEST, root: Path = ROOT) -> dict:
     )
     return inventory
 
-def verify(destination: Path = DEST) -> list[str]:
+def verify(destination: Path = DEST, root: Path | None = None) -> list[str]:
     inventory_file = destination / "inventory.json"
     if not inventory_file.is_file():
         return ["No prepared engines; run prepare_desktop.py first"]
@@ -116,6 +122,19 @@ def verify(destination: Path = DEST) -> list[str]:
             issues.append(key + ": invalid Python: " + str(exc))
         if hashlib.sha256(path.read_bytes()).hexdigest() != engine.get("sha256"):
             issues.append(key + ": SHA256 mismatch")
+        if root is not None:
+            project,member,_=ENGINES[key]
+            folder=root/"Python-to-APK-AI-Toolkit"/"projects"/project
+            try:
+                if key=="butsystem":raw=(folder/member).read_bytes()
+                else:
+                    with _read_archive(folder,project) as archive:raw=archive.read(member)
+                if hashlib.sha256(raw).hexdigest()!=engine.get("original_sha256"):
+                    issues.append(key+": original source SHA256 mismatch")
+                if path.read_text(encoding="utf-8")!=adapt_engine(key,raw,member):
+                    issues.append(key+": staged code differs from expected source adaptation")
+            except (OSError,ValueError,KeyError,zipfile.BadZipFile) as exc:
+                issues.append(key+": original source verification failed: "+str(exc))
     return issues
 
 if __name__ == "__main__":
@@ -125,7 +144,7 @@ if __name__ == "__main__":
     if not args.check:
         staged = stage()
         print("Staged", len(staged), "original Python engines")
-    problems = verify()
+    problems = verify(root=ROOT)
     if problems:
         for issue in problems:
             print("FAIL:", issue)
