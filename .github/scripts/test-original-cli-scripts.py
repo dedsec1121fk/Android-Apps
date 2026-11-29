@@ -56,10 +56,10 @@ with tempfile.TemporaryDirectory() as home:
     console.run(sys.argv[3],sys.argv[4],home,b)
     assert b.seen, "Original game never reached its initial interactive prompt"
 '''
-for key in ("ctfgod","detective","tamagotchi","buzz"):
+for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password"):
     for lang in ("en","el"):
         subprocess.run([sys.executable,"-c",runner,str(P),str(APP/"src/main/python"),key,lang],check=True,timeout=30)
-        print("[PASS] Original console game startup",key,lang,flush=True)
+        print("[PASS] Original console app startup/cancel",key,lang,flush=True)
 
 # Exercise both Smart Notes menus with actual packaged source, not a rewrite.
 notes_runner=r'''
