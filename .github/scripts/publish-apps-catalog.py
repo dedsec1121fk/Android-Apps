@@ -131,10 +131,16 @@ def commit(root,message):
         run("git","-C",str(root),"push","origin","main")
 def main():
     # Exact, explicitly authorized distribution; never publish a newer unreviewed build.
-    version="3.3.68"
-    linux_version="0.2.2"
-    run_id=46304927043
-    linux_id=46292965307
+    version="3.3.69"
+    linux_version="0.2.3"
+    # Never publish a partially built pair or an older release.
+    launcher=latest("native-bilingual-android.yml")
+    linux=latest("dedsec-desktop-windows-linux.yml")
+    if launcher["conclusion"]!="success" or linux["conclusion"]!="success":
+        print("Publication deferred: both latest Android and Linux jobs must finish successfully",flush=True)
+        return
+    run_id=launcher["id"]
+    linux_id=linux["id"]
     production="dedsec1121fk/dedsec1121fk.github.io"
     lt=f"dedsec-launcher-v{version}-test-{run_id}"
     linux_tag=f"dedsec-desktop-linux-v{linux_version}-test-{linux_id}"
@@ -164,13 +170,13 @@ def main():
             row["version"]=version_match.group(1);row["packageName"]=package_match.group(1)
             if row["filename"].startswith("DedSec-Launcher-"):require(row["version"]==version and row["packageName"]=="com.dedsec.applauncher","Launcher metadata mismatch")
         rows.append(checked_asset(linux_tag,"DedSecDesktop-Linux.tar.gz","Linux","DedSec Desktop "+linux_version+" portable TEST",work))
-        expected=["desktop-runtime","desktop","network","butsystem","connections","deadmansswitch","server","devices","footprint","webcreator","phonespecs","fk","transfer"]
+        expected=["desktop-runtime","desktop","network","butsystem","connections","deadmansswitch","server","devices","footprint","webcreator","phonespecs","fk","transfer","survival"]
         for name in expected:
             file=f"dedsec-{name}_{linux_version}_"+("amd64" if name=="desktop-runtime" else "all")+".deb"
             row=checked_asset(linux_tag,file,"Linux","DedSec "+name.replace("-"," ").title()+" "+linux_version+" TEST",work)
             require(output("dpkg-deb","-f",str(work/file),"Version").strip()==linux_version,"Wrong DEB version "+file)
             rows.append(row)
-        require(len(rows)==24,"Incomplete platform catalog")
+        require(len(rows)==25,"Incomplete platform catalog")
         tag=f"apps-v{version}-test-{run_id}-{linux_id}"
         for a in rows:a["url"]=f"https://github.com/{PUBLIC}/releases/download/{tag}/{a['filename']}"
         checksum=work/"SHA256SUMS.txt";checksum.write_text("".join(f"{a['sha256']}  {a['filename']}\n" for a in rows))
@@ -206,6 +212,7 @@ def main():
             require(asset["size"]==a["bytes"] and asset["digest"]=="sha256:"+a["sha256"],"Public asset mismatch: "+a["filename"])
         sums=find_asset(rel,"SHA256SUMS.txt")
         require(sums["size"]==checksum.stat().st_size and sums["digest"]=="sha256:"+digest(checksum),"Checksum asset mismatch")
+        require(latest("native-bilingual-android.yml")["id"]==run_id and latest("dedsec-desktop-windows-linux.yml")["id"]==linux_id,"Newer build requested; do not promote obsolete downloads")
         if rel["draft"]:run("gh","release","edit",tag,"--repo",PUBLIC,"--draft=false","--prerelease","--latest=false")
         # Unauthenticated requests must reach every published download before either site changes.
         import urllib.request
