@@ -68,3 +68,5 @@ Retry 3.3.62 after updating original-script source contract for viewport-aware s
 Retry 3.3.64: prior build 46285146422 compiled and verified 31 built-ins but failed drawer reuse regression. Handle both legacy and predictive Back explicitly and log lifecycle; preserve reuse assertion and all install/release gates.
 
 Retry 3.3.64 after run 46287020925 showed one unnecessary disposal during first navigation. Preserve drawer hierarchy during generic HOME renders and transient memory callbacks; refresh membership only on actual changes. Retain all existing regression tests, install and release gates.
+
+3.3.65 ARM64 TEST: apply Android SYSTEM and LOCK wallpapers separately, verify actual wallpaper IDs and invalidate old cached success; retain independent module tasks in Android Recents after HOME with stable document identity, and keep script interpreter single-session. Test real wallpaper service and Recents task retention, retain all prior regression checks and actual upgrade from signed published 3.3.64 with exact release round-trip verification.
