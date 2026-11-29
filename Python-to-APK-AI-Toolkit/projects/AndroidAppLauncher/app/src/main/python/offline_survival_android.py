@@ -34,7 +34,23 @@ def start(root, port):
                     raise RuntimeError("Offline Survival server root could not be configured")
                 ns = {"__name__": "dedsec_android_survival_server",
                       "__file__": str(pathlib.Path(root) / "Offline Survival.py")}
+                # Embedded assets are already offline; prevent stale service
+                # worker/browser caches from serving a previous APK's JS.
+                source = source.replace(
+                    '"public, max-age=3600" if cache else "no-store"',
+                    '"no-store"')
                 exec(compile(source, ns["__file__"], "exec"), ns)
+                # Android's Python installation may not include a complete
+                # mime.types database. The server sends nosniff, so an unknown
+                # JS MIME type makes every onclick handler unavailable.
+                mime = ns["mimetypes"]
+                for ext, media in {".js":"application/javascript",
+                                   ".mjs":"application/javascript",
+                                   ".css":"text/css", ".html":"text/html",
+                                   ".json":"application/json",
+                                   ".webmanifest":"application/manifest+json",
+                                   ".svg":"image/svg+xml"}.items():
+                    mime.add_type(media, ext, strict=True)
                 base_server = ns["ThreadingHTTPServer"]
                 class ManagedServer(base_server):
                     def serve_forever(self, *args, **kwargs):
