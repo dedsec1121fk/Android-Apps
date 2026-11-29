@@ -1,0 +1,1 @@
+3.3.55 compatibility review: test the five existing standalone APKs on Android 13, without rebuilding unrelated applications. Keep normal package identity, installation, UI, local health and crash checks.
