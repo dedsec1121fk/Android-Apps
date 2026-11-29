@@ -2068,7 +2068,19 @@ public final class HomeActivity extends Activity {
         return true;
     }
     private void addDrawerSection(ArrayList<Object> rows,String label,ArrayList<LaunchEntry> entries){
-        rows.add(label+" · "+entries.size());
+        // Count distinct launchable applications, not the number of folder tiles.
+        Set<String> applications=new HashSet<>();
+        Map<String,LinkedHashSet<String>> folders=LauncherFolders.read(this);
+        for(LaunchEntry entry:entries){
+            if(entry.pkg.startsWith("folder:")){
+                Set<String> members=folders.get(entry.pkg.substring(7));
+                if(members!=null)for(String pkg:members)
+                    if(installedByPackage.containsKey(pkg)&&!hidden.contains(pkg))applications.add(pkg);
+            }else if(!entry.placeholder&&!entry.pkg.startsWith("result:")){
+                applications.add(entry.pkg);
+            }
+        }
+        rows.add(label+" · "+applications.size());
         if(entries.isEmpty())return;
         for(int i=0;i<entries.size();i+=drawerColumns)
             rows.add(new ArrayList<>(entries.subList(i,Math.min(entries.size(),i+drawerColumns))));
