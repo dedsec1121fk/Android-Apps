@@ -3459,6 +3459,12 @@ public final class HomeActivity extends Activity {
         Button resync=button(greek()?"Επανασυγχρονισμός ταπετσαρίας Android":"Resync Android wallpaper");
         resync.setOnClickListener(v->{config.edit().putInt("wallpaper_scope",Math.max(1,config.getInt("wallpaper_scope",2))).remove("wallpaper_applied_choice").apply();syncSystemWallpaper(true);});
         body.addView(resync,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button nativeWallpaper=button(greek()?"Ρυθμίσεις ταπετσαρίας Android":"Android wallpaper settings");
+        nativeWallpaper.setOnClickListener(v->{
+            try{startActivity(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER),greek()?"Ταπετσαρία":"Wallpaper"));}
+            catch(Exception error){startActivity(new Intent(Settings.ACTION_SETTINGS));}
+        });
+        body.addView(nativeWallpaper,new LinearLayout.LayoutParams(-1,dp(48)));
         Button fit=button(greek()?"Προσαρμογή εικόνας":"Wallpaper image fit");
         fit.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(fit.getText())
             .setSingleChoiceItems(greek()?new String[]{"Ολόκληρη εικόνα","Γέμισμα οθόνης","Τέντωμα"}:new String[]{"Fit entire image","Fill screen","Stretch"},
