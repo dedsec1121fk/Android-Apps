@@ -118,8 +118,8 @@ def commit(root,message):
         run("git","-C",str(root),"push","origin","main")
 def main():
     version=re.search(r'versionName\s+"([0-9]+\.[0-9]+\.[0-9]+)"',Path("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/build.gradle").read_text()).group(1)
-    # This explicit request is limited to 3.3.58; future versions need a new reviewed distribution request.
-    if version!="3.3.58":print("Distribution request not for this version");return
+    # This explicit request is limited to 3.3.59; future versions need a new reviewed distribution request.
+    if version!="3.3.59":print("Distribution request not for this version");return
     launcher=latest("native-bilingual-android.yml")
     linux_run=latest("dedsec-desktop-windows-linux.yml")
     if launcher["conclusion"]!="success" or linux_run["conclusion"]!="success" or linux_run["name"]!="Build DedSec Desktop Linux (TEST only)":
