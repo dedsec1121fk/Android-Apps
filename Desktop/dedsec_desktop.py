@@ -715,10 +715,9 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
 
         def fk_panel(self):
             self.label(
-                "FK runs local text commands. Voice replies use built-in Windows speech "
-                "or optional Linux espeak when installed. No microphone is activated.",
+                "FK runs local text commands. Voice replies use optional Linux espeak when installed. No microphone is activated.",
                 "Το FK εκτελεί τοπικές εντολές κειμένου. Η φωνητική απάντηση "
-                "χρησιμοποιεί Windows Speech ή προαιρετικά espeak στο Linux. "
+                "χρησιμοποιεί προαιρετικά espeak στο Linux. "
                 "Δεν ενεργοποιείται το μικρόφωνο.").pack(fill="x",pady=4)
             command=tk.StringVar(value="")
             field=tk.Entry(self.content,textvariable=command,bg="#E8DDF7",fg="#100A1D")
@@ -754,7 +753,7 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False) -> None:
         def transfer_panel(self):
             self.label(
                 "Choose files or folders from this PC, export an unencrypted ZIP, "
-                "then import it into a directory you choose on the other Windows/Linux PC. "
+                "then import it into a directory you choose on the other Linux PC. "
                 "Installed programs are inventoried, not copied or installed. Passwords, "
                 "browser profiles and private account sessions are excluded. "
                 "No network or administrator permission is required.",
