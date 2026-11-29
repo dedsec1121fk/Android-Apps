@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the unmodified original Offline Survival desktop project from one public revision."""
+"""Stage the original Offline Survival project with the shared responsive navigation repair."""
 import hashlib
 import importlib.util
 import json
@@ -18,13 +18,18 @@ def stage():
     rev=source.revision(repo)
     with tempfile.TemporaryDirectory() as tmp:
         staged=source.fetch(repo,Path(tmp)/"survival",rev)
-        names=("Offline Survival.py","Offline Survival Database.json","Offline Survival Reader.html","web/index.html","web/app.js")
+        names=("Offline Survival.py","Offline Survival Database.json","Offline Survival Reader.html","web/index.html","web/app.js","web/styles.css")
         hashes={}
         for name in names:
             p=staged/name
             if not p.is_file() or p.stat().st_size==0:raise RuntimeError("Missing original "+name)
             hashes[name]=hashlib.sha256(p.read_bytes()).hexdigest()
-        (staged/".dedsec-source.json").write_text(json.dumps({"revision":rev,"sha256":hashes},indent=2))
+        source.adapt_survival_layout(staged)
+        adapted={name:hashlib.sha256((staged/name).read_bytes()).hexdigest() for name in names}
+        for name in names:
+            if name not in {"web/app.js","web/styles.css"} and adapted[name]!=hashes[name]:
+                raise RuntimeError("Unexpected original source modification: "+name)
+        (staged/".dedsec-source.json").write_text(json.dumps({"revision":rev,"original_sha256":hashes,"sha256":adapted,"adaptation":"responsive navigation and scroll containment"},indent=2))
         DEST.parent.mkdir(parents=True,exist_ok=True)
         if DEST.exists():shutil.rmtree(DEST)
         shutil.copytree(staged,DEST)
@@ -34,7 +39,7 @@ def verify():
     data=json.loads((DEST/".dedsec-source.json").read_text())
     for name,digest in data["sha256"].items():
         if hashlib.sha256((DEST/name).read_bytes()).hexdigest()!=digest:raise RuntimeError("Survival source mismatch "+name)
-    print("[PASS] Desktop Survival original source checksums",flush=True)
+    print("[PASS] Desktop Survival staged source and original database checksums",flush=True)
 if __name__=="__main__":
     import sys
     if "--check" not in sys.argv:stage()
