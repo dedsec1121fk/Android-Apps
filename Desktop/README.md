@@ -1,6 +1,8 @@
+> **Current supported platforms:** Android (including Termux-compatible tools), Ubuntu, Kali Linux and Linux Mint. Windows builds and distribution are retired. Any older Windows references below are historical only. Linux Mint runtime verification remains pending.
+
 # DedSec Desktop — Windows / Linux (TEST)
 
-This is a **native desktop suite** for the DedSec Android apps, not a Windows/Linux replacement OS launcher or a copy of Nova Launcher. It uses Tkinter and retains the maintained Python engines where they are actually available.
+This is a **native desktop suite** for the DedSec Android apps, not a Linux replacement OS launcher or a copy of Nova Launcher. It uses Tkinter and retains the maintained Python engines where they are actually available.
 
 ## Feature support — distinguish source reuse from full parity
 
@@ -18,7 +20,7 @@ This is a **native desktop suite** for the DedSec Android apps, not a Windows/Li
 | FK — Personal Assistant | Local English/Greek typed commands, optional OS text-to-speech | Does not provide desktop microphone hotword or general AI/LLM reasoning |
 | DedSec Transfer | User-picked local files/folders to portable ZIP, program inventory, verified non-overwriting restore | Not full licensed-program relocation, private app databases or account/session transfer |
 
-Android-only features such as widgets, Accessibility services, OEM HOME role, phone Ghost Mode, and the Android-specific Offline Survival/Website modules are **not** claimed to have identical Windows/Linux equivalents.
+Android-only features such as widgets, Accessibility services, OEM HOME role, phone Ghost Mode, and the Android-specific Offline Survival/Website modules are **not** claimed to have identical Linux equivalents.
 
 ## Source installation
 
@@ -58,7 +60,7 @@ Original source scripts may attempt optional dependency installation if packages
     python3.12 Desktop/prepare_desktop.py --check
     python3.12 Desktop/dedsec_desktop.py --list
 
-The automated tests check native functions, subnet limits and permission acknowledgement, HTML escaping, original-source extraction and SHA-256 integrity. Windows and Linux desktop UI testing must also be completed before public releases.
+The automated tests check native functions, subnet limits and permission acknowledgement, HTML escaping, original-source extraction and SHA-256 integrity. Linux desktop UI testing must also be completed before public releases.
 
 The maintained Digital Footprint Finder source includes modern f-string expressions that require **Python 3.12+**; Python 3.11 cannot compile it unmodified.
 
