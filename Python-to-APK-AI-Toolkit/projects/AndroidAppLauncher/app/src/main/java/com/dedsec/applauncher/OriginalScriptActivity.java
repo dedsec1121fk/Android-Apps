@@ -32,6 +32,11 @@ public final class OriginalScriptActivity extends Activity {
     private EditText input;
     private Button send,importButton,exportButton,stop;
     private ScrollView scroll;
+    private HorizontalScrollView terminalHorizontal;
+    private float terminalSize;
+    private boolean wrapTerminal,autoFollow;
+    private android.content.SharedPreferences terminalPrefs;
+    private TextView zoomLabel;
     private String key,language="en";
     private File home,exportFile;
     private volatile boolean running,waiting,closed,cancelled;
@@ -57,10 +62,39 @@ public final class OriginalScriptActivity extends Activity {
         importButton=button(files,t("Import file","Εισαγωγή αρχείου"),this::pickImport);
         exportButton=button(files,t("Export file","Εξαγωγή αρχείου"),this::pickExport);
         stop=button(files,t("Stop","Διακοπή"),this::requestStop);root.addView(files);
+        terminalPrefs=getSharedPreferences("terminal_display",MODE_PRIVATE);
+        terminalSize=Math.max(6,Math.min(30,terminalPrefs.getFloat(key+"_size",isTimedGame()?11:13)));
+        wrapTerminal=terminalPrefs.getBoolean(key+"_wrap",false);
+        autoFollow=terminalPrefs.getBoolean(key+"_follow",!isTimedGame());
+        LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        button(toolbar,"A−",()->resizeTerminal(-1));
+        zoomLabel=new TextView(this);zoomLabel.setGravity(android.view.Gravity.CENTER);zoomLabel.setTextColor(Color.WHITE);
+        toolbar.addView(zoomLabel,new LinearLayout.LayoutParams(0,-2,1));
+        button(toolbar,"A+",()->resizeTerminal(1));
+        button(toolbar,t("Display","Οθόνη"),this::terminalSettings);
+        root.addView(toolbar);
         scroll=new ScrollView(this);scroll.setFillViewport(true);
-        output=new TextView(this);output.setTypeface(Typeface.MONOSPACE);output.setTextSize(13);
+        terminalHorizontal=new HorizontalScrollView(this);terminalHorizontal.setFillViewport(true);
+        output=new TextView(this);output.setTypeface(Typeface.MONOSPACE);output.setTextSize(terminalSize);
         output.setTextColor(Color.WHITE);output.setTextIsSelectable(!"password".equals(key));output.setPadding(dp(4),dp(8),dp(4),dp(8));
-        scroll.addView(output,new ScrollView.LayoutParams(-1,-2));
+        terminalHorizontal.addView(output,new FrameLayout.LayoutParams(-2,-2));
+        scroll.addView(terminalHorizontal,new ScrollView.LayoutParams(-1,-2));
+        applyTerminalDisplay();
+        android.view.ScaleGestureDetector zoom=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            @Override public boolean onScale(android.view.ScaleGestureDetector detector){
+                terminalSize=Math.max(6,Math.min(30,terminalSize*detector.getScaleFactor()));
+                applyTerminalDisplay();return true;
+            }
+            @Override public void onScaleEnd(android.view.ScaleGestureDetector detector){saveTerminalDisplay();}
+        });
+        output.setOnTouchListener((v,event)->{
+            zoom.onTouchEvent(event);
+            if(event.getPointerCount()>1||zoom.isInProgress()){
+                v.getParent().requestDisallowInterceptTouchEvent(true);return true;
+            }
+            if(event.getActionMasked()==android.view.MotionEvent.ACTION_UP||event.getActionMasked()==android.view.MotionEvent.ACTION_CANCEL)v.getParent().requestDisallowInterceptTouchEvent(false);
+            return false;
+        });
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout row=new LinearLayout(this);
         input=new EditText(this);input.setSingleLine(true);input.setTextColor(Color.WHITE);
@@ -83,11 +117,34 @@ public final class OriginalScriptActivity extends Activity {
             button(actions,"⌫",()->sendCommand("/backspace"));
             button(actions,t("Cancel","Άκυρο"),()->sendCommand("/cancel"));
             root.addView(actions);
-            output.setTextSize(11);
         }
         LauncherSafeInsets.apply(root);setContentView(root);setWaiting(false,false);
         showWorkspace();
         handler.post(()->start(language));
+    }
+    private void applyTerminalDisplay(){
+        output.setTextSize(terminalSize);
+        output.setHorizontallyScrolling(!wrapTerminal);
+        output.setLayoutParams(new FrameLayout.LayoutParams(wrapTerminal?-1:-2,-2));
+        terminalHorizontal.setHorizontalScrollBarEnabled(!wrapTerminal);
+        if(wrapTerminal)terminalHorizontal.scrollTo(0,0);
+        zoomLabel.setText(Math.round(terminalSize)+" sp");
+    }
+    private void saveTerminalDisplay(){
+        terminalPrefs.edit().putFloat(key+"_size",terminalSize).putBoolean(key+"_wrap",wrapTerminal).putBoolean(key+"_follow",autoFollow).apply();
+    }
+    private void resizeTerminal(float delta){
+        terminalSize=Math.max(6,Math.min(30,terminalSize+delta));applyTerminalDisplay();saveTerminalDisplay();
+    }
+    private void terminalSettings(){
+        String[] labels={t("Wrap long lines","Αναδίπλωση γραμμών"),t("Follow new output","Αυτόματη κύλιση")};
+        new AlertDialog.Builder(this).setTitle(t("Terminal display","Οθόνη τερματικού"))
+            .setMultiChoiceItems(labels,new boolean[]{wrapTerminal,autoFollow},(d,index,on)->{
+                if(index==0)wrapTerminal=on;else autoFollow=on;
+                applyTerminalDisplay();saveTerminalDisplay();
+            }).setNeutralButton(t("Reset","Επαναφορά"),(d,w)->{
+                terminalSize=isTimedGame()?11:13;wrapTerminal=false;autoFollow=!isTimedGame();applyTerminalDisplay();saveTerminalDisplay();
+            }).setPositiveButton(android.R.string.ok,null).show();
     }
     private Button button(LinearLayout parent,String label,Runnable action){
         Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setOnClickListener(v->action.run());
@@ -171,7 +228,7 @@ public final class OriginalScriptActivity extends Activity {
         String combined=output.getText().toString()+text;
         if(combined.length()>65536)combined=combined.substring(combined.length()-65536);
         output.setText(combined);
-        scroll.post(()->scroll.fullScroll(ScrollView.FOCUS_DOWN));
+        if(autoFollow)scroll.post(()->scroll.fullScroll(ScrollView.FOCUS_DOWN));
     }
     public void clearOutput(){
         synchronized(outputLock){pending.setLength(0);}
