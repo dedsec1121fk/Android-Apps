@@ -325,7 +325,7 @@ public final class HomeActivity extends Activity {
         rows=clamp(config.getInt("rows",5),3,8);
         labelSize=clamp(config.getInt("text",12),10,20);
         drawerMode=config.getBoolean("drawer",true);
-        wallpaper=config.getInt("wallpaper",0);
+        wallpaper=clamp(config.getInt("wallpaper",0),0,5);
         iconSize=clamp(config.getInt("icon_size",54),32,76);
         gridGap=clamp(config.getInt("grid_gap",8),2,16);
         drawerColumns=clamp(config.getInt("drawer_columns",columns),3,7);
@@ -472,9 +472,10 @@ public final class HomeActivity extends Activity {
 
     private void buildHome() {
         FrameLayout background=new FrameLayout(this);
-        background.setBackgroundColor(config.getBoolean("hardware_show_logo",true)?(wallpaper==1?Color.WHITE:LauncherHardwareSkin.BLACK):backgroundColor);
+        background.setBackgroundColor(config.getBoolean("hardware_show_logo",true)?wallpaperColor(wallpaper):backgroundColor);
         wallpaperPreview=new ImageView(this);
-        if(!hardware()||config.getBoolean("hardware_show_logo",true))wallpaperPreview.setImageBitmap(sampledLogo(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
+        if((!hardware()||config.getBoolean("hardware_show_logo",true))&&wallpaperResource(wallpaper)!=0)
+            wallpaperPreview.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),1024));
         wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         if(hardware()&&!config.getBoolean("hardware_show_logo",true))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
@@ -2289,14 +2290,14 @@ public final class HomeActivity extends Activity {
         drawerCatalogChanged=()->{viewCache.clear();sectionCache.clear();refreshFiltered.run();};
         refreshFiltered.run();
         FrameLayout drawerBackground=new FrameLayout(this);
-        drawerBackground.setBackgroundColor(wallpaper==1?Color.WHITE:LauncherHardwareSkin.BLACK);
-        if(config.getBoolean("hardware_show_logo",true)){
+        drawerBackground.setBackgroundColor(config.getBoolean("drawer_wallpaper",true)?wallpaperColor(wallpaper):backgroundColor);
+        if(config.getBoolean("drawer_wallpaper",true)&&config.getBoolean("hardware_show_logo",true)&&wallpaperResource(wallpaper)!=0){
             ImageView drawerLogo=new ImageView(this);
             drawerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
             Drawable homeLogo=wallpaperPreview==null?null:wallpaperPreview.getDrawable();
             if(homeLogo instanceof android.graphics.drawable.BitmapDrawable)
                 drawerLogo.setImageBitmap(((android.graphics.drawable.BitmapDrawable)homeLogo).getBitmap());
-            else drawerLogo.setImageBitmap(sampledLogo(wallpaper==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
+            else drawerLogo.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),1024));
             drawerBackground.addView(drawerLogo,new FrameLayout.LayoutParams(-1,-1));
             View dim=new View(this);
             int shade=lightTheme?255:0;dim.setBackgroundColor(Color.argb(wallpaperDim*255/100,shade,shade,shade));
@@ -3076,6 +3077,26 @@ public final class HomeActivity extends Activity {
         Button light=button(getString(R.string.wallpaper_light));
         light.setOnClickListener(v->applyWallpaper(1));
         body.addView(light,new LinearLayout.LayoutParams(-1,dp(48)));
+        String[] wallpaperNames=greek()?new String[]{"Charon (αρχικό έργο)","Σκούρο γκρι","Καθαρό λευκό","Καθαρό μαύρο"}:new String[]{"Charon (original artwork)","Dark grey","Pure white","Pure black"};
+        for(int i=0;i<wallpaperNames.length;i++){
+            final int choice=i+2;
+            Button pick=button(wallpaperNames[i]);pick.setOnClickListener(v->applyWallpaper(choice));
+            body.addView(pick,new LinearLayout.LayoutParams(-1,dp(48)));
+        }
+        CheckBox drawerArt=new CheckBox(this);drawerArt.setText(greek()?"Ταπετσαρία στο συρτάρι":"Wallpaper in app drawer");
+        drawerArt.setTextColor(foregroundColor);drawerArt.setChecked(config.getBoolean("drawer_wallpaper",true));
+        drawerArt.setOnCheckedChangeListener((v,on)->config.edit().putBoolean("drawer_wallpaper",on).apply());body.addView(drawerArt);
+        Button scope=button(greek()?"Εφαρμογή ταπετσαρίας σε…":"Apply wallpaper to…");
+        scope.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(scope.getText())
+            .setSingleChoiceItems(greek()?new String[]{"Μόνο launcher","Αρχική Android","Αρχική + κλείδωμα"}:new String[]{"Launcher only","Android home","Home + lock screen"},
+                clamp(config.getInt("wallpaper_scope",2),0,2),(d,index)->{
+                    config.edit().putInt("wallpaper_scope",index).remove("wallpaper_applied_choice").apply();
+                    syncSystemWallpaper(true);d.dismiss();
+                }).setNeutralButton(greek()?"Επαναφορά":"Reset",(d,w)->{
+                    config.edit().remove("wallpaper_scope").remove("drawer_wallpaper").remove("wallpaper_applied_choice").apply();
+                    drawerArt.setChecked(true);syncSystemWallpaper(true);
+                }).setNegativeButton(android.R.string.cancel,null).show());
+        body.addView(scope,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,wallpaperSection);
 
         Button language=button(getString(R.string.language));
@@ -3302,6 +3323,17 @@ public final class HomeActivity extends Activity {
         if(updateDiscard!=null)updateDiscard.setVisibility(ready?View.VISIBLE:View.GONE);
     }
 
+    private int wallpaperColor(int choice){
+        if(choice==1||choice==4)return Color.WHITE;
+        if(choice==3)return 0xff202126;
+        return choice==5?Color.BLACK:LauncherHardwareSkin.BLACK;
+    }
+    private int wallpaperResource(int choice){
+        if(choice==0)return R.drawable.dedsec_wall_dark;
+        if(choice==1)return R.drawable.dedsec_wall_light;
+        if(choice==2)return R.drawable.dedsec_wall_charon;
+        return 0;
+    }
     private void applyWallpaper(int choice){
         wallpaper=choice;
         config.edit().putInt("wallpaper",choice).putBoolean("wallpaper_follow_theme",false)
@@ -3311,11 +3343,11 @@ public final class HomeActivity extends Activity {
     }
     private void updateThemeWallpaper(){
         if(wallpaperPreview==null)return;
-        wallpaperPreview.setImageBitmap(sampledLogo(wallpaper==1?
-            R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,1024));
+        int resource=wallpaperResource(wallpaper);
+        wallpaperPreview.setImageBitmap(resource==0?null:sampledLogo(resource,1024));
         wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
         View parent=(View)wallpaperPreview.getParent();
-        if(parent!=null)parent.setBackgroundColor(wallpaper==1?Color.WHITE:LauncherHardwareSkin.BLACK);
+        if(parent!=null)parent.setBackgroundColor(wallpaperColor(wallpaper));
         if(drawer!=null&&drawer.isShowing())drawer.dismiss();
     }
     private static final java.util.concurrent.ExecutorService WALLPAPER_WORKER=
@@ -3340,6 +3372,8 @@ public final class HomeActivity extends Activity {
             wallpaperHandler.postDelayed(automaticWallpaper,5000);
     }
     private void applySystemWallpaper(boolean explicit){
+        final int scope=clamp(config.getInt("wallpaper_scope",2),0,2);
+        if(scope==0)return;
         if(!explicit&&!defaultHomeActive())return;
         if(!config.getBoolean("hardware_show_logo",true)&&!explicit)return;
         int choice=wallpaper;
@@ -3358,16 +3392,19 @@ public final class HomeActivity extends Activity {
                 int height=clamp(display.heightPixels,1280,memoryConstrained?1600:2560);
                 if(width>height){int swap=width;width=height;height=swap;}
                 bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565);
-                logo=sampledLogo(choice==1?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,memoryConstrained?900:1440);
-                if(logo==null)throw new IllegalStateException("Wallpaper logo unavailable");
                 Canvas canvas=new Canvas(bitmap);
-                canvas.drawColor(choice==1?Color.WHITE:LauncherHardwareSkin.BLACK);
-                float scale=Math.min(width*0.91f/logo.getWidth(),height*0.69f/logo.getHeight());
-                float w=logo.getWidth()*scale,h=logo.getHeight()*scale;
-                canvas.drawBitmap(logo,null,new RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),
-                    new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
-                if(requestedWallpaper!=choice)return;
-                manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM|WallpaperManager.FLAG_LOCK);
+                canvas.drawColor(wallpaperColor(choice));
+                int res=wallpaperResource(choice);
+                if(res!=0){
+                    logo=sampledLogo(res,memoryConstrained?900:1440);
+                    if(logo==null)throw new IllegalStateException("Wallpaper image unavailable");
+                    float scale=Math.min(width*(choice==2?1f:0.91f)/logo.getWidth(),height*(choice==2?1f:0.69f)/logo.getHeight());
+                    float w=logo.getWidth()*scale,h=logo.getHeight()*scale;
+                    canvas.drawBitmap(logo,null,new RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),
+                        new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
+                }
+                if(requestedWallpaper!=choice||config.getInt("wallpaper_scope",2)!=scope)return;
+                manager.setBitmap(bitmap,null,true,scope==1?WallpaperManager.FLAG_SYSTEM:(WallpaperManager.FLAG_SYSTEM|WallpaperManager.FLAG_LOCK));
                 config.edit().putInt("wallpaper_applied_choice",choice).apply();
                 wallpaperRetryAfter=0;
                 if(explicit)runOnUiThread(()->Toast.makeText(this,R.string.wallpaper_saved,Toast.LENGTH_SHORT).show());
