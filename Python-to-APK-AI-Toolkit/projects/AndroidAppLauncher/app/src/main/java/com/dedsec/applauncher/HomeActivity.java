@@ -476,7 +476,7 @@ public final class HomeActivity extends Activity {
         wallpaperPreview=new ImageView(this);
         if((!hardware()||config.getBoolean("hardware_show_logo",true))&&wallpaperResource(wallpaper)!=0)
             wallpaperPreview.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),1024));
-        wallpaperPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        wallpaperPreview.setScaleType(wallpaperScale());
         if(hardware()&&!config.getBoolean("hardware_show_logo",true))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
         View scrim=new View(this);
@@ -490,10 +490,12 @@ public final class HomeActivity extends Activity {
         // Android 8 can open the keyboard on launch and cover the dock.
         root.setFocusableInTouchMode(true);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14),dp(14),dp(14),dp(14));
+        final int margin=dp(clamp(config.getInt("home_outer_margin",14),0,28));
+        final int vertical=dp(clamp(config.getInt("home_vertical_margin",14),0,28));
+        root.setPadding(margin,vertical,margin,vertical);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets safe=insets.getInsets(android.view.WindowInsets.Type.systemBars());
-            v.setPadding(dp(14)+safe.left,dp(12)+safe.top,dp(14)+safe.right,dp(14)+safe.bottom);
+            v.setPadding(margin+safe.left,vertical+safe.top,margin+safe.right,vertical+safe.bottom);
             return insets;
         });
         background.addView(root,new FrameLayout.LayoutParams(-1,-1));
@@ -2293,7 +2295,7 @@ public final class HomeActivity extends Activity {
         drawerBackground.setBackgroundColor(config.getBoolean("drawer_wallpaper",true)?wallpaperColor(wallpaper):backgroundColor);
         if(config.getBoolean("drawer_wallpaper",true)&&config.getBoolean("hardware_show_logo",true)&&wallpaperResource(wallpaper)!=0){
             ImageView drawerLogo=new ImageView(this);
-            drawerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            drawerLogo.setScaleType(wallpaperScale());
             Drawable homeLogo=wallpaperPreview==null?null:wallpaperPreview.getDrawable();
             if(homeLogo instanceof android.graphics.drawable.BitmapDrawable)
                 drawerLogo.setImageBitmap(((android.graphics.drawable.BitmapDrawable)homeLogo).getBitmap());
@@ -3097,7 +3099,33 @@ public final class HomeActivity extends Activity {
                     drawerArt.setChecked(true);syncSystemWallpaper(true);
                 }).setNegativeButton(android.R.string.cancel,null).show());
         body.addView(scope,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button fit=button(greek()?"Προσαρμογή εικόνας":"Wallpaper image fit");
+        fit.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(fit.getText())
+            .setSingleChoiceItems(greek()?new String[]{"Ολόκληρη εικόνα","Γέμισμα οθόνης","Τέντωμα"}:new String[]{"Fit entire image","Fill screen","Stretch"},
+                clamp(config.getInt("wallpaper_scale",0),0,2),(d,index)->{
+                    config.edit().putInt("wallpaper_scale",index).remove("wallpaper_applied_choice").apply();
+                    updateThemeWallpaper();syncSystemWallpaper(true);d.dismiss();
+                }).setNeutralButton(greek()?"Επαναφορά":"Reset",(d,w)->{
+                    config.edit().remove("wallpaper_scale").remove("wallpaper_applied_choice").apply();updateThemeWallpaper();syncSystemWallpaper(true);
+                }).setNegativeButton(android.R.string.cancel,null).show());
+        body.addView(fit,new LinearLayout.LayoutParams(-1,dp(48)));
+        CheckBox match=new CheckBox(this);match.setText(greek()?"Αντίθεση θέματος για μονόχρωμη ταπετσαρία":"Match theme contrast for solid wallpaper");
+        match.setTextColor(foregroundColor);match.setChecked(config.getBoolean("wallpaper_match_contrast",true));
+        match.setOnCheckedChangeListener((v,on)->config.edit().putBoolean("wallpaper_match_contrast",on).apply());body.addView(match);
         transferSettings(body,wallpaperSection);
+        Button margins=button(greek()?"Περιθώρια αρχικής οθόνης":"Home screen margins");
+        margins.setOnClickListener(v->{
+            LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(16),dp(8),dp(16),dp(8));
+            SeekBar horizontal=new SeekBar(this),vertical=new SeekBar(this);horizontal.setMax(28);vertical.setMax(28);
+            horizontal.setProgress(clamp(config.getInt("home_outer_margin",14),0,28));
+            vertical.setProgress(clamp(config.getInt("home_vertical_margin",14),0,28));
+            layout.addView(text(greek()?"Οριζόντια (0–28 dp)":"Horizontal (0–28 dp)",14,false));layout.addView(horizontal);
+            layout.addView(text(greek()?"Κάθετα (0–28 dp)":"Vertical (0–28 dp)",14,false));layout.addView(vertical);
+            new AlertDialog.Builder(this).setTitle(margins.getText()).setView(layout)
+                .setPositiveButton(android.R.string.ok,(d,w)->{config.edit().putInt("home_outer_margin",horizontal.getProgress()).putInt("home_vertical_margin",vertical.getProgress()).apply();buildHome();showHomeApps();})
+                .setNeutralButton(greek()?"Επαναφορά":"Reset",(d,w)->{config.edit().remove("home_outer_margin").remove("home_vertical_margin").apply();buildHome();showHomeApps();})
+                .setNegativeButton(android.R.string.cancel,null).show();
+        });body.addView(margins,new LinearLayout.LayoutParams(-1,dp(48)));transferSettings(body,homeSection);
 
         Button language=button(getString(R.string.language));
         language.setOnClickListener(v->{
@@ -3323,6 +3351,10 @@ public final class HomeActivity extends Activity {
         if(updateDiscard!=null)updateDiscard.setVisibility(ready?View.VISIBLE:View.GONE);
     }
 
+    private ImageView.ScaleType wallpaperScale(){
+        int mode=config.getInt("wallpaper_scale",0);
+        return mode==1?ImageView.ScaleType.CENTER_CROP:mode==2?ImageView.ScaleType.FIT_XY:ImageView.ScaleType.FIT_CENTER;
+    }
     private int wallpaperColor(int choice){
         if(choice==1||choice==4)return Color.WHITE;
         if(choice==3)return 0xff202126;
@@ -3340,10 +3372,14 @@ public final class HomeActivity extends Activity {
             .putBoolean("hardware_show_logo",true).apply();
         updateThemeWallpaper();
         syncSystemWallpaper(true);
+        if(choice>=2&&config.getBoolean("wallpaper_match_contrast",true)&&(choice==4)!=lightTheme){
+            config.edit().putInt("theme_mode",choice==4?1:0).apply();recreate();
+        }
     }
     private void updateThemeWallpaper(){
         if(wallpaperPreview==null)return;
         int resource=wallpaperResource(wallpaper);
+        wallpaperPreview.setScaleType(wallpaperScale());
         wallpaperPreview.setImageBitmap(resource==0?null:sampledLogo(resource,1024));
         wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
         View parent=(View)wallpaperPreview.getParent();
@@ -3398,8 +3434,10 @@ public final class HomeActivity extends Activity {
                 if(res!=0){
                     logo=sampledLogo(res,memoryConstrained?900:1440);
                     if(logo==null)throw new IllegalStateException("Wallpaper image unavailable");
-                    float scale=Math.min(width*(choice==2?1f:0.91f)/logo.getWidth(),height*(choice==2?1f:0.69f)/logo.getHeight());
-                    float w=logo.getWidth()*scale,h=logo.getHeight()*scale;
+                    int fit=config.getInt("wallpaper_scale",0);
+                    float sx=width*(choice==2||fit!=0?1f:0.91f)/logo.getWidth(),sy=height*(choice==2||fit!=0?1f:0.69f)/logo.getHeight();
+                    float scale=fit==1?Math.max(sx,sy):Math.min(sx,sy);
+                    float w=fit==2?width:logo.getWidth()*scale,h=fit==2?height:logo.getHeight()*scale;
                     canvas.drawBitmap(logo,null,new RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),
                         new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
                 }
