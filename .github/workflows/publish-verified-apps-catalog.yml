@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows:
       - Build DedSec Launcher and standalone Network (requested, main only)
-      - Build DedSec Desktop Windows and Linux (manual, TEST only)
+      - Build DedSec Desktop Linux (TEST only)
     types: [completed]
     branches: [main]
   workflow_dispatch:
