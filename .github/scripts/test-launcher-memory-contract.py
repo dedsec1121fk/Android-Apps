@@ -274,3 +274,12 @@ for name,component in components.items():
         assert component.get(ns+'excludeFromRecents')=='false',name
         assert component.get(ns+'noHistory')=='false',name
 print('[PASS] Verified system wallpaper setter and retained independent module tasks')
+
+# Background package events cannot invalidate unchanged app icons or layouts.
+discovery=home.split('private void refreshApps()',1)[1].split('private boolean hasInstalled',1)[0]
+assert 'old.sameCatalogEntry(entry)' in discovery and 'metadata.lastUpdateTime' in discovery
+assert 'if(!changed)return;' in discovery and 'if(changed){' in discovery
+assert 'if(affected.contains(entry.pkg)){changed=true;break;}' not in discovery
+assert 'if(!initial&&!changedPackages.contains(entry.pkg))' in discovery or '(!initial&&!changedPackages.contains(entry.pkg))' in discovery
+assert 'entry.artworkBinding()' in home
+print('[PASS] Unchanged package metadata does not trigger home/drawer refresh or artwork decoding')
