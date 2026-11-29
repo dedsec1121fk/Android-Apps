@@ -62,13 +62,83 @@ final class LauncherAdvanced {
         if(stored==null||stored.length()>6500)return entries;
         for(String pkg:stored.split("\\|")){
             if(entries.size()>=MAX_DOCK)break;
-            if(pkg.matches("[a-zA-Z0-9._:-]{1,160}"))entries.add(pkg);
+            if(LauncherWorkspace.validLayoutKey(pkg))entries.add(pkg);
         }
         return entries;
     }
+    static LinkedHashMap<String,Integer> dockSlots(Context c){
+        LinkedHashMap<String,Integer> positions=new LinkedHashMap<>();
+        LinkedHashSet<String> apps=dock(c);
+        java.util.HashSet<Integer> occupied=new java.util.HashSet<>();
+        try{
+            JSONObject stored=new JSONObject(prefs(c).getString("dock_slots","{}"));
+            for(String key:apps){
+                int slot=stored.optInt(key,-1);
+                if(slot>=0&&slot<MAX_DOCK&&occupied.add(slot))positions.put(key,slot);
+            }
+        }catch(Exception ignored){}
+        int next=0;
+        for(String key:apps){
+            if(positions.containsKey(key))continue;
+            while(occupied.contains(next))next++;
+            if(next>=MAX_DOCK)break;
+            positions.put(key,next);occupied.add(next);
+        }
+        return positions;
+    }
+    private static void saveDockSlots(Context c,Map<String,Integer> positions){
+        ArrayList<Map.Entry<String,Integer>> sorted=new ArrayList<>(positions.entrySet());
+        sorted.sort(Map.Entry.comparingByValue());
+        JSONObject json=new JSONObject();ArrayList<String> order=new ArrayList<>();
+        try{
+            for(Map.Entry<String,Integer> entry:sorted){
+                json.put(entry.getKey(),entry.getValue());order.add(entry.getKey());
+            }
+            prefs(c).edit().putString(DOCK,TextUtils.join("|",order)).putString("dock_slots",json.toString()).apply();
+        }catch(Exception ex){throw new IllegalStateException("Cannot save dock positions",ex);}
+    }
     static void saveDock(Context c,LinkedHashSet<String> apps){
         if(apps.size()>MAX_DOCK)throw new IllegalArgumentException("Too many dock apps");
-        prefs(c).edit().putString(DOCK,TextUtils.join("|",apps)).apply();
+        LinkedHashMap<String,Integer> positions=dockSlots(c);
+        positions.keySet().retainAll(apps);
+        java.util.HashSet<Integer> used=new java.util.HashSet<>(positions.values());
+        for(String key:apps)if(!positions.containsKey(key)){
+            int next=0;while(used.contains(next))next++;
+            positions.put(key,next);used.add(next);
+        }
+        saveDockSlots(c,positions);
+    }
+    static void moveDock(Context c,String key,int destination){
+        if(destination<0||destination>=MAX_DOCK)return;
+        LinkedHashMap<String,Integer> positions=dockSlots(c);
+        Integer from=positions.get(key);if(from==null)return;
+        String displaced=null;
+        for(Map.Entry<String,Integer> entry:positions.entrySet())
+            if(entry.getValue()==destination&&!entry.getKey().equals(key)){displaced=entry.getKey();break;}
+        if(displaced!=null)positions.put(displaced,from);
+        positions.put(key,destination);saveDockSlots(c,positions);
+    }
+    static void chooseDockPosition(Activity a,String pkg,java.util.function.IntConsumer complete){
+        LinkedHashMap<String,Integer> positions=dockSlots(a);
+        if(!positions.containsKey(pkg))return;
+        boolean greek="el".equals(a.getResources().getConfiguration().getLocales().get(0).getLanguage());
+        String[] labels=new String[MAX_DOCK];
+        for(int i=0;i<labels.length;i++){
+            String name=greek?"Κενό":"Empty";
+            for(Map.Entry<String,Integer> entry:positions.entrySet())if(entry.getValue()==i){
+                String key=entry.getKey();
+                DedSecCatalog.Item item=key.startsWith("embedded:")?DedSecCatalog.byPackage(key.substring(9)):null;
+                name=key.startsWith("folder:")?key.substring(7):item!=null?item.name:key;
+                try{if(item==null&&!key.startsWith("folder:"))name=a.getPackageManager().getApplicationLabel(a.getPackageManager().getApplicationInfo(key,0)).toString();}catch(Exception ignored){}
+                name=customLabel(a,key,name);
+                break;
+            }
+            labels[i]=(greek?"Σελίδα ":"Page ")+(i/4+1)+" · "+(greek?"Θέση ":"Slot ")+(i%4+1)+" — "+name;
+        }
+        new AlertDialog.Builder(a).setTitle(greek?"Μετακίνηση στο Dock":"Move in Dock")
+            .setSingleChoiceItems(labels,positions.get(pkg),(dialog,index)->{
+                moveDock(a,pkg,index);dialog.dismiss();complete.accept(index);
+            }).setNegativeButton(android.R.string.cancel,null).show();
     }
     static void toggleDock(Activity a,HomeActivity.LaunchEntry entry,Runnable update){
         LinkedHashSet<String> saved=dock(a);
@@ -111,20 +181,18 @@ final class LauncherAdvanced {
     }
     static void reorderDock(Activity a,Runnable update){
         ArrayList<String> values=new ArrayList<>(dock(a));
-        if(values.size()<2)return;
-        String[] list=values.toArray(new String[0]);
+        if(values.isEmpty())return;
+        String[] labels=new String[values.size()];
+        for(int i=0;i<labels.length;i++){
+            String key=values.get(i);
+            DedSecCatalog.Item item=key.startsWith("embedded:")?DedSecCatalog.byPackage(key.substring(9)):null;
+            String name=key.startsWith("folder:")?key.substring(7):item!=null?item.name:key;
+            try{if(item==null&&!key.startsWith("folder:"))name=a.getPackageManager().getApplicationLabel(a.getPackageManager().getApplicationInfo(key,0)).toString();}catch(Exception ignored){}
+            labels[i]=customLabel(a,key,name);
+        }
         new AlertDialog.Builder(a).setTitle(R.string.reorder_dock)
-            .setItems(list,(dialog,index)->{
-                new AlertDialog.Builder(a).setItems(new String[]{
-                    a.getString(R.string.move_earlier),a.getString(R.string.move_later)
-                },(d,n)->{
-                    int newIndex=index+(n==0?-1:1);
-                    if(newIndex<0 || newIndex>=values.size())return;
-                    Collections.swap(values,index,newIndex);
-                    saveDock(a,new LinkedHashSet<>(values));
-                    update.run();reorderDock(a,update);
-                }).show();
-            }).setNegativeButton(R.string.close,null).show();
+            .setItems(labels,(dialog,index)->chooseDockPosition(a,values.get(index),slot->update.run()))
+            .setNegativeButton(R.string.close,null).show();
     }
 
     static LinkedHashMap<String,LinkedHashSet<String>> drawerGroups(Context c){
