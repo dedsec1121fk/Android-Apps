@@ -441,6 +441,7 @@ def main():
         for i in range(3):
             wait_home()
             records.append(sample(f"idle-{i+1}"));time.sleep(4)
+        baseline=None
         for cycle in range(3):
             open_drawer()
             time.sleep(4)
@@ -448,12 +449,18 @@ def main():
             if cycle==0:
                 wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Pre-Installed Apps · 31"),None),"Pre-installed app count must include all 31 built-ins inside the five seeded folders")
                 print("[PASS] Drawer count reports 31 apps, not five folders",flush=True)
+            if cycle==0:
+                baseline=shell("logcat -d -s DedSecLayout:I").count("Catalog changed:")
             records.append(sample(f"drawer-{cycle+1}"))
             shell("input keyevent KEYCODE_BACK")
             wait_home()
             time.sleep(5)
             wait_home()
             records.append(sample(f"home-after-drawer-{cycle+1}"))
+        layout_logs=shell("logcat -d -s DedSecLayout:I")
+        print("[Catalog refresh evidence]",layout_logs,flush=True)
+        assert baseline is not None and layout_logs.count("Catalog changed:")==baseline,"Catalog refreshed without installed-app changes during navigation"
+        print("[PASS] No catalog reload during unchanged HOME/drawer cycles",flush=True)
         logs=shell("logcat -d -s DedSecDrawer:I")
         print("[Drawer lifecycle evidence]",logs,flush=True)
         assert logs.count("Reused drawer views")>=2,"Drawer views rebuilt during ordinary navigation"
