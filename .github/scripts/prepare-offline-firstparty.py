@@ -4,6 +4,8 @@ No credentials, private repositories, or external APKs are embedded.
 """
 from pathlib import Path
 import io
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -20,8 +22,20 @@ REPOSITORIES = {
     "survival": "Offline-Survival-Project",
 }
 
-def fetch(name, directory):
-    url = f"https://codeload.github.com/dedsec1121fk/{name}/zip/refs/heads/main"
+def revision(name):
+    request = urllib.request.Request(f"https://api.github.com/repos/dedsec1121fk/{name}/commits/main",
+        headers={"User-Agent":"DedSec-Android-offline-build","Accept":"application/vnd.github+json"})
+    with urllib.request.urlopen(request,timeout=30) as response:
+        sha=json.loads(response.read(2*1024*1024))["sha"]
+    if not re.fullmatch(r"[a-f0-9]{40}",sha):raise RuntimeError("Invalid public source revision")
+    return sha
+
+def git_blob(file):
+    raw=file.read_bytes()
+    return hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()
+
+def fetch(name, directory, sha):
+    url = f"https://codeload.github.com/dedsec1121fk/{name}/zip/{sha}"
     request = urllib.request.Request(url, headers={"User-Agent": "DedSec-Android-offline-build"})
     with urllib.request.urlopen(request, timeout=100) as response:
         data = response.read(MAX_ARCHIVE + 1)
@@ -123,7 +137,8 @@ def main():
     DEST.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="dedsec-android-content-") as temp:
         scratch = Path(temp)
-        website = fetch(REPOSITORIES["website"], scratch / "website")
+        website_revision=revision(REPOSITORIES["website"])
+        website = fetch(REPOSITORIES["website"], scratch / "website", website_revision)
         sanitize_offline_credits(website / "DedSec-Project-Website")
         publish = website / ".offline-publish"
         subprocess.run(["python3", "scripts/build_portable_site.py", "--target", "main",
@@ -131,15 +146,30 @@ def main():
         if not (publish / "index.html").is_file():
             raise RuntimeError("Website publication lacks index.html")
         sanitize_offline_credits(publish)
+        # Offline content is intentionally sanitized, so record the live site's
+        # startup manifest version independently instead of comparing altered hashes.
+        live_version=""
+        try:
+            request=urllib.request.Request("https://ded-sec.space/startup-manifest.json",headers={"User-Agent":"DedSec-Android-offline-build","Cache-Control":"no-cache"})
+            with urllib.request.urlopen(request,timeout=15) as response:
+                candidate=json.loads(response.read(2*1024*1024)).get("version","")
+            if re.fullmatch(r"[a-f0-9]{24}",candidate):live_version=candidate
+        except Exception as exc:
+            print("[WEBSITE] live baseline unavailable:",type(exc).__name__,flush=True)
+        (publish/".dedsec-source.json").write_text(json.dumps({"revision":website_revision,"liveVersionAtBuild":live_version}),encoding="utf-8")
         pack(publish, DEST / "dedsec_website_snapshot.zip")
 
-        survival = fetch(REPOSITORIES["survival"], scratch / "survival")
+        survival_revision=revision(REPOSITORIES["survival"])
+        survival = fetch(REPOSITORIES["survival"], scratch / "survival", survival_revision)
         if not (survival / "Offline Survival.py").is_file():
             raise RuntimeError("Offline Survival source was not downloaded")
         if not (survival / "Offline Survival Database.json").is_file():
             raise RuntimeError("Offline Survival database is missing")
         if not (survival / "Offline Survival Reader.html").is_file():
             raise RuntimeError("Offline Survival bilingual Reader is missing")
+        (survival/".dedsec-source.json").write_text(json.dumps({"revision":survival_revision,
+            "databaseBlob":git_blob(survival/"Offline Survival Database.json"),
+            "scriptBlob":git_blob(survival/"Offline Survival.py")}),encoding="utf-8")
         pack(survival, DEST / "dedsec_survival_snapshot.zip")
 
 if __name__ == "__main__":
