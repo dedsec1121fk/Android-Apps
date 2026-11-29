@@ -133,6 +133,7 @@ public final class HomeActivity extends Activity {
     private final android.os.Handler packageHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final HashSet<String> dirtyPackages=new HashSet<>();
     private Runnable drawerCatalogChanged,drawerResetSearch;
+    private String drawerHomeState="";
     private final Runnable discoverChangedApps=this::refreshApps;
     private final BroadcastReceiver packageReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
@@ -1455,7 +1456,14 @@ public final class HomeActivity extends Activity {
     }
     private void showHomeApps(boolean refreshDock){
         if(search==null || homeGrid==null)return;
-        if(refreshDock&&drawer!=null&&!drawer.isShowing())drawer.dismiss();
+        // A home layout refresh is not a drawer layout change. Preserve the
+        // existing drawer hierarchy; update its data only for real membership changes.
+        if(refreshDock&&drawerCatalogChanged!=null){
+            String state=drawerMembershipState();
+            if(!state.equals(drawerHomeState)){
+                drawerHomeState=state;drawerCatalogChanged.run();
+            }
+        }
         String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
         boolean searching=!needle.isEmpty();
         visible.clear();
@@ -2187,6 +2195,9 @@ public final class HomeActivity extends Activity {
         for(int i=0;i<entries.size();i+=drawerColumns)
             rows.add(new ArrayList<>(entries.subList(i,Math.min(entries.size(),i+drawerColumns))));
     }
+    private String drawerMembershipState(){
+        return pinned.toString()+"|"+hidden.toString()+"|"+LauncherFolders.read(this).toString();
+    }
     private void hideDrawer(){
         if(drawer!=null&&drawer.isShowing()){
             drawer.hide();
@@ -2583,7 +2594,8 @@ public final class HomeActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable s){}
         });
-        drawerCatalogChanged=()->{viewCache.clear();sectionCache.clear();refreshFiltered.run();};
+        drawerHomeState=drawerMembershipState();
+        drawerCatalogChanged=()->{drawerHomeState=drawerMembershipState();viewCache.clear();sectionCache.clear();refreshFiltered.run();};
         drawerResetSearch=()->{if(find.length()>0){find.setText("");find.clearFocus();root.requestFocus();}};
         refreshFiltered.run();
         FrameLayout drawerBackground=new FrameLayout(this);
@@ -3841,8 +3853,15 @@ public final class HomeActivity extends Activity {
         if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||
            level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||
            level>=android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE){
-            if(drawer!=null&&!drawer.isShowing())drawer.dismiss();
+            android.util.Log.i("DedSecDrawer","Trim memory level "+level+"; retaining bounded drawer hierarchy");
+            // Cache bitmaps can be reclaimed independently of visible/reusable
+            // tile views. Do not destroy the drawer just because Android reports
+            // transient low memory while switching its window.
             trimArtwork();
+            if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!fkWakeResumed&&drawer!=null&&!drawer.isShowing()){
+                android.util.Log.i("DedSecDrawer","Disposing hidden drawer while backgrounded at critical memory pressure");
+                drawer.dismiss();
+            }
         }
     }
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
