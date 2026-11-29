@@ -1,6 +1,8 @@
+> **Current supported platforms:** Android (including Termux-compatible tools), Ubuntu, Kali Linux and Linux Mint. Windows builds and distribution are retired. Any older Windows references below are historical only. Linux Mint runtime verification remains pending.
+
 <div align="center">
   <h1>DedSec Apps — Android and Desktop</h1>
-  <p><strong>Android APKs, Windows and Linux executables, source packages, build workflows and maintenance documentation.</strong></p>
+  <p><strong>Android APKs, Linux executables, source packages, build workflows and maintenance documentation.</strong></p>
 </div>
 ## Maintenance and distribution / Συντήρηση και διανομή
 
