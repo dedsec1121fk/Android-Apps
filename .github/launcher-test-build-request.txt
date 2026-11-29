@@ -76,3 +76,5 @@ Retry 3.3.64 after run 46287020925 showed one unnecessary disposal during first 
 3.3.67 ARM64 TEST: HOME uses Android wallpaper-aware transparent window and actual WallpaperManager surface after sync, local fallback for launcher-only or failed sync, resync control and one-time migration. Capture real Android Recents screenshot separately from wallpaper IDs, keep unchanged catalog and retention tests plus signed upgrade from published 3.3.64. OEM Recents composition and physical device remain unverified.
 
 3.3.68 ARM64 TEST: every wallpaper selection updates phone HOME, optional lock screen (default both), migrate old launcher-only preference, report independent lock-screen failure without discarding successful system wallpaper. Keep native wallpaper surface, prior refresh/Recents tests and signed APK installation/upgrade validation.
+
+Retry 3.3.68 after run 46301718252 failed Android resource merge: removed duplicate HomeWallpaperTheme and added exact-one source assertion. Retain all system wallpaper, Recents, refresh and install verification gates.
