@@ -4,3 +4,6 @@ Build shared amd64 native runtime and eleven individual app packages plus suite 
 Linux-only 0.2.1: expanded FK offline commands, calculations and metrics. Ubuntu 22.04/24.04 and Kali smoke tests; Mint physical QA remains pending.
 
 Linux-only 0.2.2 TEST: build all eleven standalone apps and suite launcher with shared runtime; validate unchanged panels, independent app lifecycle, console sizing/scroll retention, local on-demand software inventory and package installation in Ubuntu 22.04, Ubuntu 24.04 and Kali rolling. Mint desktop remains unverified. No Android rebuild or public catalog publication requested by this workflow.
+
+
+Linux 0.2.3: add original Offline Survival standalone package and suite launcher entry, verify unchanged original source from one public revision, desktop/mobile browser interactions against real local server and both language databases, actual frozen/installed local server and all independent app packages. Compare original desktop engines and explicit adaptation. Preserve Ubuntu 22.04, Ubuntu 24.04 and Kali gates; Mint physical acceptance outstanding. No Windows release.
