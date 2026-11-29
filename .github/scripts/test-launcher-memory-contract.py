@@ -154,7 +154,9 @@ assert 'if(!"com.dedsec.monitor".equals(item.packageName))' in registry
 assert "handler.removeCallbacks(tick)" in monitor and "if(!visible||measuring)return;" in monitor
 assert "AppMonitorActivity.class" in home and "Intent.FLAG_ACTIVITY_NEW_TASK" in home
 assert 'if(config.getBoolean("wallpaper_follow_theme",true))wallpaper=lightTheme?1:0;' in home
-assert "WallpaperManager.FLAG_SYSTEM|WallpaperManager.FLAG_LOCK" in home
+assert "manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM)" in home
+assert "manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_LOCK)" in home
+assert "manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)" in home
 assert "drawerLogo.setImageBitmap" in home and "wallpaper_applied_choice" in home
 assert 'if(!explicit&&!defaultHomeActive())return;' in home
 print("[PASS] Private built-in monitor, scoped stop, independent tasks and theme-aware system/drawer wallpaper")
@@ -262,3 +264,13 @@ assert 'showDashboardResize()' in home and 'dashboard_width_percent' in home and
 assert 'homeContentRows>3' in home and 'setVerticalScrollBarEnabled(homeCanScroll())' in home
 assert 'while(!visible.isEmpty()&&visible.get(visible.size()-1).placeholder)' in home
 print('[PASS] OEM-independent widget binding, resizable system information and three-row scroll threshold')
+
+# Real system wallpaper IDs, independent retained module tasks, and HOME excluded.
+assert 'wallpaper_system_sync_v2' in home and 'wallpaperIsCurrent()' in home
+assert 'Intent.FLAG_ACTIVITY_RETAIN_IN_RECENTS' in home and 'intent.addCategory(Intent.CATEGORY_LAUNCHER)' in home
+assert components['.HomeActivity'].get(ns+'excludeFromRecents')=='true'
+for name,component in components.items():
+    if component.get(ns+'taskAffinity'):
+        assert component.get(ns+'excludeFromRecents')=='false',name
+        assert component.get(ns+'noHistory')=='false',name
+print('[PASS] Verified system wallpaper setter and retained independent module tasks')
