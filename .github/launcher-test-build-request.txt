@@ -55,3 +55,6 @@ Build 3.3.60 after user reported Samsung invalid package on 3.3.59. Keep applica
 
 
 3.3.61 ARM64 TEST: draw tabbed folder icons, real four-column folder app grid, visible dock placement slots with tap/drag and cancel, background original-icon decode and reduced bitmap dimensions. Keep persistent signing, upgrade from exact checksum-pinned 3.3.60 and release download round-trip. Physical performance still requires user device confirmation.
+
+
+3.3.62 ARM64 TEST: expose all wallpapers in quick HOME menu; preserve solid colors without dim overlay; list all installed packages directly in monitor with optional usage data; derive live terminal rows and columns from measured viewport and provide full-canvas fit; retain unchanged drawer views across HOME transitions. Validate reuse, monitor, terminal controls, persistent signing and actual upgrade from published 3.3.61; verify release round-trip. Physical behavior remains unverified.
