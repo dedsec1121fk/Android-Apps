@@ -69,7 +69,7 @@ public final class OfflineContentActivity extends Activity {
         android.widget.LinearLayout updates=new android.widget.LinearLayout(this);
         updates.setGravity(Gravity.CENTER_VERTICAL);
         updateStatus=new TextView(this);updateStatus.setTextColor(Color.WHITE);updateStatus.setTextSize(12);
-        updateStatus.setText(t("Offline copy","Αντίγραφο εκτός σύνδεσης"));
+        updateStatus.setText(getSharedPreferences("offline_content_checks",MODE_PRIVATE).getString(survival?"survival_status":"website_status",t("Offline copy","Αντίγραφο εκτός σύνδεσης")));
         updates.addView(updateStatus,new LinearLayout.LayoutParams(0,-2,1));
         updateCheck=new android.widget.Button(this);updateCheck.setAllCaps(false);
         updateCheck.setText(t("Check Updates","Έλεγχος Ενημερώσεων"));updateCheck.setEnabled(false);
@@ -267,6 +267,7 @@ public final class OfflineContentActivity extends Activity {
                             result.sourceChanged?t("Repository revision differs; app update may be available","Διαφορετική έκδοση αποθετηρίου· πιθανή ενημέρωση εφαρμογής"):
                             t("Database and source revision match","Η βάση και η έκδοση πηγής συμφωνούν");
                         updateStatus.setText(status);
+                        getSharedPreferences("offline_content_checks",MODE_PRIVATE).edit().putString(survival?"survival_status":"website_status",status).apply();
                         if(result.databaseChanged||result.sourceChanged||manual){
                             AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(t("Offline Survival Updates","Ενημερώσεις Offline Survival"))
                                 .setMessage(status+(result.sourceChanged?t("\nApp code and full library updates use a signed launcher APK.","\nΟ κώδικας και η πλήρης βιβλιοθήκη ενημερώνονται με υπογεγραμμένο APK."):
@@ -283,9 +284,10 @@ public final class OfflineContentActivity extends Activity {
                         completeCheck();
                         String status=result.liveChanged?t("Live website has changed since this APK was built","Η ζωντανή ιστοσελίδα άλλαξε μετά τη δημιουργία του APK"):
                             result.sourceChanged?t("Website repository revision differs","Διαφορετική έκδοση αποθετηρίου ιστοσελίδας"):
-                            !result.liveKnown?t("Live version baseline unavailable; repository matches","Μη διαθέσιμη αρχική ζωντανή έκδοση· η πηγή συμφωνεί"):
+                            !result.liveKnown?t("Live website version unavailable; repository matches","Μη διαθέσιμη ζωντανή έκδοση· η πηγή συμφωνεί"):
                             t("No change detected","Δεν εντοπίστηκε αλλαγή");
                         updateStatus.setText(status);
+                        getSharedPreferences("offline_content_checks",MODE_PRIVATE).edit().putString(survival?"survival_status":"website_status",status).apply();
                         if(result.liveChanged||result.sourceChanged||manual)
                             new AlertDialog.Builder(this).setTitle(t("Website Updates","Ενημερώσεις Ιστοσελίδας"))
                                 .setMessage(status+t("\nThe offline website is refreshed by a signed launcher APK. Open the live site separately if needed.","\nΤο αντίγραφο ενημερώνεται με υπογεγραμμένο APK. Άνοιξε τη ζωντανή ιστοσελίδα αν χρειάζεται."))
@@ -308,13 +310,10 @@ public final class OfflineContentActivity extends Activity {
             .putLong(survival?"survival_last_check":"website_last_check",System.currentTimeMillis()).apply();
     }
     private void checkLauncherUpdate(){
-        LauncherUpdateManager.checkManually(this,()->{
-            if(closing)return;
-            AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(t("Signed Launcher Update","Υπογεγραμμένη Ενημέρωση Launcher"))
-                .setMessage(LauncherUpdateManager.describe(this));
-            if(LauncherUpdateManager.ready(this))dialog.setPositiveButton(t("Install","Εγκατάσταση"),(d,w)->LauncherUpdateManager.install(this));
-            dialog.setNegativeButton(android.R.string.ok,null).show();
-        });
+        // The updater belongs to the HOME process; avoid cross-process stale
+        // SharedPreferences state while Offline Survival runs in :workspace.
+        startActivity(new Intent(this,HomeActivity.class).putExtra("offline_check_launcher_update",true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
     private void applyDatabase(OfflineContentUpdates.SurvivalStatus update){
         if(checkingUpdate||closing)return;
