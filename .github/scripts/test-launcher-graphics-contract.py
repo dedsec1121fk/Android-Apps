@@ -93,7 +93,11 @@ print("[PASS] original uploaded icon checksum and Android icon wiring; "
       "compact settings gear; explicit permission onboarding")
 
 assert 'com.dedsec.os' not in catalog
-assert 'return entry.pkg.startsWith("embedded:");' in home
+classification=home.split("private boolean preInstalled(",1)[1].split("private void addDrawerSection(",1)[0]
+assert 'if(entry.pkg.startsWith("embedded:"))return true;' in classification
+assert 'if(!entry.pkg.startsWith("folder:"))return false;' in classification
+assert 'if(!pkg.startsWith("embedded:"))return false;' in classification
+assert 'members==null||members.isEmpty()' in classification
 assert 'text("DedSec Project"' in home
 assert 'LinuxVirtualMachineActivity.class' in home
 mascot=read("ButterflyWidget.java")
