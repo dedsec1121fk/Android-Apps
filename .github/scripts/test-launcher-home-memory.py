@@ -228,7 +228,7 @@ def open_built_in(name):
     shell("input text "+name.replace(" ","%s"))
     # Use the explicit unique-result launch action, not a possibly obscured tile.
     result=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")==name),None),"Search did not yield unique result: "+name)
-    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity"}[name]
+    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity","Pet Friends":"OriginalScriptActivity"}[name]
     def foreground():
         # Android versions differ in how ActivityTaskManager labels the
         # resumed activity. WindowManager also provides the focused window.
@@ -304,6 +304,7 @@ def check_monitor():
                 buttons=[child for child in children if child.get("text")=="Stop" and child.get("enabled")=="true"]
                 if len(buttons)==1:return buttons[0]
         return None
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Installed apps / usage"),None),"Installed apps usage view unavailable")
     stop=wait_nodes(phone_row,"Monitor did not list retained Phone Specs background session with enabled Stop")
     home_pid=shell("pidof "+PKG)
     x,y=visible_center(stop)
@@ -328,6 +329,26 @@ def check_monitor():
     wait_home()
     assert shell("pidof "+PKG)==home_pid,"HOME process restarted after returning from monitor"
     print("[PASS] App Monitor lists retained built-in session and stops it without stopping HOME",flush=True)
+
+def check_terminal_resize():
+    open_built_in("Pet Friends")
+    def label(value):
+        return lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")==value),None)
+    wait_nodes(label("11 sp"),"Pet Friends initial terminal size unavailable",timeout=40)
+    for control,expected in (("A−","10 sp"),("A+","11 sp"),("A+","12 sp")):
+        node=wait_nodes(label(control),"Missing terminal font control "+control)
+        x,y=visible_center(node)
+        shell(f"input tap {x} {y}")
+        wait_nodes(label(expected),"Terminal size did not change to "+expected)
+    deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        xml=shell(f"run-as {PKG} cat shared_prefs/terminal_display.xml")
+        if any(n.get("name")=="petfriends_size" and float(n.get("value","0"))==12 for n in ET.fromstring(xml)):break
+        time.sleep(.5)
+    else:raise AssertionError("Terminal font size was not persisted")
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+    print("[PASS] Pet Friends terminal resizing controls and persisted size",flush=True)
 
 def sample(label):
     pid=shell("pidof "+PKG)
@@ -377,6 +398,7 @@ def main():
         assert peak<=LIMIT_BYTES,f"Launcher peak PSS {peak/1e6:.2f} MB exceeds 150 MB"
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
         check_monitor()
+        check_terminal_resize()
     except SystemUiNotResponding as error:
         if all(record["pss_kib"]*1024<=LIMIT_BYTES for record in records):
             SYSTEM_UI_FAILURE.write_text(json.dumps({"reason":str(error),"samples":records},indent=2))
