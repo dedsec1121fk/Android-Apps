@@ -132,7 +132,7 @@ public final class HomeActivity extends Activity {
     private boolean appRefreshRunning,packageReceiverRegistered;
     private final android.os.Handler packageHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final HashSet<String> dirtyPackages=new HashSet<>();
-    private Runnable drawerCatalogChanged;
+    private Runnable drawerCatalogChanged,drawerResetSearch;
     private final Runnable discoverChangedApps=this::refreshApps;
     private final BroadcastReceiver packageReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
@@ -2073,9 +2073,15 @@ public final class HomeActivity extends Activity {
         for(int i=0;i<entries.size();i+=drawerColumns)
             rows.add(new ArrayList<>(entries.subList(i,Math.min(entries.size(),i+drawerColumns))));
     }
-    private void hideDrawer(){if(drawer!=null&&drawer.isShowing())drawer.hide();}
+    private void hideDrawer(){
+        if(drawer!=null&&drawer.isShowing()){
+            drawer.hide();
+            if(drawerResetSearch!=null)drawerResetSearch.run();
+        }
+    }
     private void showDrawer(){
-        if(drawer!=null){if(!drawer.isShowing())drawer.show();return;}
+        if(drawer!=null){if(!drawer.isShowing()){drawer.show();android.util.Log.d("DedSecDrawer","Reused drawer views");}return;}
+        android.util.Log.d("DedSecDrawer","Created drawer views");
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar){
             @Override public void onBackPressed(){hideDrawer();}
             @Override public boolean dispatchTouchEvent(MotionEvent event){
@@ -2459,6 +2465,7 @@ public final class HomeActivity extends Activity {
             @Override public void afterTextChanged(Editable s){}
         });
         drawerCatalogChanged=()->{viewCache.clear();sectionCache.clear();refreshFiltered.run();};
+        drawerResetSearch=()->{if(find.length()>0){find.setText("");find.clearFocus();root.requestFocus();}};
         refreshFiltered.run();
         FrameLayout drawerBackground=new FrameLayout(this);
         drawerBackground.setBackgroundColor(config.getBoolean("drawer_wallpaper",true)?wallpaperColor(wallpaper):backgroundColor);
@@ -2500,7 +2507,7 @@ public final class HomeActivity extends Activity {
             viewCache.clear();sectionCache.clear();
             grid.setAdapter(null);
             sectionList.setAdapter(null);
-            if(drawer==dialog){drawer=null;drawerCatalogChanged=null;}
+            if(drawer==dialog){drawer=null;drawerCatalogChanged=null;drawerResetSearch=null;}
         });
         drawer=dialog;
     }
