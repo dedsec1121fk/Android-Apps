@@ -326,9 +326,14 @@ def check_monitor():
     time.sleep(3)
     overview_focus=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")
     print("[Recents window evidence]",overview_focus,flush=True)
+    # PNG magic is binary, not the literal characters backslash-x89.
     image=subprocess.run(["adb","exec-out","screencap","-p"],capture_output=True,check=True,timeout=30).stdout
-    assert image.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),"Overview screenshot unavailable"
+    assert image.startswith(bytes.fromhex("89504e470d0a1a0a")), "Overview screenshot unavailable: "+image[:16].hex()
     RESULT.with_name("launcher-recents-wallpaper.png").write_bytes(image)
+    if PKG+"/" in overview_focus:
+        print("[LIMITATION] Emulator overview focus remains HOME; screenshot is not proof of OEM Recents appearance",flush=True)
+    else:
+        print("[EVIDENCE] Overview screenshot captured; physical OEM Recents appearance still unverified",flush=True)
     shell("input keyevent KEYCODE_HOME")
     wait_home()
     open_built_in("App Monitor")
