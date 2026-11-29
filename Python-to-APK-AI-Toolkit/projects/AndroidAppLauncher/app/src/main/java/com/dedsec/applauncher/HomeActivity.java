@@ -438,7 +438,7 @@ public final class HomeActivity extends Activity {
     }
     private void updateWallpaperDim(){
         if(wallpaperScrim!=null)
-            wallpaperScrim.setBackgroundColor(hardware()&&!config.getBoolean("hardware_show_logo",true)?Color.TRANSPARENT:Color.argb(
+            wallpaperScrim.setBackgroundColor(wallpaper>=3||(hardware()&&!config.getBoolean("hardware_show_logo",true))?Color.TRANSPARENT:Color.argb(
                 (255*wallpaperDim)/100,lightTheme?255:0,lightTheme?255:0,lightTheme?255:0));
     }
     private int labelColor(){
@@ -507,6 +507,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void buildHome() {
+        if(drawer!=null)drawer.dismiss();
         FrameLayout background=new FrameLayout(this);
         background.setBackgroundColor(config.getBoolean("hardware_show_logo",true)?wallpaperColor(wallpaper):backgroundColor);
         wallpaperPreview=new ImageView(this);
@@ -909,7 +910,7 @@ public final class HomeActivity extends Activity {
             openTile.setContentDescription(entry.label);
             openTile.setBackgroundColor(Color.TRANSPARENT);
             openTile.setPadding(0,0,0,0);
-            openTile.setOnClickListener(v->{if(drawer!=null&&drawer.isShowing())drawer.dismiss();open(entry);});
+            openTile.setOnClickListener(v->{hideDrawer();open(entry);});
             openTile.setOnLongClickListener(v->{showIconHoldMenu(entry);return true;});
             if(!entry.pkg.startsWith("result:"))bindTileGesture(openTile,entry,true);
             hitTarget.addView(openTile,new FrameLayout.LayoutParams(-1,-1));
@@ -1422,6 +1423,7 @@ public final class HomeActivity extends Activity {
     }
     private void showHomeApps(boolean refreshDock){
         if(search==null || homeGrid==null)return;
+        if(refreshDock&&drawer!=null&&!drawer.isShowing())drawer.dismiss();
         String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
         boolean searching=!needle.isEmpty();
         visible.clear();
@@ -1494,7 +1496,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(LaunchEntry e){
-        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
+        hideDrawer();
         if(e.pkg.startsWith("result:")){
             android.content.ClipboardManager clipboard=
                 (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -2071,9 +2073,11 @@ public final class HomeActivity extends Activity {
         for(int i=0;i<entries.size();i+=drawerColumns)
             rows.add(new ArrayList<>(entries.subList(i,Math.min(entries.size(),i+drawerColumns))));
     }
+    private void hideDrawer(){if(drawer!=null&&drawer.isShowing())drawer.hide();}
     private void showDrawer(){
-        if(drawer!=null && drawer.isShowing())return;
+        if(drawer!=null){if(!drawer.isShowing())drawer.show();return;}
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar){
+            @Override public void onBackPressed(){hideDrawer();}
             @Override public boolean dispatchTouchEvent(MotionEvent event){
         return super.dispatchTouchEvent(event);}
         };
@@ -2095,7 +2099,7 @@ public final class HomeActivity extends Activity {
         Button closeDrawer=button("×");
         closeDrawer.setTextSize(24);
         closeDrawer.setContentDescription(getString(R.string.close));
-        closeDrawer.setOnClickListener(v->dialog.dismiss());
+        closeDrawer.setOnClickListener(v->hideDrawer());
         Button drawerSettings=button("⚙");
         drawerSettings.setTextSize(24);
         drawerSettings.setContentDescription(getString(R.string.launcher_settings));
@@ -2217,7 +2221,7 @@ public final class HomeActivity extends Activity {
                     Context.INPUT_METHOD_SERVICE);
             if(keyboard!=null && find.getWindowToken()!=null)
                 keyboard.hideSoftInputFromWindow(find.getWindowToken(),0);
-            dialog.dismiss();
+            hideDrawer();
             open(entry);
         };
         grid.setOnItemClickListener((p,v,i,id)->{
@@ -2789,6 +2793,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void showSettings(){
+        if(drawer!=null)drawer.dismiss();
         if(settingsDialog!=null && settingsDialog.isShowing())settingsDialog.dismiss();
         ScrollView scroller=new ScrollView(this);
         LinearLayout body=newSettingsSection();
@@ -3529,6 +3534,14 @@ public final class HomeActivity extends Activity {
         if(updateDiscard!=null)updateDiscard.setVisibility(ready?View.VISIBLE:View.GONE);
     }
 
+    private void showWallpaperPicker(){
+        String[] names={getString(R.string.wallpaper_dark),getString(R.string.wallpaper_light),
+            greek()?"Χάρων (αρχικό έργο)":"Charon (original artwork)",greek()?"Σκούρο γκρι":"Dark grey",
+            greek()?"Καθαρό λευκό":"Pure white",greek()?"Καθαρό μαύρο":"Pure black"};
+        new AlertDialog.Builder(this).setTitle(greek()?"Ταπετσαρία":"Wallpaper")
+            .setSingleChoiceItems(names,wallpaper,(d,index)->{d.dismiss();applyWallpaper(index);})
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
     private ImageView.ScaleType wallpaperScale(){
         int mode=config.getInt("wallpaper_scale",0);
         return mode==1?ImageView.ScaleType.CENTER_CROP:mode==2?ImageView.ScaleType.FIT_XY:ImageView.ScaleType.FIT_CENTER;
@@ -3550,7 +3563,7 @@ public final class HomeActivity extends Activity {
             .putBoolean("hardware_show_logo",true).apply();
         updateThemeWallpaper();
         syncSystemWallpaper(true);
-        if(choice>=2&&config.getBoolean("wallpaper_match_contrast",true)&&(choice==4)!=lightTheme){
+        if(choice>=3&&config.getBoolean("wallpaper_match_contrast",true)&&(choice==4)!=lightTheme){
             config.edit().putInt("theme_mode",choice==4?1:0).apply();recreate();
         }
     }
@@ -3562,7 +3575,7 @@ public final class HomeActivity extends Activity {
         wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
         View parent=(View)wallpaperPreview.getParent();
         if(parent!=null)parent.setBackgroundColor(wallpaperColor(wallpaper));
-        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
+        if(drawer!=null)drawer.dismiss();
     }
     private static final java.util.concurrent.ExecutorService WALLPAPER_WORKER=
         java.util.concurrent.Executors.newSingleThreadExecutor(task->{Thread t=new Thread(task,"dedsec-wallpaper");t.setDaemon(true);return t;});
@@ -3695,7 +3708,12 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
-        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)trimArtwork();
+        if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||
+           level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||
+           level>=android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE){
+            if(drawer!=null&&!drawer.isShowing())drawer.dismiss();
+            trimArtwork();
+        }
     }
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
@@ -3736,8 +3754,7 @@ public final class HomeActivity extends Activity {
                     case 1:addWidget();break;
                     case 2:showFavoritePicker();break;
                     case 3:selectIconPack();break;
-                    case 4:new AlertDialog.Builder(this).setTitle(greek()?"Ταπετσαρία":"Wallpaper")
-                        .setItems(new String[]{getString(R.string.wallpaper_dark),getString(R.string.wallpaper_light)},(wall,choice)->applyWallpaper(choice)).show();break;
+                    case 4:showWallpaperPicker();break;
                     case 5:LauncherAdvanced.manageDock(this,installed,this::renderDock);break;
                     case 6:configureFkWake();break;
                     case 7:startActivity(new Intent(this,FKAssistantActivity.class));break;
@@ -4026,7 +4043,7 @@ public final class HomeActivity extends Activity {
         setIntent(intent);
         // A fresh system HOME request must not restore an obsolete drawer window.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
-            if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            hideDrawer();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
         }
@@ -4047,7 +4064,7 @@ public final class HomeActivity extends Activity {
         if(movingDockApp!=null){cancelDockPlacement();return;}
         if(movingApp!=null){cancelPlacement();return;}
         if(drawer!=null && drawer.isShowing()){
-            drawer.dismiss();
+            hideDrawer();
             return;
         }
         if(search!=null && search.length()>0){
