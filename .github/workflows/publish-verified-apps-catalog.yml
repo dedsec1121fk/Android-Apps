@@ -32,6 +32,13 @@ jobs:
           python-version: '3.11'
       - name: Validate publication script
         run: python3 -m py_compile .github/scripts/publish-apps-catalog.py .github/scripts/prepare-preservation-archive.py
+      - name: Verify Android build tools available for APK inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$manager"
+          "$manager" --sdk_root="$ANDROID_HOME" 'build-tools;36.0.0' >/dev/null
       - name: Gate all platforms and publish exact public assets
         env:
           GH_TOKEN: ${{ secrets.DEDSEC_PUBLIC_RELEASE_TOKEN }}
