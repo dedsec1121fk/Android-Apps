@@ -68,6 +68,11 @@ def patch(key,source):
     if key=="qr":
         source=replace_function(source,"install_and_import","def install_and_import(package):\n    __import__(package)")
     if key=="filetype":
+        # Original Rich markup incorrectly uses a CSS font-size attribute.
+        # Rich styles have no size parameter. Preserve text and verdict color.
+        source=source.replace("[bold {color} size=16]","[bold {color}]")
+        # Original binary header check compared ASCII hex instead of MZ bytes.
+        source=source.replace("self.data[:2] != b'4D5A'","self.data[:2] != b'MZ'")
         source=replace_function(source,"get_target_dir","def get_target_dir():\n    return os.path.join(os.path.expanduser('~'), 'Downloads', FOLDER_NAME)")
         source=replace_function(source,"install_dependencies","def install_dependencies():\n    for lib in ('rich','requests','exifread'):\n        __import__(lib)")
     if key=="linkshield":
