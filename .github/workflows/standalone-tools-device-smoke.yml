@@ -7,6 +7,10 @@ name: Smoke Test Standalone DedSec Tools on Android
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/standalone-smoke-request.txt'
 
 permissions:
   contents: read
@@ -23,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: [26, 36]
+        api-level: ${{ github.event_name == 'push' && fromJSON('[33]') || fromJSON('[26,36]') }}
 
     steps:
       - name: Checkout
