@@ -374,6 +374,7 @@ public final class HomeActivity extends Activity {
         widgetsOnHome=config.getBoolean("widgets_on_home",false);
         drawerScrollMode=clamp(config.getInt("drawer_scroll_mode",0),0,1);
         if(saved!=null){pendingIconPkg=saved.getString("pending_icon_pkg");pendingWidget=saved.getInt("pending_widget",-1);}
+        if(config.getInt("wallpaper_scope",2)<1)config.edit().putInt("wallpaper_scope",2).remove("wallpaper_applied_choice").apply();
         if(!config.getBoolean("wallpaper_system_sync_v3",false))config.edit().putBoolean("wallpaper_system_sync_v3",true).putBoolean("wallpaper_system_sync_v2",true).remove("wallpaper_applied_choice").remove("wallpaper_system_id").remove("wallpaper_lock_id").apply();
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
         widgetManager=AppWidgetManager.getInstance(this);
@@ -3447,9 +3448,9 @@ public final class HomeActivity extends Activity {
         drawerArt.setOnCheckedChangeListener((v,on)->config.edit().putBoolean("drawer_wallpaper",on).apply());body.addView(drawerArt);
         Button scope=button(greek()?"Εφαρμογή ταπετσαρίας σε…":"Apply wallpaper to…");
         scope.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(scope.getText())
-            .setSingleChoiceItems(greek()?new String[]{"Μόνο launcher","Αρχική Android","Αρχική + κλείδωμα"}:new String[]{"Launcher only","Android home","Home + lock screen"},
-                clamp(config.getInt("wallpaper_scope",2),0,2),(d,index)->{
-                    config.edit().putInt("wallpaper_scope",index).remove("wallpaper_applied_choice").apply();
+            .setSingleChoiceItems(greek()?new String[]{"Αρχική Android","Αρχική + κλείδωμα"}:new String[]{"Android home","Home + lock screen"},
+                clamp(config.getInt("wallpaper_scope",2),1,2)-1,(d,index)->{
+                    config.edit().putInt("wallpaper_scope",index+1).remove("wallpaper_applied_choice").apply();
                     syncSystemWallpaper(true);d.dismiss();
                 }).setNeutralButton(greek()?"Επαναφορά":"Reset",(d,w)->{
                     config.edit().remove("wallpaper_scope").remove("drawer_wallpaper").remove("wallpaper_applied_choice").apply();
@@ -3742,7 +3743,7 @@ public final class HomeActivity extends Activity {
     }
     private void applyWallpaper(int choice){
         wallpaper=choice;
-        config.edit().putInt("wallpaper",choice).putBoolean("wallpaper_follow_theme",false)
+        config.edit().putInt("wallpaper_scope",clamp(config.getInt("wallpaper_scope",2),1,2)).remove("wallpaper_applied_choice").putInt("wallpaper",choice).putBoolean("wallpaper_follow_theme",false)
             .putBoolean("hardware_show_logo",true).apply();
         updateThemeWallpaper();
         syncSystemWallpaper(true);
@@ -3751,7 +3752,7 @@ public final class HomeActivity extends Activity {
         }
     }
     private boolean useSystemWallpaperSurface(){
-        return config.getBoolean("hardware_show_logo",true)&&config.getInt("wallpaper_scope",2)!=0&&wallpaperIsCurrent();
+        return config.getBoolean("hardware_show_logo",true)&&wallpaperIsCurrent();
     }
     private void updateHomeWallpaperSurface(){
         if(wallpaperPreview==null)return;
@@ -3810,13 +3811,12 @@ public final class HomeActivity extends Activity {
             // An OEM may not expose wallpaper IDs. Trust a successful setter
             // in that case rather than constantly reapplying.
             if(id>0&&id!=config.getInt("wallpaper_system_id",-1))return false;
-            if(config.getInt("wallpaper_scope",2)==2){int lock=wm.getWallpaperId(WallpaperManager.FLAG_LOCK);if(lock>0&&lock!=config.getInt("wallpaper_lock_id",-1))return false;}
+            // The HOME surface depends on FLAG_SYSTEM only; lock wallpaper failure must not hide it.
             return true;
         }catch(RuntimeException e){return false;}
     }
     private void applySystemWallpaper(boolean explicit){
-        final int scope=clamp(config.getInt("wallpaper_scope",2),0,2);
-        if(scope==0){wallpaperGeneration.incrementAndGet();requestedWallpaper=-1;updateHomeWallpaperSurface();return;}
+        final int scope=clamp(config.getInt("wallpaper_scope",2),1,2);
         if(!explicit&&!defaultHomeActive())return;
         if(!config.getBoolean("hardware_show_logo",true)&&!explicit)return;
         int choice=wallpaper;
@@ -3849,15 +3849,15 @@ public final class HomeActivity extends Activity {
                     canvas.drawBitmap(logo,null,new RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),
                         new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
                 }
-                if(wallpaperGeneration.get()!=generation||config.getInt("wallpaper_scope",2)!=scope)return;
+                if(wallpaperGeneration.get()!=generation||clamp(config.getInt("wallpaper_scope",2),1,2)!=scope)return;
                 // Apply SYSTEM first: combined HOME/LOCK setters can be ignored
                 // or rejected by OEM wallpaper services. Verify returned IDs.
                 int systemId=manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM);
                 if(systemId<=0)throw new java.io.IOException("Android rejected system wallpaper");
                 int lockId=-1;
                 if(scope==2){
-                    lockId=manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_LOCK);
-                    if(lockId<=0)throw new java.io.IOException("Android rejected lock wallpaper");
+                    try{lockId=manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_LOCK);}
+                    catch(Exception lockError){android.util.Log.w("DedSecWallpaper","Home wallpaper applied; lock wallpaper rejected",lockError);}
                 }
                 if(wallpaperGeneration.get()!=generation)return;
                 int actual=manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
@@ -3865,7 +3865,8 @@ public final class HomeActivity extends Activity {
                 config.edit().putInt("wallpaper_applied_choice",choice).putInt("wallpaper_system_id",systemId).putInt("wallpaper_lock_id",lockId).apply();
                 android.util.Log.i("DedSecWallpaper","Applied Android system wallpaper id="+systemId+" lock="+lockId+" choice="+choice);
                 wallpaperRetryAfter=0;
-                runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()&&wallpaper==choice){updateHomeWallpaperSurface();if(explicit)Toast.makeText(this,R.string.wallpaper_saved,Toast.LENGTH_SHORT).show();}});
+                final boolean lockApplied=scope!=2||lockId>0;
+                runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()&&wallpaper==choice){updateHomeWallpaperSurface();if(explicit)Toast.makeText(this,lockApplied?(greek()?"Η ταπετσαρία Android άλλαξε":"Android wallpaper changed"):(greek()?"Η αρχική άλλαξε, όχι η οθόνη κλειδώματος":"Home wallpaper changed; lock screen not changed"),Toast.LENGTH_SHORT).show();}});
             }catch(Exception error){
                 wallpaperRetryAfter=android.os.SystemClock.elapsedRealtime()+60000;
                 android.util.Log.w("DedSecWallpaper","Unable to apply system/lock wallpaper",error);
