@@ -30,6 +30,7 @@ public final class GhostModeActivity extends Activity {
     private static final int BT_PERMISSION=710;
     private static final int CAMERA_PERMISSION=711;
     private static final int PAIR_NOTIFICATION_PERMISSION=712;
+    private static final int MOCK_PERMISSION=713;
     private boolean pendingCameraEnable;
     private boolean ghostRequested;
     private Button guidedButton;
@@ -80,6 +81,20 @@ public final class GhostModeActivity extends Activity {
         choice("bluetooth",t("Disable Bluetooth","Απενεργοποίηση Bluetooth"));
         choice("airplane",t("Enable airplane mode (system switch)","Λειτουργία πτήσης (διακόπτης συστήματος)"));
 
+        label(t("App Lock","Κλείδωμα Εφαρμογών"),17);
+        label(t("Require a PIN for selected apps opened through DedSec. Android notifications, Recents and other launchers can bypass this launcher-only gate.","Απαιτείται PIN για επιλεγμένες εφαρμογές μέσω DedSec. Ειδοποιήσεις, Πρόσφατα και άλλοι launcher δεν καλύπτονται."),12);
+        button(t("Set PIN and Choose Apps","Ορισμός PIN και Επιλογή Εφαρμογών"),()->GhostAppLock.settings(this));
+        label(t("Mock GPS — developer testing","Εικονικό GPS — δοκιμές προγραμματιστή"),17);
+        label(t("Simulate a random GPS coordinate for testing. Android identifies mock fixes; other location sources can still reveal real location. Location must be ON.","Τυχαίες συντεταγμένες για δοκιμές. Το Android αναγνωρίζει την εικονική θέση· άλλες πηγές μπορεί να δείχνουν την πραγματική. Η τοποθεσία πρέπει να είναι ON."),12);
+        button(t("How to Enable Developer Options","Ενεργοποίηση Επιλογών Προγραμματιστή"),this::mockGuide);
+        button(t("Start Random Mock GPS","Έναρξη Τυχαίου GPS"),this::startMock);
+        button(t("Stop Mock GPS","Διακοπή Εικονικού GPS"),()->{stopService(new Intent(this,GhostMockLocationService.class));});
+        button(t("Mock GPS Status","Κατάσταση Εικονικού GPS"),()->{
+            SharedPreferences p=getSharedPreferences("ghost_mock",MODE_PRIVATE);
+            new android.app.AlertDialog.Builder(this).setTitle(t("Mock GPS Status","Κατάσταση Εικονικού GPS"))
+                .setMessage(p.getBoolean("active",false)?p.getString("coordinates",""):p.getString("error",t("Not running","Ανενεργό")))
+                .setPositiveButton(android.R.string.ok,null).show();
+        });
         button(t("Device administrator settings","Ρυθμίσεις διαχειριστή συσκευής"),this::requestAdmin);
         label(t("System controls — use where automatic policy is unavailable","Έλεγχοι συστήματος — όπου δεν διατίθεται αυτόματη πολιτική"),16);
         button(t("Airplane mode","Λειτουργία πτήσης"),()->open(Settings.ACTION_AIRPLANE_MODE_SETTINGS));
@@ -102,6 +117,27 @@ public final class GhostModeActivity extends Activity {
         LauncherSafeInsets.apply(scroll);
         setContentView(scroll);
         refresh("");
+    }
+    private void mockGuide(){
+        new android.app.AlertDialog.Builder(this).setTitle(t("Developer Options","Επιλογές Προγραμματιστή"))
+            .setMessage(t("1. Settings → About phone → Software information (Samsung).\n2. Tap Build number seven times and confirm your device PIN.\n3. Open Developer options → Select mock location app → DedSec Launcher.\n4. Enable Location and grant the launcher location permission. Return here and start the mock GPS test.\nStop the test and set the mock location app to None when finished. USB debugging is not needed.",
+                "1. Ρυθμίσεις → Πληροφορίες τηλεφώνου → Πληροφορίες λογισμικού (Samsung).\n2. Πάτησε Αριθμός κατασκευής επτά φορές και επιβεβαίωσε το PIN συσκευής.\n3. Επιλογές προγραμματιστή → Επιλογή εφαρμογής εικονικής τοποθεσίας → DedSec Launcher.\n4. Ενεργοποίησε τοποθεσία και δώσε άδεια. Επέστρεψε για τη δοκιμή.\nΣτο τέλος σταμάτησε τη δοκιμή και επίλεξε Καμία. Δεν απαιτείται USB debugging."))
+            .setPositiveButton(t("Developer Options","Επιλογές Προγραμματιστή"),(d,w)->open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+            .setNeutralButton(t("About Phone","Πληροφορίες Τηλεφώνου"),(d,w)->open(Settings.ACTION_DEVICE_INFO_SETTINGS)).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void startMock(){
+        if(!locationEnabled()){Toast.makeText(this,t("Enable Location first; do not use the Disable Location protection at the same time.","Ενεργοποίησε την τοποθεσία πρώτα· όχι ταυτόχρονα με απενεργοποίηση τοποθεσίας."),Toast.LENGTH_LONG).show();open(Settings.ACTION_LOCATION_SOURCE_SETTINGS);return;}
+        if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},MOCK_PERMISSION);return;
+        }
+        android.app.AppOpsManager ops=getSystemService(android.app.AppOpsManager.class);
+        if(ops==null||ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_MOCK_LOCATION,android.os.Process.myUid(),getPackageName())!=android.app.AppOpsManager.MODE_ALLOWED){mockGuide();return;}
+        new android.app.AlertDialog.Builder(this).setTitle(t("Start a simulated GPS test?","Έναρξη εικονικής δοκιμής GPS;"))
+            .setMessage(t("This affects GPS test readings until stopped. Do not use navigation or emergency-location functions during testing.","Επηρεάζει τις δοκιμαστικές ενδείξεις GPS μέχρι τη διακοπή. Μην χρησιμοποιείς πλοήγηση ή λειτουργίες έκτακτης ανάγκης."))
+            .setPositiveButton(t("Start","Έναρξη"),(d,w)->{
+                try{getSharedPreferences("ghost_mock",MODE_PRIVATE).edit().remove("error").apply();startForegroundService(new Intent(this,GhostMockLocationService.class));}
+                catch(RuntimeException e){Toast.makeText(this,t("Android rejected mock service","Το Android απέρριψε την υπηρεσία"),Toast.LENGTH_LONG).show();}
+            }).setNegativeButton(android.R.string.cancel,null).show();
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView label(String text,int size){
@@ -333,6 +369,7 @@ public final class GhostModeActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
+        if(request==MOCK_PERMISSION){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startMock();return;}
         if(request==PAIR_NOTIFICATION_PERMISSION){
             if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startPairNotification();
             else configureLocalPrivacy();
@@ -605,6 +642,7 @@ public final class GhostModeActivity extends Activity {
             .setNegativeButton(android.R.string.cancel,null).show();
     }
     private void apply(boolean on){
+        if(!on||selected("location"))stopService(new Intent(this,GhostMockLocationService.class));
         if(radiosBusy||workingAdvanced||workingQuick)return;
         if(!GhostAssistService.isConnected()){openQuickAuthorization();return;}
         if(on&&selected("airplane")){
