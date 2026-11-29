@@ -134,6 +134,35 @@ def adapt_offline_boot(publish):
     if "embedded-zip" not in boot.read_text():raise RuntimeError("Offline boot adaptation failed")
     print("[OFFLINE] Embedded startup bypasses PWA warming; normal browser boot untouched")
 
+def adapt_survival_web(root):
+    """Keep original scripts and global bindings; normalize syntax for older Android WebView."""
+    web=root/"web"
+    scripts=("app.js","field-operations.js","continuity-operations.js","resilience-operations.js","decision-support.js","knowledge-atlas.js")
+    for name in scripts:
+        file=web/name
+        original=file.read_text(encoding="utf-8")
+        if name=="app.js":
+            # The APK already bundles all local assets. A service worker may
+            # otherwise cache an incompatible or stale application shell.
+            anchor="async function registerOfflineShell(){"
+            if anchor not in original:raise RuntimeError("Survival offline shell contract changed")
+            original=original.replace(anchor,anchor+"return false;",1)
+            original=original.replace("localStorage.getItem('osp-lang')||'en'","(function(){try{return localStorage.getItem('osp-lang')||'en'}catch(e){return 'en'}})()",1)
+            # APIs introduced after Android 8's WebView; leave original semantics intact.
+            original="""if(!String.prototype.replaceAll){Object.defineProperty(String.prototype,'replaceAll',{value:function(search,replacement){if(search instanceof RegExp){if(!search.global)throw new TypeError('replaceAll requires a global RegExp');return this.replace(search,replacement)}return this.split(String(search)).join(String(replacement))},configurable:true,writable:true})}
+if(!Object.fromEntries){Object.fromEntries=function(entries){var out={};for(var pair of entries){Object.defineProperty(out,pair[0],{value:pair[1],writable:true,enumerable:true,configurable:true})}return out}}
+"""+original
+        if name==scripts[-1]:
+            original+="\nwindow.__dedsecSurvivalScriptsLoaded=true;\n"
+        source=file.with_name(name+".source")
+        source.write_text(original,encoding="utf-8")
+        # No bundling, IIFE or module format: the original extension scripts
+        # intentionally use the base script's shared global scope.
+        subprocess.run(["npx","--yes","--package=esbuild@0.25.12","esbuild",str(source),
+                        "--loader:.source=js","--target=chrome65","--charset=utf8","--outfile="+str(file)],check=True,timeout=120)
+        source.unlink()
+    print("[OFFLINE SURVIVAL] Original web scripts adapted for Android WebView; database and Python source unchanged",flush=True)
+
 def pack(source, output):
     files = 0
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
@@ -182,6 +211,7 @@ def main():
             raise RuntimeError("Offline Survival database is missing")
         if not (survival / "Offline Survival Reader.html").is_file():
             raise RuntimeError("Offline Survival bilingual Reader is missing")
+        adapt_survival_web(survival)
         (survival/".dedsec-source.json").write_text(json.dumps({"revision":survival_revision,
             "databaseBlob":git_blob(survival/"Offline Survival Database.json"),
             "scriptBlob":git_blob(survival/"Offline Survival.py")}),encoding="utf-8")
