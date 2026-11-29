@@ -88,3 +88,10 @@ The Linux CI checks real package creation, checksums, installation and every ind
 Standalone app language selection is retained, stored in the user's configuration directory, and no longer opens the entire suite navigation. Linux hardware reporting includes available RAM and distribution information, and the network panel exposes local interface/route diagnostics with asynchronous DNS resolution.
 
 **Scope:** these package and startup tests do not demonstrate all interactive features or original Android-specific behavior. The table above still documents limitations, including the local-only Dead Man's Switch, basic native editor and network utilities, and FK without always-on microphone activation. The release must remain TEST until those gaps and physical desktop QA are resolved.
+
+
+## Linux 0.2.2 TEST — independent application windows
+
+The desktop launcher now opens each of its eleven supported tools in a separate OS window. The launcher does not close its child applications when it exits. The local monitor reports only windows started by the current launcher; installed software inventory is a separate on-demand read-only operation. It does not claim live CPU/RAM data for unrelated processes. The monitor changes rows only when its tracked window state changes. The shared console preserves monospaced line geometry, supports font zoom, horizontal scrolling and opt-in follow-output. The desktop theme uses black, neutral grey and lavender.
+
+The 0.2.2 build requests actual DEB installation and interaction tests for every packaged GUI on Ubuntu 22.04, Ubuntu 24.04 and Kali rolling. Mint remains a separate physical desktop acceptance task. The Linux suite is not a system shell; wallpaper, Android widgets, Android Recents and mobile permissions are controlled by the host desktop or Android respectively, not emulated by this suite. No new Windows release is requested.
