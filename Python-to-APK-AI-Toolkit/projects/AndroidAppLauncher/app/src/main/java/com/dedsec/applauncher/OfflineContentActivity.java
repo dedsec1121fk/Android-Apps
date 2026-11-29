@@ -50,7 +50,7 @@ public final class OfflineContentActivity extends Activity {
     private volatile boolean websiteLoaded=false;
     private static final String LOG="DedSecOffline";
     // A new local origin avoids stale service workers installed by older APKs.
-    private static final int PORT=18812;
+    private static final int PORT=18813;
     private static final int PICK_SURVIVAL_FILE=8891;
     private android.webkit.ValueCallback<Uri[]> pendingFile;
     private boolean survivalPageChecked;
@@ -88,6 +88,7 @@ public final class OfflineContentActivity extends Activity {
         root.addView(updates,new LinearLayout.LayoutParams(-1,-2));
         browser=new WebView(this);
         browser.setBackgroundColor(0xFF080812);
+        if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)WebView.setWebContentsDebuggingEnabled(true);
         WebSettings web=browser.getSettings();
         web.setJavaScriptEnabled(true);
         web.setDomStorageEnabled(true);
@@ -157,11 +158,10 @@ public final class OfflineContentActivity extends Activity {
                     contentReady();
                 }else if(survival && url!=null && isSurvivalOrigin(Uri.parse(url))){
                     Log.i(LOG,"SURVIVAL_PAGE_READY "+url);
-                    loading.setVisibility(View.GONE);
-                    if(!survivalPageChecked&&Uri.parse(url).getPath().equals("/")){
+                    if(!survivalPageChecked&&"/".equals(Uri.parse(url).getPath())){
                         survivalPageChecked=true;
                         verifySurvivalNavigation(0);
-                    }
+                    }else if(survivalPageChecked){loading.setVisibility(View.GONE);}
                     contentReady();
                 }
             }
@@ -176,17 +176,19 @@ public final class OfflineContentActivity extends Activity {
     }
     private void verifySurvivalNavigation(int attempt){
         if(closing||browser==null||!isSurvivalOrigin(Uri.parse(browser.getUrl()==null?"":browser.getUrl())))return;
-        browser.evaluateJavascript("(function(){return typeof go==='function'&&typeof openRecord==='function'&&document.querySelectorAll('[data-go]').length>0;})()",value->{
+        browser.evaluateJavascript("(function(){if(!window.__dedsecSurvivalScriptsLoaded||typeof go!=='function'||typeof openRecord!=='function')return false;var target=document.querySelector('[data-go=search]');if(!target)return false;var original=document.querySelector('.section.active');target.click();var active=document.querySelector('.section.active');var ok=active&&active.id==='search';if(original&&original.id)go(original.id);return !!ok;})()",value->{
             if(closing||browser==null)return;
             if("true".equals(value)){
-                Log.i(LOG,"SURVIVAL_NAVIGATION_READY");
+                Log.i(LOG,"SURVIVAL_NAVIGATION_READY actual search navigation click passed");
+                loading.setVisibility(View.GONE);
                 String expected=greek()?"el":"en";
                 browser.evaluateJavascript("(function(){if(document.documentElement.lang!=="+org.json.JSONObject.quote(expected)+"){var b=document.getElementById('langBtn');if(b)b.click();}})()",null);
             }else if(attempt<20){
                 browser.postDelayed(()->verifySurvivalNavigation(attempt+1),250);
             }else{
                 Log.e(LOG,"SURVIVAL_NAVIGATION_FAILED");
-                loading.setText(t("Survival navigation failed. Reopen the app to retry.","Αποτυχία πλοήγησης. Άνοιξε ξανά την εφαρμογή."));
+                loading.setText(t("Survival navigation failed. Tap here to retry.","Αποτυχία πλοήγησης. Πάτησε εδώ για επανάληψη."));
+                loading.setOnClickListener(v->{survivalPageChecked=false;loading.setOnClickListener(null);loading.setText(t("Retrying…","Επανάληψη…"));browser.reload();});
                 loading.setVisibility(View.VISIBLE);
             }
         });
