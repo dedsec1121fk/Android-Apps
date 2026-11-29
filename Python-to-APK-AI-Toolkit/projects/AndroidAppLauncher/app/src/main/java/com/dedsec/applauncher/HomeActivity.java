@@ -1995,9 +1995,10 @@ public final class HomeActivity extends Activity {
         Button sortButton=button("⇅");sortButton.setTextSize(20);
         sortButton.setContentDescription(greek()?"Ταξινόμηση εφαρμογών":"Sort Apps");
         FrameLayout.LayoutParams sortParams=new FrameLayout.LayoutParams(dp(48),dp(52),Gravity.END|Gravity.CENTER_VERTICAL);
-        sortParams.rightMargin=dp(104);drawerHeader.addView(sortButton,sortParams);
-        centered.rightMargin=dp(152);centered.leftMargin=dp(8);title.setLayoutParams(centered);
-        drawerHeader.addView(closeDrawer,new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.END|Gravity.CENTER_VERTICAL));
+        sortParams.rightMargin=dp(52);drawerHeader.addView(sortButton,sortParams);
+        gear.rightMargin=0;drawerSettings.setLayoutParams(gear);
+        centered.rightMargin=dp(104);centered.leftMargin=dp(52);title.setLayoutParams(centered);
+        drawerHeader.addView(closeDrawer,new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.START|Gravity.CENTER_VERTICAL));
         if(hardware())drawerHeader.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.frame(lightTheme),LauncherHardwareSkin.line(lightTheme),true));
         root.addView(drawerHeader,new LinearLayout.LayoutParams(-1,dp(52)));
         EditText find=new EditText(this);
@@ -2314,6 +2315,7 @@ public final class HomeActivity extends Activity {
             Button choice=button(labels.get(index));
             choice.setTextSize(12);
             categoryButtons[index]=choice;
+            if(index>0&&index<4&&!config.getBoolean("drawer_builtin_tab_"+index,true))choice.setVisibility(View.GONE);
             LinearLayout.LayoutParams item=new LinearLayout.LayoutParams(dp(108),dp(46));
             if(index>0)item.leftMargin=dp(5);
             categories.addView(choice,item);
@@ -2919,6 +2921,18 @@ public final class HomeActivity extends Activity {
             if(drawer!=null && drawer.isShowing())drawer.dismiss();
         }));
         body.addView(drawerGroups,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button builtinTabs=button(greek()?"Προεπιλεγμένες Κατηγορίες":"Default Categories");
+        builtinTabs.setOnClickListener(v->{
+            String[] labels={getString(R.string.drawer_tab_favorites),getString(R.string.drawer_tab_dedsec),getString(R.string.drawer_tab_folders)};
+            boolean[] checked=new boolean[3];for(int i=0;i<3;i++)checked[i]=config.getBoolean("drawer_builtin_tab_"+(i+1),true);
+            new AlertDialog.Builder(this).setTitle(builtinTabs.getText()).setMultiChoiceItems(labels,checked,(d,index,on)->{
+                config.edit().putBoolean("drawer_builtin_tab_"+(index+1),on).apply();
+                if(drawer!=null&&drawer.isShowing())drawer.dismiss();
+            }).setNeutralButton(greek()?"Επαναφορά":"Reset",(d,w)->{
+                config.edit().remove("drawer_builtin_tab_1").remove("drawer_builtin_tab_2").remove("drawer_builtin_tab_3").apply();
+                if(drawer!=null&&drawer.isShowing())drawer.dismiss();
+            }).setPositiveButton(android.R.string.ok,null).show();
+        });body.addView(builtinTabs,new LinearLayout.LayoutParams(-1,dp(48)));
         slider(body,R.string.drawer_columns,3,7,drawerColumns,v->{
             drawerColumns=v;config.edit().putInt("drawer_columns",v).apply();
         });
