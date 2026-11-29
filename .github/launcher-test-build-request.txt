@@ -82,3 +82,6 @@ Retry 3.3.68 after run 46301718252 failed Android resource merge: removed duplic
 Retry 3.3.68 after run 46301718252 failed duplicate HomeWallpaperTheme resource merging. Use current source with exactly one theme and one manifest attribute. Run source contract before SDK setup; preserve all runtime, signing and install tests.
 
 Retry 3.3.68 after 46302804557: signed APK and actual system wallpaper surface, 78.50 MB HOME peak and retained Recents task passed; screenshot assertion used literal escaped text instead of binary PNG signature. Correct binary verification, retain screenshot evidence and disclose emulator focus limitation. Continue all HOME, exact signed install and release checks.
+
+
+3.3.69 ARM64 TEST: adapt original Offline Survival web scripts to older WebViews without changing source database or original server; fresh loopback origin, test actual navigation button and add Reader fallback. Browser interaction tests cover all original section routes, bilingual search/category and record opening on mobile and desktop. Android emulator exercises launcher entry and touch navigation. Recheck all original script editions and native source hashes, upgrade from verified signed 3.3.68; retain all HOME, memory, signing and release gates.
