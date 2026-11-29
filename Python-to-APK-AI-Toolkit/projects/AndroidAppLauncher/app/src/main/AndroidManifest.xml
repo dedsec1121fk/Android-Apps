@@ -131,6 +131,7 @@
             <meta-data android:name="android.app.device_admin" android:resource="@xml/ghost_device_admin" />
             <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter>
         </receiver>
+        <service android:name=".GhostMockLocationService" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".GhostCameraReservationService"
             android:exported="false"
             android:foregroundServiceType="camera" />
