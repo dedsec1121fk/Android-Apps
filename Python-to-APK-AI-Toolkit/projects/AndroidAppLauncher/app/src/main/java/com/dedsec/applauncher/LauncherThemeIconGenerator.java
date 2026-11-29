@@ -322,8 +322,6 @@ final class LauncherThemeIconGenerator {
         private final int theme,bg,accent,fg,explicitShape;
         private final boolean light,debug;
         private final ColorFilter artworkFilter;
-        private Bitmap preparedArtwork;
-        private final Paint bitmapPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private int alpha=255;
         private boolean logged;
@@ -340,19 +338,8 @@ final class LauncherThemeIconGenerator {
             this.explicitShape=shape;
             int artMode=LauncherIconArtwork.mode(artworkStyle,theme);
             this.artworkFilter=LauncherIconArtwork.filter(artMode,accent,fg);
-            // Generate a new glyph from a private drawable copy away from the
-            // UI thread. Bounded work/cache; fall back to filtered original.
-            if(source!=null && artMode==1 && source.getConstantState()!=null){
-                final Drawable.ConstantState state=source.getConstantState();
-                final String cacheKey=pkg+":"+source.getClass().getName();
-                final int ink=light?0xFF22152F:0xFFF4EEFF;
-                ARTWORK_WORKER.execute(()->{
-                    try{
-                        Bitmap result=LauncherThemeIconGenerator.makeMonochrome(state.newDrawable().mutate(),ink,cacheKey);
-                        if(result!=null)UI.post(()->{preparedArtwork=result;invalidateSelf();});
-                    }catch(RuntimeException ignored){}
-                });
-            }
+            // Keep the same filtered original from first paint onward.
+            // Do not swap to an asynchronous silhouette after the tile appears.
             this.light=light;this.debug=debug;
             String name=this.label.isEmpty()?this.pkg:this.label;
             if(name.trim().isEmpty())name="?";
@@ -411,12 +398,8 @@ final class LauncherThemeIconGenerator {
                     Rect destination=new Rect(bounds.left+inset,bounds.top+inset,
                         bounds.right-inset,bounds.bottom-inset);
                     source.setBounds(destination);
-                    if(preparedArtwork!=null && !preparedArtwork.isRecycled()){
-                        bitmapPaint.setAlpha(alpha);canvas.drawBitmap(preparedArtwork,null,destination,bitmapPaint);
-                    }else{
-                        source.setColorFilter(artworkFilter);
-                        source.draw(canvas);
-                    }
+                    source.setColorFilter(artworkFilter);
+                    source.draw(canvas);
                 }catch(RuntimeException badIcon){
                     drawMonogram(canvas,cx,cy,size);
                 }finally{
