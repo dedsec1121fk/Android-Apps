@@ -368,6 +368,7 @@ public final class HomeActivity extends Activity {
         widgetsOnHome=config.getBoolean("widgets_on_home",false);
         drawerScrollMode=clamp(config.getInt("drawer_scroll_mode",0),0,1);
         if(saved!=null){pendingIconPkg=saved.getString("pending_icon_pkg");pendingWidget=saved.getInt("pending_widget",-1);}
+        if(!config.getBoolean("wallpaper_system_sync_v2",false))config.edit().putBoolean("wallpaper_system_sync_v2",true).remove("wallpaper_applied_choice").remove("wallpaper_system_id").remove("wallpaper_lock_id").apply();
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
         widgetManager=AppWidgetManager.getInstance(this);
         loadIconPack(config.getString("icon_pack",""));
@@ -1625,7 +1626,21 @@ public final class HomeActivity extends Activity {
             getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
     }
 
-    private void startModule(Intent intent){startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+    private void startModule(Intent intent){
+        // Give each module an actual launcher-style task root, not HOME's
+        // task. A stable document identity resumes the same task from Recents.
+        ComponentName component=intent.getComponent();
+        if(component==null)throw new IllegalArgumentException("Explicit module required");
+        intent.setAction(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        if(intent.getData()==null)intent.setData(Uri.parse("dedsec-module:"+component.getClassName()));
+        intent.setFlags((intent.getFlags()&~(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS|Intent.FLAG_ACTIVITY_NO_HISTORY|Intent.FLAG_ACTIVITY_CLEAR_TASK))|Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RETAIN_IN_RECENTS);
+        // Chaquopy runs a single interpreter in scriptconsole. Do not create
+        // concurrent script activities which would overwrite its bridge.
+        if(!component.getClassName().equals(OriginalScriptActivity.class.getName()))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
+        startActivity(intent);
+    }
 
     private void openEmbedded(String packageName){
         if(GhostAppLock.protect(this,"embedded:"+packageName,()->openEmbeddedUnlocked(packageName)))return;
@@ -1650,7 +1665,7 @@ public final class HomeActivity extends Activity {
                 startModule(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
                 return;
             }
-            if("com.dedsec.monitor".equals(packageName)){startActivity(new Intent(this,AppMonitorActivity.class));return;}
+            if("com.dedsec.monitor".equals(packageName)){startModule(new Intent(this,AppMonitorActivity.class));return;}
             if("com.dedsec.archive".equals(packageName)){startModule(new Intent(this,PreservationArchiveActivity.class));return;}
             if("com.dedsec.ghostmode".equals(packageName)){
                 startModule(new Intent(this,GhostModeActivity.class));
@@ -3721,6 +3736,7 @@ public final class HomeActivity extends Activity {
     private static final java.util.concurrent.ExecutorService WALLPAPER_WORKER=
         java.util.concurrent.Executors.newSingleThreadExecutor(task->{Thread t=new Thread(task,"dedsec-wallpaper");t.setDaemon(true);return t;});
     private static volatile int requestedWallpaper=-1;
+    private static final java.util.concurrent.atomic.AtomicLong wallpaperGeneration=new java.util.concurrent.atomic.AtomicLong();
     private static volatile long wallpaperRetryAfter;
     private final android.os.Handler wallpaperHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable automaticWallpaper=()->{
@@ -3734,10 +3750,22 @@ public final class HomeActivity extends Activity {
         // with HOME cold startup, role changes and initial window layout.
         if(!languageRequired&&fkWakeResumed&&hasWindowFocus()&&defaultHomeActive()
             &&config.getBoolean("hardware_show_logo",true)
-            &&config.getInt("wallpaper_applied_choice",-1)!=wallpaper
+            &&!wallpaperIsCurrent()
             &&requestedWallpaper!=wallpaper
             &&android.os.SystemClock.elapsedRealtime()>=wallpaperRetryAfter)
             wallpaperHandler.postDelayed(automaticWallpaper,5000);
+    }
+    private boolean wallpaperIsCurrent(){
+        if(config.getInt("wallpaper_applied_choice",-1)!=wallpaper)return false;
+        try{
+            WallpaperManager wm=WallpaperManager.getInstance(this);
+            int id=wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
+            // An OEM may not expose wallpaper IDs. Trust a successful setter
+            // in that case rather than constantly reapplying.
+            if(id>0&&id!=config.getInt("wallpaper_system_id",-1))return false;
+            if(config.getInt("wallpaper_scope",2)==2){int lock=wm.getWallpaperId(WallpaperManager.FLAG_LOCK);if(lock>0&&lock!=config.getInt("wallpaper_lock_id",-1))return false;}
+            return true;
+        }catch(RuntimeException e){return false;}
     }
     private void applySystemWallpaper(boolean explicit){
         final int scope=clamp(config.getInt("wallpaper_scope",2),0,2);
@@ -3745,13 +3773,14 @@ public final class HomeActivity extends Activity {
         if(!explicit&&!defaultHomeActive())return;
         if(!config.getBoolean("hardware_show_logo",true)&&!explicit)return;
         int choice=wallpaper;
-        if(!explicit&&(config.getInt("wallpaper_applied_choice",-1)==choice||requestedWallpaper==choice||android.os.SystemClock.elapsedRealtime()<wallpaperRetryAfter))return;
+        if(!explicit&&(wallpaperIsCurrent()||requestedWallpaper==choice||android.os.SystemClock.elapsedRealtime()<wallpaperRetryAfter))return;
+        final long generation=wallpaperGeneration.incrementAndGet();
         requestedWallpaper=choice;
         android.content.Context app=getApplicationContext();
         WALLPAPER_WORKER.execute(()->{
             Bitmap bitmap=null,logo=null;
             try{
-                if(requestedWallpaper!=choice)return;
+                if(wallpaperGeneration.get()!=generation)return;
                 WallpaperManager manager=WallpaperManager.getInstance(app);
                 if(!manager.isWallpaperSupported()||!manager.isSetWallpaperAllowed())
                     throw new IllegalStateException("Android does not allow changing wallpaper");
@@ -3773,9 +3802,21 @@ public final class HomeActivity extends Activity {
                     canvas.drawBitmap(logo,null,new RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),
                         new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
                 }
-                if(requestedWallpaper!=choice||config.getInt("wallpaper_scope",2)!=scope)return;
-                manager.setBitmap(bitmap,null,true,scope==1?WallpaperManager.FLAG_SYSTEM:(WallpaperManager.FLAG_SYSTEM|WallpaperManager.FLAG_LOCK));
-                config.edit().putInt("wallpaper_applied_choice",choice).apply();
+                if(wallpaperGeneration.get()!=generation||config.getInt("wallpaper_scope",2)!=scope)return;
+                // Apply SYSTEM first: combined HOME/LOCK setters can be ignored
+                // or rejected by OEM wallpaper services. Verify returned IDs.
+                int systemId=manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM);
+                if(systemId<=0)throw new java.io.IOException("Android rejected system wallpaper");
+                int lockId=-1;
+                if(scope==2){
+                    lockId=manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_LOCK);
+                    if(lockId<=0)throw new java.io.IOException("Android rejected lock wallpaper");
+                }
+                if(wallpaperGeneration.get()!=generation)return;
+                int actual=manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
+                if(actual>0&&actual!=systemId)throw new java.io.IOException("System wallpaper ID did not match");
+                config.edit().putInt("wallpaper_applied_choice",choice).putInt("wallpaper_system_id",systemId).putInt("wallpaper_lock_id",lockId).apply();
+                android.util.Log.i("DedSecWallpaper","Applied Android system wallpaper id="+systemId+" lock="+lockId+" choice="+choice);
                 wallpaperRetryAfter=0;
                 if(explicit)runOnUiThread(()->Toast.makeText(this,R.string.wallpaper_saved,Toast.LENGTH_SHORT).show());
             }catch(Exception error){
@@ -3784,7 +3825,7 @@ public final class HomeActivity extends Activity {
                 if(explicit)runOnUiThread(()->Toast.makeText(this,getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show());
             }finally{
                 if(logo!=null)logo.recycle();if(bitmap!=null)bitmap.recycle();
-                if(requestedWallpaper==choice)requestedWallpaper=-1;
+                if(wallpaperGeneration.get()==generation)requestedWallpaper=-1;
             }
         });
     }
