@@ -407,7 +407,7 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
             self.console_font_size = tk.IntVar(value=11)
             self.process = None
             self.shared_website = None
-            self.messages = queue.Queue(maxsize=4096)
+            self.messages = queue.Queue()
             self.workspace = tk.StringVar(value=str(Path.home() / "DedSec-Switch-Local"))
             self.network_target = tk.StringVar(value="localhost")
             self.network_cidr = tk.StringVar(value="192.168.1.0/24")
@@ -447,10 +447,7 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
             return el if self.language == "el" else en
 
         def log(self, value: str) -> None:
-            try:
-                self.messages.put_nowait(str(value))
-            except queue.Full:
-                pass
+            self.messages.put(str(value))
 
         def zoom_console(self, delta):
             size = max(6, min(30, self.console_font_size.get() + delta))
@@ -578,8 +575,21 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
             self.monitor.pack(fill="both", expand=True, pady=8)
             self.monitor.bind("<Double-1>", lambda event:self.open_selected())
             self.button("Open selected app", "Άνοιγμα εφαρμογής", self.open_selected)
+            self.button("Installed software inventory", "Εγκατεστημένο λογισμικό", self.show_installed_inventory)
             self.monitor_signature = None
             self.update_window_monitor()
+
+        def show_installed_inventory(self):
+            self.status.set(self.t("Reading installed software locally…", "Ανάγνωση εγκατεστημένου λογισμικού…"))
+            def worker():
+                try:
+                    result = dedsec_transfer.inventory()
+                    for manager, entries in result.get("tools", {}).items():
+                        self.log(manager + "\n" + entries)
+                    self.log("Installed inventory complete / Ολοκληρώθηκε η καταγραφή")
+                except (OSError, ValueError, RuntimeError) as error:
+                    self.log(str(error))
+            threading.Thread(target=worker, daemon=True).start()
 
         def open_selected(self):
             selected = self.monitor.selection()
@@ -953,9 +963,26 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
                 root.update_window_monitor()
                 assert root.monitor.get_children() == original_items
                 assert root.monitor_signature == ()
+                root.open_app_window("phonespecs")
+                child = root.app_windows["phonespecs"]
+                try:
+                    root.update_idletasks()
+                    assert child.poll() is None, "Independent app exited"
+                    assert root.monitor.item("phonespecs", "values")[1] == str(child.pid)
+                    root.open_app_window("phonespecs")
+                    assert root.app_windows["phonespecs"] is child, "Duplicate launch"
+                    root.close()
+                    assert child.poll() is None, "Closing launcher stopped the app"
+                finally:
+                    if child.poll() is None:
+                        child.terminate()
+                        child.wait(timeout=10)
             print("GUI INTERACTION OK:", initial or "suite")
         finally:
-            root.close()
+            try:
+                if root.winfo_exists():root.close()
+            except tk.TclError:
+                pass
         return
     if smoke:
         root.update_idletasks()
