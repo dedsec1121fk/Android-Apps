@@ -35,7 +35,8 @@ assert node.get(ns+"exported")=="false" and node.get(ns+"process")==":scriptcons
 assert 'getIntent().getStringExtra("launcher_language")' in activity
 assert "original_script_languages" not in activity
 assert 'putExtra("launcher_language",greek()?"el":"en")' in (java/"HomeActivity.java").read_text()
-assert "handler.post(()->start(language))" in activity
+assert "scroll.post(()->{updateTerminalGeometry();start(language);})" in activity
+assert "public int terminalRows()" in activity and "public int terminalColumns()" in activity
 network=(stage/"java/com/dedsec/network/MainActivity.java").read_text()
 assert "LauncherLanguage.wrap(original)" in network and "Button language=button(" not in network
 assert "ACTION_OPEN_DOCUMENT" in activity and "ACTION_CREATE_DOCUMENT" in activity
