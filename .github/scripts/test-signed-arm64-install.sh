@@ -6,6 +6,9 @@ proof="$RUNNER_TEMP/launcher-arm64-install-proof.txt"
 rm -f "$proof"
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test -s "$apk"
+expected_version="${EXPECTED_LAUNCHER_VERSION:-3.3.60}"
+expected_code="${EXPECTED_LAUNCHER_CODE:-80}"
+previous="${2:-}"
 abi="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
 echo "Android advertised ABIs: $abi"
 sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
@@ -32,7 +35,7 @@ install_checked() {
     local mode="$1"
     shift
     local result
-    if ! result="$(adb install --no-streaming --abi arm64-v8a "$@" "$apk" 2>&1)"; then
+    if ! result="$(adb install --no-streaming "$@" "$apk" 2>&1)"; then
         printf '%s\n' "$result"
         adb logcat -d -t 1500 -s PackageManager PackageInstaller PackageInstallerSession installd AndroidRuntime || true
         exit 1
@@ -41,14 +44,32 @@ install_checked() {
     grep -Fx Success <<< "$result" >/dev/null
     adb shell pm path "$pkg" | grep -E '^package:.*base\.apk'
     metadata="$(adb shell dumpsys package "$pkg" | tr -d '\r')"
-    grep -E 'versionCode=79([[:space:]]|$)' <<< "$metadata"
-    grep -E 'versionName=3\.3\.59([[:space:]]|$)' <<< "$metadata"
+    grep -E "versionCode=${expected_code}([[:space:]]|$)" <<< "$metadata"
+    grep -F "versionName=$expected_version" <<< "$metadata"
     grep -E 'primaryCpuAbi=arm64-v8a([[:space:]]|$)' <<< "$metadata"
     echo "[PASS] $mode"
 }
-install_checked "Fresh installation of exact signed ARM64 APK"
+install_checked "Fresh installation of exact signed ARM64 APK with automatic ABI selection"
 install_checked "Replacement installation with persistent signature" -r
+# A same-file reinstall is not an upgrade test. Install the actual previously
+# published, checksum-pinned release, then update without -t or --abi.
+if [[ -n "$previous" ]]; then
+    test -s "$previous"
+    adb uninstall "$pkg"
+    if ! result="$(adb install --no-streaming "$previous" 2>&1)"; then
+        printf '%s\n' "$result"
+        exit 1
+    fi
+    printf '%s\n' "$result"
+    grep -Fx Success <<< "$result" >/dev/null
+    adb shell dumpsys package "$pkg" | grep -F 'versionName=3.3.59'
+    install_checked "Actual upgrade from published 3.3.59 release" -r
+else
+    echo "::error::Prior release required for actual upgrade verification"
+    exit 1
+fi
 sha256sum "$apk" > "$proof"
 printf 'Android API %s; native bridge %s\n' "$sdk" "$bridge" >> "$proof"
 echo 'PASS signed ARM64 install and same-certificate update' >> "$proof"
+echo 'PASS upgrade from published 3.3.59 with automatic ABI selection' >> "$proof"
 cat "$proof"
