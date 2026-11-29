@@ -317,6 +317,9 @@ def check_monitor():
     open_built_in("Phone Specs")
     shell("input keyevent KEYCODE_HOME")
     wait_home()
+    recent=shell("dumpsys activity recents")
+    assert re.search(r"dedsec-module:[^\s]*PhoneSpecsActivity",recent) or re.search(r"com\\.dedsec\\.applauncher/\\.PhoneSpecsActivity",recent),"Phone Specs task missing from Android Recents after HOME"
+    print("[PASS] Phone Specs remains an Android recent task after HOME",flush=True)
     open_built_in("App Monitor")
     def phone_row(nodes):
         # Find the smallest subtree for the Phone Specs row so another
@@ -455,6 +458,10 @@ def main():
         print("[Drawer lifecycle evidence]",logs,flush=True)
         assert logs.count("Reused drawer views")>=2,"Drawer views rebuilt during ordinary navigation"
         check_dashboard_resize()
+        # Actual wallpaper service success, not merely the launcher image.
+        wallpaper_log=shell("logcat -d -s DedSecWallpaper:I")
+        print("[System wallpaper evidence]",wallpaper_log,flush=True)
+        assert re.search(r"Applied Android system wallpaper id=[1-9][0-9]*",wallpaper_log),"Android system wallpaper was not applied successfully"
         check_placement()
         records.append(sample("home-after-move"))
         assert len({x["pid"] for x in records})==1,"HOME process restarted during test"
