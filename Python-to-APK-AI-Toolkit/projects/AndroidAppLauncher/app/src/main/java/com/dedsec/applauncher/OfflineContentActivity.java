@@ -80,6 +80,11 @@ public final class OfflineContentActivity extends Activity {
         updateCheck=new android.widget.Button(this);updateCheck.setAllCaps(false);
         updateCheck.setText(t("Check Updates","Έλεγχος Ενημερώσεων"));updateCheck.setEnabled(false);
         updateCheck.setOnClickListener(v->checkContent(true));updates.addView(updateCheck);
+        if(survival){
+            android.widget.Button reader=new android.widget.Button(this);reader.setAllCaps(false);reader.setText(t("Reader","Αναγνώστης"));
+            reader.setOnClickListener(v->{if(browser!=null&&survivalRoot!=null)browser.loadUrl("http://127.0.0.1:"+PORT+"/reader.html");});
+            updates.addView(reader);
+        }
         if(!survival){
             android.widget.Button live=new android.widget.Button(this);live.setAllCaps(false);live.setText(t("Live Site","Ζωντανή Σελίδα"));
             live.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ded-sec.space/")));}catch(Exception e){showError(e);}});
@@ -88,7 +93,6 @@ public final class OfflineContentActivity extends Activity {
         root.addView(updates,new LinearLayout.LayoutParams(-1,-2));
         browser=new WebView(this);
         browser.setBackgroundColor(0xFF080812);
-        if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)WebView.setWebContentsDebuggingEnabled(true);
         WebSettings web=browser.getSettings();
         web.setJavaScriptEnabled(true);
         web.setDomStorageEnabled(true);
@@ -158,7 +162,8 @@ public final class OfflineContentActivity extends Activity {
                     contentReady();
                 }else if(survival && url!=null && isSurvivalOrigin(Uri.parse(url))){
                     Log.i(LOG,"SURVIVAL_PAGE_READY "+url);
-                    if(!survivalPageChecked&&"/".equals(Uri.parse(url).getPath())){
+                    if("/reader.html".equals(Uri.parse(url).getPath())){loading.setVisibility(View.GONE);}
+                    else if(!survivalPageChecked&&"/".equals(Uri.parse(url).getPath())){
                         survivalPageChecked=true;
                         verifySurvivalNavigation(0);
                     }else if(survivalPageChecked){loading.setVisibility(View.GONE);}
