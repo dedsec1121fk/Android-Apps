@@ -68,6 +68,7 @@ jobs:
         run: |
           python3 -m py_compile .github/scripts/test-launcher-home-memory.py
           python3 .github/scripts/test-launcher-home-memory.py --self-test
+          python3 .github/scripts/test-launcher-memory-contract.py
 
       - name: Setup Android 36 SDK
         shell: bash
