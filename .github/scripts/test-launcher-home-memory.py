@@ -72,7 +72,7 @@ def fixture():
     shell(f"run-as {PKG} mkdir -p shared_prefs")
     for name, xml in {
         "ui":'<map><string name="language">en</string><boolean name="permission_review_v2_complete" value="true"/></map>',
-        "launcher":'<map><boolean name="performance_mode" value="true"/><boolean name="home_refresh_v334" value="true"/><boolean name="drawer" value="true"/><boolean name="show_dock" value="true"/><boolean name="show_drawer_button" value="true"/><boolean name="dashboard_butterfly" value="true"/></map>',
+        "launcher":'<map><boolean name="performance_mode" value="true"/><boolean name="home_refresh_v334" value="true"/><boolean name="drawer" value="true"/><boolean name="show_dock" value="true"/><string name="dock_apps">embedded:com.dedsec.phonespecs</string><boolean name="show_drawer_button" value="true"/><boolean name="dashboard_butterfly" value="true"/></map>',
     }.items():
         shell(f"run-as {PKG} sh -c 'cat > shared_prefs/{name}.xml'",data='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>'+xml)
     # Verify the seeded files before the first Activity creates its own
@@ -356,6 +356,24 @@ def check_terminal_resize():
     wait_home()
     print("[PASS] Pet Friends terminal resizing controls and persisted size",flush=True)
 
+def check_dock_move():
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+    x,y=center_of("Phone Specs")
+    shell(f"input swipe {x} {y} {x} {y} 850")
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Move in Dock"),None),"Dock-specific move menu missing")
+    tap_text("Move in Dock")
+    tap_text("Page 2 · Slot 3 — Empty")
+    deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        xml=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
+        positions=next((json.loads(n.text or "{}") for n in xml if n.get("name")=="dock_slots"),{})
+        if positions.get("embedded:com.dedsec.phonespecs")==6:break
+        time.sleep(.5)
+    else:raise AssertionError("Dock exact slot not persisted")
+    center_of("Phone Specs")
+    print("[PASS] Dock-specific long press moved icon into empty slot on another page",flush=True)
+
 def sample(label):
     pid=shell("pidof "+PKG)
     assert re.fullmatch(r"\d+",pid),f"HOME process not alive: {pid}"
@@ -405,6 +423,7 @@ def main():
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
         check_monitor()
         check_terminal_resize()
+        check_dock_move()
     except SystemUiNotResponding as error:
         if all(record["pss_kib"]*1024<=LIMIT_BYTES for record in records):
             SYSTEM_UI_FAILURE.write_text(json.dumps({"reason":str(error),"samples":records},indent=2))
