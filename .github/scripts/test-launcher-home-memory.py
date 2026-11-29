@@ -451,7 +451,8 @@ def main():
             time.sleep(5)
             wait_home()
             records.append(sample(f"home-after-drawer-{cycle+1}"))
-        logs=shell("logcat -d -s DedSecDrawer:D")
+        logs=shell("logcat -d -s DedSecDrawer:I")
+        print("[Drawer lifecycle evidence]",logs,flush=True)
         assert logs.count("Reused drawer views")>=2,"Drawer views rebuilt during ordinary navigation"
         check_dashboard_resize()
         check_placement()
