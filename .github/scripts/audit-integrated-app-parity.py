@@ -6,6 +6,7 @@ parity still requires the emulator and real-device checks.
 """
 from __future__ import annotations
 import json
+import hashlib
 import os
 import sys
 from pathlib import Path
@@ -41,7 +42,7 @@ def main():
         source=ROOT/name/"app/src/main"
         entry={"module":name,"prefix":prefix,"java":0,"python":0,
                "assets":0,"resources":0,"permissions":0,
-               "missing_permissions":[],"missing_components":[]}
+               "missing_permissions":[],"missing_components":[],"source_hashes":[]}
         if not source.is_dir():
             issues.append(name+": original source not unpacked")
             continue
@@ -50,7 +51,9 @@ def main():
             target=GENERATED/"java"/relative
             if not target.is_file():
                 issues.append(name+": missing Java source "+str(relative))
-            else:entry["java"]+=1
+            else:
+                entry["java"]+=1
+                entry["source_hashes"].append({"kind":"java","path":str(relative),"original":hashlib.sha256(java.read_bytes()).hexdigest(),"integrated":hashlib.sha256(target.read_bytes()).hexdigest()})
         for py in sorted((source/"python").rglob("*.py")):
             relative=py.relative_to(source/"python")
             if relative.name=="android_entry.py":
@@ -58,7 +61,9 @@ def main():
             target=GENERATED/"python"/relative
             if not target.is_file():
                 issues.append(name+": missing Python module "+str(relative))
-            else:entry["python"]+=1
+            else:
+                entry["python"]+=1
+                entry["source_hashes"].append({"kind":"python","path":str(relative),"original":hashlib.sha256(py.read_bytes()).hexdigest(),"integrated":hashlib.sha256(target.read_bytes()).hexdigest()})
         if (source/"assets").exists():
             for asset in (source/"assets").rglob("*"):
                 if asset.is_file():
@@ -182,6 +187,7 @@ def main():
     if 'setMicrophoneMute(desired)' not in ghost or 'MODIFY_AUDIO_SETTINGS' not in manifest:
         issues.append("Ghost AudioManager microphone mute capability missing")
     report["official_script_revision"]="fa48d937707d2b66331593748982d8525e76c9ef"
+    report["coverage"]="Source existence, hashes, resources, permissions and routing; not proof of exhaustive behavior parity"
     report["issues"]=issues
     out=Path(sys.argv[1] if len(sys.argv)>1 else "android-parity-audit.json")
     out.parent.mkdir(parents=True,exist_ok=True)
