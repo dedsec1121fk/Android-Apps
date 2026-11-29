@@ -165,15 +165,15 @@ jobs:
             cp "$net_apk" "$RUNNER_TEMP/native-apks/DedSecsNetwork-debug.apk"
           fi
           if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "AndroidAppLauncher" ]]; then
-            npm install --prefix /tmp/dedsec-vm-browser --no-save --no-audit --no-fund playwright-core@1.58.2
-            node .github/scripts/test-linux-vm-display.mjs
             python3 .github/scripts/test-launcher-search.py
             python3 .github/scripts/test-fk-local-intents.py
-            if ! command -v xorriso >/dev/null; then sudo apt-get update && sudo apt-get install -y --no-install-recommends xorriso; fi
-            python3 .github/scripts/prepare-linux-vm.py
             python3 .github/scripts/test-launcher-graphics-contract.py
             python3 .github/scripts/test-ghost-local-privacy.py
             python3 .github/scripts/test-launcher-memory-contract.py
+            npm install --prefix /tmp/dedsec-vm-browser --no-save --no-audit --no-fund playwright-core@1.58.2
+            node .github/scripts/test-linux-vm-display.mjs
+            if ! command -v xorriso >/dev/null; then sudo apt-get update && sudo apt-get install -y --no-install-recommends xorriso; fi
+            python3 .github/scripts/prepare-linux-vm.py
             python3 .github/scripts/launcher-frame-stats.py
             python3 -m py_compile .github/scripts/prepare-integrated-launcher.py
             python3 .github/scripts/prepare-integrated-launcher.py
