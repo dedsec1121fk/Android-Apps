@@ -66,3 +66,5 @@ Retry 3.3.62 after updating original-script source contract for viewport-aware s
 3.3.64 ARM64 TEST: replace OEM-dependent widget picker with provider inventory and explicit Android bind approval, persist pending widget ID across recreation, expose dashboard width/information height/butterfly height resize from HOME, trim unused placeholders and prohibit vertical favorites scrolling unless more than three actual rows are present. Preserve prior changes, persistent signing, actual published 3.3.61 upgrade and byte-for-byte release verification. Physical widget selection/resize remain device acceptance checks.
 
 Retry 3.3.64: prior build 46285146422 compiled and verified 31 built-ins but failed drawer reuse regression. Handle both legacy and predictive Back explicitly and log lifecycle; preserve reuse assertion and all install/release gates.
+
+Retry 3.3.64 after run 46287020925 showed one unnecessary disposal during first navigation. Preserve drawer hierarchy during generic HOME renders and transient memory callbacks; refresh membership only on actual changes. Retain all existing regression tests, install and release gates.
