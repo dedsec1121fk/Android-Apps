@@ -1134,7 +1134,9 @@ public final class HomeActivity extends Activity {
             app.pkg.startsWith("embedded:")?app.pkg.substring(9):app.pkg);
         View content;
         Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
-        if(chosen==null && item!=null){
+        if(chosen==null && app.pkg.startsWith("folder:")){
+            content=LauncherFolders.icon(this,app.pkg.substring(7));
+        }else if(chosen==null && item!=null){
             content=builtInIcon(item,size);
             // First-party artwork keeps the fixed lavender palette.
         }else{
@@ -1158,27 +1160,41 @@ public final class HomeActivity extends Activity {
             new LinearLayout.LayoutParams(size,size));
         area.setContentDescription(LauncherAdvanced.customLabel(this,app.pkg,app.label));
         area.setOnClickListener(v->open(app));
-        area.setOnLongClickListener(v->{showIconHoldMenu(app);return true;});
+        area.setOnLongClickListener(v->{showDockHoldMenu(app);return true;});
         return area;
+    }
+
+    private void showDockHoldMenu(LaunchEntry app){
+        String[] choices=greek()?new String[]{"Μετακίνηση στο Dock","Όλες οι επιλογές","Αφαίρεση από Dock"}:
+            new String[]{"Move in Dock","All Options","Remove from Dock"};
+        new AlertDialog.Builder(this).setTitle(app.label).setItems(choices,(d,index)->{
+            if(index==0){
+                if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}
+                LauncherAdvanced.chooseDockPosition(this,app.pkg,slot->{
+                    dockPage=slot/4;config.edit().putInt("dock_page",dockPage).apply();renderDock();
+                });
+            }else if(index==1)contextMenu(app);
+            else LauncherAdvanced.toggleDock(this,app,this::renderDock);
+        }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
     private void renderDock(){
         if(dockContent==null || config==null)return;
         dockContent.removeAllViews();
         if(!dockVisible)return;
-        ArrayList<LaunchEntry> items=new ArrayList<>();
-        if(config.getBoolean("show_dock_apps",true))for(String pkg:LauncherAdvanced.dock(this)){
+        Map<Integer,LaunchEntry> items=new HashMap<>();
+        int highest=-1;
+        if(config.getBoolean("show_dock_apps",true))for(Map.Entry<String,Integer> position:LauncherAdvanced.dockSlots(this).entrySet()){
+            String pkg=position.getKey();
+            LaunchEntry entry=null;
             if(pkg.startsWith("folder:")){
                 String name=pkg.substring(7);
                 if(LauncherFolders.read(this).containsKey(name))
-                    items.add(new LaunchEntry(name,pkg,
-                        getDrawable(android.R.drawable.ic_menu_agenda)));
-                continue;
-            }
-            LaunchEntry entry=installedByPackage.get(pkg);
-            if(entry!=null&&!hidden.contains(pkg))items.add(entry);
+                    entry=new LaunchEntry(name,pkg,getDrawable(android.R.drawable.ic_menu_agenda));
+            }else if(!hidden.contains(pkg))entry=installedByPackage.get(pkg);
+            if(entry!=null){items.put(position.getValue(),entry);highest=Math.max(highest,position.getValue());}
         }
-        int pages=Math.max(1,(items.size()+3)/4);
+        int pages=Math.max(1,highest/4+1);
         dockPage=clamp(dockPage,0,pages-1);
         Button left=button("‹");
         left.setContentDescription(getString(R.string.previous_dock_page));
@@ -1191,7 +1207,7 @@ public final class HomeActivity extends Activity {
             LinearLayout panel=new LinearLayout(this);panel.setGravity(Gravity.CENTER);
             for(int n=0;n<2;n++){
                 int index=dockPage*4+side*2+n;
-                if(index<items.size())panel.addView(dockIconTile(items.get(index)),
+                if(items.containsKey(index))panel.addView(dockIconTile(items.get(index)),
                     new LinearLayout.LayoutParams(0,dp(54),1));
                 else panel.addView(new View(this),new LinearLayout.LayoutParams(0,dp(54),1));
             }
@@ -2903,7 +2919,7 @@ public final class HomeActivity extends Activity {
         dockApps.setOnClickListener(v->LauncherAdvanced.manageDock(this,installed,this::renderDock));
         body.addView(dockApps,new LinearLayout.LayoutParams(-1,dp(48)));
         Button orderDock=button(getString(R.string.reorder_dock));
-        orderDock.setOnClickListener(v->LauncherAdvanced.reorderDock(this,this::renderDock));
+        orderDock.setOnClickListener(v->{if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}LauncherAdvanced.reorderDock(this,this::renderDock);});
         body.addView(orderDock,new LinearLayout.LayoutParams(-1,dp(48)));
         slider(body,R.string.dock_height,48,90,
             clamp(config.getInt("dock_height",58),48,90),value->{
