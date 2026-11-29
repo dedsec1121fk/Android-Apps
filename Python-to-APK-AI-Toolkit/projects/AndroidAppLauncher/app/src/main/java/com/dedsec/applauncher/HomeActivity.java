@@ -851,7 +851,7 @@ public final class HomeActivity extends Activity {
         int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),Math.min(iconBudget,Math.round(cellWidth*.70f))),dp(14),dp(76));
         int tileHeight=square?cellWidth:iconDp+labelHeight+markerHeight+cellGap+padding;
         if(!isDrawer&&homeCellHeight>0){
-            tileHeight=Math.min(tileHeight,homeCellHeight);
+            tileHeight=movingApp!=null?homeCellHeight:Math.min(tileHeight,homeCellHeight);
             labelHeight=showLabels?Math.min(labelHeight,Math.max(dp(10),tileHeight/3)):0;
             iconDp=Math.max(dp(10),Math.min(iconDp,tileHeight-labelHeight-markerHeight-cellGap-dp(6)));
         }
@@ -1803,7 +1803,7 @@ public final class HomeActivity extends Activity {
         configure.setComponent(info.configure);
         configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);
         try{startActivityForResult(configure,CONFIG_WIDGET);}
-        catch(Exception error){discardPendingWidget();}
+        catch(Exception error){discardPendingWidget();Toast.makeText(this,getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
     }
     private void resizeWidget(int id){
         String[] sizes={getString(R.string.widget_size_small),
