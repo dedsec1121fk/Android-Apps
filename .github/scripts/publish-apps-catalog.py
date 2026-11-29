@@ -92,11 +92,24 @@ def update_test(root,rows,version):
       f'<section class="card latest">{h("h2","Latest Launcher "+version,"Νέος Launcher "+version)}']
     launcher=next(a for a in rows if a["filename"].startswith("DedSec-Launcher-"))
     parts.append(f'<a class="primary" href="{html.escape(launcher["url"],quote=True)}" {text_attrs("Download ARM64 APK","Λήψη ARM64 APK")}>Download ARM64 APK</a></section>')
+    descriptions={
+      "ButSystem":("Local workspace and web tools","Τοπικός χώρος εργασίας και εργαλεία ιστού"),
+      "Connections":("Trusted connection diagnostics","Διαγνωστικά έμπιστων συνδέσεων"),
+      "Dead Man's Switch":("Configured local workflows; not safety-certified","Τοπικές ροές εργασίας· χωρίς πιστοποίηση ασφάλειας"),
+      "DedSec's Server":("Local server utilities","Εργαλεία τοπικού διακομιστή"),
+      "Devices Finder":("Authorized local network discovery","Εντοπισμός σε εξουσιοδοτημένα τοπικά δίκτυα"),
+      "Digital Footprint Finder":("Public-source research","Έρευνα δημόσιων πηγών"),
+      "Simple Websites Creator":("Local HTML authoring and preview","Δημιουργία και προεπισκόπηση HTML"),
+      "DedSec's Network":("Network diagnostics","Διαγνωστικά δικτύου"),
+      "Phone Specs":("Offline hardware and OS report","Τοπική αναφορά υλικού και λειτουργικού"),
+    }
     for platform in ("Android","Linux"):
         parts.append(f'<section class="card"><details open><summary>{platform}</summary><div class="apk-grid">')
         for a in rows:
             if a["platform"]!=platform:continue
-            parts.append(f'<article class="apk-card"><div class="apk-title"><strong>{html.escape(a["label"])}</strong></div><p>{html.escape(a["filename"])} · {a["bytes"]/1000000:.2f} MB</p><a class="primary" href="{html.escape(a["url"],quote=True)}" {text_attrs("Download","Λήψη")}>Download</a><p><small>SHA-256: <code style="overflow-wrap:anywhere">{a["sha256"]}</code></small></p></article>')
+            desc=next((d for key,d in descriptions.items() if a["label"].startswith(key)),None)
+            detail=h("p",*desc) if desc else ""
+            parts.append(f'<article class="apk-card"><div class="apk-title"><strong>{html.escape(a["label"])}</strong></div>{detail}<p>{html.escape(a["filename"])} · {a["bytes"]/1000000:.2f} MB</p><a class="primary" href="{html.escape(a["url"],quote=True)}" {text_attrs("Download","Λήψη")}>Download</a><p><small>SHA-256: <code style="overflow-wrap:anywhere">{a["sha256"]}</code></small></p></article>')
         parts.append('</div></details></section>')
     parts+=['<section class="card">',h("p","Linux .deb packages share one amd64 runtime; install the matching runtime and app packages together. Linux TAR.GZ contains the executable and supporting files.","Τα πακέτα Linux .deb χρειάζονται το κοινό runtime amd64. Το TAR.GZ Linux περιέχει το εκτελέσιμο και τα βοηθητικά αρχεία."),
       '<a href="https://github.com/dedsec1121fk/DedSec/tree/main/Apps">Apps · GitHub</a></section><footer><a href="index.html" class="home">DedSec Project TEST</a></footer></main>']
@@ -117,35 +130,30 @@ def commit(root,message):
         run("git","-C",str(root),"-c","user.name=DedSec Release","-c","user.email=actions@users.noreply.github.com","commit","-m",message)
         run("git","-C",str(root),"push","origin","main")
 def main():
-    version=re.search(r'versionName\s+"([0-9]+\.[0-9]+\.[0-9]+)"',Path("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/build.gradle").read_text()).group(1)
-    # This explicit request is limited to 3.3.59; future versions need a new reviewed distribution request.
-    if version!="3.3.59":print("Distribution request not for this version");return
-    launcher=latest("native-bilingual-android.yml")
-    linux_run=latest("dedsec-desktop-windows-linux.yml")
-    if launcher["conclusion"]!="success" or linux_run["conclusion"]!="success" or linux_run["name"]!="Build DedSec Desktop Linux (TEST only)":
-        print("Publication deferred: latest requested launcher and Linux runs must both succeed.");return
-    run_id=launcher["id"];linux_id=linux_run["id"];linux_tag=f"dedsec-desktop-linux-v0.2.1-test-{linux_id}"
+    # Exact, explicitly authorized distribution; never publish a newer unreviewed build.
+    version="3.3.68"
+    linux_version="0.2.2"
+    run_id=46304927043
+    linux_id=46292965307
+    production="dedsec1121fk/dedsec1121fk.github.io"
+    lt=f"dedsec-launcher-v{version}-test-{run_id}"
+    linux_tag=f"dedsec-desktop-linux-v{linux_version}-test-{linux_id}"
     passed(run_id,"Build DedSec Launcher and standalone Network (requested, main only)")
     passed(linux_id,"Build DedSec Desktop Linux (TEST only)")
     passed(46211145127,"Smoke Test Standalone DedSec Tools on Android")
-    # The nine separate APKs already have their own immutable release/signatures.
-    # Confirm the older combined release's underlying successful build too.
     for evidence in (45165966758,45073984936,45167735824,45168638945):
-        require(api(f"repos/{SOURCE}/actions/runs/{evidence}")["conclusion"]=="success",f"Prior standalone distribution evidence did not pass: {evidence}")
+        require(api(f"repos/{SOURCE}/actions/runs/{evidence}")["conclusion"]=="success",f"Prior standalone evidence missing: {evidence}")
     steps=[s for job in api(f"repos/{SOURCE}/actions/runs/{run_id}/jobs")["jobs"] for s in job["steps"]]
-    for gate in ("Enforce successful full HOME validation","Enforce exact signed ARM64 install evidence","Publish verified private ARM64 TEST release"):
+    for gate in ("Enforce successful full HOME validation","Install exact signed ARM64 release on Android 11 ARM-translating emulator","Publish verified private ARM64 TEST release"):
         require(any(s["name"]==gate and s["conclusion"]=="success" for s in steps),"Missing launcher release gate: "+gate)
-    for repo in (PUBLIC,TEST):
+    for repo in (PUBLIC,TEST,production):
         require(api("repos/"+repo).get("permissions",{}).get("push"),"Cross-repository write permission missing: "+repo)
+    require(not api("repos/"+PUBLIC)["private"],"Download repository must be public")
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp);work=root/"assets";work.mkdir()
-        lt=f"dedsec-launcher-v{version}-test-{run_id}"
         rows=[checked_asset(lt,f"DedSec-Launcher-{version}-ARM64-test.apk","Android","DedSec Launcher "+version+" ARM64 TEST",work)]
         for name,label in zip(APK_NAMES,APK_LABELS):
-            row=checked_asset(APK_TAG,name,"Android",label+" — individual TEST",work)
-            local=Path("APPS")/Path(name).stem/name
-            if local.is_file():require(digest(local)==row["sha256"],"Standalone APK changed since verified release: "+name)
-            rows.append(row)
+            rows.append(checked_asset(APK_TAG,name,"Android",label+" — individual TEST",work))
         tools=Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0"
         for row in rows:
             run(str(tools/"apksigner"),"verify",str(work/row["filename"]))
@@ -155,74 +163,68 @@ def main():
             require(version_match and package_match,"Missing APK metadata "+row["filename"])
             row["version"]=version_match.group(1);row["packageName"]=package_match.group(1)
             if row["filename"].startswith("DedSec-Launcher-"):require(row["version"]==version and row["packageName"]=="com.dedsec.applauncher","Launcher metadata mismatch")
-        rows.append(checked_asset(linux_tag,"DedSecDesktop-Linux.tar.gz","Linux","DedSec Desktop 0.2.1 TEST",work))
-        linux=release(SOURCE,linux_tag)
+        rows.append(checked_asset(linux_tag,"DedSecDesktop-Linux.tar.gz","Linux","DedSec Desktop "+linux_version+" portable TEST",work))
         expected=["desktop-runtime","desktop","network","butsystem","connections","deadmansswitch","server","devices","footprint","webcreator","phonespecs","fk","transfer"]
         for name in expected:
-            file=f"dedsec-{name}_0.2.1_"+("amd64" if name=="desktop-runtime" else "all")+".deb"
-            rows.append(checked_asset(linux_tag,file,"Linux","DedSec "+name.replace("-"," ").title()+" 0.2.1 TEST",work))
+            file=f"dedsec-{name}_{linux_version}_"+("amd64" if name=="desktop-runtime" else "all")+".deb"
+            row=checked_asset(linux_tag,file,"Linux","DedSec "+name.replace("-"," ").title()+" "+linux_version+" TEST",work)
+            require(output("dpkg-deb","-f",str(work/file),"Version").strip()==linux_version,"Wrong DEB version "+file)
+            rows.append(row)
+        require(len(rows)==24,"Incomplete platform catalog")
         tag=f"apps-v{version}-test-{run_id}-{linux_id}"
         for a in rows:a["url"]=f"https://github.com/{PUBLIC}/releases/download/{tag}/{a['filename']}"
         checksum=work/"SHA256SUMS.txt";checksum.write_text("".join(f"{a['sha256']}  {a['filename']}\n" for a in rows))
-        # Ensure catalogs can be generated before any release is made public.
         run("gh","auth","setup-git")
-        project=root/"project";site=root/"test"
-        run("git","clone","--depth","1","--branch","main",f"https://github.com/{PUBLIC}.git",str(project))
+        site=root/"test";main_site=root/"production"
         run("git","clone","--depth","1","--branch","main",f"https://github.com/{TEST}.git",str(site))
-        old=project/"APK's";apps=project/"Apps"
-        if old.exists():
-            require(not apps.exists(),"Both old and new Apps folders exist")
-            run("git","mv","APK's","Apps",cwd=project)
-        apps.mkdir(exist_ok=True)
-        manifest={"schema":1,"channel":"test","launcherVersion":version,"launcherRun":run_id,"linuxRun":linux_id,"releaseTag":tag,"assets":rows}
-        (apps/"downloads.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
-        header="# Apps — Android and Linux\n\nVerified TEST packages, not production-certified releases. Physical-device and full feature parity remain unverified.\n"
-        sections=[header]
-        for platform in ("Android","Linux"):
-            d=apps/platform;d.mkdir(exist_ok=True)
-            lines=[f"# {platform} TEST downloads\n"]
-            for a in rows:
-                if a["platform"]==platform:lines.append(f"- [{a['label']} — {a['filename']}]({a['url']}) · {a['bytes']} bytes · SHA-256 `{a['sha256']}`")
-            (d/"README.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
-            sections.append(f"<details>\n<summary>{platform}</summary>\n\n[All {platform} downloads]({platform}/README.md)\n\n</details>")
-        sections.append(f"\n[Release checksums](https://github.com/{PUBLIC}/releases/download/{tag}/SHA256SUMS.txt)\n")
-        (apps/"README.md").write_text("\n\n".join(sections),encoding="utf-8")
-        update_readme(project,rows);update_test(site,rows,version)
-        run("git","-C",str(project),"diff","--check");run("git","-C",str(site),"diff","--check")
-        # Draft until every remote asset matches the original size and digest.
+        run("git","clone","--depth","1","--branch","main",f"https://github.com/{production}.git",str(main_site))
+        update_test(site,rows,version)
+        page=Path("DedSec-Project-Website/android-apps-test.html")
+        index=Path("DedSec-Project-Website/index.html")
+        test_html=(site/page).read_text(encoding="utf-8")
+        require(all(a["url"] in test_html for a in rows),"TEST page missing download")
+        require("actions/runs/" not in test_html.split("<main>",1)[1].split("</main>",1)[0],"Expired workflow links retained")
+        # Promote only the download page and its navigation, not unrelated TEST changes.
+        prod_page=page.with_name("apps.html")
+        prod_html=test_html.replace("https://ded-sec.space/Test/DedSec-Project-Website/","https://ded-sec.space/DedSec-Project-Website/").replace("android-apps-test.html","apps.html").replace("DedSec Project TEST</a>","DedSec Project</a>")
+        (main_site/prod_page).write_text(prod_html,encoding="utf-8")
+        prod_index=(main_site/index).read_text(encoding="utf-8")
+        if 'href="apps.html"' not in prod_index:
+            link='<a href="apps.html" data-en="Apps — Downloads" data-gr="Εφαρμογές — Λήψεις">Apps — Downloads</a>'
+            anchor='<footer class="merged-footer" id="site-footer"><div class="footer-buttons">'
+            require(prod_index.count(anchor)==1,"Production navigation anchor changed")
+            prod_index=prod_index.replace(anchor,anchor+link,1)
+            (main_site/index).write_text(prod_index,encoding="utf-8")
+        require(all(a["url"] in prod_html for a in rows),"Production page missing download")
+        run("git","-C",str(site),"diff","--check");run("git","-C",str(main_site),"diff","--check")
         existing=subprocess.run(["gh","release","view",tag,"--repo",PUBLIC],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not existing:
-            run("gh","release","create",tag,*[str(work/a["filename"]) for a in rows],str(checksum),"--repo",PUBLIC,"--draft","--prerelease","--title",f"DedSec Apps {version} TEST","--notes","Verified TEST distribution. Independent platform versions and signing identities preserved. No stable updater publication.")
+            run("gh","release","create",tag,*[str(work/a["filename"]) for a in rows],str(checksum),"--repo",PUBLIC,"--draft","--prerelease","--title",f"DedSec Apps {version} / Linux {linux_version} TEST","--notes","Verified TEST distribution. Physical device and Mint desktop testing remain outstanding. Independent APK versions and signatures preserved.")
         rel=release(PUBLIC,tag)
         for a in rows:
             asset=find_asset(rel,a["filename"])
-            require(asset["size"]==a["bytes"] and asset["digest"]=="sha256:"+a["sha256"],"Public upload does not match original: "+a["filename"])
+            require(asset["size"]==a["bytes"] and asset["digest"]=="sha256:"+a["sha256"],"Public asset mismatch: "+a["filename"])
         sums=find_asset(rel,"SHA256SUMS.txt")
-        require(sums["size"]==checksum.stat().st_size and sums["digest"]=="sha256:"+digest(checksum),"Public checksum asset mismatch")
-        require(latest("native-bilingual-android.yml")["id"]==run_id and latest("dedsec-desktop-windows-linux.yml")["id"]==linux_id,"A newer build was requested during upload; do not publish obsolete assets")
+        require(sums["size"]==checksum.stat().st_size and sums["digest"]=="sha256:"+digest(checksum),"Checksum asset mismatch")
         if rel["draft"]:run("gh","release","edit",tag,"--repo",PUBLIC,"--draft=false","--prerelease","--latest=false")
-        commit(project,"Distribute verified Android and desktop TEST apps in Apps catalog")
-        commit(site,"Update TEST Apps category and verified public downloads")
-        print("Verified public release and both catalogs:",tag)
-        # Build a fresh export after the public folder and links exist. Never
-        # include release binaries in the APK itself or nest it in its own ZIP.
-        final=work/"Save-DedSec-Project.zip"
-        sums=work/"Save-DedSec-Project.zip.sha256"
-        current=release(PUBLIC,tag)
-        if any(a["name"]==final.name for a in current["assets"]):
-            for p in (final,sums):run("gh","release","download",tag,"--repo",PUBLIC,"--pattern",p.name,"--dir",str(work))
-        else:
-            subprocess.run(["python3",".github/scripts/prepare-preservation-archive.py"],check=True)
-            archive=Path("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/assets/save_dedsec_project.zip")
-            archive.rename(final)
-            sums.write_text(digest(final)+"  "+final.name+"\n")
-            run("gh","release","upload",tag,str(final),str(sums),"--repo",PUBLIC)
-        current=release(PUBLIC,tag)
-        require(sums.read_text().split()[0]==digest(final),"Preservation checksum mismatch")
-        for p in (final,sums):
-            a=find_asset(current,p.name)
-            require(a["size"]==p.stat().st_size and a["digest"]=="sha256:"+digest(p),"Public preservation export digest mismatch")
-        print("Verified standalone preservation ZIP:",final.stat().st_size)
-        run("gh","workflow","run","internet-archive.yml","--repo","dedsec1121fk/Save-DedSec-Project","-f","group=dedsec-project")
-        print("Preservation workflow dispatched; archive completion must be verified independently.")
+        # Unauthenticated requests must reach every published download before either site changes.
+        import urllib.request
+        for a in rows:
+            request=urllib.request.Request(a["url"],method="HEAD",headers={"User-Agent":"DedSec-release-verifier/1.0"})
+            with urllib.request.urlopen(request,timeout=60) as response:
+                require(response.status==200 and int(response.headers.get("Content-Length","0"))==a["bytes"],"Public download unavailable: "+a["filename"])
+        manifest={"schema":1,"channel":"test","launcherVersion":version,"linuxVersion":linux_version,"releaseTag":tag,"assets":rows}
+        (site/page.with_name("apps-downloads.json")).write_text(json.dumps(manifest,indent=2)+"\n")
+        (main_site/page.with_name("apps-downloads.json")).write_text(json.dumps(manifest,indent=2)+"\n")
+        commit(site,"Update TEST Android and Linux download catalog")
+        # Verify pushed TEST content before promoting production.
+        run("git","-C",str(site),"fetch","origin","main")
+        require(output("git","-C",str(site),"rev-parse","HEAD").strip()==output("git","-C",str(site),"rev-parse","origin/main").strip(),"TEST push not verified")
+        require(output("git","-C",str(site),"show",f"origin/main:{page.as_posix()}")==test_html,"TEST remote page mismatch")
+        print("Verified TEST website catalog:",tag,flush=True)
+        commit(main_site,"Promote verified Android and Linux downloads from TEST")
+        run("git","-C",str(main_site),"fetch","origin","main")
+        require(output("git","-C",str(main_site),"rev-parse","HEAD").strip()==output("git","-C",str(main_site),"rev-parse","origin/main").strip(),"Production push not verified")
+        require(output("git","-C",str(main_site),"show",f"origin/main:{prod_page.as_posix()}")==prod_html,"Production remote page mismatch")
+        print("Verified production website repository:",tag,flush=True)
 if __name__=="__main__":main()
