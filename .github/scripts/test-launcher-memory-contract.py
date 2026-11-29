@@ -193,3 +193,21 @@ assert 'drawer.dismiss()' not in hold
 assert 'if(index==0)startPlacement(app);else contextMenu(app);' in hold
 assert 'static boolean validLayoutKey(String key)' in workspace and 'key.startsWith("folder:")' in workspace
 print("[PASS] Repository folder defaults, move-out and create-on-add, persistent drawer sorting and category controls")
+
+# Dock preserves explicit positions, not only dense ordering; offline updater
+# must keep signed executable content separate from validated database data.
+advanced=(java/"LauncherAdvanced.java").read_text()
+offline=(java/"OfflineContentActivity.java").read_text()
+content_updates=(java/"OfflineContentUpdates.java").read_text()
+updater=(java/"LauncherUpdateManager.java").read_text()
+assert 'dockSlots(Context c)' in advanced and 'positions.put(displaced,from)' in advanced
+assert 'showDockHoldMenu(app)' in home and 'items.containsKey(index)' in home
+assert 'dedsec1121fk/DedSec/main/launcher-updates/stable.json' in updater
+assert 'certificateHash(proposed).equals(certificateHash(current))' in updater
+assert 'https://ded-sec.space/startup-manifest.json' in content_updates
+assert 'https://raw.githubusercontent.com/dedsec1121fk/' in content_updates
+assert 'AtomicFile' in content_updates and 'blob(bytes).equals(update.blob)' in content_updates
+assert 'getJSONObject("languages")' in content_updates
+assert 'offline_check_launcher_update' in home and 'offline_check_launcher_update' in offline
+assert 'callAttr("restart"' in offline and '86400000L' in offline
+print("[PASS] Exact dock slots, public signed update feed and bounded verified offline database updates")
