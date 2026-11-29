@@ -86,34 +86,34 @@ final class LauncherFolders {
             0xFFEA9C43,0xFFF071AA,0xFFAC9BCE};
         int tint=palette[preset];
         float density=c.getResources().getDisplayMetrics().density;
-        FrameLayout frame=new FrameLayout(c);
-        GradientDrawable plate=new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,new int[]{tint,0xFF1D1235});
-        if(shape==2)plate.setShape(GradientDrawable.OVAL);
-        else plate.setCornerRadius(shape==1?3f*density:18f*density);
-        plate.setStroke(Math.max(1,Math.round(2*density)),0xFFE2CFFF);
-        frame.setBackground(plate);
-        LinearLayout label=new LinearLayout(c);
-        label.setGravity(Gravity.CENTER);
-        label.setOrientation(LinearLayout.VERTICAL);
-        TextView symbol=new TextView(c);
-        symbol.setText("▤");
-        symbol.setTextSize(23);
-        symbol.setTextColor(Color.WHITE);
-        symbol.setGravity(Gravity.CENTER);
-        label.addView(symbol);
-        LinkedHashSet<String> selected=read(c).get(name);
-        int count=selected==null?0:selected.size();
-        if(count>0){
-            TextView quantity=new TextView(c);
-            quantity.setText(String.valueOf(count));
-            quantity.setTextSize(10);
-            quantity.setTextColor(0xFFE9DDFF);
-            quantity.setGravity(Gravity.CENTER);
-            label.addView(quantity);
-        }
-        frame.addView(label,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-        frame.setContentDescription(name);
+        View frame=new View(c){
+            final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas canvas){
+                super.onDraw(canvas);
+                float size=Math.min(getWidth(),getHeight());
+                if(size<=0)return;
+                canvas.save();
+                canvas.translate((getWidth()-size)/2f,(getHeight()-size)/2f);
+                canvas.scale(size/100f,size/100f);
+                float radius=shape==1?3:shape==2?16:9;
+                paint.setColor(0xFF000000);paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawRoundRect(3,3,97,97,radius,radius,paint);
+                android.graphics.Path folder=new android.graphics.Path();
+                folder.moveTo(10,29);folder.lineTo(10,21);folder.quadTo(10,16,16,16);
+                folder.lineTo(38,16);folder.lineTo(48,27);folder.lineTo(83,27);
+                folder.quadTo(90,27,90,34);folder.lineTo(90,77);
+                folder.quadTo(90,84,83,84);folder.lineTo(17,84);
+                folder.quadTo(10,84,10,77);folder.close();
+                paint.setColor(tint);canvas.drawPath(folder,paint);
+                paint.setColor(0xFF000000);paint.setAlpha(65);
+                canvas.drawRoundRect(15,39,85,79,4,4,paint);
+                paint.setAlpha(255);paint.setColor(0xFFE8D7FF);
+                paint.setStrokeWidth(2.5f);paint.setStyle(android.graphics.Paint.Style.STROKE);
+                canvas.drawPath(folder,paint);paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.restore();
+            }
+        };
+        frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return frame;
     }
 
@@ -206,16 +206,54 @@ final class LauncherFolders {
         LinkedHashSet<String> members=read(a).get(name);
         if(members==null)return;
         final ArrayList<HomeActivity.LaunchEntry> found=new ArrayList<>();
-        for(String pkg:members)for(HomeActivity.LaunchEntry entry:apps)
-            if(entry.pkg.equals(pkg)){found.add(entry);break;}
-        String[] labels=new String[found.size()];
-        for(int i=0;i<labels.length;i++)labels[i]=found.get(i).label;
-        new AlertDialog.Builder(a).setTitle(name)
-            .setItems(labels,(d,index)->open.accept(found.get(index)))
-            .setPositiveButton("Edit",(d,w)->selectMembers(a,apps,name,members,refresh))
-            .setNeutralButton("Delete",(d,w)->remove(a,name,refresh))
-            .setNegativeButton(android.R.string.cancel,null).show();
+        Map<String,HomeActivity.LaunchEntry> indexed=new LinkedHashMap<>();
+        for(HomeActivity.LaunchEntry entry:apps)indexed.put(entry.pkg,entry);
+        for(String pkg:members){HomeActivity.LaunchEntry entry=indexed.get(pkg);if(entry!=null)found.add(entry);}
+        final android.widget.ScrollView scroll=new android.widget.ScrollView(a);
+        LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(a,12),dp(a,10),dp(a,12),dp(a,12));
+        scroll.addView(content,new android.widget.ScrollView.LayoutParams(-1,-2));
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(name).setView(scroll)
+            .setPositiveButton(t(a,"Edit","Επεξεργασία"),(d,w)->selectMembers(a,apps,name,members,refresh))
+            .setNegativeButton(android.R.string.cancel,null).create();
+        if(found.isEmpty()){
+            TextView empty=new TextView(a);empty.setText(t(a,"Empty folder","Κενός φάκελος"));
+            empty.setGravity(Gravity.CENTER);content.addView(empty);
+        }
+        for(int i=0;i<found.size();i+=4){
+            LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.HORIZONTAL);
+            for(int col=0;col<4;col++){
+                int index=i+col;
+                LinearLayout cell=new LinearLayout(a);cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+                cell.setPadding(dp(a,2),dp(a,8),dp(a,2),dp(a,8));
+                row.addView(cell,new LinearLayout.LayoutParams(0,dp(a,104),1));
+                if(index>=found.size())continue;
+                HomeActivity.LaunchEntry entry=found.get(index);
+                String label=LauncherAdvanced.customLabel(a,entry.pkg,entry.label);
+                View art=((HomeActivity)a).folderMemberArtwork(entry);
+                cell.addView(art,new LinearLayout.LayoutParams(dp(a,44),dp(a,44)));
+                TextView caption=new TextView(a);caption.setText(label);caption.setTextSize(11);
+                caption.setGravity(Gravity.CENTER);caption.setMaxLines(2);
+                caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(-1,-2);labelParams.topMargin=dp(a,5);
+                cell.addView(caption,labelParams);
+                art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                cell.setContentDescription(label);cell.setFocusable(true);
+                cell.setOnClickListener(v->{dialog.dismiss();open.accept(entry);});
+            }
+            content.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        }
+        dialog.show();
+        scroll.setContentDescription(t(a,"Folder app grid","Πλέγμα εφαρμογών φακέλου"));
     }
+    private static int dp(Context c,int n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
+    static void edit(Activity a,String name,List<HomeActivity.LaunchEntry> apps,Runnable refresh){
+        LinkedHashSet<String> members=read(a).get(name);
+        if(members!=null)selectMembers(a,apps,name,members,refresh);
+    }
+
     static void remove(Activity a,String name,Runnable refresh){
         new AlertDialog.Builder(a).setTitle(t(a,"Delete Folder","Διαγραφή Φακέλου"))
             .setMessage(t(a,"Delete '"+name+"'? Its apps return to the regular app list. No apps are uninstalled.","Διαγραφή '"+name+"'; Οι εφαρμογές επιστρέφουν στη λίστα χωρίς απεγκατάσταση."))
