@@ -48,16 +48,90 @@ final class OfflineContentUpdates {
     }
     static final class WebsiteStatus {
         final boolean sourceChanged,liveChanged,liveKnown;
-        WebsiteStatus(boolean source,boolean live,boolean known){sourceChanged=source;liveChanged=live;liveKnown=known;}
+        final String revision;
+        WebsiteStatus(String revision,boolean source,boolean live,boolean known){this.revision=revision;sourceChanged=source;liveChanged=live;liveKnown=known;}
     }
     static WebsiteStatus website(JSONObject bundled)throws Exception{
         String packaged=revision(bundled.getString("revision"));
         String current=revision(commit("dedsec1121fk.github.io").getString("sha"));
-        String live=object(fetch(LIVE,MAX_METADATA)).getString("version");
-        if(!live.matches("[0-9a-f]{24}"))throw new IOException("Invalid live website manifest");
+        String live="";
+        try{live=object(fetch(LIVE,MAX_METADATA)).optString("version","");}catch(Exception ignored){}
         String baseline=bundled.optString("liveVersionAtBuild","");
-        boolean known=baseline.matches("[0-9a-f]{24}");
-        return new WebsiteStatus(!packaged.equals(current),known&&!baseline.equals(live),known);
+        boolean known=baseline.matches("[a-f0-9]{24}")&&live.matches("[a-f0-9]{24}");
+        return new WebsiteStatus(current,!packaged.equals(current),known&&!baseline.equals(live),known);
+    }
+    private static final long MAX_WEBSITE=240L*1024*1024;
+    static File websiteCache(Context context){return new File(context.getFilesDir(),"offline-website-current.zip");}
+    private static boolean allowedAssetHost(URL url){
+        if(!"https".equalsIgnoreCase(url.getProtocol()))return false;
+        String h=url.getHost().toLowerCase(Locale.ROOT);
+        return h.equals("github.com")||h.equals("release-assets.githubusercontent.com")||h.equals("objects.githubusercontent.com")||h.equals("github-releases.githubusercontent.com");
+    }
+    static synchronized File downloadWebsite(Context context,String requested)throws Exception{
+        String rev=revision(requested);
+        JSONObject release=object(fetch(API+"dedsec1121fk.github.io/releases/tags/offline-site-"+rev,MAX_METADATA));
+        if(release.optBoolean("draft")||!release.getString("tag_name").equals("offline-site-"+rev))throw new IOException("Website snapshot not published");
+        JSONArray assets=release.getJSONArray("assets");
+        JSONObject match=null;
+        for(int i=0;i<assets.length();i++){
+            JSONObject item=assets.getJSONObject(i);
+            if("dedsec-offline-website.zip".equals(item.optString("name"))&&"uploaded".equals(item.optString("state"))){match=item;break;}
+        }
+        if(match==null)throw new IOException("Website snapshot unavailable");
+        long expected=match.getLong("size");String hash=match.getString("digest");
+        if(expected<=1024||expected>MAX_WEBSITE||!hash.matches("sha256:[0-9a-f]{64}"))throw new SecurityException("Invalid snapshot metadata");
+        String canonical="https://github.com/dedsec1121fk/dedsec1121fk.github.io/releases/download/offline-site-"+rev+"/dedsec-offline-website.zip";
+        if(!canonical.equals(match.getString("browser_download_url")))throw new SecurityException("Unexpected snapshot source");
+        File target=websiteCache(context),partial=new File(context.getFilesDir(),"offline-website-current.partial");
+        partial.delete();
+        try{
+            URL url=new URL(canonical);HttpURLConnection connection=null;
+            try{
+                boolean connected=false;
+                for(int redirects=0;redirects<6;redirects++){
+                    if(!allowedAssetHost(url))throw new SecurityException("Unsafe snapshot redirect");
+                    connection=(HttpURLConnection)url.openConnection();
+                    connection.setConnectTimeout(15000);connection.setReadTimeout(30000);connection.setInstanceFollowRedirects(false);
+                    connection.setRequestProperty("User-Agent","DedSecLauncherOffline/1");
+                    int status=connection.getResponseCode();
+                    if(status==200){connected=true;break;}
+                    if(status!=301&&status!=302&&status!=303&&status!=307&&status!=308)throw new IOException("Snapshot HTTP "+status);
+                    String next=connection.getHeaderField("Location");connection.disconnect();connection=null;
+                    if(next==null)throw new IOException("Missing redirect");
+                    url=new URL(url,next);
+                }
+                if(!connected||connection==null)throw new IOException("Too many redirects");
+                MessageDigest sha=MessageDigest.getInstance("SHA-256");long size=0;
+                try(InputStream in=connection.getInputStream();FileOutputStream out=new FileOutputStream(partial)){
+                    byte[] buffer=new byte[65536];int n;
+                    while((n=in.read(buffer))!=-1){
+                        size+=n;if(size>expected)throw new IOException("Snapshot exceeds expected size");
+                        out.write(buffer,0,n);sha.update(buffer,0,n);
+                    }out.getFD().sync();
+                }
+                StringBuilder hex=new StringBuilder("sha256:");for(byte value:sha.digest())hex.append(String.format(Locale.ROOT,"%02x",value&255));
+                if(size!=expected||!hash.equals(hex.toString()))throw new SecurityException("Website snapshot digest mismatch");
+            }finally{if(connection!=null)connection.disconnect();}
+            try(java.util.zip.ZipFile archive=new java.util.zip.ZipFile(partial)){
+                if(archive.getEntry("index.html")==null||archive.getEntry("assets/boot.js")==null||archive.size()>50000)throw new IOException("Incomplete website snapshot");
+                long uncompressed=0;
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> entries=archive.entries();
+                while(entries.hasMoreElements()){
+                    java.util.zip.ZipEntry e=entries.nextElement();String name=e.getName();
+                    if(name.startsWith("/")||name.contains("\\")||java.util.Arrays.asList(name.split("/")).contains("..")||e.getSize()<0)throw new SecurityException("Unsafe snapshot entry");
+                    uncompressed+=e.getSize();if(uncompressed>950000000L)throw new IOException("Snapshot expansion too large");
+                }
+                java.util.zip.ZipEntry metadata=archive.getEntry(".dedsec-source.json");
+                if(metadata==null)throw new IOException("Missing snapshot revision");
+                try(InputStream in=archive.getInputStream(metadata)){
+                    if(!rev.equals(object(read(in,32768)).getString("revision")))throw new SecurityException("Snapshot revision mismatch");
+                }
+            }
+            // Recheck the current branch before activating a newly downloaded copy.
+            if(!rev.equals(revision(commit("dedsec1121fk.github.io").getString("sha"))))throw new IOException("Website changed during download; retry");
+            java.nio.file.Files.move(partial.toPath(),target.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return target;
+        }finally{partial.delete();}
     }
     static final class SurvivalStatus {
         final String revision,blob;
