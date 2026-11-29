@@ -41,8 +41,8 @@ install_checked() {
     grep -Fx Success <<< "$result" >/dev/null
     adb shell pm path "$pkg" | grep -E '^package:.*base\.apk'
     metadata="$(adb shell dumpsys package "$pkg" | tr -d '\r')"
-    grep -E 'versionCode=77([[:space:]]|$)' <<< "$metadata"
-    grep -E 'versionName=3\.3\.57([[:space:]]|$)' <<< "$metadata"
+    grep -E 'versionCode=78([[:space:]]|$)' <<< "$metadata"
+    grep -E 'versionName=3\.3\.58([[:space:]]|$)' <<< "$metadata"
     grep -E 'primaryCpuAbi=arm64-v8a([[:space:]]|$)' <<< "$metadata"
     echo "[PASS] $mode"
 }
