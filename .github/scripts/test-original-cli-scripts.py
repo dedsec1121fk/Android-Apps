@@ -56,10 +56,42 @@ with tempfile.TemporaryDirectory() as home:
     console.run(sys.argv[3],sys.argv[4],home,b)
     assert b.seen, "Original game never reached its initial interactive prompt"
 '''
-for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password"):
+for key in ("ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","password"):
     for lang in ("en","el"):
         subprocess.run([sys.executable,"-c",runner,str(P),str(APP/"src/main/python"),key,lang],check=True,timeout=30)
         print("[PASS] Original console app startup/cancel",key,lang,flush=True)
+
+# File Type Checker is intentionally a batch scanner, not an interactive menu.
+# First run creates its folder, subsequent run scans imported files. Exercise
+# both paths and verify that the original analyzer really reports the hash.
+filetype_runner=r'''
+import hashlib, pathlib, sys, tempfile
+sys.path[:0]=[sys.argv[1],sys.argv[2]]
+import dedsec_script_console as console
+class Bridge:
+    def __init__(self): self.frames=[]
+    def write(self,s): self.frames.append(str(s))
+    def clearOutput(self): pass
+    def isCancelled(self): return False
+    def readLine(self,*args): raise AssertionError("Batch scanner should not prompt")
+with tempfile.TemporaryDirectory() as home:
+    b=Bridge()
+    console.run("filetype",sys.argv[3],home,b)
+    folder=pathlib.Path(home)/"Downloads"/"File Type Checker"
+    assert folder.is_dir(), "".join(b.frames)
+    payload=b"DedSec local test fixture\\n"
+    fixture=folder/"fixture.txt"
+    fixture.write_bytes(payload)
+    b.frames.clear()
+    console.run("filetype",sys.argv[3],home,b)
+    output="".join(b.frames)
+    assert hashlib.sha256(payload).hexdigest() in output, output
+    assert fixture.read_bytes()==payload,output
+    assert "HASH_ERROR" not in output,output
+'''
+for lang in ("en","el"):
+    subprocess.run([sys.executable,"-c",filetype_runner,str(P),str(APP/"src/main/python"),lang],check=True,timeout=30)
+    print("[PASS] Original File Type Checker folder creation and actual imported-file SHA256 report",lang,flush=True)
 
 # Exercise both Smart Notes menus with actual packaged source, not a rewrite.
 notes_runner=r'''
