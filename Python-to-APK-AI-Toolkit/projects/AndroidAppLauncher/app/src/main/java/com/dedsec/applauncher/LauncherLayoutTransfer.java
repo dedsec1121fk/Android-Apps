@@ -48,7 +48,7 @@ final class LauncherLayoutTransfer {
                 j.put("columns",bounded(p.getInt("columns",4),3,7,"columns"));
                 j.put("rows",bounded(p.getInt("rows",5),3,8,"rows"));
                 j.put("text",bounded(p.getInt("text",12),10,20,"text"));
-                j.put("wallpaper",bounded(p.getInt("wallpaper",0),0,1,"wallpaper"));
+                j.put("wallpaper",bounded(p.getInt("wallpaper",0),0,5,"wallpaper"));
                 j.put("drawer",p.getBoolean("drawer",true));
                 j.put("drawer_columns",bounded(p.getInt("drawer_columns",4),3,7,"drawer columns"));
                 j.put("drawer_icon_size",bounded(p.getInt("drawer_icon_size",54),32,76,"drawer icon size"));
@@ -85,6 +85,7 @@ final class LauncherLayoutTransfer {
                 j.put("dock_apps",safeDock(p.getString("dock_apps","")));
                 j.put("dock_icon_size",bounded(p.getInt("dock_icon_size",42),28,56,"dock icons"));
                 j.put("drawer_groups",safeGroups(p.getString("drawer_groups","{}")));
+                for(int i=1;i<=3;i++)j.put("drawer_builtin_tab_"+i,p.getBoolean("drawer_builtin_tab_"+i,true));
                 j.put("custom_labels",safeMappings(exportMappings(p,"label_"),false));
                 j.put("icon_swipes",safeMappings(exportMappings(p,"swipe_"),true));
                 j.put("compact_home",p.getBoolean("compact_home",false));
@@ -93,7 +94,7 @@ final class LauncherLayoutTransfer {
                 j.put("workspace_pages",bounded(p.getInt("workspace_pages",1),1,8,"workspace pages"));
                 j.put("workspace_slots",LauncherWorkspace.safeBackup(
                     p.getString("workspace_slots","{}")));
-                j.put("drawer_sort",bounded(p.getInt("drawer_sort",0),0,3,"drawer sort"));
+                j.put("drawer_sort",bounded(p.getInt("drawer_sort",0),0,6,"drawer sort"));
                 j.put("label_tint",bounded(p.getInt("label_tint",0),0,3,"label color"));
                 j.put("wallpaper_dim",bounded(p.getInt("wallpaper_dim",52),0,85,"wallpaper dim"));
                 j.put("swipe_down_action",bounded(p.getInt("swipe_down_action",0),0,2,"swipe action"));
@@ -145,7 +146,7 @@ final class LauncherLayoutTransfer {
                 int columns=bounded(j.getInt("columns"),3,7,"columns");
                 int rows=bounded(j.getInt("rows"),3,8,"rows");
                 int size=bounded(j.getInt("text"),10,20,"text");
-                int wall=bounded(j.getInt("wallpaper"),0,1,"wallpaper");
+                int wall=bounded(j.getInt("wallpaper"),0,5,"wallpaper");
                 boolean drawer=j.getBoolean("drawer");
                 int drawerColumns=bounded(j.optInt("drawer_columns",columns),3,7,"drawer columns");
                 int drawerIconSize=bounded(j.optInt("drawer_icon_size",54),32,76,"drawer icon size");
@@ -191,7 +192,7 @@ final class LauncherLayoutTransfer {
                 int workspacePages=bounded(j.optInt("workspace_pages",1),1,8,"workspace pages");
                 String workspaceSlots=LauncherWorkspace.safeBackup(
                     j.optString("workspace_slots","{}"));
-                int drawerSort=bounded(j.optInt("drawer_sort",0),0,3,"drawer sort");
+                int drawerSort=bounded(j.optInt("drawer_sort",0),0,6,"drawer sort");
                 int tint=bounded(j.optInt("label_tint",0),0,3,"label color");
                 int dim=bounded(j.optInt("wallpaper_dim",52),0,85,"wallpaper dim");
                 int swipe=bounded(j.optInt("swipe_down_action",0),0,2,"swipe action");
@@ -236,6 +237,9 @@ final class LauncherLayoutTransfer {
                     .putBoolean("icon_label_shadows",labelShadows)
                     .putString("dock_apps",dockApps).putInt("dock_icon_size",dockIcons)
                     .putString("drawer_groups",drawerGroups)
+                    .putBoolean("drawer_builtin_tab_1",j.optBoolean("drawer_builtin_tab_1",true))
+                    .putBoolean("drawer_builtin_tab_2",j.optBoolean("drawer_builtin_tab_2",true))
+                    .putBoolean("drawer_builtin_tab_3",j.optBoolean("drawer_builtin_tab_3",true))
                     .putInt("drawer_columns",drawerColumns)
                     .putInt("drawer_icon_size",drawerIconSize)
                     .putInt("drawer_label_size",drawerLabelSize)
@@ -253,6 +257,7 @@ final class LauncherLayoutTransfer {
                     .putString("icon_pack",iconPack)
                     .putBoolean(LauncherThemeIconGenerator.ENABLED,autoThemeIcons)
                     .putString("folders",folders)
+                    .putBoolean("repository_folders_v1",true)
                     .putInt("folder_icon_color",folderColor)
                     .putInt("folder_icon_shape",folderShape)
                     .putInt("generated_icon_shape",generatedShape)
@@ -368,7 +373,7 @@ final class LauncherLayoutTransfer {
         java.util.LinkedHashSet<String> seen=new java.util.LinkedHashSet<>();
         for(String token:text.split("\\|")){
             if(token.isEmpty())continue;
-            if(!token.matches("[a-zA-Z0-9._:-]{1,160}")||seen.size()>=32)
+            if(!LauncherWorkspace.validLayoutKey(token)||seen.size()>=32)
                 throw new IllegalArgumentException("Invalid dock layout");
             seen.add(token);
         }
