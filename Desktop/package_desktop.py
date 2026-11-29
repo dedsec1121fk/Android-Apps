@@ -36,10 +36,10 @@ def package(folder: Path, target: Path, system: str) -> Path:
             entry.chmod(0o755)
     readme = folder / "READ-ME-FIRST.txt"
     readme.write_text(
-        "DedSec Desktop — Windows/Linux testing build\n"
+        "DedSec Desktop — Linux testing build\n"
         "This suite contains the original tools, FK assistant and Transfer.\n"
-        "Launch the suite or individual app shortcuts. Close/stop processes "
-        "before switching services.\n"
+        "Launch the suite or individual app shortcuts. Apps open in independent windows.\n"
+        "Stop local services inside their own app before exiting that app.\n"
         "Local 'Dead Man's Switch' is NOT an emergency alarm or recorder.\n"
         "Default passwords in inherited server cores must be changed.\n"
         "Do not expose local server ports without configuring authentication.\n"
