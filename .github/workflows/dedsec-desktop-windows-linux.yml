@@ -3,7 +3,7 @@ name: Build DedSec Desktop Windows and Linux (manual, TEST only)
 on:
   push:
     branches: [main]
-    paths: ['.github/linux-desktop-build-request.txt']
+    paths: ['.github/linux-desktop-build-request.txt', '.github/windows-desktop-build-request.txt']
   workflow_dispatch:
     inputs:
       build_target:
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name == 'push' || inputs.build_target == 'linux') && '["ubuntu-22.04"]' || inputs.build_target == 'windows' && '["windows-latest"]' || '["windows-latest","ubuntu-22.04"]') }}
+        os: ${{ fromJSON((github.event_name == 'push' && contains(github.event.head_commit.message, 'windows-desktop-only') || inputs.build_target == 'windows') && '["windows-latest"]' || (github.event_name == 'push' || inputs.build_target == 'linux') && '["ubuntu-22.04"]' || '["windows-latest","ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     steps:
@@ -131,3 +131,13 @@ jobs:
           set -euo pipefail
           tag="dedsec-desktop-linux-v0.2.0-test-${GITHUB_RUN_ID}"
           gh release create "$tag" dist/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Desktop Linux 0.2.0 TEST" --notes "Ubuntu 22.04, Ubuntu 24.04 and Kali rolling package installation and GUI startup tested for every app. Linux Mint actual desktop testing and full original Android feature parity remain unverified."
+
+      - name: Publish verified Windows TEST package
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="dedsec-desktop-windows-v0.2.0-test-${GITHUB_RUN_ID}"
+          gh release create "$tag" dist/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Desktop Windows 0.2.0 TEST" --notes "Native Windows executable and dependency import/startup checks passed. Full real-device Windows GUI QA and feature parity remain unverified."
