@@ -161,7 +161,7 @@ public final class HomeActivity extends Activity {
     private int homeRenderVersion;
     private final HashMap<String,LaunchEntry> installedByPackage=new HashMap<>();
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
-    private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283;
+    private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283, BIND_WIDGET=9284;
     private String pendingIconPkg;
     private boolean notificationDots, dotReceiverRegistered=false;
     private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
@@ -184,6 +184,8 @@ public final class HomeActivity extends Activity {
     private final Map<Integer,View> dockTargets=new HashMap<>();
     private boolean dockPlacementTouch;
     private int pendingWidget=-1;
+    private int homeContentRows=1;
+    private int homeCellHeight=0;
     private float gestureStartY,gestureStartX;
     private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
     private View clockView, dateView;
@@ -364,7 +366,7 @@ public final class HomeActivity extends Activity {
         widgetCornerRadius=clamp(config.getInt("widget_corner_radius",12),0,28);
         widgetsOnHome=config.getBoolean("widgets_on_home",false);
         drawerScrollMode=clamp(config.getInt("drawer_scroll_mode",0),0,1);
-        if(saved!=null)pendingIconPkg=saved.getString("pending_icon_pkg");
+        if(saved!=null){pendingIconPkg=saved.getString("pending_icon_pkg");pendingWidget=saved.getInt("pending_widget",-1);}
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
         widgetManager=AppWidgetManager.getInstance(this);
         loadIconPack(config.getString("icon_pack",""));
@@ -545,6 +547,9 @@ public final class HomeActivity extends Activity {
         clock.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         int dashboardStyle=clamp(config.getInt("dashboard_style",1),0,3);
         LinearLayout clockPanel=new LinearLayout(this);
+        final int dashboardWidth=clamp(config.getInt("dashboard_width_percent",100),60,100);
+        final int telemetryHeight=clamp(config.getInt("dashboard_telemetry_height",config.getBoolean("dashboard_extended",false)?205:125),84,240);
+        final int butterflyHeight=clamp(config.getInt("butterfly_height",87),32,120);
         clockPanel.setOrientation(LinearLayout.VERTICAL);
         if(dashboardStyle!=0){
             clockPanel.setPadding(dp(14),dp(6),dp(14),dp(8));
@@ -574,14 +579,29 @@ public final class HomeActivity extends Activity {
                 clockPanel.addView(brandRow,new LinearLayout.LayoutParams(-1,dp(40)));
                 LauncherStatusStrip telemetry=new LauncherStatusStrip(this,ink);
                 telemetry.setOnClickListener(v->startModule(new Intent(this,PhoneSpecsActivity.class)));
-                clockPanel.addView(telemetry,new LinearLayout.LayoutParams(-1,dp(config.getBoolean("dashboard_extended",false)?205:125)));
+                clockPanel.addView(telemetry,new LinearLayout.LayoutParams(-1,dp(telemetryHeight)));
+                telemetry.setOnLongClickListener(v->{showDashboardResize();return true;});
+                brandRow.setOnLongClickListener(v->{showDashboardResize();return true;});
+                brand.setOnLongClickListener(v->{showDashboardResize();return true;});
+                stripes.setContentDescription(greek()?"Αλλαγή μεγέθους πληροφοριών συστήματος":"Resize system information");
+                stripes.setOnClickListener(v->showDashboardResize());
+                stripes.setOnLongClickListener(v->{showDashboardResize();return true;});
             }
         }
         if(config.getBoolean("dashboard_butterfly",true)){
             ButterflyWidget butterfly=new ButterflyWidget(this,accentColor,config.getBoolean("performance_mode",memoryConstrained));
-            clockPanel.addView(butterfly,new LinearLayout.LayoutParams(-1,dp(config.getInt("butterfly_height",87))));
+            clockPanel.addView(butterfly,new LinearLayout.LayoutParams(-1,dp(butterflyHeight)));
+            butterfly.setOnLongClickListener(v->{showDashboardResize();return true;});
         }
-        root.addView(clockPanel,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams dashboardParams=new LinearLayout.LayoutParams(-1,-2);
+        dashboardParams.gravity=Gravity.CENTER_HORIZONTAL;
+        root.addView(clockPanel,dashboardParams);
+        clockPanel.setOnLongClickListener(v->{showDashboardResize();return true;});
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int available=r-l-root.getPaddingLeft()-root.getPaddingRight();
+            int width=dashboardWidth==100?-1:Math.max(dp(120),available*dashboardWidth/100);
+            if(available>0&&dashboardParams.width!=width){dashboardParams.width=width;clockPanel.setLayoutParams(dashboardParams);}
+        });
         clockPanel.addView(clock,new LinearLayout.LayoutParams(-1,dp(compactHome?46:57)));
         clock.setGravity(Gravity.CENTER);
         clockView=clock;
@@ -647,7 +667,17 @@ public final class HomeActivity extends Activity {
         root.addView(head);
         if(dashboardStyle!=0){modeText.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);modeText.setTextSize(13);}
 
-        homeGrid=new GridView(this);
+        homeCellHeight=0;
+        homeGrid=new GridView(this){
+            @Override public boolean onInterceptTouchEvent(MotionEvent event){
+                if(!homeCanScroll()&&event.getActionMasked()==MotionEvent.ACTION_MOVE)return false;
+                return super.onInterceptTouchEvent(event);
+            }
+            @Override public boolean onTouchEvent(MotionEvent event){
+                if(!homeCanScroll()&&event.getActionMasked()==MotionEvent.ACTION_MOVE)return true;
+                return super.onTouchEvent(event);
+            }
+        };
         homeGrid.setNumColumns(columns);
         homeGrid.setHorizontalSpacing(dp(gridGap));
         homeGrid.setVerticalSpacing(dp(gridGap));
@@ -656,6 +686,8 @@ public final class HomeActivity extends Activity {
         homeGrid.setClipToPadding(false);
         homeGrid.setScrollingCacheEnabled(false);
         homeGrid.setSmoothScrollbarEnabled(true);
+        homeGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        homeGrid.setVerticalScrollBarEnabled(false);
         int side=dp(clamp(config.getInt("home_side_padding",6),0,24));
         homeGrid.setPadding(side,0,side,dp(3));
         gridAdapter=new BaseAdapter(){
@@ -689,7 +721,8 @@ public final class HomeActivity extends Activity {
             oldLeft,oldTop,oldRight,oldBottom)->{
             if(widgetsOnHome && (right-left!=oldRight-oldLeft ||
                 bottom-top!=oldBottom-oldTop))populateWidgets();
-            if(movingApp!=null&&(right-left!=oldRight-oldLeft||bottom-top!=oldBottom-oldTop))homeGrid.post(()->{if(movingApp!=null)showHomeApps(false);});
+            if(right-left!=oldRight-oldLeft||bottom-top!=oldBottom-oldTop)
+                homeGrid.post(()->updateHomeGridSizing());
         });
         homeWorkspaceFrame.setOnDragListener((target,event)->{
             if(!widgetsOnHome || !(event.getLocalState() instanceof Integer))
@@ -817,9 +850,8 @@ public final class HomeActivity extends Activity {
         if(square&&showLabels){labelHeight=Math.min(labelHeight,dp(labelLines==1?14:25));iconBudget=cellWidth-labelHeight-markerHeight-cellGap-padding;}
         int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),Math.min(iconBudget,Math.round(cellWidth*.70f))),dp(14),dp(76));
         int tileHeight=square?cellWidth:iconDp+labelHeight+markerHeight+cellGap+padding;
-        if(!isDrawer&&movingApp!=null&&homeGrid!=null&&homeGrid.getHeight()>0){
-            int availableHeight=homeGrid.getHeight()-homeGrid.getPaddingTop()-homeGrid.getPaddingBottom()-dp(gridGap)*(rows-1);
-            tileHeight=Math.max(dp(25),availableHeight/rows);
+        if(!isDrawer&&homeCellHeight>0){
+            tileHeight=Math.min(tileHeight,homeCellHeight);
             labelHeight=showLabels?Math.min(labelHeight,Math.max(dp(10),tileHeight/3)):0;
             iconDp=Math.max(dp(10),Math.min(iconDp,tileHeight-labelHeight-markerHeight-cellGap-dp(6)));
         }
@@ -1477,11 +1509,15 @@ public final class HomeActivity extends Activity {
                 pageStatus.setText((homePage+1)+" / "+homePageCount);
             }
         }
+        if(!searching&&movingApp==null&&freeLayout){
+            while(!visible.isEmpty()&&visible.get(visible.size()-1).placeholder)visible.remove(visible.size()-1);
+        }
         if(!pageOnly){
             homeGrid.setNumColumns(columns);
             homeGrid.setHorizontalSpacing(dp(gridGap));
             homeGrid.setVerticalSpacing(dp(gridGap));
         }
+        updateHomeGridSizing(false);
         homeRenderVersion++;
         gridAdapter.notifyDataSetChanged();
         // Search typing never changes the dock. Rebuilding all dock views on
@@ -1493,6 +1529,52 @@ public final class HomeActivity extends Activity {
             count.setText(String.valueOf(allHome.size()));
             modeText.setText(getString(searching||!drawerMode?R.string.all_apps:R.string.pinned_apps));
         }
+    }
+
+    private boolean homeCanScroll(){
+        return movingApp!=null?homeContentRows>rows:homeContentRows>3;
+    }
+    private void updateHomeGridSizing(){updateHomeGridSizing(true);}
+    private void updateHomeGridSizing(boolean notify){
+        if(homeGrid==null||gridAdapter==null)return;
+        homeContentRows=Math.max(1,(visible.size()+columns-1)/columns);
+        int fitRows=movingApp!=null?Math.max(1,rows):Math.min(3,homeContentRows);
+        int height=homeGrid.getHeight();
+        int next=height<=0?0:Math.max(dp(20),(height-homeGrid.getPaddingTop()-homeGrid.getPaddingBottom()-dp(gridGap)*(fitRows-1))/fitRows);
+        homeGrid.setVerticalScrollBarEnabled(homeCanScroll());
+        if(next!=homeCellHeight){
+            homeCellHeight=next;
+            if(notify){homeRenderVersion++;gridAdapter.notifyDataSetChanged();}
+        }
+        if(!homeCanScroll()&&homeGrid.getFirstVisiblePosition()>0)homeGrid.setSelection(0);
+    }
+
+    private void showDashboardResize(){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20),dp(12),dp(20),dp(12));
+        SeekBar width=dashboardSlider(panel,greek()?"Πλάτος (%)":"Width (%)",60,100,config.getInt("dashboard_width_percent",100));
+        SeekBar height=dashboardSlider(panel,greek()?"Ύψος πληροφοριών":"Information height",84,240,config.getInt("dashboard_telemetry_height",config.getBoolean("dashboard_extended",false)?205:125));
+        SeekBar butterfly=dashboardSlider(panel,greek()?"Ύψος πεταλούδας":"Butterfly height",32,120,config.getInt("butterfly_height",87));
+        new AlertDialog.Builder(this).setTitle(greek()?"Μέγεθος πληροφοριών συστήματος":"Resize system information")
+            .setView(panel).setPositiveButton(R.string.save,(d,w)->{
+                config.edit().putInt("dashboard_width_percent",60+width.getProgress())
+                    .putInt("dashboard_telemetry_height",84+height.getProgress())
+                    .putInt("butterfly_height",32+butterfly.getProgress()).apply();
+                buildHome();showHomeApps();
+            }).setNeutralButton(greek()?"Επαναφορά":"Reset",(d,w)->{
+                config.edit().remove("dashboard_width_percent").remove("dashboard_telemetry_height").remove("butterfly_height").apply();
+                buildHome();showHomeApps();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private SeekBar dashboardSlider(LinearLayout parent,String label,int min,int max,int current){
+        TextView caption=text(label+": "+clamp(current,min,max),14,false);
+        parent.addView(caption);SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(clamp(current,min,max)-min);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int progress,boolean user){caption.setText(label+": "+(min+progress));}
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        parent.addView(bar,new LinearLayout.LayoutParams(-1,-2));return bar;
     }
 
     private void open(LaunchEntry e){
@@ -1667,11 +1749,30 @@ public final class HomeActivity extends Activity {
             Toast.makeText(this,R.string.widget_limit,Toast.LENGTH_LONG).show();
             return;
         }
+        // Many OEMs no longer implement ACTION_APPWIDGET_PICK. Enumerate
+        // providers ourselves and use Android's explicit bind consent.
+        ArrayList<AppWidgetProviderInfo> providers=new ArrayList<>(widgetManager.getInstalledProviders());
+        providers.sort((a,b)->String.valueOf(a.loadLabel(getPackageManager())).compareToIgnoreCase(String.valueOf(b.loadLabel(getPackageManager()))));
+        if(providers.isEmpty()){
+            Toast.makeText(this,greek()?"Δεν υπάρχουν διαθέσιμα widgets":"No available widgets",Toast.LENGTH_LONG).show();return;
+        }
+        String[] labels=new String[providers.size()];
+        for(int i=0;i<labels.length;i++){
+            AppWidgetProviderInfo info=providers.get(i);
+            labels[i]=String.valueOf(info.loadLabel(getPackageManager()))+" · "+info.provider.getPackageName();
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.add_widget).setItems(labels,(dialog,index)->bindSelectedWidget(providers.get(index)))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void bindSelectedWidget(AppWidgetProviderInfo info){
+        discardPendingWidget();
         try{
             pendingWidget=widgetHost.allocateAppWidgetId();
-            Intent pick=new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
-            pick.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidget);
-            startActivityForResult(pick,PICK_WIDGET);
+            if(widgetManager.bindAppWidgetIdIfAllowed(pendingWidget,info.provider)){configureWidget(pendingWidget);return;}
+            Intent bind=new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
+            bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidget);
+            bind.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,info.provider);
+            startActivityForResult(bind,BIND_WIDGET);
         }catch(Exception error){
             discardPendingWidget();
             Toast.makeText(this,getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();
@@ -1684,19 +1785,20 @@ public final class HomeActivity extends Activity {
         }
     }
     private void acceptWidget(int id){
-        if(id<0)return;
+        if(id<0||widgetManager.getAppWidgetInfo(id)==null){discardPendingWidget();return;}
         ArrayList<Integer> ids=widgetIds();
         if(!ids.contains(id))ids.add(id);
         saveWidgets(ids);
         if(widgetsOnHome)LauncherWidgetGrid.set(this,id,homePage,0,0,
             Math.min(columns*2,4),Math.min(rows*2,3),columns,rows);
         pendingWidget=-1;
+        if(settingsDialog!=null&&settingsDialog.isShowing())settingsDialog.dismiss();
         populateWidgets();
     }
     private void configureWidget(int id){
         AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(id);
         if(info==null){discardPendingWidget();return;}
-        if(info.configure==null){acceptWidget(id);return;}
+        if(info.configure==null || (Build.VERSION.SDK_INT>=31&&(info.widgetFeatures&AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL)!=0)){acceptWidget(id);return;}
         Intent configure=new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
         configure.setComponent(info.configure);
         configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);
@@ -2922,7 +3024,8 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.dashboard_status,config.getBoolean("dashboard_status",true),v->{
             config.edit().putBoolean("dashboard_status",v).apply();buildHome();showHomeApps();
         });
-        toggle(body,R.string.dashboard_extended,config.getBoolean("dashboard_extended",false),v->{config.edit().putBoolean("dashboard_extended",v).apply();buildHome();showHomeApps();});
+        toggle(body,R.string.dashboard_extended,config.getBoolean("dashboard_extended",false),v->{config.edit().putBoolean("dashboard_extended",v).remove("dashboard_telemetry_height").apply();buildHome();showHomeApps();});
+        Button resizeDashboard=button(greek()?"Μέγεθος πληροφοριών συστήματος":"Resize system information");resizeDashboard.setOnClickListener(v->showDashboardResize());body.addView(resizeDashboard);
         transferSettings(body,lookSection);
         // Home presentation controls remain together instead of a long mixed dialog.
         slider(body,R.string.icon_size,32,76,iconSize,v->{
@@ -3702,10 +3805,10 @@ public final class HomeActivity extends Activity {
             }
             pendingIconPkg=null;return;
         }
-        if(requestCode==PICK_WIDGET || requestCode==CONFIG_WIDGET){
+        if(requestCode==PICK_WIDGET || requestCode==BIND_WIDGET || requestCode==CONFIG_WIDGET){
             if(resultCode!=RESULT_OK){discardPendingWidget();return;}
             int id=data!=null?data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidget):pendingWidget;
-            if(requestCode==PICK_WIDGET)configureWidget(id);
+            if(requestCode==PICK_WIDGET||requestCode==BIND_WIDGET)configureWidget(id);
             else acceptWidget(id);
             return;
         }
@@ -3715,6 +3818,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
         state.putString("pending_icon_pkg",pendingIconPkg);
+        state.putInt("pending_widget",pendingWidget);
     }
     @Override protected void onStart(){
         super.onStart();
