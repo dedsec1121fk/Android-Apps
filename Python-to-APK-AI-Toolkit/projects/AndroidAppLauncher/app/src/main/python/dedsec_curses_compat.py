@@ -34,7 +34,24 @@ class Screen:
         self.attr = 0
         self.erase()
 
-    def getmaxyx(self): return self.rows, self.cols
+    def _resize(self):
+        # Host fixtures and older adapters may not expose geometry.
+        try:
+            rows = max(12, min(120, int(console._bridge.terminalRows())))
+            cols = max(20, min(200, int(console._bridge.terminalColumns())))
+        except (AttributeError, TypeError, ValueError):
+            return
+        if (rows, cols) == (self.rows, self.cols):
+            return
+        old = getattr(self, 'grid', [])
+        self.rows, self.cols = rows, cols
+        self.grid = [[' '] * cols for _ in range(rows)]
+        for y, row in enumerate(old[:rows]):
+            self.grid[y][:min(cols,len(row))] = row[:cols]
+
+    def getmaxyx(self):
+        self._resize()
+        return self.rows, self.cols
     def keypad(self, enabled): pass
     def nodelay(self, enabled): self.delay=0 if enabled else -1
     def timeout(self, value): self.delay=value
@@ -47,6 +64,7 @@ class Screen:
     def attroff(self, attr): self.attr &= ~attr
 
     def erase(self):
+        self._resize()
         self.grid = [[' '] * self.cols for _ in range(self.rows)]
         self.attr = 0
 
