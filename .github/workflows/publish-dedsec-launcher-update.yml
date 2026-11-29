@@ -131,7 +131,7 @@ jobs:
           GH_TOKEN: ${{ secrets.DEDSEC_PUBLIC_RELEASE_TOKEN }}
         run: |
           set -euo pipefail
-          public_repo="dedsec1121fk/dedsec1121fk.github.io"
+          public_repo="dedsec1121fk/DedSec"
           tag="launcher-v$LAUNCHER_VERSION"
           if gh release view "$tag" --repo "$public_repo" >/dev/null 2>&1; then
             echo "::error::Release $tag already exists; increment app versionCode and versionName."
@@ -142,7 +142,7 @@ jobs:
           gh release create "$tag" "$RUNNER_TEMP/DedSecLauncher.apk" --repo "$public_repo" --title "DedSec Launcher $LAUNCHER_VERSION" --notes-file "$notes" --latest
           url="https://github.com/$public_repo/releases/download/$tag/DedSecLauncher.apk"
           # Verify the release asset exists before telling installed launchers to download it.
-          gh release view "$tag" --repo "$public_repo" --json assets --jq '.assets[].name' | grep -Fx 'DedSecLauncher.apk'
+          gh api "repos/$public_repo/releases/tags/$tag" | jq -e --argjson bytes "$LAUNCHER_BYTES" --arg sha "sha256:$LAUNCHER_SHA" 'any(.assets[]; .name=="DedSecLauncher.apk" and .state=="uploaded" and .size==$bytes and .digest==$sha)' >/dev/null
           manifest="$RUNNER_TEMP/stable.json"
           jq -n --arg pkg 'com.dedsec.applauncher' --arg name "$LAUNCHER_VERSION" \
              --arg url "$url" --arg sha "$LAUNCHER_SHA" --arg date "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
