@@ -179,6 +179,10 @@ public final class HomeActivity extends Activity {
     private View dockView, wallpaperScrim;
     private LinearLayout dockContent;
     private int dockPage, dockIconSize;
+    private LaunchEntry movingDockApp;
+    private int dockOriginalPage;
+    private final Map<Integer,View> dockTargets=new HashMap<>();
+    private boolean dockPlacementTouch;
     private int pendingWidget=-1;
     private float gestureStartY,gestureStartX;
     private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
@@ -204,15 +208,25 @@ public final class HomeActivity extends Activity {
         String key=entry.pkg+"/"+entry.launcherClass;
         Bitmap cached=originalIcons.get(key);
         if(cached!=null){view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),cached));return;}
-        // Never show a generic icon and replace it after the tile appears.
-        // Load the bounded drawable once on a cache miss, then retain its
-        // compact bitmap; subsequent binds reuse the identical artwork.
-        try{
-            Bitmap loaded=compactIcon(entry,key);
-            if(loaded!=null){view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),loaded));return;}
-        }catch(RuntimeException ignored){}
-        view.setImageResource(android.R.drawable.sym_def_app_icon);
+        loadDefaultIcon(view,entry,key,0);
     }
+    private void loadDefaultIcon(ImageView view,LaunchEntry entry,String key,int attempt){
+        try{
+            iconLoader.execute(()->{
+                Bitmap loaded=null;
+                try{loaded=compactIcon(entry,key);}catch(RuntimeException ignored){}
+                final Bitmap ready=loaded;
+                runOnUiThread(()->{
+                    if(isDestroyed())return;
+                    if(ready!=null)view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),ready));
+                    else view.setImageResource(android.R.drawable.sym_def_app_icon);
+                });
+            });
+        }catch(java.util.concurrent.RejectedExecutionException ignored){
+            if(attempt<2&&!isDestroyed())view.postDelayed(()->loadDefaultIcon(view,entry,key,attempt+1),120);
+        }
+    }
+
     private Drawable originalIcon(LaunchEntry entry){
         if(entry.icon!=null)return entry.icon;
         if(entry.launcherClass==null||entry.pkg.startsWith("embedded:"))return null;
@@ -228,7 +242,7 @@ public final class HomeActivity extends Activity {
         if(cached!=null)return cached;
         Drawable raw=originalIcon(entry);
         if(raw==null)return null;
-        int edge=Math.min(MAX_ICON_EDGE,Math.max(96,dp(76)));
+        int edge=Math.min(MAX_ICON_EDGE,Math.max(96,dp(48)));
         int w=raw.getIntrinsicWidth(),h=raw.getIntrinsicHeight();
         if(w<=0||h<=0){w=edge;h=edge;}
         float scale=Math.min(edge/(float)w,edge/(float)h);
@@ -825,7 +839,7 @@ public final class HomeActivity extends Activity {
             entry.pkg.startsWith("embedded:")?entry.pkg.substring(9):entry.pkg);
         Drawable chosen=LauncherIconOverrides.load(this,entry.pkg);
         View artwork;
-        if(chosen==null && entry.pkg.startsWith("folder:")){
+        if(entry.pkg.startsWith("folder:")){
             artwork=LauncherFolders.icon(this,entry.pkg.substring("folder:".length()));
         }else if(chosen==null && companion!=null){
             // Every first-party tool has its own source-drawn glyph, even when
@@ -1133,18 +1147,15 @@ public final class HomeActivity extends Activity {
         Toast.makeText(this,R.string.not_found,Toast.LENGTH_SHORT).show();
     }
 
-    private View dockIconTile(LaunchEntry app){
-        LinearLayout area=new LinearLayout(this);
-        area.setGravity(Gravity.CENTER);
-        int size=dp(dockIconSize);
+    View folderMemberArtwork(LaunchEntry app){
         DedSecCatalog.Item item=DedSecCatalog.byPackage(
             app.pkg.startsWith("embedded:")?app.pkg.substring(9):app.pkg);
         View content;
         Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
-        if(chosen==null && app.pkg.startsWith("folder:")){
+        if(app.pkg.startsWith("folder:")){
             content=LauncherFolders.icon(this,app.pkg.substring(7));
         }else if(chosen==null && item!=null){
-            content=builtInIcon(item,size);
+            content=builtInIcon(item,44);
             // First-party artwork keeps the fixed lavender palette.
         }else{
             ImageView icon=new ImageView(this);
@@ -1163,6 +1174,14 @@ public final class HomeActivity extends Activity {
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             content=icon;
         }
+        return content;
+    }
+
+    private View dockIconTile(LaunchEntry app){
+        LinearLayout area=new LinearLayout(this);
+        area.setGravity(Gravity.CENTER);
+        int size=dp(dockIconSize);
+        View content=folderMemberArtwork(app);
         area.addView(iconWithBadge(content,app.pkg,size),
             new LinearLayout.LayoutParams(size,size));
         area.setContentDescription(LauncherAdvanced.customLabel(this,app.pkg,app.label));
@@ -1177,17 +1196,59 @@ public final class HomeActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(app.label).setItems(choices,(d,index)->{
             if(index==0){
                 if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}
-                LauncherAdvanced.chooseDockPosition(this,app.pkg,slot->{
-                    dockPage=slot/4;config.edit().putInt("dock_page",dockPage).apply();renderDock();
-                });
+                movingDockApp=app;dockOriginalPage=dockPage;
+                dockPlacementTouch=false;renderDock();
             }else if(index==1)contextMenu(app);
             else LauncherAdvanced.toggleDock(this,app,this::renderDock);
         }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
+    private void cancelDockPlacement(){
+        if(movingDockApp==null)return;
+        movingDockApp=null;dockPlacementTouch=false;dockPage=dockOriginalPage;renderDock();
+    }
+    private void commitDockPlacement(int slot){
+        if(movingDockApp==null)return;
+        LauncherAdvanced.moveDock(this,movingDockApp.pkg,slot);
+        movingDockApp=null;dockPlacementTouch=false;
+        dockPage=slot/4;config.edit().putInt("dock_page",dockPage).apply();renderDock();
+    }
+    private boolean routeDockPlacement(MotionEvent event){
+        if(movingDockApp==null)return false;
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            dockPlacementTouch=dockSlotAt(event)>=0;
+            return dockPlacementTouch;
+        }
+        if(!dockPlacementTouch)return false;
+        if(action==MotionEvent.ACTION_MOVE){
+            int slot=dockSlotAt(event);
+            for(Map.Entry<Integer,View> target:dockTargets.entrySet())
+                target.getValue().setAlpha(target.getKey()==slot?.55f:1f);
+            return true;
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            dockPlacementTouch=false;
+            for(View target:dockTargets.values())target.setAlpha(1f);
+            int slot=dockSlotAt(event);
+            if(action==MotionEvent.ACTION_UP&&slot>=0)commitDockPlacement(slot);
+            return true;
+        }
+        return true;
+    }
+    private int dockSlotAt(MotionEvent event){
+        int[] loc=new int[2];
+        for(Map.Entry<Integer,View> target:dockTargets.entrySet()){
+            View view=target.getValue();view.getLocationOnScreen(loc);
+            if(event.getRawX()>=loc[0]&&event.getRawX()<loc[0]+view.getWidth()&&
+               event.getRawY()>=loc[1]&&event.getRawY()<loc[1]+view.getHeight())return target.getKey();
+        }
+        return -1;
+    }
+
     private void renderDock(){
         if(dockContent==null || config==null)return;
-        dockContent.removeAllViews();
+        dockContent.removeAllViews();dockTargets.clear();
         if(!dockVisible)return;
         Map<Integer,LaunchEntry> items=new HashMap<>();
         int highest=-1;
@@ -1202,6 +1263,7 @@ public final class HomeActivity extends Activity {
             if(entry!=null){items.put(position.getValue(),entry);highest=Math.max(highest,position.getValue());}
         }
         int pages=Math.max(1,highest/4+1);
+        if(movingDockApp!=null)pages=Math.min(8,pages+1);
         dockPage=clamp(dockPage,0,pages-1);
         Button left=button("‹");
         left.setContentDescription(getString(R.string.previous_dock_page));
@@ -1214,16 +1276,28 @@ public final class HomeActivity extends Activity {
             LinearLayout panel=new LinearLayout(this);panel.setGravity(Gravity.CENTER);
             for(int n=0;n<2;n++){
                 int index=dockPage*4+side*2+n;
-                if(items.containsKey(index))panel.addView(dockIconTile(items.get(index)),
-                    new LinearLayout.LayoutParams(0,dp(54),1));
-                else panel.addView(new View(this),new LinearLayout.LayoutParams(0,dp(54),1));
+                View slot=items.containsKey(index)?dockIconTile(items.get(index)):new View(this);
+                if(movingDockApp!=null){
+                    GradientDrawable target=new GradientDrawable();
+                    target.setColor(Color.TRANSPARENT);target.setCornerRadius(dp(6));
+                    target.setStroke(dp(2),accentColor);
+                    slot.setBackground(target);
+                    String caption=(greek()?"Θέση dock ":"Dock slot ")+(index+1);
+                    if(items.containsKey(index))caption+=": "+items.get(index).label;
+                    slot.setContentDescription(caption);slot.setFocusable(true);
+                    slot.setOnLongClickListener(null);slot.setLongClickable(false);
+                    slot.setOnClickListener(v->commitDockPlacement(index));
+                    dockTargets.put(index,slot);
+                }
+                panel.addView(slot,new LinearLayout.LayoutParams(0,dp(54),1));
             }
             dockContent.addView(panel,new LinearLayout.LayoutParams(0,dp(56),1));
             if(side==0 && drawerButtonVisible){
                 Button drawerButton=button("☷");
                 drawerButton.setTextSize(27);
-                drawerButton.setContentDescription(getString(R.string.open_drawer));
-                drawerButton.setOnClickListener(v->showDrawer());
+                drawerButton.setContentDescription(movingDockApp!=null?(greek()?"Ακύρωση μετακίνησης":"Cancel dock move"):getString(R.string.open_drawer));
+                if(movingDockApp!=null)drawerButton.setText("×");
+                drawerButton.setOnClickListener(v->{if(movingDockApp!=null)cancelDockPlacement();else showDrawer();});
                 drawerButton.setOnLongClickListener(v->{
                     showHomeEditMenu();return true;});
                 GradientDrawable icon=new GradientDrawable();
@@ -1909,7 +1983,8 @@ public final class HomeActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(e.label).setItems(folderActions,(d,index)->{
                 if(index==3)placeOnWorkspace(e);
                 else if(index==4)LauncherFolders.remove(this,e.pkg.substring(7),this::refreshFolderLayout);
-                else if(index==0||index==2)
+                else if(index==2)LauncherFolders.edit(this,e.pkg.substring(7),visibleFolderApps(),this::refreshFolderLayout);
+                 else if(index==0)
                     LauncherFolders.show(this,e.pkg.substring(7),visibleFolderApps(),this::open,
                         this::refreshFolderLayout);
                 else LauncherAdvanced.toggleDock(this,e,this::renderDock);
@@ -3751,6 +3826,7 @@ public final class HomeActivity extends Activity {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event){
+        if(routeDockPlacement(event))return true;
         if(routePlacementTouch(event))return true;
         int type=event.getActionMasked();
         if(type==MotionEvent.ACTION_DOWN){
@@ -3928,6 +4004,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onPause(){
         wallpaperHandler.removeCallbacks(automaticWallpaper);
         if(languageRequired){super.onPause();return;}
+        if(movingDockApp!=null)cancelDockPlacement();
         if(movingApp!=null)cancelPlacement();
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
         searchRenderHandler.removeCallbacks(renderSearchResults);
@@ -3950,6 +4027,7 @@ public final class HomeActivity extends Activity {
         // A fresh system HOME request must not restore an obsolete drawer window.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
             if(drawer!=null && drawer.isShowing())drawer.dismiss();
+            if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
         }
         if(search!=null){
@@ -3966,6 +4044,7 @@ public final class HomeActivity extends Activity {
     @Override public void onBackPressed(){
         // A HOME activity must not be finished by an ordinary Back press.
         // Close launcher overlays first; otherwise return to the first page.
+        if(movingDockApp!=null){cancelDockPlacement();return;}
         if(movingApp!=null){cancelPlacement();return;}
         if(drawer!=null && drawer.isShowing()){
             drawer.dismiss();
