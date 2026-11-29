@@ -52,3 +52,6 @@ Retry 3.3.57 after 46211591315 and 46212286864 failed obsolete preInstalled sour
 3.3.59: retain 3.3.58 improvements; expand FK offline calculations, bilingual settings intents and exact/ambiguous app matching; route selected installed app launches through Ghost PIN, prioritize verified local commands. Android and Linux-only distribution. Preserve all validation and ARM64 installation checks.
 
 Build 3.3.60 after user reported Samsung invalid package on 3.3.59. Keep application identity and persistent certificate. Remove forced ABI from install validation, require fresh and replacement installs plus a real upgrade from checksum-pinned published 3.3.59; require byte-for-byte download round-trip and signature verification of uploaded release asset. Keep complete HOME validation and no installer bypass. Physical-device cause remains unknown until actual installer diagnostic is available.
+
+
+3.3.61 ARM64 TEST: draw tabbed folder icons, real four-column folder app grid, visible dock placement slots with tap/drag and cancel, background original-icon decode and reduced bitmap dimensions. Keep persistent signing, upgrade from exact checksum-pinned 3.3.60 and release download round-trip. Physical performance still requires user device confirmation.
