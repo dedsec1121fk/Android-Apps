@@ -49,7 +49,11 @@ public final class OfflineContentActivity extends Activity {
     private volatile boolean closing=false;
     private volatile boolean websiteLoaded=false;
     private static final String LOG="DedSecOffline";
-    private static final int PORT=18811;
+    // A new local origin avoids stale service workers installed by older APKs.
+    private static final int PORT=18812;
+    private static final int PICK_SURVIVAL_FILE=8891;
+    private android.webkit.ValueCallback<Uri[]> pendingFile;
+    private boolean survivalPageChecked;
     private static final String HOST="dedsec.offline";
     private static final String PUBLIC_SITE="ded-sec.space";
     private boolean websiteHost(String host){return HOST.equalsIgnoreCase(host)||PUBLIC_SITE.equalsIgnoreCase(host)||"www.ded-sec.space".equalsIgnoreCase(host)||"dedsec1121fk.github.io".equalsIgnoreCase(host);}
@@ -90,6 +94,21 @@ public final class OfflineContentActivity extends Activity {
         web.setAllowFileAccess(false);
         web.setAllowContentAccess(false);
         web.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        browser.setWebChromeClient(new android.webkit.WebChromeClient(){
+            @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage message){
+                if(survival&&message.messageLevel()==android.webkit.ConsoleMessage.MessageLevel.ERROR)
+                    Log.e(LOG,"SURVIVAL_JS_ERROR "+message.message()+" line="+message.lineNumber());
+                return super.onConsoleMessage(message);
+            }
+            @Override public boolean onShowFileChooser(WebView view,android.webkit.ValueCallback<Uri[]> callback,FileChooserParams params){
+                if(!survival||!isSurvivalOrigin(Uri.parse(view.getUrl()==null?"":view.getUrl())))return false;
+                if(pendingFile!=null)pendingFile.onReceiveValue(null);
+                pendingFile=callback;
+                try{startActivityForResult(params.createIntent(),PICK_SURVIVAL_FILE);return true;}
+                catch(Exception e){pendingFile=null;callback.onReceiveValue(null);return true;}
+            }
+        });
         if(!survival){
             // The embedded site's virtual HTTPS origin must not use a stale
             // browser HTTP cache. Every local request resolves against the ZIP.
@@ -101,6 +120,8 @@ public final class OfflineContentActivity extends Activity {
                 if(!survival &&
                     websiteHost(uri.getHost()))
                     return localAsset(uri.getPath());
+                // Survival also stays strictly on its own loopback origin.
+                if(survival&&!isSurvivalOrigin(uri))return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
                 // Do not fetch online accounts, APIs or analytics from the offline copy.
                 if(!survival)
                     return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
@@ -109,7 +130,7 @@ public final class OfflineContentActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request) {
                 Uri uri=request.getUrl();
                 String host=uri.getHost();
-                if(HOST.equals(host) || (survival && "127.0.0.1".equals(host)))return false;
+                if((!survival&&HOST.equals(host)) || (survival&&isSurvivalOrigin(uri)))return false;
                 if(!survival && websiteHost(host)
                     && hasPackagedPath(uri.getPath())) {
                     Uri local=uri.buildUpon().scheme("https").authority(HOST).build();
@@ -134,9 +155,13 @@ public final class OfflineContentActivity extends Activity {
                     Log.i(LOG,"WEBSITE_PAGE_READY "+url);
                     loading.setVisibility(View.GONE);
                     contentReady();
-                }else if(survival && url!=null && url.startsWith("http://127.0.0.1:")){
+                }else if(survival && url!=null && isSurvivalOrigin(Uri.parse(url))){
                     Log.i(LOG,"SURVIVAL_PAGE_READY "+url);
                     loading.setVisibility(View.GONE);
+                    if(!survivalPageChecked&&Uri.parse(url).getPath().equals("/")){
+                        survivalPageChecked=true;
+                        verifySurvivalNavigation(0);
+                    }
                     contentReady();
                 }
             }
@@ -144,6 +169,34 @@ public final class OfflineContentActivity extends Activity {
         root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));
         LauncherSafeInsets.apply(root);setContentView(root);
         new Thread(this::prepare,"dedsec-offline-content").start();
+    }
+
+    private static boolean isSurvivalOrigin(Uri uri){
+        return uri!=null&&"http".equalsIgnoreCase(uri.getScheme())&&"127.0.0.1".equals(uri.getHost())&&uri.getPort()==PORT;
+    }
+    private void verifySurvivalNavigation(int attempt){
+        if(closing||browser==null||!isSurvivalOrigin(Uri.parse(browser.getUrl()==null?"":browser.getUrl())))return;
+        browser.evaluateJavascript("(function(){return typeof go==='function'&&typeof openRecord==='function'&&document.querySelectorAll('[data-go]').length>0;})()",value->{
+            if(closing||browser==null)return;
+            if("true".equals(value)){
+                Log.i(LOG,"SURVIVAL_NAVIGATION_READY");
+                String expected=greek()?"el":"en";
+                browser.evaluateJavascript("(function(){if(document.documentElement.lang!=="+org.json.JSONObject.quote(expected)+"){var b=document.getElementById('langBtn');if(b)b.click();}})()",null);
+            }else if(attempt<20){
+                browser.postDelayed(()->verifySurvivalNavigation(attempt+1),250);
+            }else{
+                Log.e(LOG,"SURVIVAL_NAVIGATION_FAILED");
+                loading.setText(t("Survival navigation failed. Reopen the app to retry.","Αποτυχία πλοήγησης. Άνοιξε ξανά την εφαρμογή."));
+                loading.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==PICK_SURVIVAL_FILE&&pendingFile!=null){
+            android.webkit.ValueCallback<Uri[]> callback=pendingFile;pendingFile=null;
+            callback.onReceiveValue(android.webkit.WebChromeClient.FileChooserParams.parseResult(resultCode,data));
+        }
     }
 
     private boolean hasPackagedPath(String requestPath){
@@ -249,7 +302,7 @@ public final class OfflineContentActivity extends Activity {
                     connection.setReadTimeout(900);
                     int status=connection.getResponseCode();
                     connection.disconnect();
-                    if(status>0 && status<500){ready=true;break;}
+                    if(status==200){ready=true;break;}
                 }catch(Exception ignored){}
                 Thread.sleep(450);
             }
@@ -451,6 +504,7 @@ public final class OfflineContentActivity extends Activity {
     }
     @Override protected void onDestroy(){
         closing=true;
+        if(pendingFile!=null){pendingFile.onReceiveValue(null);pendingFile=null;}
         if(browser!=null){
             browser.stopLoading();
             browser.destroy();
