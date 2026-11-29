@@ -11,7 +11,7 @@ import android.view.*;
 import android.widget.*;
 import java.util.*;
 
-/** On-demand monitor. It never enumerates or stops other installed APKs or HOME. */
+/** On-demand own-module monitoring; other apps expose only consented Android usage statistics. */
 public final class AppMonitorActivity extends Activity {
     private boolean greek,visible,measuring,showInactive;
     private int bg,fg,accent;
@@ -45,6 +45,8 @@ public final class AppMonitorActivity extends Activity {
         summary=text(t("Checking built-in apps…","Έλεγχος ενσωματωμένων εφαρμογών…"),14);root.addView(summary);
         TextView info=text(t("Only embedded modules are shown. A retained session may be paused, not using CPU. Stop closes the module and its supported service, not the launcher. Save your work first.","Εμφανίζονται μόνο ενσωματωμένες εφαρμογές. Μια συνεδρία μπορεί να είναι σε παύση. Η διακοπή κλείνει την εφαρμογή και την υποστηριζόμενη υπηρεσία, όχι τον launcher. Αποθήκευσε πρώτα."),12);root.addView(info);
         CheckBox all=new CheckBox(this);all.setText(t("Show inactive modules","Εμφάνιση ανενεργών εφαρμογών"));all.setTextColor(fg);all.setOnCheckedChangeListener((v,on)->{showInactive=on;previous="";refresh();});root.addView(all);
+        Button installed=action(t("Installed apps / usage","Εγκατεστημένες εφαρμογές / χρήση"));
+        installed.setOnClickListener(v->showInstalledApps());root.addView(installed);
         list=new ListView(this);list.setDividerHeight(dp(1));list.setItemsCanFocus(true);
         adapter=new BaseAdapter(){
             @Override public int getCount(){return rows.size();}
@@ -65,6 +67,52 @@ public final class AppMonitorActivity extends Activity {
             }
         };
         list.setAdapter(adapter);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+    }
+    private boolean usageAllowed(){
+        android.app.AppOpsManager ops=getSystemService(android.app.AppOpsManager.class);
+        return ops!=null&&ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),getPackageName())==android.app.AppOpsManager.MODE_ALLOWED;
+    }
+    private void showInstalledApps(){
+        if(!usageAllowed()){
+            new AlertDialog.Builder(this).setTitle(t("Usage access","Πρόσβαση χρήσης"))
+                .setMessage(t("Android only provides recent foreground usage, not reliable running-process state, CPU or RAM for other apps. Grant optional Usage Access to view the last 24 hours locally. Nothing is uploaded.","Το Android παρέχει πρόσφατη χρήση προσκηνίου, όχι αξιόπιστη κατάσταση διεργασίας, CPU ή RAM άλλων εφαρμογών. Προαιρετική πρόσβαση για το τελευταίο 24ωρο τοπικά. Δεν αποστέλλονται δεδομένα."))
+                .setPositiveButton(t("Open settings","Άνοιγμα ρυθμίσεων"),(d,w)->{
+                    try{startActivity(new android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));}
+                    catch(RuntimeException ex){Toast.makeText(this,t("Settings unavailable","Μη διαθέσιμες ρυθμίσεις"),Toast.LENGTH_SHORT).show();}
+                }).setNegativeButton(android.R.string.cancel,null).show();return;
+        }
+        new Thread(()->{
+            ArrayList<String> labels=new ArrayList<>(),packages=new ArrayList<>();
+            try{
+                android.content.pm.PackageManager pm=getPackageManager();
+                long now=System.currentTimeMillis();
+                android.app.usage.UsageStatsManager usage=getSystemService(android.app.usage.UsageStatsManager.class);
+                Map<String,android.app.usage.UsageStats> stats=usage==null?Collections.emptyMap():usage.queryAndAggregateUsageStats(now-86400000L,now);
+                ArrayList<android.content.pm.ResolveInfo> apps=new ArrayList<>(pm.queryIntentActivities(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER),0));
+                apps.sort((a,b)->{
+                    android.app.usage.UsageStats x=stats.get(a.activityInfo.packageName),y=stats.get(b.activityInfo.packageName);
+                    return Long.compare(y==null?0:y.getLastTimeUsed(),x==null?0:x.getLastTimeUsed());
+                });
+                HashSet<String> seen=new HashSet<>();
+                for(android.content.pm.ResolveInfo app:apps){
+                    String pkg=app.activityInfo.packageName;
+                    if(pkg.equals(getPackageName())||!seen.add(pkg))continue;
+                    android.app.usage.UsageStats stat=stats.get(pkg);
+                    String detail=stat==null||stat.getLastTimeUsed()<now-86400000L?t("No recorded recent use","Χωρίς πρόσφατη χρήση"):
+                        t("Foreground minutes: ","Λεπτά προσκηνίου: ")+stat.getTotalTimeInForeground()/60000+" • "+t("Last used: ","Τελευταία χρήση: ")+android.text.format.DateUtils.getRelativeTimeSpanString(stat.getLastTimeUsed(),now,60000);
+                    labels.add(app.loadLabel(pm)+"\n"+detail);packages.add(pkg);
+                }
+            }catch(RuntimeException ex){handler.post(()->Toast.makeText(this,t("Usage data unavailable","Μη διαθέσιμα στοιχεία χρήσης"),Toast.LENGTH_SHORT).show());return;}
+            handler.post(()->{
+                if(!visible||isFinishing()||isDestroyed())return;
+                new AlertDialog.Builder(this).setTitle(t("Installed apps • last 24 hours","Εφαρμογές • τελευταίο 24ωρο"))
+                    .setItems(labels.toArray(new String[0]),(d,w)->{
+                        try{startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+packages.get(w))));}
+                        catch(RuntimeException ex){Toast.makeText(this,t("App settings unavailable","Μη διαθέσιμες ρυθμίσεις"),Toast.LENGTH_SHORT).show();}
+                    }).setMessage(labels.isEmpty()?t("No visible installed apps","Δεν βρέθηκαν εφαρμογές"):null)
+                    .setNegativeButton(android.R.string.cancel,null).show();
+            });
+        },"dedsec-installed-usage").start();
     }
     private void confirmStop(DedSecCatalog.Item item){
         String note=t("Close this module and its supported background service? Unsaved work can be lost.","Κλείσιμο της εφαρμογής και της υποστηριζόμενης υπηρεσίας; Μη αποθηκευμένες αλλαγές μπορεί να χαθούν.");
