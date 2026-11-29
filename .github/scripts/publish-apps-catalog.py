@@ -124,7 +124,7 @@ def main():
     linux_run=latest("dedsec-desktop-windows-linux.yml")
     if launcher["conclusion"]!="success" or linux_run["conclusion"]!="success" or linux_run["name"]!="Build DedSec Desktop Linux (TEST only)":
         print("Publication deferred: latest requested launcher and Linux runs must both succeed.");return
-    run_id=launcher["id"];linux_id=linux_run["id"];linux_tag=f"dedsec-desktop-linux-v0.2.0-test-{linux_id}"
+    run_id=launcher["id"];linux_id=linux_run["id"];linux_tag=f"dedsec-desktop-linux-v0.2.1-test-{linux_id}"
     passed(run_id,"Build DedSec Launcher and standalone Network (requested, main only)")
     passed(linux_id,"Build DedSec Desktop Linux (TEST only)")
     passed(46211145127,"Smoke Test Standalone DedSec Tools on Android")
@@ -155,12 +155,12 @@ def main():
             require(version_match and package_match,"Missing APK metadata "+row["filename"])
             row["version"]=version_match.group(1);row["packageName"]=package_match.group(1)
             if row["filename"].startswith("DedSec-Launcher-"):require(row["version"]==version and row["packageName"]=="com.dedsec.applauncher","Launcher metadata mismatch")
-        rows.append(checked_asset(linux_tag,"DedSecDesktop-Linux.tar.gz","Linux","DedSec Desktop 0.2.0 TEST",work))
+        rows.append(checked_asset(linux_tag,"DedSecDesktop-Linux.tar.gz","Linux","DedSec Desktop 0.2.1 TEST",work))
         linux=release(SOURCE,linux_tag)
         expected=["desktop-runtime","desktop","network","butsystem","connections","deadmansswitch","server","devices","footprint","webcreator","phonespecs","fk","transfer"]
         for name in expected:
-            file=f"dedsec-{name}_0.2.0_"+("amd64" if name=="desktop-runtime" else "all")+".deb"
-            rows.append(checked_asset(linux_tag,file,"Linux","DedSec "+name.replace("-"," ").title()+" 0.2.0 TEST",work))
+            file=f"dedsec-{name}_0.2.1_"+("amd64" if name=="desktop-runtime" else "all")+".deb"
+            rows.append(checked_asset(linux_tag,file,"Linux","DedSec "+name.replace("-"," ").title()+" 0.2.1 TEST",work))
         tag=f"apps-v{version}-test-{run_id}-{linux_id}"
         for a in rows:a["url"]=f"https://github.com/{PUBLIC}/releases/download/{tag}/{a['filename']}"
         checksum=work/"SHA256SUMS.txt";checksum.write_text("".join(f"{a['sha256']}  {a['filename']}\n" for a in rows))
