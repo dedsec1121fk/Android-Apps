@@ -413,15 +413,16 @@ public final class OfflineContentActivity extends Activity {
 
     private WebResourceResponse localAsset(String requestPath) {
         try{
-            if(closing || snapshot==null)return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
+            ZipFile local=snapshot;
+            if(closing || local==null)return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
             String path=requestPath==null?"":requestPath.replaceFirst("^/+", "");
             if(path.isEmpty())path="index.html";
             if(path.contains("..") || path.contains("\\") || path.indexOf('\0')>=0)
                 throw new SecurityException("Invalid path");
-            ZipEntry file=snapshot.getEntry(path);
-            if(file==null && path.endsWith("/"))file=snapshot.getEntry(path+"index.html");
+            ZipEntry file=local.getEntry(path);
+            if(file==null && path.endsWith("/"))file=local.getEntry(path+"index.html");
             if(file==null && !path.endsWith("/") && !path.substring(path.lastIndexOf('/')+1).contains(".")){
-                file=snapshot.getEntry(path+"/index.html");if(file==null)file=snapshot.getEntry(path+".html");
+                file=local.getEntry(path+"/index.html");if(file==null)file=local.getEntry(path+".html");
             }
             if(file==null)return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
             String resolved=file.getName();int dot=resolved.lastIndexOf('.');String extension=dot<0?"":resolved.substring(dot+1).toLowerCase(Locale.ROOT);
@@ -432,7 +433,7 @@ public final class OfflineContentActivity extends Activity {
             if("json".equals(extension))mime="application/json";
             if("wasm".equals(extension))mime="application/wasm";
             if(mime==null)mime="application/octet-stream";
-            return new WebResourceResponse(mime,"UTF-8",snapshot.getInputStream(file));
+            return new WebResourceResponse(mime,"UTF-8",local.getInputStream(file));
         }catch(Exception error){
             return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
         }
