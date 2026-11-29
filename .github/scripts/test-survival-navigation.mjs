@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {spawn,execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
+import http from "node:http";
 const require=createRequire(import.meta.url);
 const {chromium}=require("/tmp/dedsec-vm-browser/node_modules/playwright-core");
 const apkRoot=path.resolve("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main");
@@ -19,8 +20,20 @@ try{
  const port=18814,base="http://127.0.0.1:"+port;
  const env={...process.env,HOME:temp,PYTHONPATH:path.join(apkRoot,"python")};
  proc=spawn("python3",["-c","import offline_survival_android as s,sys,time; s.start(sys.argv[1],int(sys.argv[2])); time.sleep(3600)",root,String(port)],{env,stdio:["ignore","inherit","inherit"]});
+ // Node 22 Undici can assert internally when a readiness fetch body is
+ // abandoned while this HTTP/1.0 server closes its socket. Consume every
+ // response using Node HTTP and bound the connection timeout.
+ const probe=()=>new Promise(resolve=>{
+    const req=http.get(base+"/",{timeout:3000},res=>{
+       res.resume();
+       res.once("end",()=>resolve(res.statusCode===200));
+       res.once("error",()=>resolve(false));
+    });
+    req.once("timeout",()=>req.destroy());
+    req.once("error",()=>resolve(false));
+ });
  let ready=false;
- for(let i=0;i<120;i++){try{if((await fetch(base+"/")).ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,500));}
+ for(let i=0;i<120;i++){if(await probe()){ready=true;break}await new Promise(r=>setTimeout(r,500));}
  assert(ready,"Original Survival server did not start");
  browser=await chromium.launch({executablePath,headless:true,args:["--no-sandbox"]});
  for(const mobile of [false,true]){
