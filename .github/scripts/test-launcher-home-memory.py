@@ -140,16 +140,22 @@ def workspace_slots():
     return {}
 
 def check_placement():
-    # ButSystem is the first alphabetical built-in on the default HOME.
-    hold_app("ButSystem")
+    # Repository folder grouping is seeded on fresh HOME. Test a real folder's persistent position.
+    folder_xml=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
+    folders=json.loads(next(n.text for n in folder_xml if n.get("name")=="folders"))
+    assert "embedded:script.petfriends" in folders["Games"]
+    assert "embedded:script.fileconverter" in folders["Developer Base"]
+    assert "embedded:com.dedsec.network" in folders["Network Tools"]
+    assert "embedded:script.password" in folders["Other Tools"]
+    hold_app("Developer Base")
     tap_text("All Options")
-    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Rename app"),None),"Full context menu lost")
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Edit Group Members"),None),"Full context menu lost")
     shell("input keyevent KEYCODE_BACK")
     time.sleep(.5)
-    hold_app("ButSystem")
+    hold_app("Developer Base")
     tap_text("Move")
     before=workspace_slots()
-    assert "embedded:com.dedsec.butsystem" in before
+    assert "folder:Developer Base" in before
     tap_text("Page ›")
     time.sleep(.5)
     # The following page can contain other favorites; navigate to a blank
@@ -159,7 +165,7 @@ def check_placement():
         tap_text("Page ›");time.sleep(.5);x,y=center_of("Empty home grid slot")
     shell(f"input tap {x} {y}")
     time.sleep(1)
-    key="embedded:com.dedsec.butsystem"
+    key="folder:Developer Base"
     deadline=time.monotonic()+15
     after=workspace_slots()
     while after.get(key)==before[key] and time.monotonic()<deadline:
@@ -201,7 +207,7 @@ def wait_home():
     return wait_nodes(home_ready,"HOME butterfly or drawer button unavailable",timeout=45)
 
 def drawer_search(nodes):
-    if not any(n.get("text")=="All apps" and n.get("package")==PKG for n in nodes):return None
+    if not any(n.get("text")=="All Apps" and n.get("package")==PKG for n in nodes):return None
     return next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText"),None)
 
 def open_drawer():
