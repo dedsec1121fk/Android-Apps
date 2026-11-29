@@ -320,6 +320,17 @@ def check_monitor():
     recent=shell("dumpsys activity recents")
     assert re.search(r"dedsec-module:[^\s]*PhoneSpecsActivity",recent) or re.search(r"com\\.dedsec\\.applauncher/\\.PhoneSpecsActivity",recent),"Phone Specs task missing from Android Recents after HOME"
     print("[PASS] Phone Specs remains an Android recent task after HOME",flush=True)
+    # Collect actual overview screen evidence separately from wallpaper setter IDs.
+    # OEM System UI controls its own backdrop; do not infer its pixels from setter success.
+    shell("input keyevent KEYCODE_APP_SWITCH")
+    time.sleep(3)
+    overview_focus=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")
+    print("[Recents window evidence]",overview_focus,flush=True)
+    image=subprocess.run(["adb","exec-out","screencap","-p"],capture_output=True,check=True,timeout=30).stdout
+    assert image.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),"Overview screenshot unavailable"
+    RESULT.with_name("launcher-recents-wallpaper.png").write_bytes(image)
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
     open_built_in("App Monitor")
     def phone_row(nodes):
         # Find the smallest subtree for the Phone Specs row so another
@@ -469,6 +480,7 @@ def main():
         wallpaper_log=shell("logcat -d -s DedSecWallpaper:I")
         print("[System wallpaper evidence]",wallpaper_log,flush=True)
         assert re.search(r"Applied Android system wallpaper id=[1-9][0-9]*",wallpaper_log),"Android system wallpaper was not applied successfully"
+        assert "HOME wallpaper surface=system" in wallpaper_log,"HOME is still drawing only local wallpaper"
         check_placement()
         records.append(sample("home-after-move"))
         assert len({x["pid"] for x in records})==1,"HOME process restarted during test"
