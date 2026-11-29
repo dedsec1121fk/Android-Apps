@@ -1,12 +1,9 @@
-name: Publish verified DedSec Apps catalog and preservation
+name: Publish verified DedSec Apps catalog to TEST then production
 
 on:
-  workflow_run:
-    workflows:
-      - Build DedSec Launcher and standalone Network (requested, main only)
-      - Build DedSec Desktop Linux (TEST only)
-    types: [completed]
+  push:
     branches: [main]
+    paths: ['.github/apps-catalog-publication-request.txt']
   workflow_dispatch:
 
 permissions:
@@ -14,24 +11,24 @@ permissions:
   actions: read
 
 concurrency:
-  group: public-apps-catalog-3-3-59
+  group: public-apps-catalog
   cancel-in-progress: false
 
 jobs:
   distribute:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Validate publication script
-        run: python3 -m py_compile .github/scripts/publish-apps-catalog.py .github/scripts/prepare-preservation-archive.py
+        run: python3 -m py_compile .github/scripts/publish-apps-catalog.py
       - name: Verify Android build tools available for APK inspection
         shell: bash
         run: |
@@ -45,5 +42,5 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$GH_TOKEN" || { echo "::error::DEDSEC_PUBLIC_RELEASE_TOKEN is required for public project, TEST site and preservation workflow access"; exit 1; }
+          test -n "$GH_TOKEN" || { echo "::error::DEDSEC_PUBLIC_RELEASE_TOKEN is required for public releases, TEST site and production site access"; exit 1; }
           python3 .github/scripts/publish-apps-catalog.py
