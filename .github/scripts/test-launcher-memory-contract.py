@@ -211,3 +211,28 @@ assert 'getJSONObject("languages")' in content_updates
 assert 'offline_check_launcher_update' in home and 'offline_check_launcher_update' in offline
 assert 'callAttr("restart"' in offline and '86400000L' in offline
 print("[PASS] Exact dock slots, public signed update feed and bounded verified offline database updates")
+
+# No placeholder replacement during a visible default-icon bind.
+bind=home.split("private void bindDefaultIcon(",1)[1].split("private Drawable originalIcon(",1)[0]
+assert "compactIcon(entry,key)" in bind and "runOnUiThread" not in bind
+assert "iconLoader.execute" not in bind and "postDelayed" not in bind
+lock=(java/"GhostAppLock.java").read_text()
+mock=(java/"GhostMockLocationService.java").read_text()
+ghost=(java/"GhostModeActivity.java").read_text()
+assert "PBKDF2WithHmacSHA256" in lock and "MessageDigest.isEqual" in lock
+assert "SecureRandom" in lock and "blockedUntil" in lock
+assert 'GhostAppLock.protect(this,e.pkg' in home
+assert 'GhostAppLock.protect(this,"embedded:"+packageName' in home
+assert 'GhostAppLock.protect(this,shortcut.getPackage()' in home
+assert 'GhostAppLock.settings(this)' in ghost
+assert "OPSTR_MOCK_LOCATION" in ghost and "ACTION_APPLICATION_DEVELOPMENT_SETTINGS" in ghost
+assert "addTestProvider" in mock and "removeTestProvider" in mock
+assert "START_NOT_STICKY" in mock and "SecureRandom" in mock
+assert components[".GhostMockLocationService"].get(ns+"exported")=="false"
+assert components[".GhostMockLocationService"].get(ns+"foregroundServiceType")=="location"
+assert "downloadWebsite(this,revision)" in offline and "isActiveNetworkMetered()" in offline
+assert "StandardCopyOption.ATOMIC_MOVE" in content_updates and "Website snapshot digest mismatch" in content_updates
+assert "offline-site-" in content_updates and "allowedAssetHost" in content_updates
+prepare=(root/".github/scripts/prepare-offline-firstparty.py").read_text()
+assert "embedded-zip" in prepare and "adapt_offline_boot(publish)" in prepare
+print("[PASS] Stable icon bindings, opt-in PIN gate, explicit mock GPS cleanup and verified offline website refresh source contracts")
