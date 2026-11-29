@@ -34,7 +34,8 @@ public final class OriginalScriptActivity extends Activity {
     private ScrollView scroll;
     private HorizontalScrollView terminalHorizontal;
     private float terminalSize;
-    private boolean wrapTerminal,autoFollow;
+    private boolean wrapTerminal,autoFollow,fitTerminal;
+    private volatile int terminalColumns=60,terminalRows=36;
     private android.content.SharedPreferences terminalPrefs;
     private TextView zoomLabel;
     private String key,language="en";
@@ -63,7 +64,8 @@ public final class OriginalScriptActivity extends Activity {
         exportButton=button(files,t("Export file","Εξαγωγή αρχείου"),this::pickExport);
         stop=button(files,t("Stop","Διακοπή"),this::requestStop);root.addView(files);
         terminalPrefs=getSharedPreferences("terminal_display",MODE_PRIVATE);
-        terminalSize=Math.max(6,Math.min(30,terminalPrefs.getFloat(key+"_size",isTimedGame()?11:13)));
+        terminalSize=Math.max(4,Math.min(30,terminalPrefs.getFloat(key+"_size",isTimedGame()?11:13)));
+        fitTerminal=terminalPrefs.getBoolean(key+"_fit",isTimedGame());
         wrapTerminal=terminalPrefs.getBoolean(key+"_wrap",false);
         autoFollow=terminalPrefs.getBoolean(key+"_follow",!isTimedGame());
         LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -80,9 +82,12 @@ public final class OriginalScriptActivity extends Activity {
         terminalHorizontal.addView(output,new FrameLayout.LayoutParams(-2,-2));
         scroll.addView(terminalHorizontal,new ScrollView.LayoutParams(-1,-2));
         applyTerminalDisplay();
+        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(r-l!=or-ol||b-t!=ob-ot)updateTerminalGeometry();
+        });
         android.view.ScaleGestureDetector zoom=new android.view.ScaleGestureDetector(this,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(android.view.ScaleGestureDetector detector){
-                terminalSize=Math.max(6,Math.min(30,terminalSize*detector.getScaleFactor()));
+                fitTerminal=false;terminalSize=Math.max(4,Math.min(30,terminalSize*detector.getScaleFactor()));
                 applyTerminalDisplay();return true;
             }
             @Override public void onScaleEnd(android.view.ScaleGestureDetector detector){saveTerminalDisplay();}
@@ -120,7 +125,7 @@ public final class OriginalScriptActivity extends Activity {
         }
         LauncherSafeInsets.apply(root);setContentView(root);setWaiting(false,false);
         showWorkspace();
-        handler.post(()->start(language));
+        scroll.post(()->{updateTerminalGeometry();start(language);});
     }
     private void applyTerminalDisplay(){
         output.setTextSize(terminalSize);
@@ -128,22 +133,47 @@ public final class OriginalScriptActivity extends Activity {
         output.setLayoutParams(new FrameLayout.LayoutParams(wrapTerminal?-1:-2,-2));
         terminalHorizontal.setHorizontalScrollBarEnabled(!wrapTerminal);
         if(wrapTerminal)terminalHorizontal.scrollTo(0,0);
+        updateTerminalGeometry();
+    }
+    // A real terminal's character geometry is determined by its viewport
+    // and monospace font metrics, not a fixed Python screen size.
+    private void updateTerminalGeometry(){
+        if(output==null||scroll==null)return;
+        int width=scroll.getWidth()-output.getPaddingLeft()-output.getPaddingRight();
+        int height=scroll.getHeight()-output.getPaddingTop()-output.getPaddingBottom();
+        if(width>0&&height>0){
+            float density=getResources().getDisplayMetrics().scaledDensity;
+            if(fitTerminal){
+                float charWidth=output.getPaint().measureText("M")/Math.max(1f,output.getTextSize());
+                float lineHeight=output.getLineHeight()/Math.max(1f,output.getTextSize());
+                // Keep the full original game canvas visible by default;
+                // landscape or explicit zoom can expose a larger canvas.
+                float target=Math.min(width/(60f*Math.max(.1f,charWidth)),height/(36f*Math.max(1f,lineHeight)));
+                terminalSize=Math.max(4f,Math.min(30f,target/density));
+                output.setTextSize(terminalSize);
+            }
+            float cellWidth=Math.max(1f,output.getPaint().measureText("M"));
+            terminalColumns=Math.max(20,Math.min(200,(int)(width/cellWidth)));
+            terminalRows=Math.max(12,Math.min(120,height/Math.max(1,output.getLineHeight())));
+        }
         zoomLabel.setText(Math.round(terminalSize)+" sp");
     }
+    public int terminalColumns(){return terminalColumns;}
+    public int terminalRows(){return terminalRows;}
     private void saveTerminalDisplay(){
-        terminalPrefs.edit().putFloat(key+"_size",terminalSize).putBoolean(key+"_wrap",wrapTerminal).putBoolean(key+"_follow",autoFollow).apply();
+        terminalPrefs.edit().putFloat(key+"_size",terminalSize).putBoolean(key+"_wrap",wrapTerminal).putBoolean(key+"_follow",autoFollow).putBoolean(key+"_fit",fitTerminal).apply();
     }
     private void resizeTerminal(float delta){
-        terminalSize=Math.max(6,Math.min(30,terminalSize+delta));applyTerminalDisplay();saveTerminalDisplay();
+        fitTerminal=false;terminalSize=Math.max(4,Math.min(30,terminalSize+delta));applyTerminalDisplay();saveTerminalDisplay();
     }
     private void terminalSettings(){
-        String[] labels={t("Wrap long lines","Αναδίπλωση γραμμών"),t("Follow new output","Αυτόματη κύλιση")};
+        String[] labels={t("Wrap long lines","Αναδίπλωση γραμμών"),t("Follow new output","Αυτόματη κύλιση"),t("Fit full terminal screen","Προσαρμογή πλήρους τερματικού")};
         new AlertDialog.Builder(this).setTitle(t("Terminal display","Οθόνη τερματικού"))
-            .setMultiChoiceItems(labels,new boolean[]{wrapTerminal,autoFollow},(d,index,on)->{
-                if(index==0)wrapTerminal=on;else autoFollow=on;
+            .setMultiChoiceItems(labels,new boolean[]{wrapTerminal,autoFollow,fitTerminal},(d,index,on)->{
+                if(index==0)wrapTerminal=on;else if(index==1)autoFollow=on;else fitTerminal=on;
                 applyTerminalDisplay();saveTerminalDisplay();
             }).setNeutralButton(t("Reset","Επαναφορά"),(d,w)->{
-                terminalSize=isTimedGame()?11:13;wrapTerminal=false;autoFollow=!isTimedGame();applyTerminalDisplay();saveTerminalDisplay();
+                terminalSize=isTimedGame()?11:13;wrapTerminal=false;autoFollow=!isTimedGame();fitTerminal=isTimedGame();applyTerminalDisplay();saveTerminalDisplay();
             }).setPositiveButton(android.R.string.ok,null).show();
     }
     private Button button(LinearLayout parent,String label,Runnable action){
