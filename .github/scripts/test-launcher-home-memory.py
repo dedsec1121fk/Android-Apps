@@ -422,13 +422,41 @@ def check_survival_navigation():
     # Actual screen tap: verify the Search page becomes active using its input.
     x,y=center_of("Search everything","text",timeout=60)
     shell(f"input tap {x} {y}")
+    # Android WebView exposes an empty text and content-desc for the input
+    # even when its HTML placeholder is populated. Require the Search screen
+    # and its unique visible editor together, rather than assuming a label.
     def search_field(nodes):
-        return next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText" and ("water" in (n.get("text") or "").lower() or "search" in (n.get("text") or "").lower() or "search" in (n.get("content-desc") or "").lower())),None)
+        own=[n for n in nodes if n.get("package")==PKG]
+        if not any(n.get("class")=="android.widget.TextView" and n.get("text")=="Search results" for n in own):return None
+        if not any(n.get("class")=="android.widget.Button" and n.get("text")=="Search" for n in own):return None
+        fields=[n for n in own if n.get("class")=="android.widget.EditText" and n.get("enabled")=="true"]
+        return fields[0] if len(fields)==1 else None
     field=wait_nodes(search_field,"Survival screen tap did not open Search",timeout=40)
-    x,y=visible_center(field);shell(f"input tap {x} {y}");shell("input text water")
-    shell("input keyevent KEYCODE_ENTER")
-    # Browser tests independently check actual records and all section routes.
-    print("[PASS] Offline Survival actual Android WebView search screen tap",flush=True)
+    x,y=visible_center(field)
+    shell(f"input tap {x} {y}")
+    shell("input text water")
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText" and n.get("text")=="water"),None),"Survival query was not entered",timeout=25)
+    # Submit using the actual visible Search button; confirm the real database
+    # produced a nonzero result count rather than only checking screen presence.
+    def search_button(nodes):
+        return next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("text")=="Search" and n.get("enabled")=="true"),None)
+    btn=wait_nodes(search_button,"Survival Search button unavailable",timeout=25)
+    x,y=visible_center(btn)
+    shell(f"input tap {x} {y}")
+    def result_count(nodes):
+        for n in nodes:
+            if n.get("package")!=PKG:continue
+            if re.fullmatch(r"[1-9][0-9,. ]* results",(n.get("text") or "").strip()):return n
+        return None
+    try:
+        count=wait_nodes(result_count,"Survival search did not return records",timeout=15)
+    except AssertionError:
+        # If the IME consumed the first tap, submit using the original HTML
+        # Enter handler. Do not bypass the real WebView or server.
+        shell("input keyevent KEYCODE_ENTER")
+        count=wait_nodes(result_count,"Survival query returned no database results",timeout=60)
+    print("[PASS] Offline Survival actual Android WebView screen tap and database search:",count.get("text"),flush=True)
+    # Browser tests independently verify result/category clicks and modal content.
     shell("input keyevent KEYCODE_HOME")
     wait_home()
 
