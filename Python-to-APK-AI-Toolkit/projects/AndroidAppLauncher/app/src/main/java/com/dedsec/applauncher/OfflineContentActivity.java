@@ -45,6 +45,7 @@ public final class OfflineContentActivity extends Activity {
     private String t(String en,String el){return greek()?el:en;}
     private boolean survival;
     private volatile ZipFile snapshot;
+    private final java.util.ArrayList<ZipFile> retiredSnapshots=new java.util.ArrayList<>();
     private volatile boolean closing=false;
     private volatile boolean websiteLoaded=false;
     private static final String LOG="DedSecOffline";
@@ -204,6 +205,13 @@ public final class OfflineContentActivity extends Activity {
         try {
             File archive=copyArchive(survival?"dedsec_survival_snapshot.zip":"dedsec_website_snapshot.zip");
             if(!survival) {
+                File refreshed=OfflineContentUpdates.websiteCache(this);
+                long installedAt=getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
+                if(refreshed.isFile()&&refreshed.lastModified()>=installedAt){
+                    try(ZipFile candidate=new ZipFile(refreshed)){
+                        if(candidate.getEntry("index.html")!=null&&candidate.getEntry(".dedsec-source.json")!=null)archive=refreshed;
+                    }catch(Exception ignored){/* Fall back to the signed APK copy. */}
+                }
                 ZipFile opened=new ZipFile(archive);
                 if(opened.getEntry("index.html")==null){
                     opened.close();
@@ -295,18 +303,22 @@ public final class OfflineContentActivity extends Activity {
                     runOnUiThread(()->{
                         if(closing)return;
                         completeCheck();
-                        String status=result.liveChanged?t("Live website has changed since this APK was built","Η ζωντανή ιστοσελίδα άλλαξε μετά τη δημιουργία του APK"):
-                            result.sourceChanged?t("Website repository revision differs","Διαφορετική έκδοση αποθετηρίου ιστοσελίδας"):
-                            !result.liveKnown?t("Live website version unavailable; repository matches","Μη διαθέσιμη ζωντανή έκδοση· η πηγή συμφωνεί"):
-                            t("No change detected","Δεν εντοπίστηκε αλλαγή");
+                        String status=result.sourceChanged?t("New website revision available","Νέα έκδοση ιστοσελίδας διαθέσιμη"):
+                            result.liveChanged?t("Live website changed; waiting for a newer offline snapshot","Η ιστοσελίδα άλλαξε· αναμονή νεότερου αντιγράφου"):
+                            t("Offline copy matches latest public source","Το αντίγραφο συμφωνεί με την τελευταία δημόσια πηγή");
                         updateStatus.setText(status);
-                        getSharedPreferences("offline_content_checks",MODE_PRIVATE).edit().putString(survival?"survival_status":"website_status",status).apply();
-                        if(result.liveChanged||result.sourceChanged||manual)
+                        getSharedPreferences("offline_content_checks",MODE_PRIVATE).edit().putString("website_status",status).apply();
+                        if(result.sourceChanged){
+                            android.net.ConnectivityManager network=getSystemService(android.net.ConnectivityManager.class);
+                            boolean unmetered=false;
+                            try{unmetered=network!=null&&!network.isActiveNetworkMetered();}catch(RuntimeException ignored){}
+                            if(!manual&&unmetered){applyWebsite(result.revision);return;}
                             new AlertDialog.Builder(this).setTitle(t("Website Updates","Ενημερώσεις Ιστοσελίδας"))
-                                .setMessage(status+t("\nThe offline website is refreshed by a signed launcher APK. Open the live site separately if needed.","\nΤο αντίγραφο ενημερώνεται με υπογεγραμμένο APK. Άνοιξε τη ζωντανή ιστοσελίδα αν χρειάζεται."))
-                                .setPositiveButton(t("Check Launcher Update","Έλεγχος Launcher"),(d,w)->checkLauncherUpdate())
-                                .setNeutralButton(t("Open Website","Άνοιγμα Ιστοσελίδας"),(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ded-sec.space/"))))
+                                .setMessage(t("Download the latest verified offline snapshot? The current copy is kept if the download fails. Mobile data may be used.","Λήψη του τελευταίου επαληθευμένου αντιγράφου; Το υπάρχον διατηρείται σε αποτυχία. Ενδέχεται να χρησιμοποιηθούν δεδομένα κινητής."))
+                                .setPositiveButton(t("Update Website","Ενημέρωση Ιστοσελίδας"),(d,w)->applyWebsite(result.revision))
+                                .setNeutralButton(t("Open Live Site","Ζωντανή Σελίδα"),(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ded-sec.space/"))))
                                 .setNegativeButton(android.R.string.cancel,null).show();
+                        }else if(manual)new AlertDialog.Builder(this).setMessage(status).setPositiveButton(android.R.string.ok,null).show();
                     });
                 }
             }catch(Exception error){runOnUiThread(()->{
@@ -316,6 +328,42 @@ public final class OfflineContentActivity extends Activity {
                 if(manual)new AlertDialog.Builder(this).setMessage(String.valueOf(error.getMessage())).setPositiveButton(android.R.string.ok,null).show();
             });}
         },"dedsec-offline-update-check").start();
+    }
+    private void applyWebsite(String revision){
+        if(checkingUpdate||closing)return;
+        checkingUpdate=true;updateCheck.setEnabled(false);
+        updateStatus.setText(t("Downloading verified website snapshot…","Λήψη επαληθευμένου αντιγράφου…"));
+        new Thread(()->{
+            ZipFile opened=null;
+            try{
+                File updated=OfflineContentUpdates.downloadWebsite(this,revision);
+                opened=new ZipFile(updated);
+                org.json.JSONObject metadata;
+                try(InputStream in=opened.getInputStream(opened.getEntry(".dedsec-source.json"))){
+                    metadata=OfflineContentUpdates.object(OfflineContentUpdates.read(in,32768));
+                }
+                final ZipFile ready=opened;opened=null;
+                runOnUiThread(()->{
+                    if(closing||browser==null){try{ready.close();}catch(Exception ignored){}return;}
+                    if(snapshot!=null)retiredSnapshots.add(snapshot);
+                    snapshot=ready;bundledSource=metadata;completeCheck();
+                    String status=t("Website updated — latest verified snapshot","Ιστοσελίδα ενημερώθηκε — τελευταίο επαληθευμένο αντίγραφο");
+                    updateStatus.setText(status);
+                    getSharedPreferences("offline_content_checks",MODE_PRIVATE).edit().putString("website_status",status).apply();
+                    String current=browser.getUrl();
+                    if(current!=null&&hasPackagedPath(Uri.parse(current).getPath()))browser.reload();
+                    else browser.loadUrl("https://"+HOST+"/index.html");
+                });
+            }catch(Exception error){
+                if(opened!=null)try{opened.close();}catch(Exception ignored){}
+                runOnUiThread(()->{
+                    if(closing)return;
+                    checkingUpdate=false;updateCheck.setEnabled(true);
+                    updateStatus.setText(t("Latest snapshot unavailable — current copy retained","Νέο αντίγραφο μη διαθέσιμο — διατηρείται το υπάρχον"));
+                    Log.w(LOG,"Website refresh deferred",error);
+                });
+            }
+        },"dedsec-website-refresh").start();
     }
     private void completeCheck(){
         checkingUpdate=false;updateCheck.setEnabled(true);
@@ -410,6 +458,8 @@ public final class OfflineContentActivity extends Activity {
         ZipFile used=snapshot;
         snapshot=null;
         if(used!=null)try{used.close();}catch(Exception ignored){}
+        for(ZipFile old:retiredSnapshots)try{old.close();}catch(Exception ignored){}
+        retiredSnapshots.clear();
         super.onDestroy();
     }
 }
