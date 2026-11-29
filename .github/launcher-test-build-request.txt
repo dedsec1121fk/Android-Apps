@@ -88,3 +88,6 @@ Retry 3.3.68 after 46302804557: signed APK and actual system wallpaper surface, 
 
 
 Retry after run 46308974845: original File Type Checker intentionally creates/scans a folder rather than presenting a menu. Test folder creation and actual benign imported-file SHA256 report in both languages; fix Rich verdict markup and binary magic comparison. Add missing test dependency and fix Survival browser readiness HTTP probe. Preserve all installation and UI gates.
+
+
+Retry 46310998139: original batch scanner regression cleared; REST anonymous rate quota blocked source snapshot. Resolve immutable main SHA through public git ls-remote and apply shared responsive navigation layout fix, including independently scrolling content and navigation, to Android snapshot. Require real desktop/mobile browser clicks, matching language API responses, Android WebView interaction and all existing signed upgrade tests.
