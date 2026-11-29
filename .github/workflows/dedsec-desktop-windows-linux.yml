@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -67,8 +67,10 @@ jobs:
           done
           ./dist/DedSecDesktop/DedSecDesktop --list
           # Smoke every independent window without starting external services.
+          xvfb-run -a ./dist/DedSecDesktop/DedSecDesktop --gui-interaction-smoke
           xvfb-run -a ./dist/DedSecDesktop/DedSecDesktop --gui-smoke
           for app in network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer; do
+            xvfb-run -a timeout 30 ./dist/DedSecDesktop/DedSecDesktop --app "$app" --gui-interaction-smoke
             xvfb-run -a timeout 30 ./dist/DedSecDesktop/DedSecDesktop --app "$app" --gui-smoke
           done
           python Desktop/package_desktop.py \
@@ -77,6 +79,7 @@ jobs:
           (cd dist/release && sha256sum -c DEB-SHA256SUMS.txt)
           sudo apt-get install -y ./dist/release/*.deb
           for app in desktop network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer; do
+            xvfb-run -a timeout 30 "dedsec-$app" --gui-interaction-smoke
             xvfb-run -a timeout 30 "dedsec-$app" --gui-smoke
           done
           python -c "from pathlib import Path; p=Path('dist/release'); assert len(list(p.glob('*.sha256')))==1; print([(x.name,x.stat().st_size) for x in p.iterdir()])"
@@ -110,6 +113,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="dedsec-desktop-linux-v0.2.1-test-${GITHUB_RUN_ID}"
-          gh release create "$tag" dist/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Desktop Linux 0.2.1 TEST" --notes "Ubuntu 22.04, Ubuntu 24.04 and Kali rolling package installation and GUI startup tested for every app. Linux Mint actual desktop testing and full original Android feature parity remain unverified."
+          tag="dedsec-desktop-linux-v0.2.2-test-${GITHUB_RUN_ID}"
+          gh release create "$tag" dist/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Desktop Linux 0.2.2 TEST" --notes "Ubuntu 22.04, Ubuntu 24.04 and Kali rolling package installation and GUI startup tested for every app. Independent-window lifecycle, unchanged panel and terminal interaction tests included. Linux Mint actual desktop testing and full original Android feature parity remain unverified."
 
