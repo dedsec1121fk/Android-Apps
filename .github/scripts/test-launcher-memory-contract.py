@@ -175,7 +175,10 @@ assert 'ACTION_APPLICATION_DETAILS_SETTINGS' in monitor and 'forceStopPackage' n
 assert 'R.drawable.dedsec_wall_charon' in home and 'wallpaperResource(wallpaper)' in home
 assert 'wallpaper_scope' in home and 'drawer_wallpaper' in home and 'wallpaper_scale' in home
 assert 'home_outer_margin' in home and 'home_vertical_margin' in home
-assert 'if(scope==0)return;' in home
+assert 'Launcher only' not in home
+assert 'final int scope=clamp(config.getInt("wallpaper_scope",2),1,2);' in home
+assert 'config.getInt("wallpaper_scope",2)<1' in home
+assert 'putInt("wallpaper_scope",index+1)' in home
 build=(main.parents[1]/"build.gradle").read_text()
 assert '1db0a32ae82bd217db9fc7c254ed6b258b64dbb1' in build
 assert 'charonOutput.bytes = art' in build
