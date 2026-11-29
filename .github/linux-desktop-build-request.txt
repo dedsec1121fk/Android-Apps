@@ -10,3 +10,6 @@ Linux 0.2.3: add original Offline Survival standalone package and suite launcher
 
 
 Retry after run 46308978487: original Survival server returned HTTP 200, but Node Undici asserted on unconsumed readiness response. Use bounded Node HTTP probe that drains response; preserve all real browser navigation, record, package and GUI checks.
+
+
+Retry 46311001637: browser readiness fixed; Search button blocked by navigation overlays. Apply shared responsive fix to Linux web snapshot, preserve original database and server hashes, test real visible navigation clicks and bilingual record opening. Resolve immutable source SHA via git ref advertisement. Keep every packaging and compatibility gate.
