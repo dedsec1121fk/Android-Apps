@@ -16,9 +16,10 @@ import prepare_desktop as prepare
 
 
 class NativeToolsTests(unittest.TestCase):
-    def test_eleven_modules_including_original_eight_and_fk_transfer(self):
+    def test_twelve_modules_including_survival_and_fk_transfer(self):
         names = [entry[0] for entry in desktop.APP_LIST]
-        self.assertEqual(len(names), 11)
+        self.assertEqual(len(names), 12)
+        self.assertIn("survival", names)
         self.assertIn("fk", names)
         self.assertIn("transfer", names)
         self.assertEqual(len(names), len(set(names)))
