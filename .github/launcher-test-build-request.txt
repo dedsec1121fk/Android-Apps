@@ -97,3 +97,6 @@ Retry 46313092890: all four original Survival browser click/search/category/reco
 
 
 Retry 46315406395: passed compilation, signing, original source/browser checks, 113.06 MB peak HOME, post-Recents drawer, Monitor, terminal and dock. Actual WebView tap opened Search, as confirmed by captured hierarchy containing Search results, Search button and the unique blank EditText. Fix incorrect placeholder-dependent accessibility selector; assert typed query and nonzero actual database results using native taps or original Enter handler. Keep all prior gates, exact signed install and upgrade. Linux already verified.
+
+
+3.3.70 ARM64 TEST: normal folder tap opens app grid only, accessible top-right close X and outside-tap dismissal, edit remains in long-press All Options. Theme-matched Android system wallpaper sync also when logo is hidden, detect mismatched wallpaper IDs, add native display-settings guidance. Preserve prior source, device, memory, signature, installation/upgrade and release round-trip gates. OEM Recents background is system-controlled and requires physical verification.

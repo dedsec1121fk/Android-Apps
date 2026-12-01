@@ -299,3 +299,11 @@ assert attributes['android:windowBackground']=='@android:color/transparent'
 assert 'FLAG_SHOW_WALLPAPER' in home and 'updateHomeWallpaperSurface()' in home
 assert 'system?Color.TRANSPARENT' in home and 'wallpaperPreview.setImageDrawable(null)' in home
 print('[PASS] System wallpaper-backed HOME window with transparent surface and local fallback')
+
+# Folder tap is navigation only; edit remains in the long-press context menu.
+folder_popup=folders.split("static void show(",1)[1].split("private static int dp(",1)[0]
+assert "setCustomTitle(header)" in folder_popup and "setCanceledOnTouchOutside(true)" in folder_popup
+assert "Close folder" in folder_popup and "close.setOnClickListener(v->dialog.dismiss())" in folder_popup
+assert ".setPositiveButton(" not in folder_popup and ".setNegativeButton(" not in folder_popup
+assert "systemWallpaperChoice()" in home and "&& !wallpaperIsCurrent()".replace("&& ","&&") in home
+assert "lightTheme?4:3" in home

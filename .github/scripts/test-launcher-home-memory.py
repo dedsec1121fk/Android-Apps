@@ -163,7 +163,8 @@ def check_placement():
     center_of("Folder app grid")
     # Real clickable app icon cells, rather than an AlertDialog text list.
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("clickable")=="true" and n.get("content-desc") not in ("","Folder app grid")),None),"Folder icon cells missing")
-    shell("input keyevent KEYCODE_BACK")
+    x,y=center_of("Close folder")
+    shell(f"input tap {x} {y}")
     time.sleep(.5)
     hold_app("Developer Base")
     tap_text("All Options")
