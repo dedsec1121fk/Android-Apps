@@ -213,9 +213,24 @@ final class LauncherFolders {
         LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(a,12),dp(a,10),dp(a,12),dp(a,12));
         scroll.addView(content,new android.widget.ScrollView.LayoutParams(-1,-2));
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(name).setView(scroll)
-            .setPositiveButton(t(a,"Edit","Επεξεργασία"),(d,w)->selectMembers(a,apps,name,members,refresh))
-            .setNegativeButton(android.R.string.cancel,null).create();
+        LinearLayout header=new LinearLayout(a);
+        header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(a,24),dp(a,12),dp(a,12),dp(a,0));
+        TextView title=new TextView(a);title.setText(name);title.setTextSize(20);
+        title.setTypeface(null,android.graphics.Typeface.BOLD);
+        title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView close=new TextView(a);close.setText("×");close.setTextSize(28);
+        close.setGravity(Gravity.CENTER);close.setFocusable(true);
+        close.setContentDescription(t(a,"Close folder","Κλείσιμο φακέλου"));
+        android.util.TypedValue selectable=new android.util.TypedValue();
+        if(a.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless,selectable,true)
+            &&selectable.resourceId!=0)close.setBackgroundResource(selectable.resourceId);
+        header.addView(close,new LinearLayout.LayoutParams(dp(a,48),dp(a,48)));
+        AlertDialog dialog=new AlertDialog.Builder(a).setCustomTitle(header).setView(scroll)
+            .setCancelable(true).create();
+        dialog.setCanceledOnTouchOutside(true);
+        close.setOnClickListener(v->dialog.dismiss());
         if(found.isEmpty()){
             TextView empty=new TextView(a);empty.setText(t(a,"Empty folder","Κενός φάκελος"));
             empty.setGravity(Gravity.CENTER);content.addView(empty);
