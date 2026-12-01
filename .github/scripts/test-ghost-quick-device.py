@@ -30,15 +30,23 @@ def prepare():
     xml=fixture/"src/main/res/xml"
     strings=fixture/"src/main/res/values"
     for d in (java,xml,strings):d.mkdir(parents=True,exist_ok=True)
-    for name in ("GhostQuickPrivacy.java","GhostAssistService.java"):
+    for name in ("GhostQuickPrivacy.java","GhostAssistService.java","GhostMockLocationService.java",
+                 "LauncherLanguage.java","LauncherLanguageProvider.java"):
         shutil.copyfile(src/name,java/name)
     shutil.copyfile(main/"res/xml/ghost_accessibility_service.xml",xml/"ghost_accessibility_service.xml")
     (strings/"strings.xml").write_text('<resources><string name="ghost_accessibility_description">Disposable test fixture for explicit Quick Settings control</string></resources>',encoding="utf-8")
     (fixture/"src/main/AndroidManifest.xml").write_text('''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <application android:label="Ghost Quick QA" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".QuickFixtureActivity" android:exported="true"/>
+        <provider android:name=".LauncherLanguageProvider" android:authorities="com.dedsec.ghostqa.language" android:exported="false"/>
+        <service android:name=".GhostMockLocationService" android:exported="false" android:foregroundServiceType="location"/>
         <service android:name=".GhostAssistService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/ghost_accessibility_service"/>
@@ -46,6 +54,9 @@ def prepare():
     </application></manifest>''',encoding="utf-8")
     (java/"QuickFixtureActivity.java").write_text('''package com.dedsec.applauncher;
 import android.app.Activity;
+import android.content.Intent;
+import android.location.Location;
+import android.location.LocationManager;
 import android.os.Bundle;
 import android.util.Log;
 import android.widget.Button;
@@ -53,22 +64,23 @@ import android.widget.LinearLayout;
 import java.util.Arrays;
 import java.util.HashSet;
 public final class QuickFixtureActivity extends Activity {
-    private Button on,off;
+    private Button on,off,mockOn,mockOff;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         LinearLayout layout=new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         setContentView(layout);
         on=button(layout,"ON",true);off=button(layout,"OFF",false);
+        mockOn=mockButton(layout,"MOCK_ON",true);mockOff=mockButton(layout,"MOCK_OFF",false);
         layout.postDelayed(()->{
-            bounds(on,"ON");bounds(off,"OFF");
+            reportBounds();
             reportServiceReady(layout,0);
         },500);
     }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         Log.i("GhostQuickQA","FOCUS "+focused);
-        if(focused&&on!=null&&off!=null)on.post(()->{bounds(on,"ON");bounds(off,"OFF");});
+        if(focused&&on!=null&&off!=null)on.post(()->{reportBounds();});
     }
     private void reportServiceReady(LinearLayout layout,int attempts){
         if(GhostAssistService.isConnected()){Log.i("GhostQuickQA","SERVICE_READY");return;}
@@ -83,6 +95,32 @@ public final class QuickFixtureActivity extends Activity {
             boolean started=GhostAssistService.runQuick(on,new HashSet<>(Arrays.asList("camera","mic","location","airplane")),r->Log.i("GhostQuickQA","RESULT "+r));
             if(!started)Log.i("GhostQuickQA","RESULT NOT_CONNECTED");
         });return button;
+    }
+    private Button mockButton(LinearLayout layout,String name,boolean start){
+        Button button=new Button(this);button.setText("QA "+name);
+        layout.addView(button,new LinearLayout.LayoutParams(-1,150));
+        button.setOnClickListener(v->{
+            Log.i("GhostQuickQA","CLICK "+name);
+            Intent intent=new Intent(this,GhostMockLocationService.class);
+            if(start)startForegroundService(intent);
+            else stopService(intent);
+            checkMock(button,start,0);
+        });
+        return button;
+    }
+    private void checkMock(Button source,boolean expectedMock,int attempts){
+        LocationManager manager=getSystemService(LocationManager.class);
+        Location fix=manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+        boolean isMock=fix!=null&&fix.isMock();
+        boolean active=GhostMockLocationService.activeCoordinates()!=null;
+        if(isMock==expectedMock&&active==expectedMock){
+            Log.i("GhostQuickQA","RESULT "+(expectedMock?"MOCK_ACTIVE":"MOCK_STOPPED"));
+        }else if(attempts==25){
+            Log.i("GhostQuickQA","RESULT MOCK_FAILED");
+        }else source.postDelayed(()->checkMock(source,expectedMock,attempts+1),400);
+    }
+    private void reportBounds(){
+        bounds(on,"ON");bounds(off,"OFF");bounds(mockOn,"MOCK_ON");bounds(mockOff,"MOCK_OFF");
     }
     private void bounds(Button b,String name){
         int[] xy=new int[2];b.getLocationOnScreen(xy);
@@ -142,7 +180,7 @@ public static void main(String[] a)throws Exception{
         def open_fixture():
             adb("shell","cmd","statusbar","collapse")
             adb("shell","am","start","-n",activity)
-            return wait(lambda:re.findall(r"BOUNDS (ON|OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
+            return wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
         def press(name):
             adb("shell","cmd","statusbar","collapse")
             adb("shell","am","start","-W","-n",activity)
@@ -150,9 +188,9 @@ public static void main(String[] a)throws Exception{
                 events=re.findall(r"FOCUS (true|false)",logs())
                 return events and events[-1]=="true"
             wait(focused,"Fixture did not regain window focus",20)
-            entries=wait(lambda:re.findall(r"BOUNDS (ON|OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
+            entries=wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
             x,y=next((x,y) for n,x,y in reversed(entries) if n==name)
-            count=len(re.findall(r"RESULT ([A-Z_:]+[a-z]*)",logs()))
+            count=len(re.findall(r"RESULT ([A-Z_]+(?::[a-z,]+)?)",logs()))
             clicks=logs().count("CLICK "+name)
             adb("shell","input","tap",x,y)
             try:
@@ -162,7 +200,7 @@ public static void main(String[] a)throws Exception{
                 print(logs()[-6000:],flush=True)
                 raise
             def newest():
-                results=re.findall(r"RESULT ([A-Z_:]+[a-z]*)",logs())
+                results=re.findall(r"RESULT ([A-Z_]+(?::[a-z,]+)?)",logs())
                 return results[-1] if len(results)>count else None
             return wait(newest,"No app-side completion result after confirmed button click",55)
         try:
@@ -205,9 +243,33 @@ public static void main(String[] a)throws Exception{
             adb("shell","settings","put","secure","sysui_qs_tiles","location,airplane,bt,flashlight,dnd,rotation")
             time.sleep(2)
             result=press("ON")
-            assert result.startswith("MISSING:"),"Unknown/missing tiles must not trigger arbitrary clicks: "+result
-            assert not sensor(2) and not sensor(1) and location() and not airplane(),"Preflight failure mutated a setting"
-            print("[PASS] missing native tiles fail before any mutation")
+            assert result=="PARTIAL:camera,mic","Missing tiles must be reported individually: "+result
+            assert not sensor(2) and not sensor(1) and not location() and airplane(), (
+                "Missing sensor tiles must leave those sensors unchanged without blocking readable tiles")
+            assert press("OFF")=="OFF_READBACK","Ghost OFF did not restore the partial ON session"
+            assert location() and not airplane(),"Partial ON did not restore its original location/airplane settings"
+            print("[PASS] missing native tiles leave their controls unchanged and do not block other protections")
+
+            adb("shell","cmd","statusbar","collapse")
+            adb("shell","settings","put","secure","sysui_qs_tiles","cameratoggle,mictoggle,location,airplane,bt,flashlight")
+            time.sleep(2)
+            assert press("ON")=="ON_READBACK","Full Ghost ON setup failed"
+            adb("shell","cmd","statusbar","collapse")
+            adb("shell","settings","put","secure","sysui_qs_tiles","location,airplane,bt,flashlight,dnd,rotation")
+            time.sleep(2)
+            result=press("OFF")
+            assert result=="PARTIAL:mic,camera","Unrestored sensors must stay pending: "+result
+            assert sensor(2) and sensor(1) and location() and not airplane(),"Partial OFF did not restore the available controls"
+            adb("shell","cmd","statusbar","collapse")
+            adb("shell","settings","put","secure","sysui_qs_tiles","cameratoggle,mictoggle,location,airplane,bt,flashlight")
+            time.sleep(2)
+            assert press("OFF")=="OFF_READBACK","Ghost OFF could not retry the pending sensor states"
+            assert not sensor(2) and not sensor(1) and location() and not airplane(),"Retry did not restore both sensors"
+            print("[PASS] partial OFF restores available controls and preserves the remaining originals")
+            adb("shell","appops","set",pkg,"android:mock_location","allow")
+            assert press("MOCK_ON")=="MOCK_ACTIVE","Android did not deliver a mock-marked GPS fix"
+            assert press("MOCK_OFF")=="MOCK_STOPPED","Mock GPS still active after stop"
+            print("[PASS] Android delivered a marked GPS fix and cleared it when the session stopped")
         finally:
             adb("shell","cmd","statusbar","collapse")
             restore_setting("sysui_qs_tiles",previous_tiles)

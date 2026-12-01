@@ -41,6 +41,10 @@ public final class GhostModeActivity extends Activity {
     private boolean sensorBlockVerified;
     private boolean workingQuick;
     private String lastQuickResult="";
+    private android.widget.CheckBox locationChoice,mockChoice;
+    private SharedPreferences mockState;
+    private TextView mockStatus;
+    private final SharedPreferences.OnSharedPreferenceChangeListener mockListener=(prefs,key)->refreshMock();
     private boolean selected(String key){return options.getBoolean(key,true);}
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLanguage.wrap(base));
@@ -54,6 +58,8 @@ public final class GhostModeActivity extends Activity {
         saved=getSharedPreferences("ghost_policy_snapshot_v1",MODE_PRIVATE);
         options=getSharedPreferences("ghost_selected_controls",MODE_PRIVATE);
         localPrivacy=new GhostLocalPrivacy(this);
+        mockState=getSharedPreferences(GhostMockLocationService.PREF,MODE_PRIVATE);
+        mockState.edit().remove("active").remove("coordinates").remove("error").apply();
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
         layout=new LinearLayout(this);
@@ -76,7 +82,7 @@ public final class GhostModeActivity extends Activity {
             choice("camera",t("Block camera","Αποκλεισμός κάμερας"));
             choice("mic",t("Block microphone","Αποκλεισμός μικροφώνου"));
         }else label(t("Device-wide sensor switches require Android 12 or later.","Οι καθολικοί διακόπτες αισθητήρων απαιτούν Android 12 ή νεότερο."),12);
-        choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
+        locationChoice=choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
         choice("wifi",t("Disable Wi-Fi","Απενεργοποίηση Wi-Fi"));
         choice("bluetooth",t("Disable Bluetooth","Απενεργοποίηση Bluetooth"));
         choice("airplane",t("Enable airplane mode (system switch)","Λειτουργία πτήσης (διακόπτης συστήματος)"));
@@ -86,15 +92,11 @@ public final class GhostModeActivity extends Activity {
         button(t("Set PIN and Choose Apps","Ορισμός PIN και Επιλογή Εφαρμογών"),()->GhostAppLock.settings(this));
         label(t("Mock GPS — developer testing","Εικονικό GPS — δοκιμές προγραμματιστή"),17);
         label(t("Simulate a random GPS coordinate for testing. Android identifies mock fixes; other location sources can still reveal real location. Location must be ON.","Τυχαίες συντεταγμένες για δοκιμές. Το Android αναγνωρίζει την εικονική θέση· άλλες πηγές μπορεί να δείχνουν την πραγματική. Η τοποθεσία πρέπει να είναι ON."),12);
+        mockChoice=choice("mock",t("Start Mock GPS with Ghost ON","Έναρξη εικονικού GPS με το Ghost ON"));
+        mockStatus=label("",13);
         button(t("How to Enable Developer Options","Ενεργοποίηση Επιλογών Προγραμματιστή"),this::mockGuide);
         button(t("Start Random Mock GPS","Έναρξη Τυχαίου GPS"),this::startMock);
-        button(t("Stop Mock GPS","Διακοπή Εικονικού GPS"),()->{stopService(new Intent(this,GhostMockLocationService.class));});
-        button(t("Mock GPS Status","Κατάσταση Εικονικού GPS"),()->{
-            SharedPreferences p=getSharedPreferences("ghost_mock",MODE_PRIVATE);
-            new android.app.AlertDialog.Builder(this).setTitle(t("Mock GPS Status","Κατάσταση Εικονικού GPS"))
-                .setMessage(p.getBoolean("active",false)?p.getString("coordinates",""):p.getString("error",t("Not running","Ανενεργό")))
-                .setPositiveButton(android.R.string.ok,null).show();
-        });
+        button(t("Stop Mock GPS","Διακοπή Εικονικού GPS"),this::stopMock);
         button(t("Device administrator settings","Ρυθμίσεις διαχειριστή συσκευής"),this::requestAdmin);
         label(t("System controls — use where automatic policy is unavailable","Έλεγχοι συστήματος — όπου δεν διατίθεται αυτόματη πολιτική"),16);
         button(t("Airplane mode","Λειτουργία πτήσης"),()->open(Settings.ACTION_AIRPLANE_MODE_SETTINGS));
@@ -126,18 +128,64 @@ public final class GhostModeActivity extends Activity {
             .setNeutralButton(t("About Phone","Πληροφορίες Τηλεφώνου"),(d,w)->open(Settings.ACTION_DEVICE_INFO_SETTINGS)).setNegativeButton(android.R.string.cancel,null).show();
     }
     private void startMock(){
-        if(!locationEnabled()){Toast.makeText(this,t("Enable Location first; do not use the Disable Location protection at the same time.","Ενεργοποίησε την τοποθεσία πρώτα· όχι ταυτόχρονα με απενεργοποίηση τοποθεσίας."),Toast.LENGTH_LONG).show();open(Settings.ACTION_LOCATION_SOURCE_SETTINGS);return;}
-        if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
-            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},MOCK_PERMISSION);return;
+        startMock(true);
+    }
+    private void startMock(boolean setup){
+        if(!locationEnabled()){
+            showMockState(GhostMockLocationService.LOCATION_OFF);
+            if(setup)open(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+            return;
         }
-        android.app.AppOpsManager ops=getSystemService(android.app.AppOpsManager.class);
-        if(ops==null||ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_MOCK_LOCATION,android.os.Process.myUid(),getPackageName())!=android.app.AppOpsManager.MODE_ALLOWED){mockGuide();return;}
-        new android.app.AlertDialog.Builder(this).setTitle(t("Start a simulated GPS test?","Έναρξη εικονικής δοκιμής GPS;"))
-            .setMessage(t("This affects GPS test readings until stopped. Do not use navigation or emergency-location functions during testing.","Επηρεάζει τις δοκιμαστικές ενδείξεις GPS μέχρι τη διακοπή. Μην χρησιμοποιείς πλοήγηση ή λειτουργίες έκτακτης ανάγκης."))
-            .setPositiveButton(t("Start","Έναρξη"),(d,w)->{
-                try{getSharedPreferences("ghost_mock",MODE_PRIVATE).edit().remove("error").apply();startForegroundService(new Intent(this,GhostMockLocationService.class));}
-                catch(RuntimeException e){Toast.makeText(this,t("Android rejected mock service","Το Android απέρριψε την υπηρεσία"),Toast.LENGTH_LONG).show();}
-            }).setNegativeButton(android.R.string.cancel,null).show();
+        if(!GhostMockLocationService.mockAllowed(this)){
+            showMockState(GhostMockLocationService.NEEDS_MOCK_APP);
+            if(setup)mockGuide();
+            return;
+        }
+        if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            showMockState(GhostMockLocationService.NEEDS_PERMISSION);
+            if(setup)requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},MOCK_PERMISSION);
+            return;
+        }
+        if(GhostMockLocationService.activeCoordinates()!=null)return;
+        try{
+            showMockState("");
+            startForegroundService(new Intent(this,GhostMockLocationService.class));
+        }catch(RuntimeException error){showMockState(GhostMockLocationService.FAILED);}
+    }
+    private void stopMock(){
+        stopService(new Intent(this,GhostMockLocationService.class));
+        showMockState("");
+    }
+    private void showMockState(String state){
+        mockState.edit().putString(GhostMockLocationService.STATUS,state).apply();
+        refreshMock();
+    }
+    private void refreshMock(){
+        String coordinates=GhostMockLocationService.activeCoordinates();
+        String message;
+        switch(mockState.getString(GhostMockLocationService.STATUS,"")){
+            case GhostMockLocationService.STARTING:
+                message=GhostMockLocationService.isStarting()?t("Waiting for Android GPS readback…","Αναμονή επιβεβαίωσης GPS από το Android…"):t("Off","Ανενεργό");
+                break;
+            case GhostMockLocationService.ACTIVE:
+                message=coordinates==null?t("Off","Ανενεργό"):t("Simulated GPS: ","Εικονικό GPS: ")+coordinates;
+                break;
+            case GhostMockLocationService.LOCATION_OFF:
+                message=t("Turn Android Location on for the GPS test.","Ενεργοποίησε την τοποθεσία Android για τη δοκιμή GPS.");
+                break;
+            case GhostMockLocationService.NEEDS_PERMISSION:
+                message=t("Allow precise location for DedSec Launcher.","Δώσε άδεια ακριβούς τοποθεσίας στο DedSec Launcher.");
+                break;
+            case GhostMockLocationService.NEEDS_MOCK_APP:
+                message=t("Select DedSec Launcher as the mock location app in Developer options.","Επίλεξε το DedSec Launcher ως εφαρμογή εικονικής τοποθεσίας στις Επιλογές προγραμματιστή.");
+                break;
+            case GhostMockLocationService.FAILED:
+                message=t("Android could not start or continue the GPS test.","Το Android δεν μπόρεσε να ξεκινήσει ή να συνεχίσει τη δοκιμή GPS.");
+                break;
+            default:
+                message=t("Off","Ανενεργό");
+        }
+        mockStatus.setText(message);
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView label(String text,int size){
@@ -150,12 +198,17 @@ public final class GhostModeActivity extends Activity {
         b.setTextColor(0xFFFFFFFF);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF6442A5));
         b.setOnClickListener(v->action.run());layout.addView(b,new LinearLayout.LayoutParams(-1,-2));return b;
     }
-    private void choice(String key,String text){
+    private android.widget.CheckBox choice(String key,String text){
         android.widget.CheckBox box=new android.widget.CheckBox(this);
-        box.setText(text);box.setTextColor(0xFFE4D9F5);box.setChecked(selected(key));
+        box.setText(text);box.setTextColor(0xFFE4D9F5);box.setChecked("mock".equals(key)?options.getBoolean(key,false):selected(key));
         box.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFFC4B5FD));
-        box.setOnCheckedChangeListener((v,checked)->options.edit().putBoolean(key,checked).apply());
+        box.setOnCheckedChangeListener((v,checked)->{
+            options.edit().putBoolean(key,checked).apply();
+            if(checked&&"mock".equals(key)&&locationChoice!=null)locationChoice.setChecked(false);
+            if(checked&&"location".equals(key)&&mockChoice!=null)mockChoice.setChecked(false);
+        });
         layout.addView(box,new LinearLayout.LayoutParams(-1,-2));
+        return box;
     }
     private void chooseApp(){
         android.content.pm.PackageManager pm=getPackageManager();
@@ -642,22 +695,36 @@ public final class GhostModeActivity extends Activity {
             .setNegativeButton(android.R.string.cancel,null).show();
     }
     private void apply(boolean on){
-        if(!on||selected("location"))stopService(new Intent(this,GhostMockLocationService.class));
         if(radiosBusy||workingAdvanced||workingQuick)return;
-        if(!GhostAssistService.isConnected()){openQuickAuthorization();return;}
-        if(on&&selected("airplane")){
-            new android.app.AlertDialog.Builder(this).setTitle(t("Enable Ghost Mode?","Ενεργοποίηση Ghost Mode;"))
-                .setMessage(t("Airplane mode can interrupt calls and mobile connectivity. Ghost will change the selected Android switches and remember their previous states. You can always restore them in Android Quick Settings.","Η λειτουργία πτήσης μπορεί να διακόψει κλήσεις και σύνδεση κινητής. Το Ghost θα αλλάξει τους επιλεγμένους διακόπτες και θα αποθηκεύσει τις αρχικές καταστάσεις. Μπορείς πάντα να τις επαναφέρεις από τις γρήγορες ρυθμίσεις."))
-                .setPositiveButton(t("Ghost ON","Ghost ON"),(d,w)->runQuick(true))
-                .setNegativeButton(android.R.string.cancel,null).show();return;
-        }
-        runQuick(on);
-    }
-    private void runQuick(boolean on){
-        if(radiosBusy||workingAdvanced||workingQuick)return;
+        if(!on)stopMock();
         java.util.Set<String> keys=new java.util.HashSet<>();
-        for(String key:new String[]{"camera","mic","location","wifi","bluetooth","airplane"})if(selected(key)&&(Build.VERSION.SDK_INT>=31||(!"camera".equals(key)&&!"mic".equals(key))))keys.add(key);
-        if(on&&keys.isEmpty()){refresh(t("Select at least one control.","Επίλεξε τουλάχιστον έναν διακόπτη."));return;}
+        for(String key:new String[]{"camera","mic","location","wifi","bluetooth","airplane"})
+            if(selected(key)&&(Build.VERSION.SDK_INT>=31||(!"camera".equals(key)&&!"mic".equals(key))))keys.add(key);
+        boolean mock=on&&options.getBoolean("mock",false)&&!keys.contains("location");
+        if(on&&keys.isEmpty()&&!mock){refresh(t("Select at least one control.","Επίλεξε τουλάχιστον έναν διακόπτη."));return;}
+        boolean useQuick=on?!keys.isEmpty():GhostQuickPrivacy.hasSnapshot(this);
+        if(!useQuick){
+            if(mock)startMock(true);
+            else {lastQuickResult=t("No saved Quick Settings changes.","Δεν υπάρχουν αποθηκευμένες αλλαγές γρήγορων ρυθμίσεων.");refresh("");}
+            return;
+        }
+        if(!GhostAssistService.isConnected()){openQuickAuthorization();return;}
+        if(on&&keys.contains("airplane")&&!options.getBoolean("airplane_confirmed",false)){
+            new android.app.AlertDialog.Builder(this).setTitle(t("Enable airplane mode with Ghost?","Ενεργοποίηση λειτουργίας πτήσης με το Ghost;"))
+                .setMessage(t("Airplane mode can interrupt calls and mobile connectivity. After this confirmation, Ghost ON can turn it on automatically. Ghost OFF restores the saved setting.","Η λειτουργία πτήσης μπορεί να διακόψει κλήσεις και σύνδεση κινητής. Μετά την επιβεβαίωση, το Ghost ON μπορεί να την ενεργοποιεί αυτόματα. Το Ghost OFF επαναφέρει την αποθηκευμένη ρύθμιση."))
+                .setPositiveButton(t("Ghost ON","Ghost ON"),(d,w)->{
+                    options.edit().putBoolean("airplane_confirmed",true).apply();
+                    runQuick(true,keys,mock);
+                })
+                .setNegativeButton(android.R.string.cancel,null).show();
+            return;
+        }
+        runQuick(on,keys,mock);
+    }
+    private void runQuick(boolean on,java.util.Set<String> keys,boolean mock){
+        if(radiosBusy||workingAdvanced||workingQuick)return;
+        if(on&&keys.contains("location"))stopMock();
+        if(mock)startMock(false);
         stopService(new Intent(this,GhostCameraReservationService.class));
         options.edit().putBoolean("reserve_camera",false).apply();
         workingQuick=true;sensorBlockVerified=false;
@@ -677,14 +744,30 @@ public final class GhostModeActivity extends Activity {
             }else if("NO_CHANGES".equals(raw)){
                 ghostRequested=false;
                 lastQuickResult=t("No saved Quick Settings changes.","Δεν υπάρχουν αποθηκευμένες αλλαγές γρήγορων ρυθμίσεων.");
+            }else if(raw.startsWith("PARTIAL:")){
+                java.util.List<String> controls=new java.util.ArrayList<>();
+                for(String key:raw.substring("PARTIAL:".length()).split(","))controls.add(quickControlName(key));
+                lastQuickResult=t("Could not verify: ","Δεν επαληθεύτηκαν: ")+android.text.TextUtils.join(", ",controls)+
+                    t(". Check those tiles in Android Quick Settings. Pending settings can be retried.",". Έλεγξε αυτούς τους διακόπτες στις γρήγορες ρυθμίσεις Android. Μπορείς να επαναλάβεις τις αλλαγές που εκκρεμούν.");
             }else{
                 String key=raw.contains(":")?raw.substring(raw.indexOf(':')+1):"";
-                String control="mic".equals(key)?t("microphone","μικρόφωνο"):"camera".equals(key)?t("camera","κάμερα"):"location".equals(key)?t("location","τοποθεσία"):"airplane".equals(key)?t("airplane mode","λειτουργία πτήσης"):key;
+                String control=quickControlName(key);
                 lastQuickResult=t("NOT CONFIRMED — operation stopped. Unlock phone, expose the selected tiles on the first expanded page, and retry or finish manually. Original states retained if saved.","ΜΗ ΕΠΙΒΕΒΑΙΩΜΕΝΟ — η διαδικασία σταμάτησε. Ξεκλείδωσε τη συσκευή, εμφάνισε τους διακόπτες στην πρώτη πλήρη σελίδα, δοκίμασε ξανά ή ολοκλήρωσε χειροκίνητα. Διατηρούνται οι αποθηκευμένες αρχικές καταστάσεις.")+(control.isEmpty()?"":" ("+control+")");
             }
             refresh("");Toast.makeText(this,lastQuickResult,Toast.LENGTH_LONG).show();
         }));
         if(!started){workingQuick=false;onButton.setEnabled(true);offButton.setEnabled(true);openQuickAuthorization();}
+    }
+    private String quickControlName(String key){
+        switch(key){
+            case "mic":return t("microphone","μικρόφωνο");
+            case "camera":return t("camera","κάμερα");
+            case "location":return t("location","τοποθεσία");
+            case "airplane":return t("airplane mode","λειτουργία πτήσης");
+            case "wifi":return "Wi-Fi";
+            case "bluetooth":return "Bluetooth";
+            default:return key;
+        }
     }
     private void applyLegacy(boolean on){
         if(radiosBusy||workingAdvanced)return;
@@ -745,6 +828,15 @@ public final class GhostModeActivity extends Activity {
             +"\n"+t("Saved Quick Settings session: ","Αποθηκευμένη συνεδρία γρήγορων ρυθμίσεων: ")+(GhostQuickPrivacy.hasSnapshot(this)?t("restorable","με δυνατότητα επαναφοράς"):t("none","καμία"))
             +(localPrivacy.hasChanges()? "\n"+t("Older ADB session has saved changes. Restore those manually in system settings; this mode never connects to ADB.","Παλιά συνεδρία ADB έχει αποθηκευμένες αλλαγές. Επανέφερε χειροκίνητα από τις ρυθμίσεις· η λειτουργία αυτή δεν συνδέεται με ADB."):"")
             +(result.isEmpty()?"":"\n\n"+result));
+    }
+    @Override protected void onStart(){
+        super.onStart();
+        mockState.registerOnSharedPreferenceChangeListener(mockListener);
+        refreshMock();
+    }
+    @Override protected void onStop(){
+        mockState.unregisterOnSharedPreferenceChangeListener(mockListener);
+        super.onStop();
     }
     @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy&&!workingAdvanced&&!workingQuick)refresh("");}
     @Override protected void onDestroy(){if(workingQuick)GhostAssistService.cancelQuick();radioHandler.removeCallbacksAndMessages(null);super.onDestroy();}

@@ -21,7 +21,8 @@ final class GhostQuickPrivacy {
     private static final Set<String> PANELS=new HashSet<>(Arrays.asList(
         "quick_settings_panel","quick_qs_panel","quick_settings_container","qs_panel",
         "qs_tile_layout","tile_layout","qs_paged_tile_layout","sec_qs_panel","quick_panel",
-        "qs_frame","qs_container","qs_scroll_view","expanded_qs_scroll_view","qqs_tile_layout"));
+        "qs_frame","qs_container","qs_scroll_view","expanded_qs_scroll_view","qqs_tile_layout",
+        "qs_brightness_and_tiles","sec_qs_tile_layout","sec_quick_qs_panel"));
     private static final Map<String,String[]> LABELS=new HashMap<>();
     static {
         LABELS.put("camera",new String[]{"camera access","πρόσβαση κάμερας","πρόσβαση στην κάμερα"});
@@ -38,6 +39,7 @@ final class GhostQuickPrivacy {
     private final LinkedHashMap<String,Boolean> wanted=new LinkedHashMap<>();
     private final LinkedHashMap<String,Boolean> original=new LinkedHashMap<>();
     private final Set<String> selected;
+    private final Set<String> unavailable=new LinkedHashSet<>();
     private final boolean on;
     private final Callback callback;
     private long expires,stepDeadline;
@@ -56,7 +58,7 @@ final class GhostQuickPrivacy {
     }
     void start(){
         if(!unlocked()){finish("LOCKED");return;}
-        expires=SystemClock.elapsedRealtime()+42000;
+        expires=SystemClock.elapsedRealtime()+47000;
         for(String key:ON_ORDER)if(saved.contains(key))original.put(key,saved.getBoolean(key,false));
         if(on){
             for(String key:ON_ORDER)if(selected.contains(key))wanted.put(key,"airplane".equals(key));
@@ -82,34 +84,35 @@ final class GhostQuickPrivacy {
     }
     private void preflight(){
         if(!active())return;
-        Map<String,Boolean> states=new LinkedHashMap<>();
-        for(String key:wanted.keySet()){
-            Boolean value=read(key),independent=publicState(key);
-            // Read-only snapshot of radios affected by airplane mode, or a radio
-            // already at its requested state, does not require a clickable tile.
-            // A real state change still requires an exact, unambiguous SystemUI tile.
-            Boolean desired=wanted.get(key);
-            if(value==null&&independent!=null&&(desired==null||desired.equals(independent)))value=independent;
-            if(value==null||(independent!=null&&!independent.equals(value))){
-                if(SystemClock.elapsedRealtime()<stepDeadline){handler.postDelayed(this::preflight,200);return;}
-                finish("MISSING:"+key);return;
-            }
-            states.put(key,value);
-        }
         if(on){
-            // Atomic snapshot before the first mutation. Retrying ON never
-            // replaces an original state already saved by a previous session.
+            Map<String,Boolean> states=new LinkedHashMap<>();
+            Set<String> missing=new LinkedHashSet<>();
+            for(String key:wanted.keySet()){
+                Boolean state=state(key);
+                if(state==null)missing.add(key);
+                else states.put(key,state);
+            }
+            if(!missing.isEmpty()&&SystemClock.elapsedRealtime()<stepDeadline){
+                handler.postDelayed(this::preflight,200);return;
+            }
+            unavailable.addAll(missing);
+            // Do not change airplane mode unless we can restore the radios
+            // affected by it. Other selected controls can still proceed.
+            if(wanted.containsKey("airplane")&&!Boolean.TRUE.equals(states.get("airplane"))
+                    &&((!states.containsKey("wifi")&&!original.containsKey("wifi"))
+                    ||(!states.containsKey("bluetooth")&&!original.containsKey("bluetooth")))){
+                unavailable.add("airplane");
+            }
             SharedPreferences.Editor editor=saved.edit();
             for(String key:states.keySet()){
-                if(!original.containsKey(key)){
+                if(!original.containsKey(key)&&!unavailable.contains(key)){
                     original.put(key,states.get(key));
                     editor.putBoolean(key,states.get(key));
                 }
-                // A null target is snapshot-only: do not re-enable a radio
-                // while airplane mode is active.
             }
+            wanted.entrySet().removeIf(entry->entry.getValue()==null||unavailable.contains(entry.getKey()));
+            if(wanted.isEmpty()){finish(result("ON_READBACK"));return;}
             if(!editor.commit()){finish("SAVE_FAILED");return;}
-            wanted.entrySet().removeIf(entry->entry.getValue()==null);
         }
         order=new ArrayList<>();
         for(String key:on?ON_ORDER:OFF_ORDER)if(wanted.containsKey(key))order.add(key);
@@ -124,44 +127,52 @@ final class GhostQuickPrivacy {
     }
     private void tick(){
         if(!active())return;
+        boolean desired=wanted.get(current);
+        Boolean independent=publicState(current);
         AccessibilityNodeInfo tile=find(current);
-        if(tile==null){
-            Boolean independent=publicState(current);
-            if(independent!=null&&independent.equals(wanted.get(current))){index++;handler.postDelayed(this::next,250);return;}
-            if(SystemClock.elapsedRealtime()<stepDeadline){handler.postDelayed(this::tick,200);return;}
-            finish("UNVERIFIED:"+current);return;
-        }
         try{
-            boolean desired=wanted.get(current);
-            boolean actual=tile.isChecked();
-            Boolean independent=publicState(current);
-            if(actual==desired){
-                // Public reads are an additional check where Android exposes them.
-                if(independent==null||independent==desired){
+            Boolean actual=tile==null?independent:tileState(tile);
+            if(Boolean.valueOf(desired).equals(actual)&&(independent==null||independent==desired)){
+                index++;handler.postDelayed(this::next,250);return;
+            }
+            if(tile!=null&&actual!=null&&actual!=desired&&!clicked
+                    &&(independent==null||independent==actual)){
+                clicked=true;
+                if(!tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
                     index++;handler.postDelayed(this::next,250);return;
                 }
-            }else if(!clicked&&(independent==null||independent!=desired)){
-                // Do not click a stale tile while Android is settling a radio.
-                // Never click twice if the first action was ignored or a dialog appeared.
-                clicked=true;
-                if(!tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)){finish("CLICK_FAILED:"+current);return;}
             }
-        }finally{tile.recycle();}
-        if(SystemClock.elapsedRealtime()>=stepDeadline){finish("UNVERIFIED:"+current);return;}
+        }finally{if(tile!=null)tile.recycle();}
+        if(SystemClock.elapsedRealtime()>=stepDeadline){index++;next();return;}
         handler.postDelayed(this::tick,200);
     }
     private void verifyFinal(){
         if(!active())return;
-        for(String key:wanted.keySet()){
-            Boolean value=read(key),independent=publicState(key);
-            if(value==null&&independent!=null)value=independent;
-            if(value==null||!value.equals(wanted.get(key))||(independent!=null&&!independent.equals(value))){
-                if(SystemClock.elapsedRealtime()<stepDeadline){handler.postDelayed(this::verifyFinal,200);return;}
-                finish("UNVERIFIED:"+key);return;
-            }
+        Set<String> unconfirmed=new LinkedHashSet<>();
+        for(Map.Entry<String,Boolean> target:wanted.entrySet())
+            if(!target.getValue().equals(state(target.getKey())))unconfirmed.add(target.getKey());
+        if(!unconfirmed.isEmpty()&&SystemClock.elapsedRealtime()<stepDeadline){
+            handler.postDelayed(this::verifyFinal,200);return;
         }
-        if(!on&&!saved.edit().clear().commit()){finish("SAVE_FAILED");return;}
-        finish(on?"ON_READBACK":"OFF_READBACK");
+        unavailable.addAll(unconfirmed);
+        if(!on){
+            SharedPreferences.Editor editor=saved.edit();
+            for(String key:wanted.keySet()){
+                // Keep radio snapshots while airplane restoration is pending.
+                if(!unconfirmed.contains(key)&&!(unconfirmed.contains("airplane")
+                        &&("wifi".equals(key)||"bluetooth".equals(key))))editor.remove(key);
+            }
+            if(!editor.commit()){finish("SAVE_FAILED");return;}
+        }
+        finish(result(on?"ON_READBACK":"OFF_READBACK"));
+    }
+    private String result(String complete){
+        return unavailable.isEmpty()?complete:"PARTIAL:"+String.join(",",unavailable);
+    }
+    private Boolean state(String key){
+        Boolean tile=read(key),independent=publicState(key);
+        if(tile!=null&&independent!=null&&!tile.equals(independent))return null;
+        return tile==null?independent:tile;
     }
     private Boolean publicState(String key){
         try{
@@ -191,7 +202,7 @@ final class GhostQuickPrivacy {
     private Boolean read(String key){
         AccessibilityNodeInfo node=find(key);
         if(node==null)return null;
-        try{return node.isChecked();}finally{node.recycle();}
+        try{return tileState(node);}finally{node.recycle();}
     }
     private static String normalized(CharSequence value){
         if(value==null)return "";
@@ -209,6 +220,15 @@ final class GhostQuickPrivacy {
                 if(label.equals(name+suffix))return true;
         }
         return false;
+    }
+    private static Boolean tileState(AccessibilityNodeInfo node){
+        if(node.isCheckable())return node.isChecked();
+        if(android.os.Build.VERSION.SDK_INT<30)return null;
+        switch(normalized(node.getStateDescription())){
+            case "on":case "available":case "ενεργο":case "διαθεσιμο":return true;
+            case "off":case "blocked":case "ανενεργο":case "αποκλεισμενο":return false;
+            default:return null;
+        }
     }
     private static boolean isPanel(AccessibilityNodeInfo node){
         String id=node.getViewIdResourceName();
@@ -240,7 +260,7 @@ final class GhostQuickPrivacy {
         if(depth>22||budget[0]--<=0||matches.size()>1||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return;
         boolean inside=panel||isPanel(node);
         boolean nativeTile="android.widget.Switch".contentEquals(node.getClassName()==null?"":node.getClassName())&&nativeTileLabel(node,key,0);
-        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&node.isCheckable()
+        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&tileState(node)!=null
             &&((inside&&labelInside(node,key,0))||nativeTile)){
             matches.add(AccessibilityNodeInfo.obtain(node));return;
         }
