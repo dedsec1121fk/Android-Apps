@@ -100,3 +100,6 @@ Retry 46315406395: passed compilation, signing, original source/browser checks, 
 
 
 3.3.70 ARM64 TEST: normal folder tap opens app grid only, accessible top-right close X and outside-tap dismissal, edit remains in long-press All Options. Theme-matched Android system wallpaper sync also when logo is hidden, detect mismatched wallpaper IDs, add native display-settings guidance. Preserve prior source, device, memory, signature, installation/upgrade and release round-trip gates. OEM Recents background is system-controlled and requires physical verification.
+
+
+3.3.71 ARM64 TEST: encode actual opaque PNG wallpaper in private cache, use Android WallpaperManager static image streams for HOME and LOCK, offer Android's native crop-and-set wallpaper picker using a narrow read-only URI grant, preserve user's theme and native picker selection, migrate old wallpaper state once. Keep all folder, memory, source, signing, install and publication gates. Physical OEM Recents color remains unverified.

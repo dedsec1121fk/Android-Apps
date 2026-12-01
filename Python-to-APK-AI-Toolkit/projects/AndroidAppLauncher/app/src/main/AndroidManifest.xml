@@ -185,6 +185,8 @@
             </intent-filter>
         </receiver>
         <provider android:name=".LauncherLanguageProvider" android:authorities="${applicationId}.language" android:exported="false" />
+        <provider android:name=".WallpaperImageProvider" android:authorities="${applicationId}.wallpaperimage"
+            android:exported="false" android:grantUriPermissions="true" />
         <provider android:name=".OfflineApkProvider"
             android:authorities="com.dedsec.applauncher.offline"
             android:exported="false" android:grantUriPermissions="true" />

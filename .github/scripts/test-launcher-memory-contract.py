@@ -154,8 +154,8 @@ assert 'if(!"com.dedsec.monitor".equals(item.packageName))' in registry
 assert "handler.removeCallbacks(tick)" in monitor and "if(!visible||measuring)return;" in monitor
 assert "AppMonitorActivity.class" in home and "Intent.FLAG_ACTIVITY_NEW_TASK" in home
 assert 'if(config.getBoolean("wallpaper_follow_theme",true))wallpaper=lightTheme?1:0;' in home
-assert "manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM)" in home
-assert "manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_LOCK)" in home
+assert "manager.setStream(in,null,true,WallpaperManager.FLAG_SYSTEM)" in home
+assert "manager.setStream(in,null,true,WallpaperManager.FLAG_LOCK)" in home
 assert "manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)" in home
 assert "drawerLogo.setImageBitmap" in home and "wallpaper_applied_choice" in home
 assert 'if(!explicit&&!defaultHomeActive())return;' in home
@@ -307,3 +307,12 @@ assert "Close folder" in folder_popup and "close.setOnClickListener(v->dialog.di
 assert ".setPositiveButton(" not in folder_popup and ".setNegativeButton(" not in folder_popup
 assert "systemWallpaperChoice()" in home and "&& !wallpaperIsCurrent()".replace("&& ","&&") in home
 assert "lightTheme?4:3" in home
+
+# Native PNG wallpaper route uses a single, private read-only image URI.
+assert "Bitmap.CompressFormat.PNG" in home and "getCropAndSetWallpaperIntent(uri)" in home
+assert "Intent.FLAG_GRANT_READ_URI_PERMISSION" in home
+image_provider=(java/"WallpaperImageProvider.java").read_text()
+assert 'ParcelFileDescriptor.MODE_READ_ONLY' in image_provider and 'image/png' in image_provider
+providers={n.get(ns+"name"):n for n in manifest.getroot().find("application").findall("provider")}
+assert providers[".WallpaperImageProvider"].get(ns+"exported")=="false"
+assert providers[".WallpaperImageProvider"].get(ns+"grantUriPermissions")=="true"

@@ -185,6 +185,8 @@ public final class HomeActivity extends Activity {
     private final Map<Integer,View> dockTargets=new HashMap<>();
     private boolean dockPlacementTouch;
     private int pendingWidget=-1;
+    private static final int PICK_NATIVE_WALLPAPER=9285;
+    private int pendingNativeWallpaperChoice=-1,pendingNativeWallpaperId=-1;
     private int homeContentRows=1;
     private int homeCellHeight=0;
     private float gestureStartY,gestureStartX;
@@ -373,9 +375,11 @@ public final class HomeActivity extends Activity {
         widgetCornerRadius=clamp(config.getInt("widget_corner_radius",12),0,28);
         widgetsOnHome=config.getBoolean("widgets_on_home",false);
         drawerScrollMode=clamp(config.getInt("drawer_scroll_mode",0),0,1);
-        if(saved!=null){pendingIconPkg=saved.getString("pending_icon_pkg");pendingWidget=saved.getInt("pending_widget",-1);}
+        if(saved!=null){pendingIconPkg=saved.getString("pending_icon_pkg");pendingWidget=saved.getInt("pending_widget",-1);
+            pendingNativeWallpaperChoice=saved.getInt("native_wallpaper_choice",-1);
+            pendingNativeWallpaperId=saved.getInt("native_wallpaper_id",-1);}
         if(config.getInt("wallpaper_scope",2)<1)config.edit().putInt("wallpaper_scope",2).remove("wallpaper_applied_choice").apply();
-        if(!config.getBoolean("wallpaper_system_sync_v4",false))config.edit().putBoolean("wallpaper_system_sync_v4",true).putBoolean("wallpaper_system_sync_v3",true).putBoolean("wallpaper_system_sync_v2",true).remove("wallpaper_applied_choice").remove("wallpaper_system_id").remove("wallpaper_lock_id").apply();
+        if(!config.getBoolean("wallpaper_image_sync_v5",false))config.edit().putBoolean("wallpaper_image_sync_v5",true).putBoolean("wallpaper_system_sync_v4",true).putBoolean("wallpaper_system_sync_v3",true).putBoolean("wallpaper_system_sync_v2",true).remove("wallpaper_applied_choice").remove("wallpaper_system_id").remove("wallpaper_lock_id").apply();
         widgetHost=new AppWidgetHost(this,WIDGET_HOST);
         widgetManager=AppWidgetManager.getInstance(this);
         loadIconPack(config.getString("icon_pack",""));
@@ -3478,6 +3482,9 @@ public final class HomeActivity extends Activity {
         Button resync=button(greek()?"Επανασυγχρονισμός ταπετσαρίας Android":"Resync Android wallpaper");
         resync.setOnClickListener(v->{config.edit().putInt("wallpaper_scope",Math.max(1,config.getInt("wallpaper_scope",2))).remove("wallpaper_applied_choice").apply();syncSystemWallpaper(true);});
         body.addView(resync,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button nativeImage=button(greek()?"Ορισμός εικόνας μέσω Android":"Set image using Android wallpaper picker");
+        nativeImage.setOnClickListener(v->{wallpaperHandler.removeCallbacks(automaticWallpaper);applySystemWallpaper(true,true);});
+        body.addView(nativeImage,new LinearLayout.LayoutParams(-1,dp(48)));
         Button nativeWallpaper=button(greek()?"Ρυθμίσεις ταπετσαρίας Android":"Android wallpaper settings");
         nativeWallpaper.setOnClickListener(v->{
             try{startActivity(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER),greek()?"Ταπετσαρία":"Wallpaper"));}
@@ -3819,6 +3826,7 @@ public final class HomeActivity extends Activity {
     };
     private void syncSystemWallpaper(boolean explicit){
         wallpaperHandler.removeCallbacks(automaticWallpaper);
+        if(pendingNativeWallpaperChoice>=0)return;
         if(explicit){applySystemWallpaper(true);return;}
         // Avoid making wallpaper rendering and the system service compete
         // with HOME cold startup, role changes and initial window layout.
@@ -3844,7 +3852,9 @@ public final class HomeActivity extends Activity {
             return true;
         }catch(RuntimeException e){return false;}
     }
-    private void applySystemWallpaper(boolean explicit){
+    private void applySystemWallpaper(boolean explicit){applySystemWallpaper(explicit,false);}
+    private void applySystemWallpaper(boolean explicit,boolean nativePicker){
+        if(pendingNativeWallpaperChoice>=0)return;
         final int scope=clamp(config.getInt("wallpaper_scope",2),1,2);
         if(!explicit&&!defaultHomeActive())return;
         final int choice=systemWallpaperChoice();
@@ -3854,6 +3864,7 @@ public final class HomeActivity extends Activity {
         android.content.Context app=getApplicationContext();
         WALLPAPER_WORKER.execute(()->{
             Bitmap bitmap=null,logo=null;
+            java.io.File image=null;
             try{
                 if(wallpaperGeneration.get()!=generation)return;
                 WallpaperManager manager=WallpaperManager.getInstance(app);
@@ -3878,14 +3889,46 @@ public final class HomeActivity extends Activity {
                         new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
                 }
                 if(wallpaperGeneration.get()!=generation||clamp(config.getInt("wallpaper_scope",2),1,2)!=scope)return;
-                // Apply SYSTEM first: combined HOME/LOCK setters can be ignored
-                // or rejected by OEM wallpaper services. Verify returned IDs.
-                int systemId=manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_SYSTEM);
+                // Supply a real opaque PNG image to the Android static wallpaper service.
+                image=java.io.File.createTempFile("dedsec-wallpaper-",".png",app.getCacheDir());
+                try(java.io.OutputStream out=new java.io.FileOutputStream(image)){
+                    if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))
+                        throw new java.io.IOException("PNG wallpaper encoding failed");
+                }
+                if(wallpaperGeneration.get()!=generation)return;
+                if(nativePicker){
+                    java.io.File pickerImage=WallpaperImageProvider.image(app);
+                    if(pickerImage.exists()&&!pickerImage.delete())throw new java.io.IOException("Cannot replace preview image");
+                    if(!image.renameTo(pickerImage))throw new java.io.IOException("Cannot prepare Android wallpaper image");
+                    final int previousId=manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
+                    runOnUiThread(()->{
+                        if(isFinishing()||isDestroyed()||wallpaperGeneration.get()!=generation)return;
+                        try{
+                            Uri uri=WallpaperImageProvider.uri(app);
+                            Intent crop=manager.getCropAndSetWallpaperIntent(uri);
+                            crop.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            crop.setClipData(android.content.ClipData.newRawUri("DedSec wallpaper",uri));
+                            pendingNativeWallpaperChoice=choice;pendingNativeWallpaperId=previousId;
+                            if(settingsDialog!=null){settingsDialog.dismiss();settingsDialog=null;}
+                            startActivityForResult(crop,PICK_NATIVE_WALLPAPER);
+                        }catch(Exception error){
+                            pendingNativeWallpaperChoice=-1;pendingNativeWallpaperId=-1;
+                            Toast.makeText(this,greek()?"Ο επιλογέας Android δεν υποστηρίζεται. Χρησιμοποιήστε τον επανασυγχρονισμό.":"Android wallpaper picker unavailable. Use Resync Android wallpaper.",Toast.LENGTH_LONG).show();
+                        }
+                    });
+                    return;
+                }
+                // Independent streams for HOME and LOCK avoid combined OEM setter problems.
+                int systemId;
+                try(java.io.InputStream in=new java.io.FileInputStream(image)){
+                    systemId=manager.setStream(in,null,true,WallpaperManager.FLAG_SYSTEM);
+                }
                 if(systemId<=0)throw new java.io.IOException("Android rejected system wallpaper");
                 int lockId=-1;
                 if(scope==2){
-                    try{lockId=manager.setBitmap(bitmap,null,true,WallpaperManager.FLAG_LOCK);}
-                    catch(Exception lockError){android.util.Log.w("DedSecWallpaper","Home wallpaper applied; lock wallpaper rejected",lockError);}
+                    try(java.io.InputStream in=new java.io.FileInputStream(image)){
+                        lockId=manager.setStream(in,null,true,WallpaperManager.FLAG_LOCK);
+                    }catch(Exception lockError){android.util.Log.w("DedSecWallpaper","Home wallpaper applied; lock wallpaper rejected",lockError);}
                 }
                 if(wallpaperGeneration.get()!=generation)return;
                 int actual=manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
@@ -3900,6 +3943,7 @@ public final class HomeActivity extends Activity {
                 android.util.Log.w("DedSecWallpaper","Unable to apply system/lock wallpaper",error);
                 if(explicit)runOnUiThread(()->Toast.makeText(this,getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show());
             }finally{
+                if(image!=null)image.delete();
                 if(logo!=null)logo.recycle();if(bitmap!=null)bitmap.recycle();
                 if(wallpaperGeneration.get()==generation)requestedWallpaper=-1;
             }
@@ -3924,6 +3968,21 @@ public final class HomeActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        if(requestCode==PICK_NATIVE_WALLPAPER){
+            super.onActivityResult(requestCode,resultCode,data);
+            int choice=pendingNativeWallpaperChoice,previous=pendingNativeWallpaperId;
+            pendingNativeWallpaperChoice=-1;pendingNativeWallpaperId=-1;
+            try{
+                WallpaperManager wm=WallpaperManager.getInstance(this);
+                int actual=wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
+                if(choice>=0&&choice==systemWallpaperChoice()&&actual>0&&(resultCode==RESULT_OK||actual!=previous)){
+                    config.edit().putInt("wallpaper_applied_choice",choice).putInt("wallpaper_system_id",actual)
+                        .putInt("wallpaper_lock_id",wm.getWallpaperId(WallpaperManager.FLAG_LOCK)).apply();
+                    updateHomeWallpaperSurface();
+                }
+            }catch(RuntimeException error){android.util.Log.w("DedSecWallpaper","Unable to read native picker result",error);}
+            return;
+        }
         if(requestCode==PICK_ICON){
             if(resultCode==RESULT_OK && data!=null && data.getData()!=null
                 && pendingIconPkg!=null){
@@ -3955,6 +4014,8 @@ public final class HomeActivity extends Activity {
         super.onSaveInstanceState(state);
         state.putString("pending_icon_pkg",pendingIconPkg);
         state.putInt("pending_widget",pendingWidget);
+        state.putInt("native_wallpaper_choice",pendingNativeWallpaperChoice);
+        state.putInt("native_wallpaper_id",pendingNativeWallpaperId);
     }
     @Override protected void onStart(){
         super.onStart();
