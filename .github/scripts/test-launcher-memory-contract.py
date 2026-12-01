@@ -234,7 +234,10 @@ assert 'GhostAppLock.protect(this,e.pkg' in home
 assert 'GhostAppLock.protect(this,"embedded:"+packageName' in home
 assert 'GhostAppLock.protect(this,shortcut.getPackage()' in home
 assert 'GhostAppLock.settings(this)' in ghost
-assert "OPSTR_MOCK_LOCATION" in ghost and "ACTION_APPLICATION_DEVELOPMENT_SETTINGS" in ghost
+assert "GhostMockLocationService.mockAllowed(this)" in ghost and "ACTION_APPLICATION_DEVELOPMENT_SETTINGS" in ghost
+assert "OPSTR_MOCK_LOCATION" in mock
+assert "android.permission.ACCESS_MOCK_LOCATION" in {node.get(ns+"name") for node in manifest.getroot().findall("uses-permission")}
+assert "getLastKnownLocation(LocationManager.GPS_PROVIDER)" in mock and "isFromMockProvider()" in mock
 assert "addTestProvider" in mock and "removeTestProvider" in mock
 assert "START_NOT_STICKY" in mock and "SecureRandom" in mock
 assert components[".GhostMockLocationService"].get(ns+"exported")=="false"
