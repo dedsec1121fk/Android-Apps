@@ -195,11 +195,26 @@ jobs:
             test -s "$launcher/app/src/main/assets/dedsec_survival_snapshot.zip"
             python3 -m compileall -q "$launcher/app/generated-embedded/python"
             python3 -m py_compile "$launcher/app/src/main/python/offline_survival_android.py"
+            launcher_gradle() {
+              local gradle_log
+              gradle_log="$(mktemp)"
+              if ! gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecPreservationPrepared=true "$@" :app:assembleDebug 2>&1 | tee "$gradle_log"; then
+                if ! grep -Eq 'Could not find gradle-.*[.]jar [(]com[.]chaquo[.]python:gradle:' "$gradle_log"; then
+                  rm -f "$gradle_log"
+                  return 1
+                fi
+                rm -f "$gradle_log"
+                echo "::warning::Refreshing Gradle dependencies after a missing Chaquopy plugin JAR"
+                gradle -p "$launcher" --no-daemon --max-workers=2 --refresh-dependencies -PdedsecPreservationPrepared=true "$@" :app:assembleDebug
+                return
+              fi
+              rm -f "$gradle_log"
+            }
             abi_args=()
             verify_abi="$LAUNCHER_ABI"
             if [[ "$LAUNCHER_ABI" == "arm64-v8a" ]]; then abi_args=(-PdedsecAbis=arm64-v8a); fi
             if [[ "$LAUNCHER_ABI" == "arm64-and-emulator" ]]; then abi_args=(-PdedsecAbis=x86_64); verify_abi=x86_64; fi
-            gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecPreservationPrepared=true "${abi_args[@]}" :app:assembleDebug
+            launcher_gradle "${abi_args[@]}"
             app_apk="$launcher/app/build/outputs/apk/debug/app-debug.apk"
             test -s "$app_apk"
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$app_apk"
@@ -209,6 +224,7 @@ jobs:
             python3 .github/scripts/verify-butsystem-native-abis.py APPS/ButSystem/ButSystem.apk "$app_apk" "$verify_abi"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'android.intent.category.HOME'
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$app_apk" AndroidManifest.xml | grep -F 'GhostAssistService'
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$app_apk" | grep -F 'android.permission.ACCESS_MOCK_LOCATION'
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
             if [[ "$LAUNCHER_ABI" == "arm64-v8a" ]]; then
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'arm64-v8a'"
@@ -224,7 +240,7 @@ jobs:
             variants=(arm64-v8a)
             if [[ "$LAUNCHER_ABI" == "all" ]]; then variants+=(armeabi-v7a); fi
             for abi in "${variants[@]}"; do
-              gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecPreservationPrepared=true -PdedsecAbis="$abi" :app:assembleDebug
+              launcher_gradle -PdedsecAbis="$abi"
               test -s "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"
