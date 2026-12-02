@@ -39,7 +39,7 @@ public final class GhostMockLocationService extends Service {
     private static boolean starting;
     private LocationManager manager;
     private boolean installed;
-    private long firstFixNanos;
+    private long firstFixNanos,lastVerifiedNanos;
     private double latitude;
     private double longitude;
 
@@ -124,19 +124,20 @@ public final class GhostMockLocationService extends Service {
             location.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
             manager.setTestProviderLocation(LocationManager.GPS_PROVIDER, location);
             if (firstFixNanos == 0) firstFixNanos = location.getElapsedRealtimeNanos();
-            Location readback = coordinates == null
-                ? manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) : null;
+            Location readback = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
             boolean verified = readback != null && readback.isFromMockProvider()
                 && readback.getElapsedRealtimeNanos() >= firstFixNanos
+                && location.getElapsedRealtimeNanos()-readback.getElapsedRealtimeNanos()<8_000_000_000L
                 && Double.compare(readback.getLatitude(), latitude) == 0
                 && Double.compare(readback.getLongitude(), longitude) == 0;
             if (verified) {
                 String fix = String.format(Locale.ROOT, "%.5f, %.5f", latitude, longitude);
-                getSystemService(NotificationManager.class).notify(941, notification(fix));
+                lastVerifiedNanos=location.getElapsedRealtimeNanos();
+                if(!fix.equals(coordinates))getSystemService(NotificationManager.class).notify(941, notification(fix));
                 coordinates = fix;
                 starting = false;
                 saveStatus(ACTIVE);
-            } else if (coordinates == null && SystemClock.elapsedRealtimeNanos() - firstFixNanos > 8_000_000_000L) {
+            } else if (SystemClock.elapsedRealtimeNanos() - Math.max(firstFixNanos,lastVerifiedNanos) > 8_000_000_000L) {
                 fail(FAILED);
                 return;
             }

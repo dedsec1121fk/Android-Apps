@@ -1937,6 +1937,12 @@ public final class HomeActivity extends Activity {
             }).setNegativeButton(R.string.close,null).show();
     }
 
+    private void updateWidgetSize(int id,Bundle options){
+        Bundle previous=widgetManager.getAppWidgetOptions(id);
+        for(String key:options.keySet())if(previous.getInt(key,-1)!=options.getInt(key)){
+            widgetManager.updateAppWidgetOptions(id,options);return;
+        }
+    }
     private void populateWidgets(){
         if(widgetList==null || config==null)return;
         widgetList.removeAllViews();
@@ -1980,7 +1986,7 @@ public final class HomeActivity extends Activity {
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,realHeight);
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,realWidth);
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,realHeight);
-                    widgetManager.updateAppWidgetOptions(id,options);
+                    updateWidgetSize(id,options);
                     FrameLayout tile=new FrameLayout(this);
                     tile.addView(widget,new FrameLayout.LayoutParams(-1,-1));
                     Button move=button("⋮");
@@ -2016,7 +2022,7 @@ public final class HomeActivity extends Activity {
                 options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,height);
                 options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,width);
                 options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,height);
-                widgetManager.updateAppWidgetOptions(id,options);
+                updateWidgetSize(id,options);
                 LinearLayout column=new LinearLayout(this);
                 column.setOrientation(LinearLayout.VERTICAL);
                 column.setPadding(dp(3),dp(4),dp(6),dp(4));
@@ -3616,6 +3622,8 @@ public final class HomeActivity extends Activity {
         body.addView(nativeWallpaper,new LinearLayout.LayoutParams(-1,dp(48)));
         TextView recentsHint=text(greek()?"Η οθόνη πρόσφατων εφαρμογών ελέγχεται από το Android. Αν παραμένει φωτεινή, ενεργοποιήστε το σκούρο θέμα της συσκευής.":"Android controls the Recent apps screen. If it stays light, enable the device's dark theme.",13,false);
         recentsHint.setTextColor(hintTextColor);body.addView(recentsHint);
+        Button localRecents=button(getString(R.string.local_recent_apps));
+        localRecents.setOnClickListener(v->showLocalRecents());body.addView(localRecents);
         Button systemDisplay=button(greek()?"Ρυθμίσεις εμφάνισης Android":"Android display settings");
         systemDisplay.setOnClickListener(v->{
             try{startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS));}
@@ -3912,7 +3920,7 @@ public final class HomeActivity extends Activity {
     }
     private void updateHomeWallpaperSurface(){
         if(wallpaperPreview==null)return;
-        boolean system=useSystemWallpaperSurface();
+        boolean system=useSystemWallpaperSurface()&&!"TCL".equalsIgnoreCase(Build.MANUFACTURER)&&!"TCL".equalsIgnoreCase(Build.BRAND);
         boolean show=config.getBoolean("hardware_show_logo",true);
         View parent=(View)wallpaperPreview.getParent();
         if(parent!=null)parent.setBackgroundColor(system?Color.TRANSPARENT:(show?wallpaperColor(wallpaper):backgroundColor));
@@ -4212,10 +4220,26 @@ public final class HomeActivity extends Activity {
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
+    private void showLocalRecents(){
+        ArrayList<LaunchEntry> recent=new ArrayList<>();
+        for(LaunchEntry entry:installed)if(!hidden.contains(entry.pkg)&&config.getLong("last_opened_"+entry.pkg,0)>0)recent.add(entry);
+        recent.sort((a,b)->Long.compare(config.getLong("last_opened_"+b.pkg,0),config.getLong("last_opened_"+a.pkg,0)));
+        AlertDialog.Builder panel=new AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.local_recent_apps).setNegativeButton(android.R.string.cancel,null);
+        if(recent.isEmpty())panel.setMessage(greek()?"Άνοιξε μια εφαρμογή από το DedSec για να εμφανιστεί εδώ.":"Open an app from DedSec to see it here.");
+        else{
+            String[] labels=new String[recent.size()];
+            for(int i=0;i<recent.size();i++)labels[i]=recent.get(i).label;
+            panel.setItems(labels,(dialog,index)->open(recent.get(index)));
+        }
+        panel.show();
+    }
     private boolean performHomeGesture(int action){
         switch(action){
             case LauncherPersonalization.DRAWER:
                 showDrawer();return true;
+            case LauncherPersonalization.RECENT_APPS:
+                showLocalRecents();return true;
             case LauncherPersonalization.SEARCH:
                 if(search==null)return false;
                 search.setVisibility(View.VISIBLE);

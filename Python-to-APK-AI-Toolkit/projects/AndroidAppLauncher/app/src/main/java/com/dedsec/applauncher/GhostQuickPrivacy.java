@@ -84,9 +84,12 @@ final class GhostQuickPrivacy {
     void start(){
         if(!unlocked()){finish("LOCKED");return;}
         expires=SystemClock.elapsedRealtime()+105000;
-        for(String key:ON_ORDER)if(saved.contains(key))original.put(key,saved.getBoolean(key,false));
+        for(Map.Entry<String,?> entry:saved.getAll().entrySet())
+            if(entry.getValue() instanceof Boolean)original.put(entry.getKey(),(Boolean)entry.getValue());
+        SharedPreferences profile=service.getSharedPreferences("ghost_selected_controls",Context.MODE_PRIVATE);
         if(on){
-            for(String key:ON_ORDER)if(selected.contains(key))wanted.put(key,"airplane".equals(key));
+            for(String key:selected)wanted.put(key,profile.getBoolean("target:"+key,"airplane".equals(key)));
+            if(profile.getBoolean("mock",false)&&selected.contains("location"))wanted.put("location",true);
             // Snapshot radios affected by airplane mode for OFF. If not
             // explicitly selected, leave their ON behavior to Android.
             if(wanted.containsKey("airplane")){
@@ -94,7 +97,7 @@ final class GhostQuickPrivacy {
                 if(!wanted.containsKey("bluetooth"))wanted.put("bluetooth",null);
             }
         }else{
-            for(String key:OFF_ORDER)if(original.containsKey(key))wanted.put(key,original.get(key));
+            wanted.putAll(original);
         }
         if(wanted.isEmpty()){finish("NO_CHANGES");return;}
         openedShade=GhostAssistService.showQuickSettings();
@@ -137,6 +140,7 @@ final class GhostQuickPrivacy {
         }
         order=new ArrayList<>();
         for(String key:on?ON_ORDER:OFF_ORDER)if(wanted.containsKey(key))order.add(key);
+        for(String key:new TreeSet<>(wanted.keySet()))if(!order.contains(key))order.add(key);
         index=0;next();
     }
     private void next(){
@@ -150,7 +154,11 @@ final class GhostQuickPrivacy {
         if(!active())return;
         boolean desired=wanted.get(current);
         Boolean independent=publicState(current);
-        AccessibilityNodeInfo tile=internetOpened?internetControl("wifi_toggle",true,-1):find(current);
+        if(clicked&&"bluetooth".equals(current)&&!internetOpened){
+            AccessibilityNodeInfo toggle=internetControl("bluetooth_toggle",true,-1);
+            if(toggle!=null){toggle.recycle();internetOpened=true;clicked=false;}
+        }
+        AccessibilityNodeInfo tile=internetOpened?internetControl("bluetooth".equals(current)?"bluetooth_toggle":"wifi_toggle",true,-1):find(current);
         if("wifi".equals(current)&&tile==null&&independent!=null&&independent!=desired&&!internetOpened){
             AccessibilityNodeInfo internet=find("internet");
             if(internet!=null){
@@ -171,6 +179,7 @@ final class GhostQuickPrivacy {
                 handler.postDelayed(this::next,"airplane".equals(current)&&clicked?1400:250);
                 return;
             }
+            if(actual==null&&"bluetooth".equals(current))actual=independent;
             if(tile!=null&&actual!=null&&actual!=desired&&!clicked
                     &&(independent==null||independent==actual)){
                 clicked=true;
@@ -240,7 +249,7 @@ final class GhostQuickPrivacy {
     private void closeInternet(){
         if(!internetOpened)return;
         internetOpened=false;
-        AccessibilityNodeInfo wifi=internetControl("wifi_toggle",true,-1);
+        AccessibilityNodeInfo wifi=internetControl("bluetooth".equals(current)?"bluetooth_toggle":"wifi_toggle",true,-1);
         if(wifi==null)return;
         int windowId=wifi.getWindowId();
         wifi.recycle();
@@ -407,10 +416,11 @@ final class GhostQuickPrivacy {
     }
     static boolean labelMatches(String key,CharSequence value){
         String label=normalized(value);
-        String[] allowed=LABELS.get(key);if(allowed==null)return false;
+        String[] allowed=key.startsWith("tile:")?new String[]{key.substring(5)}:LABELS.get(key);if(allowed==null)return false;
         for(String candidate:allowed){
             String name=normalized(candidate);
             if(label.equals(name))return true;
+            for(String part:label.split("[,\n]"))if(part.trim().equals(name))return true;
             // Only a fixed state suffix, not arbitrary notifications or text.
             for(String suffix:new String[]{", on",", off",", available",", blocked",", ενεργο",", ανενεργο",", διαθεσιμο",", αποκλεισμενο",", ενεργοποιημενο",", απενεργοποιημενο"})
                 if(label.equals(name+suffix))return true;
@@ -423,13 +433,26 @@ final class GhostQuickPrivacy {
         Boolean state=parseState(normalized(node.getStateDescription()));
         if(state!=null)return state;
         String description=normalized(node.getContentDescription());
-        int separator=description.lastIndexOf(',');
-        return separator<0?null:parseState(description.substring(separator+1).trim());
+        for(String part:description.split("[,\n]")){
+            Boolean value=parseState(part.trim());
+            if(value!=null)return value;
+        }
+        for(int i=0;i<Math.min(node.getChildCount(),12);i++){
+            AccessibilityNodeInfo child=node.getChild(i);
+            if(child==null)continue;
+            try{
+                if(isSystemUi(child)&&child.isVisibleToUser()&&
+                    Arrays.asList("tile_secondary_label","secondary_label","qs_tile_secondary_label").contains(nativeId(child))){
+                    Boolean value=parseState(normalized(child.getText()));if(value!=null)return value;
+                }
+            }finally{child.recycle();}
+        }
+        return null;
     }
     private static Boolean parseState(String state){
         switch(state){
-            case "on":case "available":case "ενεργο":case "διαθεσιμο":case "ενεργοποιημενο":return true;
-            case "off":case "blocked":case "ανενεργο":case "αποκλεισμενο":case "απενεργοποιημενο":return false;
+            case "allowed":case "enabled":case "on":case "available":case "ενεργο":case "διαθεσιμο":case "ενεργοποιημενο":return true;
+            case "disabled":case "off":case "blocked":case "ανενεργο":case "αποκλεισμενο":case "απενεργοποιημενο":return false;
             default:return null;
         }
     }
@@ -455,7 +478,7 @@ final class GhostQuickPrivacy {
     // native tile_label resource. Do not accept arbitrary text or dialog buttons.
     private static boolean nativeTileLabel(AccessibilityNodeInfo node,String key,int depth){
         if(depth>4||!node.isVisibleToUser()||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return false;
-        if((PKG+":id/tile_label").equals(node.getViewIdResourceName())&&labelMatches(key,node.getText()))return true;
+        if(Arrays.asList("tile_label","qs_tile_label","sec_qs_tile_label").contains(nativeId(node))&&labelMatches(key,node.getText()))return true;
         for(int i=0;i<Math.min(node.getChildCount(),12);i++){
             AccessibilityNodeInfo child=node.getChild(i);if(child==null)continue;
             try{if(nativeTileLabel(child,key,depth+1))return true;}finally{child.recycle();}
@@ -468,9 +491,9 @@ final class GhostQuickPrivacy {
         String id=nativeId(node);
         int nextRank=EXPANDED.contains(id)?2:PANELS.contains(id)?Math.max(rank,1):rank;
         boolean internet="internet".equals(key);
-        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&(internet||tileState(node)!=null)){
-            boolean nativeTile=(internet||"android.widget.Switch".contentEquals(
-                node.getClassName()==null?"":node.getClassName()))&&nativeTileLabel(node,key,0);
+        boolean radio="bluetooth".equals(key);
+        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&(internet||radio||tileState(node)!=null)){
+            boolean nativeTile=nativeTileLabel(node,key,0);
             if(nativeTile||(nextRank>0&&labelInside(node,key,0))){
                 (nextRank==2?preferred:other).add(AccessibilityNodeInfo.obtain(node));
                 return;

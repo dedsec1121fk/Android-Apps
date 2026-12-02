@@ -35,6 +35,8 @@ def fetch(url,path):
 # against the same HTTPS archive. Preserve their original package format.
 EXTENSION_REPO="https://distro.ibiblio.org/tinycorelinux/11.x/x86/tcz/"
 EXTRA_APPS={
+    "tree.tcz":"6bea914534b78db4e7d4ab5d32e759ec",
+    "htop.tcz":"64aae82b27fd7f2fa5242ffd48d9bf87",
     "fluff.tcz":"6fae41e36975f99761d77cfc4c05150e",
     "flcalc.tcz":"cbda773202fc482f6d6d96532218aae6",
     "flviewer.tcz":"16a7ef2e1e67f599e2924df5918dc7b1",

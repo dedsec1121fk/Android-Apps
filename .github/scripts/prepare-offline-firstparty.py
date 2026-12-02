@@ -144,6 +144,21 @@ def adapt_offline_boot(publish):
 def adapt_survival_layout(root):
     """Apply only the responsive interaction repair to the original web UI."""
     web=root/"web"
+    index=web/"index.html"
+    markup=index.read_text(encoding="utf-8")
+    start=markup.index('      <div class="card hero">')
+    end=markup.index('      <div class="card panel-pad"',start)
+    markup=markup[:start]+'''      <div class="card hero"><div class="quick">
+      <button onclick="go('search')" data-t="searchAll">Search everything</button>
+      <button onclick="go('emergency')" data-t="emergencyNow">Emergency quick access</button>
+      <button onclick="go('library')" data-t="library">Library</button>
+      </div></div>
+'''+markup[end:]
+    stats=markup.index('      <div class="grid stats">')
+    hero=markup.index('      <div class="card hero">',stats)
+    after=markup.index('      <div class="card panel-pad"',hero)
+    markup=markup[:stats]+markup[hero:after]+markup[stats:hero]+markup[after:]
+    index.write_text(markup,encoding="utf-8")
     css=web/"styles.css"
     original=css.read_text(encoding="utf-8")
     if ".sidebar" not in original or ".mobile-nav" not in original or ".searchbox" not in original:

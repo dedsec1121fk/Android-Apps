@@ -81,15 +81,16 @@ public final class GhostModeActivity extends Activity {
         button(t("Cancel current Ghost operation","Ακύρωση τρέχουσας λειτουργίας Ghost"),GhostAssistService::cancelQuick);
         label(t("Choose protections for Ghost ON","Επίλεξε προστασίες για το Ghost ON"),17);
         if(Build.VERSION.SDK_INT>=31){
-            choice("camera",t("Block camera","Αποκλεισμός κάμερας"));
-            choice("mic",t("Block microphone","Αποκλεισμός μικροφώνου"));
+            choice("camera",t("Camera access","Πρόσβαση κάμερας"));
+            choice("mic",t("Microphone access","Πρόσβαση μικροφώνου"));
         }else label(t("Device-wide sensor switches require Android 12 or later.","Οι καθολικοί διακόπτες αισθητήρων απαιτούν Android 12 ή νεότερο."),12);
-        locationChoice=choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
-        choice("wifi",t("Disable Wi-Fi","Απενεργοποίηση Wi-Fi"));
-        choice("bluetooth",t("Disable Bluetooth","Απενεργοποίηση Bluetooth"));
+        locationChoice=choice("location",t("Location","Τοποθεσία"));
+        choice("wifi",t("Wi-Fi","Wi-Fi"));
+        choice("bluetooth",t("Bluetooth","Bluetooth"));
         choice("airplane",t("Enable airplane mode (interrupts calls and mobile data)",
             "Λειτουργία πτήσης (διακόπτει κλήσεις και δεδομένα κινητής)"));
 
+        button(t("Customize switch targets","Προσαρμογή διακοπτών"),this::editSwitches);
         label(t("App Lock","Κλείδωμα Εφαρμογών"),17);
         label(t("Require a PIN for selected apps opened through DedSec. Android notifications, Recents and other launchers can bypass this launcher-only gate.","Απαιτείται PIN για επιλεγμένες εφαρμογές μέσω DedSec. Ειδοποιήσεις, Πρόσφατα και άλλοι launcher δεν καλύπτονται."),12);
         button(t("Set PIN and Choose Apps","Ορισμός PIN και Επιλογή Εφαρμογών"),()->GhostAppLock.settings(this));
@@ -122,6 +123,45 @@ public final class GhostModeActivity extends Activity {
         LauncherSafeInsets.apply(scroll);
         setContentView(scroll);
         refresh("");
+    }
+    private void editSwitches(){
+        java.util.ArrayList<String> keys=new java.util.ArrayList<>(java.util.Arrays.asList("camera","mic","location","airplane","wifi","bluetooth"));
+        keys.addAll(new java.util.TreeSet<>(options.getStringSet("custom_tiles",java.util.Collections.emptySet())));
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        for(String key:keys){
+            String state=!selected(key)?t("Skip","Παράλειψη"):options.getBoolean("target:"+key,"airplane".equals(key))?"ON":"OFF";
+            labels.add(quickControlName(key)+" · "+state);
+        }
+        labels.add(t("Add a Quick Settings tile…","Προσθήκη διακόπτη…"));
+        new android.app.AlertDialog.Builder(this).setTitle(t("Ghost ON targets","Καταστάσεις για Ghost ON"))
+            .setItems(labels.toArray(new String[0]),(dialog,index)->{
+                if(index==keys.size()){
+                    android.widget.EditText name=new android.widget.EditText(this);
+                    name.setSingleLine();name.setHint(t("Exact tile label","Ακριβές όνομα διακόπτη"));
+                    new android.app.AlertDialog.Builder(this).setTitle(t("Add visible on/off tile","Προσθήκη ορατού διακόπτη on/off")).setView(name)
+                        .setPositiveButton(android.R.string.ok,(box,which)->{
+                            String value=name.getText().toString().trim();
+                            if(value.isEmpty()||value.length()>64||value.contains(","))return;
+                            for(String existing:keys)if(GhostQuickPrivacy.labelMatches(existing,value)){editSwitches();return;}
+                            String key="tile:"+value;
+                            java.util.Set<String> tiles=new java.util.HashSet<>(options.getStringSet("custom_tiles",java.util.Collections.emptySet()));
+                            tiles.add(key);options.edit().putStringSet("custom_tiles",tiles).putBoolean(key,true).apply();editSwitches();
+                        }).setNegativeButton(android.R.string.cancel,null).show();return;
+                }
+                String key=keys.get(index);
+                String[] choices=key.startsWith("tile:")?new String[]{"ON","OFF",t("Skip","Παράλειψη"),t("Remove","Αφαίρεση")}:new String[]{"ON","OFF",t("Skip","Παράλειψη")};
+                new android.app.AlertDialog.Builder(this).setTitle(quickControlName(key)).setItems(choices,(box,which)->{
+                    SharedPreferences.Editor change=options.edit();
+                    if(which==3){
+                        java.util.Set<String> tiles=new java.util.HashSet<>(options.getStringSet("custom_tiles",java.util.Collections.emptySet()));
+                        tiles.remove(key);change.putStringSet("custom_tiles",tiles).remove(key).remove("target:"+key);
+                    }else{
+                        change.putBoolean(key,which!=2).putBoolean("target:"+key,which==0);
+                        if("location".equals(key)&&which==1)change.putBoolean("mock",false);
+                    }
+                    change.apply();recreate();
+                }).show();
+            }).show();
     }
     private void mockGuide(){
         new android.app.AlertDialog.Builder(this).setTitle(t("Developer Options","Επιλογές Προγραμματιστή"))
@@ -203,12 +243,12 @@ public final class GhostModeActivity extends Activity {
     }
     private android.widget.CheckBox choice(String key,String text){
         android.widget.CheckBox box=new android.widget.CheckBox(this);
-        box.setText(text);box.setTextColor(0xFFE4D9F5);box.setChecked("mock".equals(key)?options.getBoolean(key,false):selected(key));
+        box.setText("mock".equals(key)?text:text+" · "+(options.getBoolean("target:"+key,"airplane".equals(key))?"ON":"OFF"));box.setTextColor(0xFFE4D9F5);box.setChecked("mock".equals(key)?options.getBoolean(key,false):selected(key));
         box.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFFC4B5FD));
         box.setOnCheckedChangeListener((v,checked)->{
             options.edit().putBoolean(key,checked).apply();
             if(checked&&"mock".equals(key)&&locationChoice!=null)locationChoice.setChecked(false);
-            if(checked&&"location".equals(key)&&mockChoice!=null)mockChoice.setChecked(false);
+            if(checked&&"location".equals(key)&&!options.getBoolean("target:location",false)&&mockChoice!=null)mockChoice.setChecked(false);
         });
         layout.addView(box,new LinearLayout.LayoutParams(-1,-2));
         return box;
@@ -707,7 +747,9 @@ public final class GhostModeActivity extends Activity {
         java.util.Set<String> keys=new java.util.HashSet<>();
         for(String key:new String[]{"camera","mic","location","wifi","bluetooth","airplane"})
             if(selected(key)&&(Build.VERSION.SDK_INT>=31||(!"camera".equals(key)&&!"mic".equals(key))))keys.add(key);
-        boolean mock=on&&options.getBoolean("mock",false)&&!keys.contains("location");
+        for(String key:options.getStringSet("custom_tiles",java.util.Collections.emptySet()))if(selected(key))keys.add(key);
+        boolean mock=on&&options.getBoolean("mock",false);
+        if(mock&&!locationEnabled())keys.add("location");
         if(on&&keys.isEmpty()&&!mock){refresh(t("Select at least one control.","Επίλεξε τουλάχιστον έναν διακόπτη."));return;}
         boolean useQuick=on?!keys.isEmpty():GhostQuickPrivacy.hasSnapshot(this);
         if(!useQuick){
@@ -720,8 +762,8 @@ public final class GhostModeActivity extends Activity {
     }
     private void runQuick(boolean on,java.util.Set<String> keys,boolean mock){
         if(radiosBusy||workingAdvanced||workingQuick)return;
-        if(on&&keys.contains("location"))stopMock();
-        if(mock)startMock(false);
+        if(on&&keys.contains("location")&&!mock)stopMock();
+
         stopService(new Intent(this,GhostCameraReservationService.class));
         options.edit().putBoolean("reserve_camera",false).apply();
         workingQuick=true;sensorBlockVerified=false;
@@ -731,6 +773,7 @@ public final class GhostModeActivity extends Activity {
             workingQuick=false;
             if(isFinishing()||isDestroyed())return;
             onButton.setEnabled(true);offButton.setEnabled(true);
+            if(mock&&locationEnabled())startMock(true);
             if("ON_READBACK".equals(raw)){
                 ghostRequested=true;
                 sensorBlockVerified=keys.contains("camera")&&keys.contains("mic");
@@ -763,7 +806,7 @@ public final class GhostModeActivity extends Activity {
             case "airplane":return t("airplane mode","λειτουργία πτήσης");
             case "wifi":return "Wi-Fi";
             case "bluetooth":return "Bluetooth";
-            default:return key;
+            default:return key.startsWith("tile:")?key.substring(5):key;
         }
     }
     private void applyLegacy(boolean on){

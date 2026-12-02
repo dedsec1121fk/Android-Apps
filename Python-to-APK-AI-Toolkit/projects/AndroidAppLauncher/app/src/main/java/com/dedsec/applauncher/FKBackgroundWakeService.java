@@ -19,6 +19,7 @@ public final class FKBackgroundWakeService extends Service {
     private String language="en-US";
     private boolean suspended, waiting;
     private int failures;
+    private final Runnable watchdog=()->{if(recognizer!=null)retry(recognizer,250);};
     static boolean running(){return running;}
     static void suspendForAssistant(Context c,boolean suspend){
         if(!running)return;
@@ -59,7 +60,7 @@ public final class FKBackgroundWakeService extends Service {
     }
     private void update(){if(running)try{manager().notify(ONGOING,notification());}catch(RuntimeException ignored){}}
     private void schedule(long delay){if(running&&!suspended&&!waiting)handler.postDelayed(this::listen,delay);}
-    private void closeRecognizer(){SpeechRecognizer old=recognizer;recognizer=null;if(old!=null)try{old.cancel();old.destroy();}catch(RuntimeException ignored){}}
+    private void closeRecognizer(){handler.removeCallbacks(watchdog);SpeechRecognizer old=recognizer;recognizer=null;if(old!=null)try{old.cancel();old.destroy();}catch(RuntimeException ignored){}}
     private void retry(SpeechRecognizer source,long delay){if(recognizer!=source)return;closeRecognizer();schedule(delay);}
     private void listen(){
         if(!running||suspended||waiting||recognizer!=null)return;
@@ -77,9 +78,7 @@ public final class FKBackgroundWakeService extends Service {
                 public void onResults(Bundle b){
                     if(recognizer!=current||!running)return;
                     ArrayList<String> results=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    String raw=results==null||results.isEmpty()?null:results.get(0);
-                    String request=FKLocalIntents.wakeCommand(raw);
-                    if(request!=null){failures=0;deliver(raw);return;}
+                    if(results!=null)for(String raw:results)if(FKLocalIntents.wakeCommand(raw)!=null){failures=0;deliver(raw);return;}
                     failures=0;retry(current,850);
                 }
                 public void onError(int e){
@@ -94,7 +93,8 @@ public final class FKBackgroundWakeService extends Service {
             input.putExtra(RecognizerIntent.EXTRA_LANGUAGE,language);
             input.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
             input.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
-            current.startListening(input);
+            input.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,5);
+            current.startListening(input);handler.postDelayed(watchdog,20000);
         }catch(RuntimeException e){closeRecognizer();if(++failures>=5)stopSelf();else schedule(5000);}
     }
     private void deliver(String raw){

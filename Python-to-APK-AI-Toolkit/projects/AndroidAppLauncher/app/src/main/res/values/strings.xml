@@ -359,4 +359,5 @@
     <string name="gesture_two_finger_up">Two-finger swipe up</string>
     <string name="show_dock_apps">Show dock app icons</string>
     <string name="app_icon_shape">App icon shape</string>
+    <string name="local_recent_apps">DedSec recent apps</string>
 </resources>

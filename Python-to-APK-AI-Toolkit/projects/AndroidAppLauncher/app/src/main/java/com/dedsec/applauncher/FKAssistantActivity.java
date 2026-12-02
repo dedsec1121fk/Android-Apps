@@ -576,6 +576,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             }
             case "recent_apps":speakRecentApps();return true;
             case "app_info":showRequestedAppInfo(match.value);return true;
+            case "bluetooth_settings":launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));return true;
+            case "display_settings":launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS));return true;
             case "network_settings":launch(new Intent(Settings.ACTION_WIRELESS_SETTINGS));return true;
             case "location_settings":launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));return true;
             case "notification_settings":launch(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return true;

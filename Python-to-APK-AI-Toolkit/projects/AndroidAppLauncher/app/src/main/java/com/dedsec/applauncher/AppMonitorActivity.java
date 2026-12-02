@@ -100,11 +100,12 @@ public final class AppMonitorActivity extends Activity {
         boolean granted=usageAllowed();
         if(granted)try{
             android.app.usage.UsageStatsManager usage=getSystemService(android.app.usage.UsageStatsManager.class);
-            if(usage!=null)stats=usage.queryAndAggregateUsageStats(now-86400000L,now);
+            if(usage!=null){Map<String,android.app.usage.UsageStats> available=usage.queryAndAggregateUsageStats(now-86400000L,now);if(available!=null)stats=available;}
         }catch(RuntimeException ignored){}
         ArrayList<Row> found=new ArrayList<>();
+        java.util.Set<String> listed=new java.util.HashSet<>();
         for(android.content.pm.ApplicationInfo app:pm.getInstalledApplications(0)){
-            String pkg=app.packageName;
+            String pkg=app.packageName;listed.add(pkg);
             android.app.usage.UsageStats stat=stats.get(pkg);
             String detail=!granted?t("Installed • usage access not granted","Εγκατεστημένη • χωρίς πρόσβαση χρήσης"):
                 stat==null||stat.getLastTimeUsed()<now-86400000L?t("Installed • no recent use recorded","Εγκατεστημένη • χωρίς πρόσφατη χρήση"):
@@ -112,7 +113,13 @@ public final class AppMonitorActivity extends Activity {
             if((app.flags&android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0)detail+=t(" • system"," • σύστημα");
             found.add(new Row(pkg,String.valueOf(app.loadLabel(pm)),detail));
         }
-        found.sort((a,b)->a.label.compareToIgnoreCase(b.label));
+        final Map<String,android.app.usage.UsageStats> recent=stats;
+        for(android.app.usage.UsageStats usage:recent.values())if(!listed.contains(usage.getPackageName())&&usage.getLastTimeUsed()>=now-86400000L)
+            found.add(new Row(usage.getPackageName(),usage.getPackageName(),t("Last used ","Τελευταία χρήση ")+android.text.format.DateUtils.getRelativeTimeSpanString(usage.getLastTimeUsed(),now,60000)));
+        found.sort(java.util.Comparator.<Row>comparingLong(row->{
+            android.app.usage.UsageStats usage=recent.get(row.pkg);
+            return usage==null?0:usage.getLastTimeUsed();
+        }).reversed().thenComparing(row->row.label,String.CASE_INSENSITIVE_ORDER));
         return found;
     }
     private void confirmStop(DedSecCatalog.Item item){
@@ -152,7 +159,7 @@ public final class AppMonitorActivity extends Activity {
                 }
                 next.sort((a,b)->Boolean.compare(b.active(),a.active()));
                 if(fresh!=null){inventory=fresh;inventoryAt=android.os.SystemClock.elapsedRealtime();}
-                next.addAll(inventory);
+                next.addAll(Math.min(active,next.size()),inventory);
                 for(Row external:inventory)identity.append(external.pkg).append(external.label).append(external.detail);
                 String label= snapshot.isEmpty()?t("Status unavailable","Μη διαθέσιμη κατάσταση"):active==0?t("No other active modules","Καμία άλλη ενεργή εφαρμογή"):active+t(" active modules"," ενεργές εφαρμογές");
                 summary.setText(label+" • "+inventory.size()+t(" installed apps"," εγκατεστημένες εφαρμογές"));

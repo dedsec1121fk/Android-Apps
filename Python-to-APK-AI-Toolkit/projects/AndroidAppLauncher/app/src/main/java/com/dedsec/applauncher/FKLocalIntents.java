@@ -51,7 +51,7 @@ final class FKLocalIntents {
 
     // Preserve the original command (case, Greek accents, punctuation).
     private static final Pattern WAKE_PREFIX=Pattern.compile(
-        "^(?:hi|hey|hello|γεια(?:\\s+σου)?)\\s+(?:fk|f\\s+k|ef\\s+kay|εφ\\s+κ[εέ][ιίϊΐ])(?=$|[\\s\\p{P}])",
+        "^(?:hi|hey|hello|γεια(?:\\s+σου)?)[, ]+\\s*(?:f[.]?\\s*k[.]?|eff?\\s+kay|εφ\\s+κ[εέ][ιίϊΐ])(?=$|[\\s\\p{P}])",
         Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
     static String wakeCommand(String raw){
         if(raw==null)return null;
@@ -72,6 +72,8 @@ final class FKLocalIntents {
         if(v.isEmpty())return null;
         if(v.matches("(stop speaking|stop talking|silence|σταματα να μιλας|σταματα την εκφωνηση)[.!]?"))
             return new Match("stop_speaking","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(bluetooth settings|ρυθμισεις bluetooth)[.!?]?"))return new Match("bluetooth_settings","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(display settings|ρυθμισεις οθονης)[.!?]?"))return new Match("display_settings","");
         if(v.matches("(charging status|am i charging|is my phone charging|φορτιζει το κινητο|κατασταση φορτισης)[?!.]?"))
             return new Match("charging","");
         if(v.matches("(show |list |δειξε )?(recent apps|recent applications|προσφατες εφαρμογες)[.!]?"))

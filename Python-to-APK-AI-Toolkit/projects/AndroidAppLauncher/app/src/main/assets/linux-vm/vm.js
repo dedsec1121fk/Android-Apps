@@ -5,6 +5,9 @@ const t=(en,el)=>greek?el:en;
 let vm=null,ready=false,running=false,busy=false,pausedByActivity=false,buffer="",flushScheduled=false,sessionKey="",generation=0,activeDistro="tinycore",screenWidth=640,screenHeight=480,activityHidden=false;
 if(/^[a-f0-9]{64}$/.test(custom))for(const option of $("distro").options)if(option.value.startsWith("custom"))option.disabled=false;
 if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="Αποθήκευσε πριν το κλείσιμο. Λειτουργία εκτός σύνδεσης.";}
+const relay=$("relay");
+relay.value=localStorage.getItem("guest-relay")||"";
+$("relay-label").textContent=t("Guest network relay (optional secure WebSocket URL)","Δίκτυο guest (προαιρετικό ασφαλές WebSocket relay)");
 const ramProfiles=new Set([128,192,256]);
 if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Γραφικά (λιγότερη RAM)","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
 function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||(lowRam&&o.value==="256");if(graphical)$("ram").value="192";else if(lowRam&&$("ram").value==="256")$("ram").value="128";}
@@ -49,7 +52,7 @@ function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(b
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("dedsec-linux-vm-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("sessions");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function getState(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(sessionKey);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();});}
 async function putState(state){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,sessionKey);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
-function controls(){for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
+function controls(){relay.disabled=!!vm||busy;for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
 async function start(saved){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
@@ -57,6 +60,13 @@ async function start(saved){
   if(saved&&!snapshot){status(t("No saved session for this profile","Δεν υπάρχει αποθήκευση για αυτό το προφίλ"));busy=false;controls();return;}
   const ram=Number($("ram").value);if(!ramProfiles.has(ram)||(lowRam&&ram>192)||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
   const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram===192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
+  const address=relay.value.trim();
+  if(address){
+    const url=new URL(address);
+    if(url.protocol!=="wss:"||url.username||url.password||url.hash)throw new Error(t("Enter a wss:// v86 Ethernet relay URL","Εισάγετε διεύθυνση wss:// relay Ethernet v86"));
+    options.network_relay_url=url.href;
+  }
+  localStorage.setItem("guest-relay",address);
   if(activeDistro==="buildroot"){options.bzimage={url:"buildroot.bin",async:false};options.filesystem={};options.cmdline="tsc=reliable random.trust_cpu=on";$("terminal").hidden=false;}
   else if(activeDistro==="tinycore"){options.cdrom={url:"tinycore.iso",async:false};options.boot_order=0x123;$("terminal").hidden=true;}
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}

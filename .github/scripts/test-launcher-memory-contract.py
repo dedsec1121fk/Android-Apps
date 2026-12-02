@@ -254,7 +254,7 @@ assert 'case 4:showWallpaperPicker();break;' in home
 picker=home.split('private void showWallpaperPicker()',1)[1].split('private ImageView.ScaleType',1)[0]
 for choice in ('Charon (original artwork)','Dark grey','Pure white','Pure black'):
     assert choice in picker
-assert 'getInstalledApplications(0)' in monitor and 'next.addAll(inventory)' in monitor
+assert 'getInstalledApplications(0)' in monitor and 'next.addAll(Math.min(active,next.size()),inventory)' in monitor
 assert 'android.permission.QUERY_ALL_PACKAGES' in {n.get(ns+'name') for n in manifest.getroot().findall('uses-permission')}
 assert 'terminalColumns()' in console and 'terminalRows()' in console and 'updateTerminalGeometry()' in console
 curses=(main/'python/dedsec_curses_compat.py').read_text()

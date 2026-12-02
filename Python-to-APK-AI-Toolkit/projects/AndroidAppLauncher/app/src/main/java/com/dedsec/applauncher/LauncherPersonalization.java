@@ -10,8 +10,8 @@ import android.os.Build;
 final class LauncherPersonalization {
     static final int NONE=0, DRAWER=1, SEARCH=2, SETTINGS=3,
         NOTIFICATIONS=4, QUICK_SETTINGS=5, LOCK=6,
-        FIRST_PAGE=7, NEXT_PAGE=8, PREVIOUS_PAGE=9, INSPECTOR=10;
-    static final int COUNT=11;
+        FIRST_PAGE=7, NEXT_PAGE=8, PREVIOUS_PAGE=9, INSPECTOR=10, RECENT_APPS=11;
+    static final int COUNT=12;
     static final int DEFAULT_ACCENT=LauncherHardwareSkin.LAVENDER;
     private LauncherPersonalization(){}
 
@@ -119,7 +119,8 @@ final class LauncherPersonalization {
             c.getString(R.string.gesture_first_page),
             c.getString(R.string.gesture_next_page),
             c.getString(R.string.gesture_previous_page),
-            c.getString(R.string.inspector)
+            c.getString(R.string.inspector),
+            c.getString(R.string.local_recent_apps)
         };
     }
     static String[] badgeStyles(Context c){
