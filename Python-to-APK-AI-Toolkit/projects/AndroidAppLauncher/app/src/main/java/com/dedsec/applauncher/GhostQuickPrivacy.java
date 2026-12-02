@@ -22,9 +22,9 @@ final class GhostQuickPrivacy {
         "quick_settings_panel","quick_qs_panel","quick_settings_container","qs_panel",
         "qs_tile_layout","tile_layout","qs_paged_tile_layout","sec_qs_panel","quick_panel",
         "qs_frame","qs_container","qs_scroll_view","expanded_qs_scroll_view","qqs_tile_layout",
-        "qs_brightness_and_tiles","sec_qs_tile_layout","sec_quick_qs_panel"));
+        "qs_brightness_and_tiles","sec_qs_tile_layout","sec_quick_qs_panel","qs_pager","tile_page"));
     private static final Set<String> PAGERS=new HashSet<>(Arrays.asList(
-        "tile_layout","qs_paged_tile_layout","sec_qs_tile_layout"));
+        "tile_layout","qs_paged_tile_layout","sec_qs_tile_layout","qs_pager"));
     private static final int MAX_PAGE_MOVES=10;
     private static final Map<String,String[]> LABELS=new HashMap<>();
     static {
