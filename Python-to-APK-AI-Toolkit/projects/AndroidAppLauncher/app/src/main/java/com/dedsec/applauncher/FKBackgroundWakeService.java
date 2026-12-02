@@ -102,7 +102,10 @@ public final class FKBackgroundWakeService extends Service {
         Intent open=new Intent(this,FKAssistantActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra("fk_wake_voice",true).putExtra("fk_wake_language",language).putExtra("fk_wake_command",raw);
         if(FKWakeSession.homeVisible()){
-            try{startActivity(open);}catch(RuntimeException ignored){postRequest(open);}
+            try{
+                startActivity(open);
+                handler.postDelayed(()->{if(waiting&&!suspended)postRequest(open);},1200);
+            }catch(RuntimeException ignored){postRequest(open);}
         }else postRequest(open);
         // Background activity starts are restricted. A notification tap is the
         // explicit continuation; never run a cloud request from this service.

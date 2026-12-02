@@ -16,7 +16,7 @@ import java.security.MessageDigest;
 import java.util.*;
 
 /** Isolated user-space x86 machine with its own guest kernel. No Termux, root,
- * Android JavaScript bridge, or guest network relay. All guest assets are packaged in the APK and served locally. */
+ * Android JavaScript bridge, or mandatory remote service. All guest assets are packaged in the APK and served locally. */
 public final class LinuxVirtualMachineActivity extends Activity {
     @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
 

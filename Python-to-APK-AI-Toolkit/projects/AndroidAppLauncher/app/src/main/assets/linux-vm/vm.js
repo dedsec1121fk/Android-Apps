@@ -8,6 +8,11 @@ if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entr
 const relay=$("relay");
 relay.value=localStorage.getItem("guest-relay")||"";
 $("relay-label").textContent=t("Guest network relay (optional secure WebSocket URL)","Δίκτυο guest (προαιρετικό ασφαλές WebSocket relay)");
+const internetButton=$("internet-relay"),offlineButton=$("offline");
+internetButton.textContent=t("Use public internet relay","Χρήση δημόσιου relay για internet");
+offlineButton.textContent=t("Offline","Εκτός σύνδεσης");
+internetButton.onclick=()=>{relay.value="wss://relay.widgetry.org/";};
+offlineButton.onclick=()=>{relay.value="";localStorage.removeItem("guest-relay");};
 const ramProfiles=new Set([128,192,256]);
 if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Γραφικά (λιγότερη RAM)","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
 function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||(lowRam&&o.value==="256");if(graphical)$("ram").value="192";else if(lowRam&&$("ram").value==="256")$("ram").value="128";}
@@ -52,7 +57,7 @@ function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(b
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("dedsec-linux-vm-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("sessions");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function getState(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(sessionKey);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();});}
 async function putState(state){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,sessionKey);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
-function controls(){relay.disabled=!!vm||busy;for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
+function controls(){relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
 async function start(saved){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{

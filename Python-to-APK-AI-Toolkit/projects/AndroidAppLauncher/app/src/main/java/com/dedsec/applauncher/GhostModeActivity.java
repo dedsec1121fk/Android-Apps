@@ -40,7 +40,7 @@ public final class GhostModeActivity extends Activity {
     private boolean enableAfterSetup,restoreAfterSetup;
     private boolean sensorBlockVerified;
     private boolean workingQuick;
-    private Boolean pendingQuickAuthorization;
+    private Boolean pendingQuickAuthorization,pendingBluetoothAction;
     private boolean returnedFromAuthorization;
     private String lastQuickResult="";
     private android.widget.CheckBox locationChoice,mockChoice;
@@ -484,6 +484,9 @@ public final class GhostModeActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
+        if(request==BT_PERMISSION&&pendingBluetoothAction!=null){
+            boolean action=pendingBluetoothAction;pendingBluetoothAction=null;apply(action);return;
+        }
         if(request==MOCK_PERMISSION){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startMock();return;}
         if(request==PAIR_NOTIFICATION_PERMISSION){
             if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startPairNotification();
@@ -762,6 +765,10 @@ public final class GhostModeActivity extends Activity {
     }
     private void apply(boolean on){
         if(radiosBusy||workingAdvanced||workingQuick)return;
+        if(on&&Build.VERSION.SDK_INT>=31&&(selected("bluetooth")||selected("airplane"))&&!bluetoothGranted()&&!options.getBoolean("asked_bt",false)){
+            options.edit().putBoolean("asked_bt",true).apply();
+            pendingBluetoothAction=true;requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT},BT_PERMISSION);return;
+        }
         if(!on)stopMock();
         java.util.Set<String> keys=new java.util.HashSet<>();
         for(String key:new String[]{"camera","mic","location","wifi","bluetooth","airplane"})

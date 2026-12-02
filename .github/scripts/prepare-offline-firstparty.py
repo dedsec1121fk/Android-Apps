@@ -213,6 +213,23 @@ def adapt_survival_web(root):
         file=web/name
         original=file.read_text(encoding="utf-8")
         if name=="app.js":
+            anchor="function showRecord(r){"
+            if anchor not in original:raise RuntimeError("Survival record renderer changed")
+            original=original.replace(anchor,r"""function showRecord(source){
+    const r=Object.assign({},source);
+    const normalize=value=>String(value||'').trim().toLowerCase().replace(/\s+/g,' ');
+    const steps=Array.isArray(r.steps)?r.steps.filter(x=>typeof x==='string').map(normalize):[];
+    const content=normalize(r.content);
+    const plain=content.replace(/^(working sequence|action sequence|core sequence|ακολουθία εφαρμογής):\s*/,'');
+    if(steps.length&&plain===steps.join(' '))delete r.content;
+    const short=normalize(r.short_term);
+    if(steps.some(step=>step.length>20&&(short===step||
+      (/^(for the first operating cycle of |στον πρώτο κύκλο εφαρμογής του θέματος )/.test(short)&&short.endsWith(step)))))delete r.short_term;
+""",1)
+            # Present direct instructions before the source record's extended metadata.
+            record_order="'summary','_detail','content','urgency','priority','materials','steps','warnings'"
+            if record_order not in original:raise RuntimeError("Survival record field order changed")
+            original=original.replace(record_order,"'summary','warnings','steps','materials','content','_detail','urgency','priority'",1)
             # The APK already bundles all local assets. A service worker may
             # otherwise cache an incompatible or stale application shell.
             anchor="async function registerOfflineShell(){"
