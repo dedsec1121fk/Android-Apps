@@ -228,19 +228,33 @@ final class GhostQuickPrivacy {
     }
     private boolean turnPage(){
         if(pageMoves>=MAX_PAGE_MOVES)return false;
-        int direction=forward?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
-        int reverse=forward?AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD:AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
         AccessibilityNodeInfo pager=findPager();
         if(pager==null)return false;
         try{
-            if((pager.getActions()&direction)!=0&&pager.performAction(direction)){
+            if(movePager(pager,forward)){
                 pageMoves++;return true;
             }
-            if((pager.getActions()&reverse)!=0&&pager.performAction(reverse)){
+            if(movePager(pager,!forward)){
                 forward=!forward;pageMoves++;return true;
             }
             return false;
         }finally{pager.recycle();}
+    }
+    private static boolean movePager(AccessibilityNodeInfo pager,boolean forward){
+        int scroll=forward?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+        if((pager.getActions()&scroll)!=0&&pager.performAction(scroll))return true;
+        if(android.os.Build.VERSION.SDK_INT<29)return false;
+        AccessibilityNodeInfo.AccessibilityAction page=forward
+            ?AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT
+            :AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT;
+        return pager.getActionList().contains(page)&&pager.performAction(page.getId());
+    }
+    private static boolean isPageControl(AccessibilityNodeInfo node){
+        int scroll=AccessibilityNodeInfo.ACTION_SCROLL_FORWARD|AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+        if((node.getActions()&scroll)!=0)return true;
+        return android.os.Build.VERSION.SDK_INT>=29
+            &&(node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT)
+                ||node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT));
     }
     private AccessibilityNodeInfo findPager(){
         ArrayList<AccessibilityNodeInfo> pagers=new ArrayList<>();
@@ -270,9 +284,8 @@ final class GhostQuickPrivacy {
         if(depth>18||budget[0]--<=0||matches.size()>1||!PKG.contentEquals(
             node.getPackageName()==null?"":node.getPackageName()))return;
         String id=node.getViewIdResourceName(),prefix=PKG+":id/";
-        int actions=AccessibilityNodeInfo.ACTION_SCROLL_FORWARD|AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
         if(node.isVisibleToUser()&&id!=null&&id.startsWith(prefix)
-                &&PAGERS.contains(id.substring(prefix.length()))&&(node.getActions()&actions)!=0){
+                &&PAGERS.contains(id.substring(prefix.length()))&&isPageControl(node)){
             matches.add(AccessibilityNodeInfo.obtain(node));return;
         }
         for(int i=0;i<node.getChildCount()&&budget[0]>0;i++){
