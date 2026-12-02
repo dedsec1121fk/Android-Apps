@@ -282,6 +282,12 @@ public static void main(String[] a)throws Exception{
                 "internet,location,bt,flashlight,dnd,rotation,screenrecord,airplane,battery,cast,night,dark,cameratoggle,mictoggle")
             time.sleep(2)
             result=press("PAGES_ON")
+            if result!="ON_READBACK":
+                print("Independent paged ON:",sensor(2),sensor(1),location(),airplane(),wifi(),flush=True)
+                print(logs()[-6000:],flush=True)
+                adb("shell","cmd","statusbar","expand-settings")
+                adb("shell","uiautomator","dump","/sdcard/ghost-qa-window.xml")
+                print(adb("shell","cat","/sdcard/ghost-qa-window.xml")[:24000],flush=True)
             assert result=="ON_READBACK","Could not apply switches distributed across Quick Settings pages: "+result
             assert sensor(2) and sensor(1) and not location() and not airplane()
             result=press("PAGES_OFF")

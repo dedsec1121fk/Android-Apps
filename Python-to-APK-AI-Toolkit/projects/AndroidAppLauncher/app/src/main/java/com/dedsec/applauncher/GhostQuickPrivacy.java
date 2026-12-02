@@ -46,9 +46,9 @@ final class GhostQuickPrivacy {
     private final Set<String> unavailable=new LinkedHashSet<>();
     private final boolean on;
     private final Callback callback;
-    private long expires,stepDeadline;
+    private long expires,stepDeadline,stepStarted;
     private int index,pageMoves;
-    private boolean finished,clicked,forward,internetOpened;
+    private boolean finished,clicked,forward,internetOpened,reopened;
     private final Map<String,Boolean> observed=new LinkedHashMap<>();
     private String current;
     private ArrayList<String> order;
@@ -121,7 +121,7 @@ final class GhostQuickPrivacy {
     private void next(){
         if(!active())return;
         if(index>=order.size()){beginScan(8500);verifyFinal();return;}
-        current=order.get(index);clicked=false;internetOpened=false;
+        current=order.get(index);clicked=false;internetOpened=false;reopened=false;
         beginScan(8000);
         tick();
     }
@@ -156,7 +156,25 @@ final class GhostQuickPrivacy {
             }
         }finally{if(tile!=null)tile.recycle();}
         if(SystemClock.elapsedRealtime()>=stepDeadline){closeInternet();index++;handler.postDelayed(this::next,250);return;}
-        handler.postDelayed(this::tick,tile==null&&!clicked&&!internetOpened&&turnPage()?425:200);
+        if(tile==null&&!clicked&&!internetOpened){
+            boolean moved=turnPage();
+            // The shade may retain a page whose OEM accessibility tree
+            // exposes no way back. Reopen it once, without touching editor UI.
+            if(!reopened&&(!moved||pageMoves>=4)&&SystemClock.elapsedRealtime()-stepStarted>=1800
+                    &&android.os.Build.VERSION.SDK_INT>=31){
+                reopened=true;
+                if(service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)){
+                    handler.postDelayed(()->{
+                        if(!active())return;
+                        GhostAssistService.showQuickSettings();
+                        handler.postDelayed(this::tick,700);
+                    },425);
+                    return;
+                }
+            }
+            if(moved){handler.postDelayed(this::tick,425);return;}
+        }
+        handler.postDelayed(this::tick,200);
     }
     private void verifyFinal(){
         if(!active())return;
@@ -216,8 +234,9 @@ final class GhostQuickPrivacy {
     private void beginScan(long duration){
         observed.clear();
         pageMoves=0;
-        forward=true;
-        stepDeadline=SystemClock.elapsedRealtime()+duration;
+        forward=false;
+        stepStarted=SystemClock.elapsedRealtime();
+        stepDeadline=stepStarted+duration;
     }
     private Set<String> scanStates(){
         Set<String> missing=new LinkedHashSet<>();
@@ -243,13 +262,14 @@ final class GhostQuickPrivacy {
         }finally{pager.recycle();}
     }
     private static boolean movePager(AccessibilityNodeInfo pager,boolean forward){
+        if(android.os.Build.VERSION.SDK_INT>=29){
+            AccessibilityNodeInfo.AccessibilityAction page=forward
+                ?AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT
+                :AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT;
+            if(pager.getActionList().contains(page)&&pager.performAction(page.getId()))return true;
+        }
         int scroll=forward?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
-        if((pager.getActions()&scroll)!=0&&pager.performAction(scroll))return true;
-        if(android.os.Build.VERSION.SDK_INT<29)return false;
-        AccessibilityNodeInfo.AccessibilityAction page=forward
-            ?AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT
-            :AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT;
-        return pager.getActionList().contains(page)&&pager.performAction(page.getId());
+        return (pager.getActions()&scroll)!=0&&pager.performAction(scroll);
     }
     private static boolean isPageControl(AccessibilityNodeInfo node){
         int scroll=AccessibilityNodeInfo.ACTION_SCROLL_FORWARD|AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;

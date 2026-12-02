@@ -87,7 +87,8 @@ public final class GhostModeActivity extends Activity {
         locationChoice=choice("location",t("Disable location","Απενεργοποίηση τοποθεσίας"));
         choice("wifi",t("Disable Wi-Fi","Απενεργοποίηση Wi-Fi"));
         choice("bluetooth",t("Disable Bluetooth","Απενεργοποίηση Bluetooth"));
-        choice("airplane",t("Enable airplane mode (system switch)","Λειτουργία πτήσης (διακόπτης συστήματος)"));
+        choice("airplane",t("Enable airplane mode (interrupts calls and mobile data)",
+            "Λειτουργία πτήσης (διακόπτει κλήσεις και δεδομένα κινητής)"));
 
         label(t("App Lock","Κλείδωμα Εφαρμογών"),17);
         label(t("Require a PIN for selected apps opened through DedSec. Android notifications, Recents and other launchers can bypass this launcher-only gate.","Απαιτείται PIN για επιλεγμένες εφαρμογές μέσω DedSec. Ειδοποιήσεις, Πρόσφατα και άλλοι launcher δεν καλύπτονται."),12);
@@ -715,16 +716,6 @@ public final class GhostModeActivity extends Activity {
             return;
         }
         if(!GhostAssistService.isConnected()){openQuickAuthorization(on);return;}
-        if(on&&keys.contains("airplane")&&!options.getBoolean("airplane_confirmed",false)){
-            new android.app.AlertDialog.Builder(this).setTitle(t("Enable airplane mode with Ghost?","Ενεργοποίηση λειτουργίας πτήσης με το Ghost;"))
-                .setMessage(t("Airplane mode can interrupt calls and mobile connectivity. After this confirmation, Ghost ON can turn it on automatically. Ghost OFF restores the saved setting.","Η λειτουργία πτήσης μπορεί να διακόψει κλήσεις και σύνδεση κινητής. Μετά την επιβεβαίωση, το Ghost ON μπορεί να την ενεργοποιεί αυτόματα. Το Ghost OFF επαναφέρει την αποθηκευμένη ρύθμιση."))
-                .setPositiveButton(t("Ghost ON","Ghost ON"),(d,w)->{
-                    options.edit().putBoolean("airplane_confirmed",true).apply();
-                    runQuick(true,keys,mock);
-                })
-                .setNegativeButton(android.R.string.cancel,null).show();
-            return;
-        }
         runQuick(on,keys,mock);
     }
     private void runQuick(boolean on,java.util.Set<String> keys,boolean mock){
