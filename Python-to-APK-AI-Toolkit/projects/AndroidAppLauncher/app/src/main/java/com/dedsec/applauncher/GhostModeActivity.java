@@ -842,10 +842,20 @@ public final class GhostModeActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(!focused||!returnedFromAuthorization||pendingQuickAuthorization==null)return;
+        awaitGhostConnection(10);
+    }
+    private void awaitGhostConnection(int remaining){
+        if(!hasWindowFocus()||pendingQuickAuthorization==null||isFinishing()||isDestroyed())return;
+        if(!GhostAssistService.isConnected()&&remaining>0){
+            radioHandler.postDelayed(()->awaitGhostConnection(remaining-1),250);
+            return;
+        }
         boolean on=pendingQuickAuthorization;
         pendingQuickAuthorization=null;
         returnedFromAuthorization=false;
         if(GhostAssistService.isConnected())apply(on);
+        else refresh(t("Enable Ghost accessibility assistance in Android first.",
+            "Ενεργοποίησε πρώτα τη βοήθεια προσβασιμότητας Ghost στο Android."));
     }
     @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy&&!workingAdvanced&&!workingQuick)refresh("");}
     @Override protected void onDestroy(){if(workingQuick)GhostAssistService.cancelQuick();radioHandler.removeCallbacksAndMessages(null);super.onDestroy();}

@@ -1,18 +1,26 @@
 package com.dedsec.applauncher;
 
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/** A single, explicitly requested Quick Settings operation. No ADB, shell,
- * gestures, coordinate clicks, app inspection or permission-dialog actions.
- * SystemUI's visible, uniquely matched, checkable tiles are the only targets.
+/** A single, explicitly requested Quick Settings operation. Only visible,
+ * identified SystemUI controls can be clicked. An identified, numbered tile
+ * pager can also be swiped when its accessibility page action does not move.
  */
 final class GhostQuickPrivacy {
     private static final String PKG="com.android.systemui", PREF="ghost_qs_original_v1";
@@ -22,14 +30,21 @@ final class GhostQuickPrivacy {
         "quick_settings_panel","quick_qs_panel","quick_settings_container","qs_panel",
         "qs_tile_layout","tile_layout","qs_paged_tile_layout","sec_qs_panel","quick_panel",
         "qs_frame","qs_container","qs_scroll_view","expanded_qs_scroll_view","qqs_tile_layout",
-        "qs_brightness_and_tiles","sec_qs_tile_layout","sec_quick_qs_panel","qs_pager","tile_page"));
+        "qs_brightness_and_tiles","sec_qs_tile_layout","sec_quick_qs_panel","qs_pager","tile_page",
+        "sec_qs_panel_view", "sec_paged_tile_layout"));
+    private static final Set<String> EXPANDED=new HashSet<>(Arrays.asList(
+        "qs_paged_tile_layout","sec_qs_tile_layout","qs_pager","tile_page","sec_paged_tile_layout"));
     private static final Set<String> PAGERS=new HashSet<>(Arrays.asList(
-        "tile_layout","qs_paged_tile_layout","sec_qs_tile_layout","qs_pager"));
+        "tile_layout","qs_paged_tile_layout","sec_qs_tile_layout","qs_pager","sec_paged_tile_layout"));
+    private static final Set<String> PAGE_INDICATORS=new HashSet<>(Arrays.asList(
+        "footer_page_indicator","page_indicator","qs_page_indicator","sec_page_indicator"));
+    private static final Pattern PAGE_NUMBER=Pattern.compile("^(?:page|σελιδα)\\s+(\\d{1,2})\\s*(?:of|απο|/)\\s*(\\d{1,2})$");
+    private record Page(int number,int count) {}
     private static final int MAX_PAGE_MOVES=10;
     private static final Map<String,String[]> LABELS=new HashMap<>();
     static {
-        LABELS.put("camera",new String[]{"camera access","πρόσβαση κάμερας","πρόσβαση στην κάμερα"});
-        LABELS.put("mic",new String[]{"mic access","microphone access","πρόσβαση μικροφώνου","πρόσβαση στο μικρόφωνο"});
+        LABELS.put("camera",new String[]{"camera access","πρόσβαση κάμερας","πρόσβαση στην κάμερα","πρόσβ. κάμερας"});
+        LABELS.put("mic",new String[]{"mic access","microphone access","πρόσβαση μικροφώνου","πρόσβαση στο μικρόφωνο","πρόσβ. μικροφώνου"});
         LABELS.put("location",new String[]{"location","τοποθεσία"});
         LABELS.put("airplane",new String[]{"airplane mode","flight mode","λειτουργία πτήσης"});
         LABELS.put("wifi",new String[]{"wi-fi","wifi"});
@@ -48,7 +63,8 @@ final class GhostQuickPrivacy {
     private final Callback callback;
     private long expires,stepDeadline,stepStarted;
     private int index,pageMoves;
-    private boolean finished,clicked,forward,internetOpened,reopened;
+    private boolean finished,clicked,forward,internetOpened,hasNavigated,reopened;
+    private Integer pageBeforeAction;
     private final Map<String,Boolean> observed=new LinkedHashMap<>();
     private String current;
     private ArrayList<String> order;
@@ -63,7 +79,7 @@ final class GhostQuickPrivacy {
     }
     void start(){
         if(!unlocked()){finish("LOCKED");return;}
-        expires=SystemClock.elapsedRealtime()+85000;
+        expires=SystemClock.elapsedRealtime()+105000;
         for(String key:ON_ORDER)if(saved.contains(key))original.put(key,saved.getBoolean(key,false));
         if(on){
             for(String key:ON_ORDER)if(selected.contains(key))wanted.put(key,"airplane".equals(key));
@@ -92,7 +108,7 @@ final class GhostQuickPrivacy {
         if(on){
             Set<String> missing=scanStates();
             if(!missing.isEmpty()&&SystemClock.elapsedRealtime()<stepDeadline){
-                handler.postDelayed(this::preflight, turnPage()?425:250);return;
+                handler.postDelayed(this::preflight, turnPage()?650:250);return;
             }
             Map<String,Boolean> states=observed;
             unavailable.addAll(missing);
@@ -129,7 +145,7 @@ final class GhostQuickPrivacy {
         if(!active())return;
         boolean desired=wanted.get(current);
         Boolean independent=publicState(current);
-        AccessibilityNodeInfo tile=internetOpened?internetControl("wifi_toggle",true):find(current);
+        AccessibilityNodeInfo tile=internetOpened?internetControl("wifi_toggle",true,-1):find(current);
         if("wifi".equals(current)&&tile==null&&independent!=null&&independent!=desired&&!internetOpened){
             AccessibilityNodeInfo internet=find("internet");
             if(internet!=null){
@@ -144,7 +160,11 @@ final class GhostQuickPrivacy {
             // state. A tile can reflect its previous page or animation briefly.
             if(Boolean.valueOf(desired).equals(independent==null?actual:independent)){
                 closeInternet();
-                index++;handler.postDelayed(this::next,250);return;
+                index++;
+                // Android may still be reinstating Wi-Fi/Bluetooth policy after
+                // airplane mode itself has already reported the new state.
+                handler.postDelayed(this::next,"airplane".equals(current)&&clicked?1400:250);
+                return;
             }
             if(tile!=null&&actual!=null&&actual!=desired&&!clicked
                     &&(independent==null||independent==actual)){
@@ -160,8 +180,8 @@ final class GhostQuickPrivacy {
             boolean moved=turnPage();
             // The shade may retain a page whose OEM accessibility tree
             // exposes no way back. Reopen it once, without touching editor UI.
-            if(!reopened&&(!moved||pageMoves>=4)&&SystemClock.elapsedRealtime()-stepStarted>=1800
-                    &&android.os.Build.VERSION.SDK_INT>=31){
+            if(hasNavigated&&!reopened&&!moved&&SystemClock.elapsedRealtime()-stepStarted>=2400
+                    &&Build.VERSION.SDK_INT>=31){
                 reopened=true;
                 if(service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)){
                     handler.postDelayed(()->{
@@ -172,7 +192,7 @@ final class GhostQuickPrivacy {
                     return;
                 }
             }
-            if(moved){handler.postDelayed(this::tick,425);return;}
+            if(moved){handler.postDelayed(this::tick,650);return;}
         }
         handler.postDelayed(this::tick,200);
     }
@@ -182,7 +202,7 @@ final class GhostQuickPrivacy {
         for(Map.Entry<String,Boolean> target:wanted.entrySet())
             if(!target.getValue().equals(observed.get(target.getKey())))unconfirmed.add(target.getKey());
         if(!unconfirmed.isEmpty()&&SystemClock.elapsedRealtime()<stepDeadline){
-            handler.postDelayed(this::verifyFinal,turnPage()?425:250);return;
+            handler.postDelayed(this::verifyFinal,turnPage()?650:250);return;
         }
         unavailable.addAll(unconfirmed);
         if(!on){
@@ -196,35 +216,30 @@ final class GhostQuickPrivacy {
         }
         finish(result(on?"ON_READBACK":"OFF_READBACK"));
     }
-    private AccessibilityNodeInfo internetControl(String id,boolean checkable){
-        AccessibilityNodeInfo root=service.getRootInActiveWindow();
-        if(root==null)return null;
-        try{
-            if(!PKG.contentEquals(root.getPackageName()==null?"":root.getPackageName()))return null;
+    private AccessibilityNodeInfo internetControl(String id,boolean checkable,int windowId){
+        ArrayList<AccessibilityNodeInfo> matches=new ArrayList<>();
+        visitSystemRoots(root->{
+            if(windowId>=0&&root.getWindowId()!=windowId)return;
             List<AccessibilityNodeInfo> controls=root.findAccessibilityNodeInfosByViewId(PKG+":id/"+id);
-            AccessibilityNodeInfo match=null;
-            int count=0;
             for(AccessibilityNodeInfo control:controls){
                 try{
                     if(control.isVisibleToUser()&&control.isEnabled()&&control.isClickable()
-                        &&(!checkable||control.isCheckable())&&PKG.contentEquals(
-                            control.getPackageName()==null?"":control.getPackageName())){
-                        if(++count==1)match=AccessibilityNodeInfo.obtain(control);
+                        &&(!checkable||control.isCheckable())&&isSystemUi(control)){
+                        matches.add(AccessibilityNodeInfo.obtain(control));
                     }
                 }finally{control.recycle();}
             }
-            if(count==1)return match;
-            if(match!=null)match.recycle();
-            return null;
-        }finally{root.recycle();}
+        });
+        return unique(matches);
     }
     private void closeInternet(){
         if(!internetOpened)return;
         internetOpened=false;
-        AccessibilityNodeInfo wifi=internetControl("wifi_toggle",true);
+        AccessibilityNodeInfo wifi=internetControl("wifi_toggle",true,-1);
         if(wifi==null)return;
+        int windowId=wifi.getWindowId();
         wifi.recycle();
-        AccessibilityNodeInfo done=internetControl("done_button",false);
+        AccessibilityNodeInfo done=internetControl("done_button",false,windowId);
         if(done!=null){
             try{done.performAction(AccessibilityNodeInfo.ACTION_CLICK);}
             finally{done.recycle();}
@@ -234,6 +249,7 @@ final class GhostQuickPrivacy {
     private void beginScan(long duration){
         observed.clear();
         pageMoves=0;
+        pageBeforeAction=null;
         forward=false;
         stepStarted=SystemClock.elapsedRealtime();
         stepDeadline=stepStarted+duration;
@@ -249,70 +265,96 @@ final class GhostQuickPrivacy {
     }
     private boolean turnPage(){
         if(pageMoves>=MAX_PAGE_MOVES)return false;
-        AccessibilityNodeInfo pager=findPager();
+        Page page=readPage();
+        AccessibilityNodeInfo pager=findPager(page!=null);
         if(pager==null)return false;
         try{
-            if(movePager(pager,forward)){
-                pageMoves++;return true;
+            if(page!=null){
+                if(page.count()<2)return false;
+                if(page.number()==1)forward=true;
+                else if(page.number()==page.count())forward=false;
             }
-            if(movePager(pager,!forward)){
-                forward=!forward;pageMoves++;return true;
+            boolean stalled=page!=null&&Objects.equals(pageBeforeAction,page.number());
+            boolean moved=stalled?swipePager(pager,forward):movePager(pager,forward);
+            if(!moved&&page!=null&&!stalled)moved=swipePager(pager,forward);
+            if(!moved&&page==null&&movePager(pager,!forward)){
+                forward=!forward;
+                moved=true;
             }
-            return false;
+            if(!moved)return false;
+            pageBeforeAction=page==null?null:page.number();
+            pageMoves++;
+            hasNavigated=true;
+            return true;
         }finally{pager.recycle();}
     }
+
+    private boolean swipePager(AccessibilityNodeInfo pager,boolean towardEnd){
+        Rect bounds=new Rect();
+        pager.getBoundsInScreen(bounds);
+        android.util.DisplayMetrics screen=service.getResources().getDisplayMetrics();
+        // Keep both ends inside the visible native tile pager, never the
+        // navigation edges, notification list or other app windows.
+        if(!bounds.intersect(0,0,screen.widthPixels,screen.heightPixels)
+                ||bounds.width()<Math.min(screen.widthPixels,180)*.8f
+                ||bounds.height()<80)return false;
+        boolean rightToLeft=service.getResources().getConfiguration().getLayoutDirection()
+            ==android.view.View.LAYOUT_DIRECTION_RTL;
+        float start=towardEnd!=rightToLeft?.76f:.24f;
+        Path path=new Path();
+        path.moveTo(bounds.left+bounds.width()*start,bounds.exactCenterY());
+        path.lineTo(bounds.left+bounds.width()*(1-start),bounds.exactCenterY());
+        return service.dispatchGesture(new GestureDescription.Builder()
+            .addStroke(new GestureDescription.StrokeDescription(path,0,250)).build(),null,null);
+    }
+
+    private Page readPage(){
+        ArrayList<AccessibilityNodeInfo> matches=new ArrayList<>();
+        int[] budget={420};
+        visitSystemRoots(root->collectNamed(root,PAGE_INDICATORS,false,0,budget,matches));
+        AccessibilityNodeInfo indicator=unique(matches);
+        if(indicator==null)return null;
+        try{
+            CharSequence description=indicator.getContentDescription();
+            Matcher match=PAGE_NUMBER.matcher(normalized(description==null?indicator.getText():description));
+            if(!match.matches())return null;
+            int number=Integer.parseInt(match.group(1)),count=Integer.parseInt(match.group(2));
+            return number>=1&&number<=count?new Page(number,count):null;
+        }finally{indicator.recycle();}
+    }
+
     private static boolean movePager(AccessibilityNodeInfo pager,boolean forward){
-        if(android.os.Build.VERSION.SDK_INT>=29){
-            AccessibilityNodeInfo.AccessibilityAction page=forward
-                ?AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT
-                :AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT;
-            if(pager.getActionList().contains(page)&&pager.performAction(page.getId()))return true;
-        }
         int scroll=forward?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
-        return (pager.getActions()&scroll)!=0&&pager.performAction(scroll);
+        if((pager.getActions()&scroll)!=0&&pager.performAction(scroll))return true;
+        if(Build.VERSION.SDK_INT<29)return false;
+        AccessibilityNodeInfo.AccessibilityAction page=forward
+            ?AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT
+            :AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT;
+        return pager.getActionList().contains(page)&&pager.performAction(page.getId());
     }
     private static boolean isPageControl(AccessibilityNodeInfo node){
         int scroll=AccessibilityNodeInfo.ACTION_SCROLL_FORWARD|AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
         if((node.getActions()&scroll)!=0)return true;
-        return android.os.Build.VERSION.SDK_INT>=29
+        return Build.VERSION.SDK_INT>=29
             &&(node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT)
                 ||node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT));
     }
-    private AccessibilityNodeInfo findPager(){
+    private AccessibilityNodeInfo findPager(boolean numbered){
         ArrayList<AccessibilityNodeInfo> pagers=new ArrayList<>();
-        HashSet<Integer> inspected=new HashSet<>();
-        int[] budget={360};
-        try{
-            for(AccessibilityWindowInfo window:service.getWindows()){
-                try{
-                    if(window.getType()!=AccessibilityWindowInfo.TYPE_SYSTEM)continue;
-                    AccessibilityNodeInfo root=window.getRoot();
-                    if(root==null)continue;
-                    try{
-                        if(inspected.add(root.getWindowId()))collectPagers(root,0,budget,pagers);
-                    }finally{root.recycle();}
-                }finally{window.recycle();}
-            }
-            AccessibilityNodeInfo active=service.getRootInActiveWindow();
-            if(active!=null){
-                try{
-                    if(inspected.add(active.getWindowId()))collectPagers(active,0,budget,pagers);
-                }finally{active.recycle();}
-            }
-            return pagers.size()==1?pagers.remove(0):null;
-        }finally{for(AccessibilityNodeInfo pager:pagers)pager.recycle();}
+        int[] budget={420};
+        visitSystemRoots(root->collectNamed(root,PAGERS,!numbered,0,budget,pagers));
+        return unique(pagers);
     }
-    private static void collectPagers(AccessibilityNodeInfo node,int depth,int[] budget,List<AccessibilityNodeInfo> matches){
-        if(depth>18||budget[0]--<=0||matches.size()>1||!PKG.contentEquals(
-            node.getPackageName()==null?"":node.getPackageName()))return;
-        String id=node.getViewIdResourceName(),prefix=PKG+":id/";
-        if(node.isVisibleToUser()&&id!=null&&id.startsWith(prefix)
-                &&PAGERS.contains(id.substring(prefix.length()))&&isPageControl(node)){
-            matches.add(AccessibilityNodeInfo.obtain(node));return;
+    private static void collectNamed(AccessibilityNodeInfo node,Set<String> ids,boolean needsPageAction,
+            int depth,int[] budget,List<AccessibilityNodeInfo> matches){
+        if(depth>22||budget[0]--<=0||!isSystemUi(node))return;
+        if(node.isVisibleToUser()&&ids.contains(nativeId(node))&&(!needsPageAction||isPageControl(node))){
+            matches.add(AccessibilityNodeInfo.obtain(node));
+            return;
         }
         for(int i=0;i<node.getChildCount()&&budget[0]>0;i++){
             AccessibilityNodeInfo child=node.getChild(i);if(child==null)continue;
-            try{collectPagers(child,depth+1,budget,matches);}finally{child.recycle();}
+            try{collectNamed(child,ids,needsPageAction,depth+1,budget,matches);}finally{child.recycle();}
         }
     }
 
@@ -365,7 +407,7 @@ final class GhostQuickPrivacy {
             String name=normalized(candidate);
             if(label.equals(name))return true;
             // Only a fixed state suffix, not arbitrary notifications or text.
-            for(String suffix:new String[]{", on",", off",", available",", blocked",", ενεργο",", ανενεργο",", διαθεσιμο",", αποκλεισμενο"})
+            for(String suffix:new String[]{", on",", off",", available",", blocked",", ενεργο",", ανενεργο",", διαθεσιμο",", αποκλεισμενο",", ενεργοποιημενο",", απενεργοποιημενο"})
                 if(label.equals(name+suffix))return true;
         }
         return false;
@@ -373,15 +415,25 @@ final class GhostQuickPrivacy {
     private static Boolean tileState(AccessibilityNodeInfo node){
         if(node.isCheckable())return node.isChecked();
         if(android.os.Build.VERSION.SDK_INT<30)return null;
-        switch(normalized(node.getStateDescription())){
-            case "on":case "available":case "ενεργο":case "διαθεσιμο":return true;
-            case "off":case "blocked":case "ανενεργο":case "αποκλεισμενο":return false;
+        Boolean state=parseState(normalized(node.getStateDescription()));
+        if(state!=null)return state;
+        String description=normalized(node.getContentDescription());
+        int separator=description.lastIndexOf(',');
+        return separator<0?null:parseState(description.substring(separator+1).trim());
+    }
+    private static Boolean parseState(String state){
+        switch(state){
+            case "on":case "available":case "ενεργο":case "διαθεσιμο":case "ενεργοποιημενο":return true;
+            case "off":case "blocked":case "ανενεργο":case "αποκλεισμενο":case "απενεργοποιημενο":return false;
             default:return null;
         }
     }
-    private static boolean isPanel(AccessibilityNodeInfo node){
-        String id=node.getViewIdResourceName();
-        return id!=null&&id.startsWith(PKG+":id/")&&PANELS.contains(id.substring((PKG+":id/").length()));
+    private static boolean isSystemUi(AccessibilityNodeInfo node){
+        return node.getPackageName()!=null&&PKG.contentEquals(node.getPackageName());
+    }
+    private static String nativeId(AccessibilityNodeInfo node){
+        String id=node.getViewIdResourceName(),prefix=PKG+":id/";
+        return id!=null&&id.startsWith(prefix)?id.substring(prefix.length()):"";
     }
     private static boolean labelInside(AccessibilityNodeInfo node,String key,int depth){
         if(depth>4||!node.isVisibleToUser()||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return false;
@@ -405,50 +457,58 @@ final class GhostQuickPrivacy {
         }
         return false;
     }
-    private static void collect(AccessibilityNodeInfo node,String key,boolean panel,int depth,int[] budget,List<AccessibilityNodeInfo> matches){
-        if(depth>22||budget[0]--<=0||matches.size()>1||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return;
-        boolean inside=panel||isPanel(node);
+    private static void collect(AccessibilityNodeInfo node,String key,int rank,int depth,int[] budget,
+            List<AccessibilityNodeInfo> preferred,List<AccessibilityNodeInfo> other){
+        if(depth>22||budget[0]--<=0||!isSystemUi(node))return;
+        String id=nativeId(node);
+        int nextRank=EXPANDED.contains(id)?2:PANELS.contains(id)?Math.max(rank,1):rank;
         boolean internet="internet".equals(key);
-        boolean nativeTile=(internet||"android.widget.Switch".contentEquals(node.getClassName()==null?"":node.getClassName()))
-            &&nativeTileLabel(node,key,0);
-        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&(internet||tileState(node)!=null)
-            &&((inside&&labelInside(node,key,0))||nativeTile)){
-            matches.add(AccessibilityNodeInfo.obtain(node));return;
+        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&(internet||tileState(node)!=null)){
+            boolean nativeTile=(internet||"android.widget.Switch".contentEquals(
+                node.getClassName()==null?"":node.getClassName()))&&nativeTileLabel(node,key,0);
+            if(nativeTile||(nextRank>0&&labelInside(node,key,0))){
+                (nextRank==2?preferred:other).add(AccessibilityNodeInfo.obtain(node));
+                return;
+            }
         }
         for(int i=0;i<node.getChildCount()&&budget[0]>0;i++){
             AccessibilityNodeInfo child=node.getChild(i);if(child==null)continue;
-            try{collect(child,key,inside,depth+1,budget,matches);}finally{child.recycle();}
+            try{collect(child,key,nextRank,depth+1,budget,preferred,other);}finally{child.recycle();}
         }
     }
     private AccessibilityNodeInfo find(String key){
-        ArrayList<AccessibilityNodeInfo> matches=new ArrayList<>();
-        int[] budget={500};
-        HashSet<Integer> windowsSeen=new HashSet<>();
-        try{
-            // QS can be a separate interactive SystemUI window while Android
-            // still reports the underlying Activity as the active root.
-            // Inspect system windows only, and never traverse app content.
-            for(AccessibilityWindowInfo window:service.getWindows()){
+        ArrayList<AccessibilityNodeInfo> preferred=new ArrayList<>(),other=new ArrayList<>();
+        int[] budget={640};
+        visitSystemRoots(root->collect(root,key,0,0,budget,preferred,other));
+        if(!preferred.isEmpty()){
+            for(AccessibilityNodeInfo node:other)node.recycle();
+            return unique(preferred);
+        }
+        return unique(other);
+    }
+    private void visitSystemRoots(Consumer<AccessibilityNodeInfo> visitor){
+        HashSet<Integer> inspected=new HashSet<>();
+        for(AccessibilityWindowInfo window:service.getWindows()){
+            try{
+                if(window.getType()!=AccessibilityWindowInfo.TYPE_SYSTEM)continue;
+                AccessibilityNodeInfo root=window.getRoot();
+                if(root==null)continue;
                 try{
-                    if(window.getType()!=AccessibilityWindowInfo.TYPE_SYSTEM)continue;
-                    AccessibilityNodeInfo root=window.getRoot();
-                    if(root==null)continue;
-                    try{
-                        if(!PKG.contentEquals(root.getPackageName()==null?"":root.getPackageName()))continue;
-                        if(windowsSeen.add(root.getWindowId()))collect(root,key,false,0,budget,matches);
-                    }finally{root.recycle();}
-                }finally{window.recycle();}
-            }
-            AccessibilityNodeInfo active=service.getRootInActiveWindow();
-            if(active!=null){
-                try{
-                    if(PKG.contentEquals(active.getPackageName()==null?"":active.getPackageName())&&windowsSeen.add(active.getWindowId()))
-                        collect(active,key,false,0,budget,matches);
-                }finally{active.recycle();}
-            }
-            if(budget[0]>0&&matches.size()==1)return matches.remove(0);
-            return null;
-        }finally{for(AccessibilityNodeInfo node:matches)node.recycle();}
+                    if(isSystemUi(root)&&inspected.add(root.getWindowId()))visitor.accept(root);
+                }finally{root.recycle();}
+            }finally{window.recycle();}
+        }
+        AccessibilityNodeInfo root=service.getRootInActiveWindow();
+        if(root!=null){
+            try{
+                if(isSystemUi(root)&&inspected.add(root.getWindowId()))visitor.accept(root);
+            }finally{root.recycle();}
+        }
+    }
+    private static AccessibilityNodeInfo unique(List<AccessibilityNodeInfo> matches){
+        if(matches.size()==1)return matches.get(0);
+        for(AccessibilityNodeInfo node:matches)node.recycle();
+        return null;
     }
     void cancel(){finish("CANCELLED");}
     private void finish(String result){

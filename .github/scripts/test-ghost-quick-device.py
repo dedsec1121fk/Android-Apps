@@ -184,9 +184,10 @@ public static void main(String[] a)throws Exception{
             adb("shell","cmd","statusbar","collapse")
             adb("shell","am","start","-n",activity)
             return wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF|WIFI_ON|WIFI_OFF|PAGES_ON|PAGES_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
-        def press(name):
-            adb("shell","cmd","statusbar","collapse")
-            adb("shell","am","start","-W","-n",activity)
+        def press(name, wait_for_handback=False):
+            if not wait_for_handback:
+                adb("shell","cmd","statusbar","collapse")
+                adb("shell","am","start","-W","-n",activity)
             def focused():
                 events=re.findall(r"FOCUS (true|false)",logs())
                 return events and events[-1]=="true"
@@ -195,6 +196,7 @@ public static void main(String[] a)throws Exception{
             except AssertionError:
                 print(adb("shell","dumpsys","window")[-16000:],flush=True)
                 print(logs()[-6000:],flush=True)
+                if wait_for_handback: raise
                 adb("shell","wm","dismiss-keyguard")
                 adb("shell","cmd","statusbar","collapse")
                 adb("shell","am","start","-W","-n",activity)
@@ -213,7 +215,9 @@ public static void main(String[] a)throws Exception{
             def newest():
                 results=re.findall(r"RESULT ([A-Z_]+(?::[a-z,]+)?)",logs())
                 return results[-1] if len(results)>count else None
-            return wait(newest,"No app-side completion result after confirmed button click",95)
+            result=wait(newest,"No app-side completion result after confirmed button click",115)
+            print(f"Ghost {name} → {result}",flush=True)
+            return result
         try:
             adb("install","-r","-g",str(apk))
             adb("shell","input","keyevent","82")
@@ -246,7 +250,7 @@ public static void main(String[] a)throws Exception{
             assert on_result=="ON_READBACK","Ghost ON did not verify via actual tiles: "+on_result
             assert sensor(2) and sensor(1) and not location() and airplane(),"Independent system readback disagrees with app"
             print("[PASS] production ADB-free accessibility path blocked both sensors and location and enabled airplane mode")
-            assert press("OFF")=="OFF_READBACK","Ghost OFF did not verify restoration"
+            assert press("OFF",wait_for_handback=True)=="OFF_READBACK","Ghost OFF did not verify restoration"
             assert not sensor(2) and not sensor(1) and location() and not airplane() and not wifi(),"Original states not restored"
             assert bluetooth()==baseline_bt,"Original Bluetooth state not restored"
             print("[PASS] production accessibility path restored previous states")
@@ -290,7 +294,7 @@ public static void main(String[] a)throws Exception{
                 print(adb("shell","cat","/sdcard/ghost-qa-window.xml")[:24000],flush=True)
             assert result=="ON_READBACK","Could not apply switches distributed across Quick Settings pages: "+result
             assert sensor(2) and sensor(1) and not location() and not airplane()
-            result=press("PAGES_OFF")
+            result=press("PAGES_OFF",wait_for_handback=True)
             assert result=="OFF_READBACK","Could not restore switches across Quick Settings pages: "+result
             assert not sensor(2) and not sensor(1) and location() and not airplane()
             print("[PASS] Ghost ON/OFF navigated multiple Quick Settings pages")
@@ -300,7 +304,7 @@ public static void main(String[] a)throws Exception{
             assert not airplane(),"Wi-Fi test must run independently of airplane mode"
             result=press("WIFI_ON")
             assert result=="ON_READBACK" and not wifi(),"Could not turn Wi-Fi off from Android's Internet tile: "+result
-            result=press("WIFI_OFF")
+            result=press("WIFI_OFF",wait_for_handback=True)
             assert result=="OFF_READBACK" and wifi(),"Could not restore Wi-Fi from Android's Internet tile: "+result
             print("[PASS] Ghost changed and restored Wi-Fi via the Android Internet tile")
 

@@ -7,5 +7,5 @@
     android:packageNames="com.android.systemui"
     android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
-    android:canPerformGestures="false"
+    android:canPerformGestures="true"
     android:isAccessibilityTool="false" />

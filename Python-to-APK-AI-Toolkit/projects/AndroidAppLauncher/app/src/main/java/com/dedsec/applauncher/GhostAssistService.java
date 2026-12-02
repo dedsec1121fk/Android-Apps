@@ -7,7 +7,8 @@ import android.view.accessibility.AccessibilityEvent;
  * Opt-in, minimal accessibility companion for explicit Ghost-Mode user actions.
  * Only an explicitly started GhostQuickPrivacy session reads the visible
  * Android SystemUI Quick Settings tile states. No app inspection, text capture,
- * coordinate gestures, permission approvals, or network transmission.
+ * permission approvals or network transmission. Only a recognized SystemUI
+ * tile pager can receive a bounded scrolling gesture.
  */
 public final class GhostAssistService extends AccessibilityService {
     private static volatile GhostAssistService connected;
@@ -22,7 +23,10 @@ public final class GhostAssistService extends AccessibilityService {
         // Deliberately ignore events; we do not inspect other applications.
     }
 
-    @Override public void onInterrupt() {if(operation!=null)operation.cancel();}
+    @Override public void onInterrupt() {
+        // Android requested accessibility feedback to stop. Ghost has no speech
+        // or haptics, and the foreground ON/OFF operation owns its own timeout.
+    }
 
     @Override public boolean onUnbind(android.content.Intent intent) {
         if(operation!=null)operation.cancel();
