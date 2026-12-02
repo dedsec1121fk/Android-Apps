@@ -9,7 +9,7 @@ art=(java/"LauncherThemeIconGenerator.java").read_text()
 packs=(java/"LauncherIconPacks.java").read_text()
 vm=(main/"assets/linux-vm/vm.js").read_text()
 activity=(java/"LinuxVirtualMachineActivity.java").read_text()
-assert "pkg,null,activity.activityInfo.name" in home
+assert "pkg,null,result.activityInfo.name" in home
 assert "activity.loadIcon(pm)" not in home
 assert "ORIGINAL_ICON_BUDGET=3*1024*1024" in home and "icon.getAllocationByteCount()" in home
 assert "MAX_ICON_EDGE=192" in home and "compactIcon(entry,key)" in home
@@ -189,7 +189,7 @@ assert 'repository_folders_v1' in folders and 'seedRepositoryFolders(this)' in h
 for category in ("Developer Base","Games","Network Tools","Other Tools","DedSec Tools"):
     assert 'return "'+category+'"' in folders
 assert 'if(folders.isEmpty()){createForApp(a,pkg,refresh);return;}' in folders
-assert 'folders.remove(name);save(a,folders);refresh.run();' in folders
+assert 'folders.remove(name);save(a,folders);' in folders and '.remove("custom_icon_"+key)' in folders
 assert 'LauncherFolders.grouped(this)' in home and 'LauncherFolders.detach(this,app.pkg)' in home
 assert 'firstInstallTime' in home and 'last_opened_' in home and 'drawerSortOptions()' in home
 assert 'sortButton.setOnClickListener' in home and 'drawer_builtin_tab_' in home

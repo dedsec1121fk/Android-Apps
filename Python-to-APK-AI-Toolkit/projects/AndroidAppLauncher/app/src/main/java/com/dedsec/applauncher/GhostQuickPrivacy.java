@@ -23,6 +23,9 @@ final class GhostQuickPrivacy {
         "qs_tile_layout","tile_layout","qs_paged_tile_layout","sec_qs_panel","quick_panel",
         "qs_frame","qs_container","qs_scroll_view","expanded_qs_scroll_view","qqs_tile_layout",
         "qs_brightness_and_tiles","sec_qs_tile_layout","sec_quick_qs_panel"));
+    private static final Set<String> PAGERS=new HashSet<>(Arrays.asList(
+        "tile_layout","qs_paged_tile_layout","sec_qs_tile_layout"));
+    private static final int MAX_PAGE_MOVES=10;
     private static final Map<String,String[]> LABELS=new HashMap<>();
     static {
         LABELS.put("camera",new String[]{"camera access","πρόσβαση κάμερας","πρόσβαση στην κάμερα"});
@@ -30,6 +33,7 @@ final class GhostQuickPrivacy {
         LABELS.put("location",new String[]{"location","τοποθεσία"});
         LABELS.put("airplane",new String[]{"airplane mode","flight mode","λειτουργία πτήσης"});
         LABELS.put("wifi",new String[]{"wi-fi","wifi"});
+        LABELS.put("internet",new String[]{"internet","διαδικτυο","ίντερνετ"});
         LABELS.put("bluetooth",new String[]{"bluetooth"});
     }
     interface Callback {void done(String result);}
@@ -43,8 +47,9 @@ final class GhostQuickPrivacy {
     private final boolean on;
     private final Callback callback;
     private long expires,stepDeadline;
-    private int index;
-    private boolean finished,clicked;
+    private int index,pageMoves;
+    private boolean finished,clicked,forward,internetOpened;
+    private final Map<String,Boolean> observed=new LinkedHashMap<>();
     private String current;
     private ArrayList<String> order;
     GhostQuickPrivacy(GhostAssistService service,boolean on,Set<String> selected,Callback cb){
@@ -58,7 +63,7 @@ final class GhostQuickPrivacy {
     }
     void start(){
         if(!unlocked()){finish("LOCKED");return;}
-        expires=SystemClock.elapsedRealtime()+47000;
+        expires=SystemClock.elapsedRealtime()+85000;
         for(String key:ON_ORDER)if(saved.contains(key))original.put(key,saved.getBoolean(key,false));
         if(on){
             for(String key:ON_ORDER)if(selected.contains(key))wanted.put(key,"airplane".equals(key));
@@ -73,7 +78,7 @@ final class GhostQuickPrivacy {
         }
         if(wanted.isEmpty()){finish("NO_CHANGES");return;}
         if(!GhostAssistService.showQuickSettings()){finish("OPEN_FAILED");return;}
-        stepDeadline=SystemClock.elapsedRealtime()+7500;
+        beginScan(8500);
         handler.postDelayed(this::preflight,650);
     }
     private boolean active(){
@@ -85,16 +90,11 @@ final class GhostQuickPrivacy {
     private void preflight(){
         if(!active())return;
         if(on){
-            Map<String,Boolean> states=new LinkedHashMap<>();
-            Set<String> missing=new LinkedHashSet<>();
-            for(String key:wanted.keySet()){
-                Boolean state=state(key);
-                if(state==null)missing.add(key);
-                else states.put(key,state);
-            }
+            Set<String> missing=scanStates();
             if(!missing.isEmpty()&&SystemClock.elapsedRealtime()<stepDeadline){
-                handler.postDelayed(this::preflight,200);return;
+                handler.postDelayed(this::preflight, turnPage()?425:250);return;
             }
+            Map<String,Boolean> states=observed;
             unavailable.addAll(missing);
             // Do not change airplane mode unless we can restore the radios
             // affected by it. Other selected controls can still proceed.
@@ -120,39 +120,49 @@ final class GhostQuickPrivacy {
     }
     private void next(){
         if(!active())return;
-        if(index>=order.size()){stepDeadline=SystemClock.elapsedRealtime()+4500;verifyFinal();return;}
-        current=order.get(index);clicked=false;
-        stepDeadline=SystemClock.elapsedRealtime()+4500;
+        if(index>=order.size()){beginScan(8500);verifyFinal();return;}
+        current=order.get(index);clicked=false;internetOpened=false;
+        beginScan(8000);
         tick();
     }
     private void tick(){
         if(!active())return;
         boolean desired=wanted.get(current);
         Boolean independent=publicState(current);
-        AccessibilityNodeInfo tile=find(current);
+        AccessibilityNodeInfo tile=internetOpened?internetControl("wifi_toggle",true):find(current);
+        if("wifi".equals(current)&&tile==null&&independent!=null&&independent!=desired&&!internetOpened){
+            AccessibilityNodeInfo internet=find("internet");
+            if(internet!=null){
+                try{internetOpened=internet.performAction(AccessibilityNodeInfo.ACTION_CLICK);}
+                finally{internet.recycle();}
+                if(internetOpened){handler.postDelayed(this::tick,425);return;}
+            }
+        }
         try{
             Boolean actual=tile==null?independent:tileState(tile);
             if(Boolean.valueOf(desired).equals(actual)&&(independent==null||independent==desired)){
+                closeInternet();
                 index++;handler.postDelayed(this::next,250);return;
             }
             if(tile!=null&&actual!=null&&actual!=desired&&!clicked
                     &&(independent==null||independent==actual)){
                 clicked=true;
                 if(!tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
+                    closeInternet();
                     index++;handler.postDelayed(this::next,250);return;
                 }
             }
         }finally{if(tile!=null)tile.recycle();}
-        if(SystemClock.elapsedRealtime()>=stepDeadline){index++;next();return;}
-        handler.postDelayed(this::tick,200);
+        if(SystemClock.elapsedRealtime()>=stepDeadline){closeInternet();index++;handler.postDelayed(this::next,250);return;}
+        handler.postDelayed(this::tick,tile==null&&!clicked&&!internetOpened&&turnPage()?425:200);
     }
     private void verifyFinal(){
         if(!active())return;
-        Set<String> unconfirmed=new LinkedHashSet<>();
+        Set<String> unconfirmed=scanStates();
         for(Map.Entry<String,Boolean> target:wanted.entrySet())
-            if(!target.getValue().equals(state(target.getKey())))unconfirmed.add(target.getKey());
+            if(!target.getValue().equals(observed.get(target.getKey())))unconfirmed.add(target.getKey());
         if(!unconfirmed.isEmpty()&&SystemClock.elapsedRealtime()<stepDeadline){
-            handler.postDelayed(this::verifyFinal,200);return;
+            handler.postDelayed(this::verifyFinal,turnPage()?425:250);return;
         }
         unavailable.addAll(unconfirmed);
         if(!on){
@@ -166,6 +176,111 @@ final class GhostQuickPrivacy {
         }
         finish(result(on?"ON_READBACK":"OFF_READBACK"));
     }
+    private AccessibilityNodeInfo internetControl(String id,boolean checkable){
+        AccessibilityNodeInfo root=service.getRootInActiveWindow();
+        if(root==null)return null;
+        try{
+            if(!PKG.contentEquals(root.getPackageName()==null?"":root.getPackageName()))return null;
+            List<AccessibilityNodeInfo> controls=root.findAccessibilityNodeInfosByViewId(PKG+":id/"+id);
+            AccessibilityNodeInfo match=null;
+            int count=0;
+            for(AccessibilityNodeInfo control:controls){
+                try{
+                    if(control.isVisibleToUser()&&control.isEnabled()&&control.isClickable()
+                        &&(!checkable||control.isCheckable())&&PKG.contentEquals(
+                            control.getPackageName()==null?"":control.getPackageName())){
+                        if(++count==1)match=AccessibilityNodeInfo.obtain(control);
+                    }
+                }finally{control.recycle();}
+            }
+            if(count==1)return match;
+            if(match!=null)match.recycle();
+            return null;
+        }finally{root.recycle();}
+    }
+    private void closeInternet(){
+        if(!internetOpened)return;
+        internetOpened=false;
+        AccessibilityNodeInfo wifi=internetControl("wifi_toggle",true);
+        if(wifi==null)return;
+        wifi.recycle();
+        AccessibilityNodeInfo done=internetControl("done_button",false);
+        if(done!=null){
+            try{done.performAction(AccessibilityNodeInfo.ACTION_CLICK);}
+            finally{done.recycle();}
+        }
+    }
+
+    private void beginScan(long duration){
+        observed.clear();
+        pageMoves=0;
+        forward=true;
+        stepDeadline=SystemClock.elapsedRealtime()+duration;
+    }
+    private Set<String> scanStates(){
+        Set<String> missing=new LinkedHashSet<>();
+        for(String key:wanted.keySet()){
+            Boolean visible=state(key);
+            if(visible!=null)observed.put(key,visible);
+            if(!observed.containsKey(key))missing.add(key);
+        }
+        return missing;
+    }
+    private boolean turnPage(){
+        if(pageMoves>=MAX_PAGE_MOVES)return false;
+        int direction=forward?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+        int reverse=forward?AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD:AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+        AccessibilityNodeInfo pager=findPager();
+        if(pager==null)return false;
+        try{
+            if((pager.getActions()&direction)!=0&&pager.performAction(direction)){
+                pageMoves++;return true;
+            }
+            if((pager.getActions()&reverse)!=0&&pager.performAction(reverse)){
+                forward=!forward;pageMoves++;return true;
+            }
+            return false;
+        }finally{pager.recycle();}
+    }
+    private AccessibilityNodeInfo findPager(){
+        ArrayList<AccessibilityNodeInfo> pagers=new ArrayList<>();
+        HashSet<Integer> inspected=new HashSet<>();
+        int[] budget={360};
+        try{
+            for(AccessibilityWindowInfo window:service.getWindows()){
+                try{
+                    if(window.getType()!=AccessibilityWindowInfo.TYPE_SYSTEM)continue;
+                    AccessibilityNodeInfo root=window.getRoot();
+                    if(root==null)continue;
+                    try{
+                        if(inspected.add(root.getWindowId()))collectPagers(root,0,budget,pagers);
+                    }finally{root.recycle();}
+                }finally{window.recycle();}
+            }
+            AccessibilityNodeInfo active=service.getRootInActiveWindow();
+            if(active!=null){
+                try{
+                    if(inspected.add(active.getWindowId()))collectPagers(active,0,budget,pagers);
+                }finally{active.recycle();}
+            }
+            return pagers.size()==1?pagers.remove(0):null;
+        }finally{for(AccessibilityNodeInfo pager:pagers)pager.recycle();}
+    }
+    private static void collectPagers(AccessibilityNodeInfo node,int depth,int[] budget,List<AccessibilityNodeInfo> matches){
+        if(depth>18||budget[0]--<=0||matches.size()>1||!PKG.contentEquals(
+            node.getPackageName()==null?"":node.getPackageName()))return;
+        String id=node.getViewIdResourceName(),prefix=PKG+":id/";
+        int actions=AccessibilityNodeInfo.ACTION_SCROLL_FORWARD|AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+        if(node.isVisibleToUser()&&id!=null&&id.startsWith(prefix)
+                &&PAGERS.contains(id.substring(prefix.length()))&&(node.getActions()&actions)!=0){
+            matches.add(AccessibilityNodeInfo.obtain(node));return;
+        }
+        for(int i=0;i<node.getChildCount()&&budget[0]>0;i++){
+            AccessibilityNodeInfo child=node.getChild(i);if(child==null)continue;
+            try{collectPagers(child,depth+1,budget,matches);}finally{child.recycle();}
+        }
+    }
+
     private String result(String complete){
         return unavailable.isEmpty()?complete:"PARTIAL:"+String.join(",",unavailable);
     }
@@ -259,8 +374,10 @@ final class GhostQuickPrivacy {
     private static void collect(AccessibilityNodeInfo node,String key,boolean panel,int depth,int[] budget,List<AccessibilityNodeInfo> matches){
         if(depth>22||budget[0]--<=0||matches.size()>1||!PKG.contentEquals(node.getPackageName()==null?"":node.getPackageName()))return;
         boolean inside=panel||isPanel(node);
-        boolean nativeTile="android.widget.Switch".contentEquals(node.getClassName()==null?"":node.getClassName())&&nativeTileLabel(node,key,0);
-        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&tileState(node)!=null
+        boolean internet="internet".equals(key);
+        boolean nativeTile=(internet||"android.widget.Switch".contentEquals(node.getClassName()==null?"":node.getClassName()))
+            &&nativeTileLabel(node,key,0);
+        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&(internet||tileState(node)!=null)
             &&((inside&&labelInside(node,key,0))||nativeTile)){
             matches.add(AccessibilityNodeInfo.obtain(node));return;
         }
@@ -302,6 +419,7 @@ final class GhostQuickPrivacy {
     void cancel(){finish("CANCELLED");}
     private void finish(String result){
         if(finished)return;finished=true;handler.removeCallbacksAndMessages(null);
+        closeInternet();
         callback.done(result);
     }
 }

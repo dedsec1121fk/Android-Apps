@@ -40,6 +40,8 @@ public final class GhostModeActivity extends Activity {
     private boolean enableAfterSetup,restoreAfterSetup;
     private boolean sensorBlockVerified;
     private boolean workingQuick;
+    private Boolean pendingQuickAuthorization;
+    private boolean returnedFromAuthorization;
     private String lastQuickResult="";
     private android.widget.CheckBox locationChoice,mockChoice;
     private SharedPreferences mockState;
@@ -74,8 +76,8 @@ public final class GhostModeActivity extends Activity {
         guidedButton=button(t("Complete remaining protections","Ολοκλήρωση υπόλοιπων προστασιών"),this::showRemainingControls);
         status=label("",13);
         if(Build.VERSION.SDK_INT>=31)button(t("Open Android camera and microphone switches","Διακόπτες κάμερας και μικροφώνου Android"),()->showSystemSensorControls(true));
-        button(t("Enable Ghost accessibility assistance","Ενεργοποίηση βοήθειας προσβασιμότητας Ghost"),this::openQuickAuthorization);
-        label(t("Place the selected switches on the first expanded Quick Settings page. Ghost ON changes them; OFF restores the saved states.","Τοποθέτησε τους επιλεγμένους διακόπτες στην πρώτη πλήρη σελίδα γρήγορων ρυθμίσεων. Το Ghost ON τους αλλάζει· το OFF επαναφέρει τις αρχικές καταστάσεις."),12);
+        button(t("Enable Ghost accessibility assistance","Ενεργοποίηση βοήθειας προσβασιμότητας Ghost"),()->openQuickAuthorization(null));
+        label(t("Ghost searches the available Quick Settings pages. ON applies the selected switches and OFF restores the saved states.","Το Ghost αναζητά τους διαθέσιμους διακόπτες στις σελίδες γρήγορων ρυθμίσεων. Το ON εφαρμόζει τις επιλογές και το OFF επαναφέρει τις αρχικές ρυθμίσεις."),12);
         button(t("Cancel current Ghost operation","Ακύρωση τρέχουσας λειτουργίας Ghost"),GhostAssistService::cancelQuick);
         label(t("Choose protections for Ghost ON","Επίλεξε προστασίες για το Ghost ON"),17);
         if(Build.VERSION.SDK_INT>=31){
@@ -687,11 +689,15 @@ public final class GhostModeActivity extends Activity {
             }else if(on&&((selected("camera")&&!raw.contains("camera:PROTECTED")&&!raw.contains("camera:UNCHANGED"))||(selected("mic")&&!raw.contains("microphone:PROTECTED")&&!raw.contains("microphone:UNCHANGED"))))showSystemSensorControls(true);
         }));
     }
-    private void openQuickAuthorization(){
+    private void openQuickAuthorization(Boolean resumeAction){
         new android.app.AlertDialog.Builder(this)
             .setTitle(t("Ghost accessibility assistance","Βοήθεια προσβασιμότητας Ghost"))
             .setMessage(t("After you press Ghost ON or OFF, the service reads only visible Android Quick Settings switches and clicks the selected controls. It stops after the operation, never approves Android permission dialogs, and does not record camera or microphone data. Enable the service yourself in Android Accessibility, then return here.","Μετά το πάτημα Ghost ON ή OFF, η υπηρεσία διαβάζει μόνο ορατούς διακόπτες γρήγορων ρυθμίσεων Android και αλλάζει τους επιλεγμένους. Σταματά μετά τη διαδικασία, δεν εγκρίνει δικαιώματα και δεν καταγράφει κάμερα ή μικρόφωνο. Ενεργοποίησε την υπηρεσία στις Ρυθμίσεις προσβασιμότητας και επέστρεψε."))
-            .setPositiveButton(t("Open Accessibility settings","Άνοιγμα προσβασιμότητας"),(d,w)->open(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            .setPositiveButton(t("Open Accessibility settings","Άνοιγμα προσβασιμότητας"),(d,w)->{
+                pendingQuickAuthorization=resumeAction;
+                returnedFromAuthorization=false;
+                open(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            })
             .setNegativeButton(android.R.string.cancel,null).show();
     }
     private void apply(boolean on){
@@ -708,7 +714,7 @@ public final class GhostModeActivity extends Activity {
             else {lastQuickResult=t("No saved Quick Settings changes.","Δεν υπάρχουν αποθηκευμένες αλλαγές γρήγορων ρυθμίσεων.");refresh("");}
             return;
         }
-        if(!GhostAssistService.isConnected()){openQuickAuthorization();return;}
+        if(!GhostAssistService.isConnected()){openQuickAuthorization(on);return;}
         if(on&&keys.contains("airplane")&&!options.getBoolean("airplane_confirmed",false)){
             new android.app.AlertDialog.Builder(this).setTitle(t("Enable airplane mode with Ghost?","Ενεργοποίηση λειτουργίας πτήσης με το Ghost;"))
                 .setMessage(t("Airplane mode can interrupt calls and mobile connectivity. After this confirmation, Ghost ON can turn it on automatically. Ghost OFF restores the saved setting.","Η λειτουργία πτήσης μπορεί να διακόψει κλήσεις και σύνδεση κινητής. Μετά την επιβεβαίωση, το Ghost ON μπορεί να την ενεργοποιεί αυτόματα. Το Ghost OFF επαναφέρει την αποθηκευμένη ρύθμιση."))
@@ -752,11 +758,11 @@ public final class GhostModeActivity extends Activity {
             }else{
                 String key=raw.contains(":")?raw.substring(raw.indexOf(':')+1):"";
                 String control=quickControlName(key);
-                lastQuickResult=t("NOT CONFIRMED — operation stopped. Unlock phone, expose the selected tiles on the first expanded page, and retry or finish manually. Original states retained if saved.","ΜΗ ΕΠΙΒΕΒΑΙΩΜΕΝΟ — η διαδικασία σταμάτησε. Ξεκλείδωσε τη συσκευή, εμφάνισε τους διακόπτες στην πρώτη πλήρη σελίδα, δοκίμασε ξανά ή ολοκλήρωσε χειροκίνητα. Διατηρούνται οι αποθηκευμένες αρχικές καταστάσεις.")+(control.isEmpty()?"":" ("+control+")");
+                lastQuickResult=t("NOT CONFIRMED — operation stopped. Unlock phone, check the selected tiles in Quick Settings, and retry or finish manually. Original states retained if saved.","ΜΗ ΕΠΙΒΕΒΑΙΩΜΕΝΟ — η διαδικασία σταμάτησε. Ξεκλείδωσε τη συσκευή, έλεγξε τους διακόπτες στις γρήγορες ρυθμίσεις, δοκίμασε ξανά ή ολοκλήρωσε χειροκίνητα. Διατηρούνται οι αποθηκευμένες αρχικές καταστάσεις.")+(control.isEmpty()?"":" ("+control+")");
             }
             refresh("");Toast.makeText(this,lastQuickResult,Toast.LENGTH_LONG).show();
         }));
-        if(!started){workingQuick=false;onButton.setEnabled(true);offButton.setEnabled(true);openQuickAuthorization();}
+        if(!started){workingQuick=false;onButton.setEnabled(true);offButton.setEnabled(true);openQuickAuthorization(on);}
     }
     private String quickControlName(String key){
         switch(key){
@@ -837,6 +843,18 @@ public final class GhostModeActivity extends Activity {
     @Override protected void onStop(){
         mockState.unregisterOnSharedPreferenceChangeListener(mockListener);
         super.onStop();
+    }
+    @Override protected void onPause(){
+        if(pendingQuickAuthorization!=null)returnedFromAuthorization=true;
+        super.onPause();
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused||!returnedFromAuthorization||pendingQuickAuthorization==null)return;
+        boolean on=pendingQuickAuthorization;
+        pendingQuickAuthorization=null;
+        returnedFromAuthorization=false;
+        if(GhostAssistService.isConnected())apply(on);
     }
     @Override protected void onResume(){super.onResume();if(saved!=null&&!radiosBusy&&!workingAdvanced&&!workingQuick)refresh("");}
     @Override protected void onDestroy(){if(workingQuick)GhostAssistService.cancelQuick();radioHandler.removeCallbacksAndMessages(null);super.onDestroy();}

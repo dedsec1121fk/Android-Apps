@@ -66,6 +66,17 @@ final class FKIntentSmoke {
         expect("open notification settings","notification_settings","");
         expect("ρυθμίσεις τοποθεσίας","location_settings","");
         expect("open ghost mode","open_app","ghost mode");
+        expect("set timer for 30 seconds","timer_seconds","30");
+        expect("βάλε χρονόμετρο για 12 δευτερόλεπτα","timer_seconds","12");
+        expect("set timer for -3 seconds","timer_invalid","");
+        expect("convert 5 km to mi","convert","5 km to mi");
+        expect("copy text Keep This Case","copy_text","Keep This Case");
+        expect("αντίγραψε κείμενο Γεια Σου","copy_text","Γεια Σου");
+        expect("show recent apps","recent_apps","");
+        expect("is my phone charging?","charging","");
+        expect("open app info Chrome","app_info","chrome");
+        expect("stop speaking","stop_speaking","");
+
         if(!"60".equals(FKCalculator.evaluate("(12+8)*3"))||!"30".equals(FKCalculator.evaluate("200*15%")))throw new AssertionError("arithmetic");
         try{FKCalculator.evaluate("1/0");throw new AssertionError("zero division accepted");}catch(ArithmeticException expected){}
         try{FKCalculator.evaluate("exec()");throw new AssertionError("code accepted");}catch(IllegalArgumentException expected){}

@@ -13,15 +13,18 @@ import android.view.View;
 /** Distinct original scalable icons for every source-integrated module. */
 final class DedSecIconView extends View {
     private final int iconId, accent;
-    private final boolean hardware,light,borders;
+    private final boolean hardware,light,borders,plateVisible;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     DedSecIconView(Context context, int id, int color) {this(context,id,color,false,false);}
     DedSecIconView(Context context, int id, int color,boolean hardware,boolean light) {
         this(context,id,color,hardware,light,true);
     }
     DedSecIconView(Context context,int id,int color,boolean hardware,boolean light,boolean borders){
+        this(context,id,color,hardware,light,borders,true);
+    }
+    DedSecIconView(Context context,int id,int color,boolean hardware,boolean light,boolean borders,boolean plateVisible){
         super(context);
-        iconId=id; accent=LauncherHardwareSkin.LAVENDER;this.hardware=hardware;this.light=false;this.borders=borders;
+        iconId=id; accent=color;this.hardware=hardware;this.light=false;this.borders=borders;this.plateVisible=plateVisible;
         String[] names={"DedSec's Network","ButSystem","Connections",
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
@@ -37,14 +40,15 @@ final class DedSecIconView extends View {
         canvas.translate((getWidth()-side)/2f,(getHeight()-side)/2f);
         canvas.scale(side/100f,side/100f);
         p.setStyle(Paint.Style.FILL);
-        if(hardware){
+        if(plateVisible&&hardware){
             p.setShader(null);p.setColor(0xFF000000);
             Path plate=new Path();plate.moveTo(13,3);plate.lineTo(97,3);plate.lineTo(97,87);plate.lineTo(87,97);plate.lineTo(3,97);plate.lineTo(3,13);plate.close();
             canvas.drawPath(plate,p);if(borders){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent);canvas.drawPath(plate,p);}
-        }else{
+        }else if(plateVisible){
             p.setShader(null);p.setColor(0xFF000000);
             canvas.drawRoundRect(new RectF(3,3,97,97),21,21,p);p.setShader(null);
         }
+        if(!plateVisible){canvas.translate(12,12);canvas.scale(.76f,.76f);}
         p.setColor(accent);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(5);

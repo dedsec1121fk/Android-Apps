@@ -358,4 +358,5 @@
     <string name="gesture_right">Swipe right</string>
     <string name="gesture_two_finger_up">Two-finger swipe up</string>
     <string name="show_dock_apps">Show dock app icons</string>
+    <string name="app_icon_shape">App icon shape</string>
 </resources>

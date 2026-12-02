@@ -80,12 +80,17 @@ final class LauncherFolders {
     /** Fast original folder artwork; matches selected global folder palette/shape. */
     static View icon(Context c,String name){
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+        android.graphics.drawable.Drawable custom=LauncherIconOverrides.load(c,"folder:"+name);
+        if(custom!=null){
+            android.widget.ImageView image=new android.widget.ImageView(c);
+            image.setImageDrawable(custom);
+            image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            return image;
+        }
         int preset=Math.max(0,Math.min(5,p.getInt("folder_icon_color",0)));
         int shape=Math.max(0,Math.min(2,p.getInt("folder_icon_shape",0)));
-        int[] palette={0xFF7946DB,0xFF38BDF8,0xFF42B68E,
-            0xFFEA9C43,0xFFF071AA,0xFFAC9BCE};
-        int tint=palette[preset];
-        float density=c.getResources().getDisplayMetrics().density;
+        int tint=LauncherAdvanced.iconColor(c,"folder:"+name,LauncherAdvanced.ICON_COLORS[preset]);
         View frame=new View(c){
             final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(android.graphics.Canvas canvas){
@@ -95,15 +100,14 @@ final class LauncherFolders {
                 canvas.save();
                 canvas.translate((getWidth()-size)/2f,(getHeight()-size)/2f);
                 canvas.scale(size/100f,size/100f);
-                float radius=shape==1?3:shape==2?16:9;
-                paint.setColor(0xFF000000);paint.setStyle(android.graphics.Paint.Style.FILL);
-                canvas.drawRoundRect(3,3,97,97,radius,radius,paint);
+                float radius=shape==1?1:shape==2?14:7;
+                paint.setStyle(android.graphics.Paint.Style.FILL);
                 android.graphics.Path folder=new android.graphics.Path();
-                folder.moveTo(10,29);folder.lineTo(10,21);folder.quadTo(10,16,16,16);
-                folder.lineTo(38,16);folder.lineTo(48,27);folder.lineTo(83,27);
-                folder.quadTo(90,27,90,34);folder.lineTo(90,77);
-                folder.quadTo(90,84,83,84);folder.lineTo(17,84);
-                folder.quadTo(10,84,10,77);folder.close();
+                folder.moveTo(10,30);folder.lineTo(10,21);folder.quadTo(10,16,16,16);
+                folder.lineTo(38,16);folder.lineTo(48,27);folder.lineTo(90-radius,27);
+                folder.quadTo(90,27,90,27+radius);folder.lineTo(90,84-radius);
+                folder.quadTo(90,84,90-radius,84);folder.lineTo(10+radius,84);
+                folder.quadTo(10,84,10,84-radius);folder.close();
                 paint.setColor(tint);canvas.drawPath(folder,paint);
                 paint.setColor(0xFF000000);paint.setAlpha(65);
                 canvas.drawRoundRect(15,39,85,79,4,4,paint);
@@ -216,7 +220,7 @@ final class LauncherFolders {
         LinearLayout header=new LinearLayout(a);
         header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(a,24),dp(a,12),dp(a,12),dp(a,0));
-        TextView title=new TextView(a);title.setText(name);title.setTextSize(20);
+        TextView title=new TextView(a);title.setText(LauncherAdvanced.customLabel(a,"folder:"+name,name));title.setTextSize(20);
         title.setTypeface(null,android.graphics.Typeface.BOLD);
         title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -246,7 +250,8 @@ final class LauncherFolders {
                 if(index>=found.size())continue;
                 HomeActivity.LaunchEntry entry=found.get(index);
                 String label=LauncherAdvanced.customLabel(a,entry.pkg,entry.label);
-                View art=((HomeActivity)a).folderMemberArtwork(entry);
+                HomeActivity home=(HomeActivity)a;
+                View art=home.iconWithBadge(home.folderMemberArtwork(entry),entry.pkg,dp(a,44));
                 cell.addView(art,new LinearLayout.LayoutParams(dp(a,44),dp(a,44)));
                 TextView caption=new TextView(a);caption.setText(label);caption.setTextSize(11);
                 caption.setGravity(Gravity.CENTER);caption.setMaxLines(2);
@@ -257,6 +262,7 @@ final class LauncherFolders {
                 caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 cell.setContentDescription(label);cell.setFocusable(true);
                 cell.setOnClickListener(v->{dialog.dismiss();open.accept(entry);});
+                cell.setOnLongClickListener(v->{dialog.dismiss();((HomeActivity)a).contextMenu(entry);return true;});
             }
             content.addView(row,new LinearLayout.LayoutParams(-1,-2));
         }
@@ -274,7 +280,12 @@ final class LauncherFolders {
             .setMessage(t(a,"Delete '"+name+"'? Its apps return to the regular app list. No apps are uninstalled.","Διαγραφή '"+name+"'; Οι εφαρμογές επιστρέφουν στη λίστα χωρίς απεγκατάσταση."))
             .setPositiveButton("Delete",(d,w)->{
                 LinkedHashMap<String,LinkedHashSet<String>> folders=read(a);
-                folders.remove(name);save(a,folders);refresh.run();
+                folders.remove(name);save(a,folders);
+                String key="folder:"+name;
+                LauncherAdvanced.prefs(a).edit().remove("label_"+key)
+                    .remove("custom_icon_"+key).remove("icon_color_"+key)
+                    .remove("swipe_"+key).remove("swipedown_"+key).apply();
+                refresh.run();
             })
             .setNegativeButton(android.R.string.cancel,null).show();
     }

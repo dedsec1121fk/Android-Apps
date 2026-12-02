@@ -86,9 +86,15 @@ final class LauncherLayoutTransfer {
                 j.put("dock_slots",safeDockSlots(p.getString("dock_slots","{}"),p.getString("dock_apps","")));
                 j.put("dock_icon_size",bounded(p.getInt("dock_icon_size",42),28,56,"dock icons"));
                 j.put("drawer_groups",safeGroups(p.getString("drawer_groups","{}")));
-                for(int i=1;i<=3;i++)j.put("drawer_builtin_tab_"+i,p.getBoolean("drawer_builtin_tab_"+i,true));
+                for(int i=1;i<=4;i++)j.put("drawer_builtin_tab_"+i,p.getBoolean("drawer_builtin_tab_"+i,true));
                 j.put("custom_labels",safeMappings(exportMappings(p,"label_"),false));
+                JSONObject iconColors=new JSONObject();
+                for(java.util.Map.Entry<String,?> entry:p.getAll().entrySet())
+                    if(entry.getKey().startsWith("icon_color_")&&entry.getValue() instanceof Integer)
+                        iconColors.put(entry.getKey().substring("icon_color_".length()),entry.getValue());
+                j.put("custom_icon_colors",safeIconColors(iconColors));
                 j.put("icon_swipes",safeMappings(exportMappings(p,"swipe_"),true));
+                j.put("icon_swipes_down",safeMappings(exportMappings(p,"swipedown_"),true));
                 j.put("compact_home",p.getBoolean("compact_home",false));
                 j.put("free_layout",p.getBoolean("free_layout",false));
                 j.put("lock_layout",p.getBoolean("lock_layout",false));
@@ -103,6 +109,7 @@ final class LauncherLayoutTransfer {
                 j.put("theme_icons_enabled",p.getBoolean(LauncherThemeIconGenerator.ENABLED,true));
                 j.put("folders",safeFolders(p.getString("folders","{}")));
                 j.put("folder_icon_color",bounded(p.getInt("folder_icon_color",0),0,5,"folder color"));
+                j.put("app_icon_shape",bounded(p.getInt("app_icon_shape",0),0,5,"app icon shape"));
                 j.put("folder_icon_shape",bounded(p.getInt("folder_icon_shape",0),0,2,"folder shape"));
                 j.put("generated_icon_shape",bounded(p.getInt("generated_icon_shape",-1),-1,4,"generated icon shape"));
                 j.put("home_label_lines",bounded(p.getInt("home_label_lines",2),1,3,"home label lines"));
@@ -187,7 +194,9 @@ final class LauncherLayoutTransfer {
                 int dockIcons=bounded(j.optInt("dock_icon_size",42),28,56,"dock icon size");
                 String drawerGroups=safeGroups(j.optString("drawer_groups","{}"));
                 JSONObject customLabels=safeMappings(j.optJSONObject("custom_labels"),false);
+                JSONObject iconColors=safeIconColors(j.optJSONObject("custom_icon_colors"));
                 JSONObject swipes=safeMappings(j.optJSONObject("icon_swipes"),true);
+                JSONObject downSwipes=safeMappings(j.optJSONObject("icon_swipes_down"),true);
                 boolean compactHome=j.optBoolean("compact_home",false);
                 boolean freeLayout=j.optBoolean("free_layout",false);
                 boolean layoutLocked=j.optBoolean("lock_layout",false);
@@ -242,6 +251,7 @@ final class LauncherLayoutTransfer {
                     .putBoolean("drawer_builtin_tab_1",j.optBoolean("drawer_builtin_tab_1",true))
                     .putBoolean("drawer_builtin_tab_2",j.optBoolean("drawer_builtin_tab_2",true))
                     .putBoolean("drawer_builtin_tab_3",j.optBoolean("drawer_builtin_tab_3",true))
+                    .putBoolean("drawer_builtin_tab_4",j.optBoolean("drawer_builtin_tab_4",true))
                     .putInt("drawer_columns",drawerColumns)
                     .putInt("drawer_icon_size",drawerIconSize)
                     .putInt("drawer_label_size",drawerLabelSize)
@@ -262,6 +272,7 @@ final class LauncherLayoutTransfer {
                     .putBoolean("repository_folders_v1",true)
                     .putInt("folder_icon_color",folderColor)
                     .putInt("folder_icon_shape",folderShape)
+                    .putInt("app_icon_shape",bounded(j.optInt("app_icon_shape",0),0,5,"app icon shape"))
                     .putInt("generated_icon_shape",generatedShape)
                     .putInt("home_label_lines",homeLabelLines)
                     .putInt("drawer_label_lines",drawerLabelLines)
@@ -277,9 +288,10 @@ final class LauncherLayoutTransfer {
                 gestureEditor.apply();
                 SharedPreferences settings=a.getSharedPreferences("launcher",Activity.MODE_PRIVATE);
                 SharedPreferences.Editor extra=settings.edit();
-                for(String key:settings.getAll().keySet()){
-                    if(key.startsWith("label_")||key.startsWith("swipe_"))
-                        extra.remove(key);
+                for(java.util.Map.Entry<String,?> entry:settings.getAll().entrySet()){
+                    String key=entry.getKey();
+                    if((entry.getValue() instanceof String&&(key.startsWith("label_")||key.startsWith("swipe_")||key.startsWith("swipedown_")))
+                            ||key.startsWith("icon_color_"))extra.remove(key);
                 }
                 for(java.util.Iterator<String> keys=customLabels.keys();keys.hasNext();){
                     String key=keys.next();
@@ -288,6 +300,14 @@ final class LauncherLayoutTransfer {
                 for(java.util.Iterator<String> keys=swipes.keys();keys.hasNext();){
                     String key=keys.next();
                     extra.putString("swipe_"+key,swipes.optString(key,""));
+                }
+                for(java.util.Iterator<String> keys=downSwipes.keys();keys.hasNext();){
+                    String key=keys.next();
+                    extra.putString("swipedown_"+key,downSwipes.optString(key,""));
+                }
+                for(java.util.Iterator<String> keys=iconColors.keys();keys.hasNext();){
+                    String key=keys.next();
+                    extra.putInt("icon_color_"+key,iconColors.getInt(key));
                 }
                 extra.apply();
                 a.getSharedPreferences("ui",Activity.MODE_PRIVATE)
@@ -357,7 +377,7 @@ final class LauncherLayoutTransfer {
         java.util.Iterator<String> keys=clean.keys();
         while(keys.hasNext()){
             String key=keys.next();
-            if(!key.matches("[a-zA-Z0-9._:-]{1,160}"))
+            if(!LauncherWorkspace.validLayoutKey(key))
                 throw new IllegalArgumentException("Invalid app ID");
             String value=clean.optString(key,"");
             if(swipe){
@@ -368,6 +388,17 @@ final class LauncherLayoutTransfer {
                 throw new IllegalArgumentException("Invalid custom label");
         }
         return clean;
+    }
+    private static JSONObject safeIconColors(JSONObject values)throws org.json.JSONException{
+        if(values==null)return new JSONObject();
+        if(values.length()>400)throw new IllegalArgumentException("Too many icon colors");
+        for(java.util.Iterator<String> keys=values.keys();keys.hasNext();){
+            String key=keys.next();
+            int color=values.getInt(key);
+            if(!LauncherWorkspace.validLayoutKey(key)||java.util.Arrays.stream(LauncherAdvanced.ICON_COLORS)
+                    .noneMatch(allowed->allowed==color))throw new IllegalArgumentException("Invalid icon color");
+        }
+        return values;
     }
     private static String safeDockSlots(String raw,String apps){
         if(raw==null||raw.length()>6500)throw new IllegalArgumentException("Invalid dock positions");

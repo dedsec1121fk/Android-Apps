@@ -116,7 +116,8 @@ assert 'settingRow(body,choice' in home
 assert 'gridPreview.setGrid(next,rows)' in home and 'gridPreview.setGrid(columns,next)' in home
 preview=read("LauncherGridPreview.java")
 assert 'row<rows' in preview and 'col<columns' in preview
-assert 'accent=LauncherHardwareSkin.LAVENDER' in icons and 'p.setColor(0xFF000000)' in icons
+assert 'accent=color' in icons and 'p.setColor(0xFF000000)' in icons
+assert 'LauncherAdvanced.iconColor(this,app.pkg,LauncherHardwareSkin.LAVENDER)' in home
 assert 'if(borders)' in icons
 assert all(color=="C99EF1" for color in re.findall(r'0xFF([0-9A-Fa-f]{6}),\s*\d+\)',catalog))
 assert 'case 1:' in icons and 'case 3:' in icons

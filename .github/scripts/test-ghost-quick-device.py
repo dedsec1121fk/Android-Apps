@@ -92,7 +92,7 @@ public final class QuickFixtureActivity extends Activity {
         layout.addView(button,new LinearLayout.LayoutParams(-1,150));
         button.setOnClickListener(v->{
             Log.i("GhostQuickQA","CLICK "+name);
-            boolean started=GhostAssistService.runQuick(on,new HashSet<>(Arrays.asList("camera","mic","location","airplane")),r->Log.i("GhostQuickQA","RESULT "+r));
+            boolean started=GhostAssistService.runQuick(on,new HashSet<>(Arrays.asList("camera","mic","location","airplane","wifi")),r->Log.i("GhostQuickQA","RESULT "+r));
             if(!started)Log.i("GhostQuickQA","RESULT NOT_CONNECTED");
         });return button;
     }
@@ -202,7 +202,7 @@ public static void main(String[] a)throws Exception{
             def newest():
                 results=re.findall(r"RESULT ([A-Z_]+(?::[a-z,]+)?)",logs())
                 return results[-1] if len(results)>count else None
-            return wait(newest,"No app-side completion result after confirmed button click",55)
+            return wait(newest,"No app-side completion result after confirmed button click",95)
         try:
             adb("install","-r","-g",str(apk))
             adb("shell","input","keyevent","82")
@@ -266,6 +266,20 @@ public static void main(String[] a)throws Exception{
             assert press("OFF")=="OFF_READBACK","Ghost OFF could not retry the pending sensor states"
             assert not sensor(2) and not sensor(1) and location() and not airplane(),"Retry did not restore both sensors"
             print("[PASS] partial OFF restores available controls and preserves the remaining originals")
+            adb("shell","svc","wifi","enable")
+            wait(wifi,"Could not enable Wi-Fi for Internet tile test")
+            adb("shell","cmd","statusbar","collapse")
+            adb("shell","settings","put","secure","sysui_qs_tiles",
+                "internet,bt,flashlight,dnd,rotation,screenrecord,airplane,battery,cast,night,dark,location,cameratoggle,mictoggle")
+            time.sleep(2)
+            result=press("ON")
+            assert result=="ON_READBACK","Could not apply switches distributed across Quick Settings pages: "+result
+            assert sensor(2) and sensor(1) and not location() and airplane() and not wifi()
+            result=press("OFF")
+            assert result=="OFF_READBACK","Could not restore Wi-Fi from the Internet tile or switch pages: "+result
+            assert not sensor(2) and not sensor(1) and location() and not airplane() and wifi()
+            print("[PASS] Ghost ON/OFF navigated multiple pages and restored Wi-Fi via the Android Internet tile")
+
             adb("shell","appops","set",pkg,"android:mock_location","allow")
             assert press("MOCK_ON")=="MOCK_ACTIVE","Android did not deliver a mock-marked GPS fix"
             assert press("MOCK_OFF")=="MOCK_STOPPED","Mock GPS still active after stop"

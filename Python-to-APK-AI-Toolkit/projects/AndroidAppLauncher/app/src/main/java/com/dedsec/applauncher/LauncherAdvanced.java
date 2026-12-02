@@ -21,6 +21,7 @@ final class LauncherAdvanced {
     static final String PREF="launcher";
     private static final String GROUPS="drawer_groups", DOCK="dock_apps";
     private static final int MAX_GROUPS=12, MAX_MEMBERS=180, MAX_DOCK=32;
+    static final int[] ICON_COLORS={0xFF7946DB,0xFF38BDF8,0xFF42B68E,0xFFEA9C43,0xFFF071AA,0xFFAC9BCE};
     private LauncherAdvanced(){}
 
     static SharedPreferences prefs(Context c){
@@ -33,13 +34,34 @@ final class LauncherAdvanced {
     static String customIcon(Context c,String key){
         return prefs(c).getString("custom_icon_"+key,"");
     }
+    static int iconColor(Context context,String key,int fallback){
+        return prefs(context).getInt("icon_color_"+key,fallback);
+    }
+    static void chooseIconColor(Activity a,String key,boolean greek,Runnable refresh){
+        String[] palette=greek
+            ?new String[]{"Μωβ","Γαλάζιο","Πράσινο","Πορτοκαλί","Ροζ","Απαλό μωβ"}
+            :new String[]{"Purple","Blue","Green","Orange","Pink","Lavender"};
+        new AlertDialog.Builder(a).setTitle(greek?"Χρώμα εικονιδίου":"Icon color")
+            .setItems(palette,(d,index)->{
+                prefs(a).edit().putInt("icon_color_"+key,ICON_COLORS[index]).apply();
+                refresh.run();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    static void resetLabel(Activity a,String pkg,Runnable refresh){
+        prefs(a).edit().remove("label_"+pkg).apply();
+        refresh.run();
+    }
     static void rename(Activity a,String pkg,String current,Runnable refresh){
         EditText value=new EditText(a);
         value.setSingleLine(true);
         value.setText(customLabel(a,pkg,current));
         value.setSelectAllOnFocus(true);
-        new AlertDialog.Builder(a).setTitle(R.string.rename_app)
-            .setMessage(R.string.rename_app_note).setView(value)
+        boolean folder=pkg.startsWith("folder:");
+        boolean greek="el".equals(a.getResources().getConfiguration().getLocales().get(0).getLanguage());
+        AlertDialog.Builder editor=new AlertDialog.Builder(a).setTitle(folder
+            ?(greek?"Μετονομασία φακέλου":"Rename folder"):a.getString(R.string.rename_app)).setView(value);
+        if(!folder)editor.setMessage(R.string.rename_app_note);
+        editor
             .setPositiveButton(R.string.save,(dialog,button)->{
                 String name=value.getText().toString().trim();
                 if(name.length()>44){
@@ -50,8 +72,7 @@ final class LauncherAdvanced {
                 refresh.run();
             })
             .setNeutralButton(R.string.reset,(dialog,button)->{
-                prefs(a).edit().remove("label_"+pkg).apply();
-                refresh.run();
+                resetLabel(a,pkg,refresh);
             })
             .setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -261,16 +282,16 @@ final class LauncherAdvanced {
                     Toast.makeText(a,R.string.invalid_group_name,Toast.LENGTH_LONG).show();
                     return;
                 }
-                LinkedHashMap<String,LinkedHashSet<String>> groups=drawerGroups(a);
-                groups.put(name,new LinkedHashSet<>());
-                saveGroups(a,groups);
                 editMembers(a,name,apps,updated);
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
-    private static void editGroup(Activity a,String name,List<HomeActivity.LaunchEntry> apps,Runnable updated){
+    static void editGroup(Activity a,String name,List<HomeActivity.LaunchEntry> apps,Runnable updated){
         new AlertDialog.Builder(a).setTitle(name)
             .setItems(new String[]{a.getString(R.string.edit_group_members),
-                    a.getString(R.string.rename_group),a.getString(R.string.delete_group)},(dialog,index)->{
+                    a.getString(R.string.rename_group),
+                    "el".equals(a.getResources().getConfiguration().getLocales().get(0).getLanguage())?"Μετακίνηση αριστερά":"Move left",
+                    "el".equals(a.getResources().getConfiguration().getLocales().get(0).getLanguage())?"Μετακίνηση δεξιά":"Move right",
+                    a.getString(R.string.delete_group)},(dialog,index)->{
                 if(index==0)editMembers(a,name,apps,updated);
                 else if(index==1){
                     EditText value=new EditText(a);value.setText(name);
@@ -281,10 +302,19 @@ final class LauncherAdvanced {
                             if(newName.trim().isEmpty()||newName.length()>32||entries.containsKey(newName)){
                                 Toast.makeText(a,R.string.invalid_group_name,Toast.LENGTH_LONG).show();return;
                             }
-                            LinkedHashSet<String> original=entries.remove(name);
-                            if(original!=null)entries.put(newName,original);
-                            saveGroups(a,entries);updated.run();
+                            LinkedHashMap<String,LinkedHashSet<String>> renamed=new LinkedHashMap<>();
+                            entries.forEach((key,members)->renamed.put(key.equals(name)?newName:key,members));
+                            saveGroups(a,renamed);updated.run();
                         }).setNegativeButton(android.R.string.cancel,null).show();
+                }else if(index==2||index==3){
+                    LinkedHashMap<String,LinkedHashSet<String>> entries=drawerGroups(a);
+                    ArrayList<String> order=new ArrayList<>(entries.keySet());
+                    int position=order.indexOf(name),target=position+(index==2?-1:1);
+                    if(position<0||target<0||target>=order.size())return;
+                    Collections.swap(order,position,target);
+                    LinkedHashMap<String,LinkedHashSet<String>> moved=new LinkedHashMap<>();
+                    for(String key:order)moved.put(key,entries.get(key));
+                    saveGroups(a,moved);updated.run();
                 }else new AlertDialog.Builder(a).setTitle(R.string.delete_group)
                     .setMessage(name)
                     .setPositiveButton(R.string.delete_group,(d,i)->{
@@ -317,6 +347,14 @@ final class LauncherAdvanced {
     }
     static void setIconSwipe(Activity a,HomeActivity.LaunchEntry entry,
                   List<HomeActivity.LaunchEntry> all,Runnable updated){
+        boolean greek="el".equals(a.getResources().getConfiguration().getLocales().get(0).getLanguage());
+        new AlertDialog.Builder(a).setTitle(R.string.icon_swipe_action)
+            .setItems(greek?new String[]{"Σύρσιμο προς τα πάνω","Σύρσιμο προς τα κάτω"}:
+                new String[]{"Swipe up","Swipe down"},(d,i)->chooseSwipeAction(a,entry,all,updated,i==1))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private static void chooseSwipeAction(Activity a,HomeActivity.LaunchEntry entry,
+                  List<HomeActivity.LaunchEntry> all,Runnable updated,boolean down){
         ArrayList<String> titles=new ArrayList<>();
         ArrayList<String> ids=new ArrayList<>();
         titles.add(a.getString(R.string.icon_swipe_none));ids.add("");
@@ -330,9 +368,10 @@ final class LauncherAdvanced {
         }
         new AlertDialog.Builder(a).setTitle(R.string.icon_swipe_action)
             .setItems(titles.toArray(new String[0]),(d,i)->{
-                prefs(a).edit().putString("swipe_"+entry.pkg,ids.get(i)).apply();
+                prefs(a).edit().putString(swipeKey(entry.pkg,down),ids.get(i)).apply();
                 updated.run();
             }).setNegativeButton(R.string.close,null).show();
     }
-    static String swipe(Context a,String pkg){return prefs(a).getString("swipe_"+pkg,"");}
+    static String swipe(Context a,String pkg,boolean down){return prefs(a).getString(swipeKey(pkg,down),"");}
+    private static String swipeKey(String pkg,boolean down){return (down?"swipedown_":"swipe_")+pkg;}
 }

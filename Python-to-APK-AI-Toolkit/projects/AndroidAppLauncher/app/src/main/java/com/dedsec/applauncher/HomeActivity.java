@@ -164,6 +164,9 @@ public final class HomeActivity extends Activity {
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283, BIND_WIDGET=9284;
     private String pendingIconPkg;
+    private Runnable drawerShown;
+    private String drawerSelection="tab:0";
+    private static final int DRAWER_RECENTS=4, DRAWER_USER_START=5;
     private boolean notificationDots, dotReceiverRegistered=false;
     private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
@@ -881,42 +884,12 @@ public final class HomeActivity extends Activity {
             acceptHomeDrop(tile,localSlot);
             return tile;
         }
-        if(hardware()&&config.getBoolean("hardware_tile_frames",true))tile.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.panel(lightTheme),LauncherHardwareSkin.line(lightTheme),false));
-        // DedSec companions always keep their own clearly distinct launcher icon,
-        // regardless of the icon embedded in older signed APKs.
-        DedSecCatalog.Item companion=DedSecCatalog.byPackage(
-            entry.pkg.startsWith("embedded:")?entry.pkg.substring(9):entry.pkg);
-        Drawable chosen=LauncherIconOverrides.load(this,entry.pkg);
-        View artwork;
-        if(entry.pkg.startsWith("folder:")){
-            artwork=LauncherFolders.icon(this,entry.pkg.substring("folder:".length()));
-        }else if(chosen==null && companion!=null){
-            // Every first-party tool has its own source-drawn glyph, even when
-            // an external icon pack maps several legacy package names to the
-            // same bundled icon. An explicit user override still wins.
-            artwork=builtInIcon(companion,iconDp);
-            // First-party artwork keeps the fixed lavender palette.
-        }else{
-            ImageView icon=new ImageView(this);
-            if(chosen==null&&defaultArtwork())bindDefaultIcon(icon,entry);
-            else{
-            Drawable original=chosen==null?originalIcon(entry):null;
-            Drawable themed=LauncherBuiltInIconStyles.wrap(
-                config.getString("icon_pack",""),entry.pkg,original);
-            if(themed==null && iconPackManager!=null)
-                themed=iconPackManager.get(this,entry.pkg,entry.launcherClass,original);
-            if(chosen==null && themed==null)
-                themed=LauncherThemeIconGenerator.generate(this,config,
-                    entry.pkg,entry.label,original);
-            icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:original!=null?original:
-                getDrawable(android.R.drawable.sym_def_app_icon));
-            }
-            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            artwork=icon;
-        }
+        if(!entry.pkg.startsWith("folder:")&&hardware()&&config.getBoolean("hardware_tile_frames",true))
+            tile.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.panel(lightTheme),LauncherHardwareSkin.line(lightTheme),false));
+        View artwork=folderMemberArtwork(entry);
         tile.addView(iconWithBadge(artwork,entry.pkg,iconDp),
             new LinearLayout.LayoutParams(iconDp,iconDp));
-        tile.setContentDescription(entry.label);
+        tile.setContentDescription(LauncherAdvanced.customLabel(this,entry.pkg,entry.label));
         if(showLabels){
             TextView title=text(LauncherAdvanced.customLabel(this,entry.pkg,entry.label),
                 isDrawer?drawerLabelSize:labelSize,true);
@@ -996,8 +969,9 @@ public final class HomeActivity extends Activity {
                         return true;
                     case MotionEvent.ACTION_UP:
                         boolean tap=pressed&&!moved;
-                        boolean swipe=pressed&&moved&&!fromDrawer&&y-event.getRawY()>dp(52)&&Math.abs(x-event.getRawX())<dp(80);
-                        clear();if(tap)source.performClick();else if(swipe)launchIconSwipe(app);return true;
+                        float vertical=event.getRawY()-y;
+                        boolean swipe=pressed&&moved&&!fromDrawer&&Math.abs(vertical)>dp(52)&&Math.abs(x-event.getRawX())<dp(80);
+                        clear();if(tap)source.performClick();else if(swipe)launchIconSwipe(app,vertical>0);return true;
                     case MotionEvent.ACTION_CANCEL:clear();return true;
                     default:return true;
                 }
@@ -1112,13 +1086,56 @@ public final class HomeActivity extends Activity {
         return true;
     }
 
+    private static android.graphics.Path iconMask(int shape,int size){
+        if(shape<=0||shape>5)return null;
+        android.graphics.Path path=new android.graphics.Path();
+        float middle=size/2f;
+        android.graphics.RectF bounds=new android.graphics.RectF(0,0,size,size);
+        switch(shape){
+            case 1:path.addCircle(middle,middle,middle,android.graphics.Path.Direction.CW);break;
+            case 2:path.addRect(bounds,android.graphics.Path.Direction.CW);break;
+            case 3:path.addRoundRect(bounds,size*.22f,size*.22f,android.graphics.Path.Direction.CW);break;
+            case 4:
+                path.moveTo(middle,0);path.lineTo(size,middle);path.lineTo(middle,size);
+                path.lineTo(0,middle);path.close();break;
+            case 5:
+                path.moveTo(size*.25f,0);path.lineTo(size*.75f,0);path.lineTo(size,middle);
+                path.lineTo(size*.75f,size);path.lineTo(size*.25f,size);path.lineTo(0,middle);
+                path.close();break;
+        }
+        return path;
+    }
+
     private final class BadgeFrame extends FrameLayout {
         final String packageName;
+        final android.graphics.Path shapePath;
+        final android.graphics.Paint shapePaint;
         int shownNumber=-1;
         BadgeFrame(View icon,String pkg,int size){
             super(HomeActivity.this);packageName=pkg;
-            addView(icon,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
+            int shape=pkg.startsWith("folder:")?0:config.getInt("app_icon_shape",0);
+            shapePath=iconMask(shape,size);
+            shapePaint=shapePath==null?null:new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            int artworkSize=shapePath!=null&&!(icon instanceof DedSecIconView)?Math.round(size*.76f):size;
+            addView(icon,new FrameLayout.LayoutParams(artworkSize,artworkSize,Gravity.CENTER));
             refreshBadge();
+        }
+        @Override protected boolean drawChild(android.graphics.Canvas canvas,View child,long time){
+            if(shapePath==null||child!=getChildAt(0))return super.drawChild(canvas,child,time);
+            shapePaint.setColor(Color.BLACK);
+            shapePaint.setStyle(android.graphics.Paint.Style.FILL);
+            canvas.drawPath(shapePath,shapePaint);
+            int save=canvas.save();
+            canvas.clipPath(shapePath);
+            boolean more=super.drawChild(canvas,child,time);
+            canvas.restoreToCount(save);
+            if(config.getBoolean("hardware_tile_frames",true)){
+                shapePaint.setStyle(android.graphics.Paint.Style.STROKE);
+                shapePaint.setStrokeWidth(dp(1));
+                shapePaint.setColor(LauncherHardwareSkin.LAVENDER);
+                canvas.drawPath(shapePath,shapePaint);
+            }
+            return more;
         }
         void refreshBadge(){
             int number=notificationDots&&!packageName.startsWith("embedded:")?LauncherNotificationDots.count(packageName):0;
@@ -1159,7 +1176,7 @@ public final class HomeActivity extends Activity {
         if(drawer!=null&&drawer.isShowing()&&drawer.getWindow()!=null)
             refreshBadgeTree(drawer.getWindow().getDecorView());
     }
-    private View iconWithBadge(View icon,String packageName,int size){
+    View iconWithBadge(View icon,String packageName,int size){
         return new BadgeFrame(icon,packageName,size);
     }
     private void chooseCustomIcon(LaunchEntry entry){
@@ -1177,17 +1194,17 @@ public final class HomeActivity extends Activity {
         }
     }
     private void resetCustomIcon(LaunchEntry entry){
-        config.edit().remove("custom_icon_"+entry.pkg).apply();
+        config.edit().remove("custom_icon_"+entry.pkg).remove("icon_color_"+entry.pkg).apply();
         LauncherIconOverrides.clearCache();
-        showHomeApps();
+        refreshFolderLayout();
     }
 
-    private void launchIconSwipe(LaunchEntry original){
-        String target=LauncherAdvanced.swipe(this,original.pkg);
-        if(target==null||target.isEmpty()){open(original);return;}
+    private void launchIconSwipe(LaunchEntry original,boolean down){
+        String target=LauncherAdvanced.swipe(this,original.pkg,down);
+        if(target==null||target.isEmpty()){if(!down)open(original);return;}
         if("@drawer".equals(target)){showDrawer();return;}
         if("@info".equals(target)){
-            if(original.pkg.startsWith("embedded:"))contextMenu(original);
+            if(original.pkg.startsWith("embedded:")||original.pkg.startsWith("folder:"))contextMenu(original);
             else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:"+original.pkg)));
             return;
@@ -1204,8 +1221,9 @@ public final class HomeActivity extends Activity {
         if(app.pkg.startsWith("folder:")){
             content=LauncherFolders.icon(this,app.pkg.substring(7));
         }else if(chosen==null && item!=null){
-            content=builtInIcon(item,44);
-            // First-party artwork keeps the fixed lavender palette.
+            int tint=LauncherAdvanced.iconColor(this,app.pkg,LauncherHardwareSkin.LAVENDER);
+            content=new DedSecIconView(this,item.iconId,tint,hardware(),false,
+                config.getBoolean("hardware_tile_frames",true),config.getInt("app_icon_shape",0)==0);
         }else{
             ImageView icon=new ImageView(this);
             if(chosen==null&&defaultArtwork())bindDefaultIcon(icon,app);
@@ -1221,6 +1239,8 @@ public final class HomeActivity extends Activity {
             icon.setImageDrawable(chosen!=null?chosen:themed!=null?themed:original!=null?original:getDrawable(android.R.drawable.sym_def_app_icon));
             }
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int tint=LauncherAdvanced.iconColor(this,app.pkg,0);
+            if(tint!=0)icon.setColorFilter(new android.graphics.LightingColorFilter(tint,0));
             content=icon;
         }
         return content;
@@ -1384,27 +1404,27 @@ public final class HomeActivity extends Activity {
                 PackageManager pm=getPackageManager();
                 Intent intent=new Intent(Intent.ACTION_MAIN);
                 intent.addCategory(Intent.CATEGORY_LAUNCHER);
-                Set<String> packages=new HashSet<>();
-                for(ResolveInfo activity:pm.queryIntentActivities(intent,0)){
-                    if(activity.activityInfo==null)continue;
-                    String pkg=activity.activityInfo.packageName;
-                    if(!packages.add(pkg)||pkg.equals(getPackageName()))continue;
-                    CharSequence label=activity.loadLabel(pm);
-                    LaunchEntry entry=new LaunchEntry(label==null?pkg:label.toString(),pkg,null,activity.activityInfo.name);
-                    try{android.content.pm.PackageInfo metadata=pm.getPackageInfo(pkg,0);entry.installedAt=metadata.firstInstallTime;entry.updatedAt=metadata.lastUpdateTime;}catch(PackageManager.NameNotFoundException ignored){}
-                    entry.iconResource=activity.getIconResource();
-                    entry.applicationIconResource=activity.activityInfo.applicationInfo.icon;
-                    found.add(entry);
+                boolean fullDiscovery=initial||affected.size()>64;
+                HashMap<String,LaunchEntry> catalog=fullDiscovery?new HashMap<>():new HashMap<>(previous);
+                if(fullDiscovery){
+                    for(ResolveInfo activity:pm.queryIntentActivities(intent,0))
+                        addDiscoveredApp(pm,activity,catalog);
+                    long launcherInstalled=0;
+                    try{launcherInstalled=pm.getPackageInfo(getPackageName(),0).firstInstallTime;}
+                    catch(PackageManager.NameNotFoundException ignored){}
+                    for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+                        LaunchEntry entry=new LaunchEntry(item.name,"embedded:"+item.packageName,null);
+                        entry.installedAt=launcherInstalled;
+                        catalog.put(entry.pkg,entry);
+                    }
+                }else{
+                    for(String pkg:affected){
+                        catalog.remove(pkg);
+                        for(ResolveInfo activity:pm.queryIntentActivities(new Intent(intent).setPackage(pkg),0))
+                            addDiscoveredApp(pm,activity,catalog);
+                    }
                 }
-                // Integrated DedSec source modules run inside THIS application's
-                // process, independently of whether their standalone APKs exist.
-                // The separate installs can still appear as normal Android apps.
-                long launcherInstalled=0;
-                try{launcherInstalled=pm.getPackageInfo(getPackageName(),0).firstInstallTime;}catch(PackageManager.NameNotFoundException ignored){}
-                for(DedSecCatalog.Item item:DedSecCatalog.APPS){
-                    LaunchEntry entry=new LaunchEntry(item.name,"embedded:"+item.packageName,null);
-                    entry.installedAt=launcherInstalled;found.add(entry);
-                }
+                found.addAll(catalog.values());
                 Collator collator=Collator.getInstance();
                 Collections.sort(found,(a,b)->collator.compare(a.label,b.label));
                 // PACKAGE_CHANGED also fires for dynamic component toggles,
@@ -1415,7 +1435,7 @@ public final class HomeActivity extends Activity {
                     LaunchEntry old=previous.get(entry.pkg);
                     if(old==null||!old.sameCatalogEntry(entry))changedPackages.add(entry.pkg);
                 }
-                for(String pkg:previous.keySet())if(!packages.contains(pkg)&&!pkg.startsWith("embedded:"))changedPackages.add(pkg);
+                for(String pkg:previous.keySet())if(!catalog.containsKey(pkg))changedPackages.add(pkg);
                 final boolean changed=initial||!changedPackages.isEmpty()||previous.size()!=found.size();
                 if(changed){
                     for(String key:originalIcons.snapshot().keySet())
@@ -1449,12 +1469,31 @@ public final class HomeActivity extends Activity {
                     if(!config.getBoolean("monitor_favorite_seeded",false)){pinned.add("embedded:com.dedsec.monitor");savePins();config.edit().putBoolean("monitor_favorite_seeded",true).apply();}
                     LauncherFolders.seedRepositoryFolders(this);
                     firstLoad=false;
+                    if(drawerCatalogChanged!=null)drawerHomeState=drawerMembershipState();
                     showHomeApps();
                     if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
                 });
             }catch(Exception e){runOnUiThread(()->{appRefreshRunning=false;if(isDestroyed())return;dirtyPackages.addAll(affected);Toast.makeText(this,
                 getString(R.string.error,e.getMessage()),Toast.LENGTH_LONG).show();});}
         },"launcher-app-discovery").start();
+    }
+
+    private void addDiscoveredApp(PackageManager pm,ResolveInfo result,Map<String,LaunchEntry> catalog){
+        if(result.activityInfo==null)return;
+        String pkg=result.activityInfo.packageName;
+        if(pkg.equals(getPackageName())||catalog.containsKey(pkg))return;
+        CharSequence label=result.loadLabel(pm);
+        LaunchEntry entry=new LaunchEntry(label==null?pkg:label.toString(),pkg,null,result.activityInfo.name);
+        try{
+            android.content.pm.PackageInfo metadata=pm.getPackageInfo(pkg,0);
+            entry.installedAt=metadata.firstInstallTime;
+            entry.updatedAt=metadata.lastUpdateTime;
+        }catch(PackageManager.NameNotFoundException ignored){
+            return;
+        }
+        entry.iconResource=result.getIconResource();
+        entry.applicationIconResource=result.activityInfo.applicationInfo.icon;
+        catalog.put(pkg,entry);
     }
 
     private boolean hasInstalled(String pkg) {
@@ -1474,7 +1513,9 @@ public final class HomeActivity extends Activity {
     private final Runnable renderSearchResults=this::showHomeApps;
     private void showHomeApps(){showHomeApps(true);}
     private void refreshFolderLayout(){
-        showHomeApps();if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
+        if(drawerCatalogChanged!=null)drawerHomeState=drawerMembershipState();
+        showHomeApps();
+        if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
     }
     private void showHomeApps(boolean refreshDock){
         if(search==null || homeGrid==null)return;
@@ -1507,7 +1548,8 @@ public final class HomeActivity extends Activity {
             for(String key:pinned){LaunchEntry e=installedByPackage.get(key);if(e!=null&&!hidden.contains(key)&&!grouped.contains(key))allHome.add(e);}
         }
         for(String name:LauncherFolders.read(this).keySet()){
-            if(!searching || name.toLowerCase(Locale.ROOT).contains(needle))
+            if(!searching || LauncherAdvanced.customLabel(this,"folder:"+name,name)
+                    .toLowerCase(Locale.ROOT).contains(needle))
                 allHome.add(new LaunchEntry(name,"folder:"+name,
                     getDrawable(android.R.drawable.ic_menu_agenda)));
         }
@@ -1628,9 +1670,7 @@ public final class HomeActivity extends Activity {
         launchUnlocked(e);
     }
     private void launchUnlocked(LaunchEntry e){
-        config.edit().putLong("last_opened_"+e.pkg,System.currentTimeMillis()).putInt("opened_"+e.pkg,
-            Math.min(2000000000,config.getInt("opened_"+e.pkg,0)+1)).apply();
-         try{
+        try{
             Intent launch=null;
             if(e.launcherClass!=null){
                 launch=new Intent(Intent.ACTION_MAIN);
@@ -1644,8 +1684,13 @@ public final class HomeActivity extends Activity {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
                 Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             startActivity(launch);
+            recordOpened(e.pkg);
         }catch(Exception error){Toast.makeText(this,
             getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
+    }
+    private void recordOpened(String key){
+        config.edit().putLong("last_opened_"+key,System.currentTimeMillis())
+            .putInt("opened_"+key,Math.min(2000000000,config.getInt("opened_"+key,0)+1)).apply();
     }
 
     private void startModule(Intent intent){
@@ -1670,46 +1715,9 @@ public final class HomeActivity extends Activity {
     }
     private void openEmbeddedUnlocked(String packageName){
         String key="embedded:"+packageName;
-        config.edit().putLong("last_opened_"+key,System.currentTimeMillis()).putInt("opened_"+key,Math.min(2000000000,config.getInt("opened_"+key,0)+1)).apply();
         try {
-            if(DedSecCatalog.byPackage(packageName)==null)
-                throw new SecurityException("Unknown embedded module");
-            if("com.dedsec.projectwebsite".equals(packageName) ||
-                "com.dedsec.offlinesurvival".equals(packageName)){
-                Intent content=new Intent(this,OfflineContentActivity.class);
-                content.putExtra("mode","com.dedsec.offlinesurvival".equals(packageName)?
-                    "survival":"website");
-                content.setData(Uri.parse("dedsec-module:"+packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
-                startModule(content);
-                return;
-            }
-            if(packageName.startsWith("script.")){
-                startModule(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
-                return;
-            }
-            if("com.dedsec.monitor".equals(packageName)){startModule(new Intent(this,AppMonitorActivity.class));return;}
-            if("com.dedsec.archive".equals(packageName)){startModule(new Intent(this,PreservationArchiveActivity.class));return;}
-            if("com.dedsec.ghostmode".equals(packageName)){
-                startModule(new Intent(this,GhostModeActivity.class));
-                return;
-            }
-            if("com.dedsec.phonespecs".equals(packageName)){
-                startModule(new Intent(this,PhoneSpecsActivity.class));
-                return;
-            }
-            if("com.dedsec.fk".equals(packageName)){
-                startModule(new Intent(this,FKAssistantActivity.class));
-                return;
-            }
-            if("com.dedsec.linuxenvironment".equals(packageName)){
-                startModule(new Intent(this,LinuxVirtualMachineActivity.class));return;
-            }
-
-            if("com.dedsec.transfer".equals(packageName)){
-                startModule(new Intent(this,DedSecTransferActivity.class));
-                return;
-            }
-            startModule(new Intent().setClassName(getPackageName(),packageName+".MainActivity"));
+            launchEmbeddedModule(packageName);
+            recordOpened(key);
         }catch(Exception error){
             new AlertDialog.Builder(this)
                 .setTitle(R.string.catalog)
@@ -1717,6 +1725,45 @@ public final class HomeActivity extends Activity {
                     error.getMessage()==null?error.toString():error.getMessage()))
                 .setPositiveButton(android.R.string.ok,null).show();
         }
+    }
+    private void launchEmbeddedModule(String packageName){
+        if(DedSecCatalog.byPackage(packageName)==null)
+            throw new SecurityException("Unknown embedded module");
+        if("com.dedsec.projectwebsite".equals(packageName) ||
+            "com.dedsec.offlinesurvival".equals(packageName)){
+            Intent content=new Intent(this,OfflineContentActivity.class);
+            content.putExtra("mode","com.dedsec.offlinesurvival".equals(packageName)?
+                "survival":"website");
+            content.setData(Uri.parse("dedsec-module:"+packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
+            startModule(content);
+            return;
+        }
+        if(packageName.startsWith("script.")){
+            startModule(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
+            return;
+        }
+        if("com.dedsec.monitor".equals(packageName)){startModule(new Intent(this,AppMonitorActivity.class));return;}
+        if("com.dedsec.archive".equals(packageName)){startModule(new Intent(this,PreservationArchiveActivity.class));return;}
+        if("com.dedsec.ghostmode".equals(packageName)){
+            startModule(new Intent(this,GhostModeActivity.class));
+            return;
+        }
+        if("com.dedsec.phonespecs".equals(packageName)){
+            startModule(new Intent(this,PhoneSpecsActivity.class));
+            return;
+        }
+        if("com.dedsec.fk".equals(packageName)){
+            startModule(new Intent(this,FKAssistantActivity.class));
+            return;
+        }
+        if("com.dedsec.linuxenvironment".equals(packageName)){
+            startModule(new Intent(this,LinuxVirtualMachineActivity.class));return;
+        }
+        if("com.dedsec.transfer".equals(packageName)){
+            startModule(new Intent(this,DedSecTransferActivity.class));
+            return;
+        }
+        startModule(new Intent().setClassName(getPackageName(),packageName+".MainActivity"));
     }
 
     private void savePins() {
@@ -2123,20 +2170,33 @@ public final class HomeActivity extends Activity {
         for(LaunchEntry entry:installed)if(!hidden.contains(entry.pkg))result.add(entry);
         return result;
     }
-    private void contextMenu(LaunchEntry e){
+    void contextMenu(LaunchEntry e){
         if(e.pkg.startsWith("folder:")){
+            String name=e.pkg.substring(7);
             String[] folderActions={getString(R.string.open),
-                getString(LauncherAdvanced.dock(this).contains(e.pkg)?
-                    R.string.remove_from_dock:R.string.add_to_dock),
-                getString(R.string.edit_group_members),getString(R.string.place_on_home),greek()?"Διαγραφή Φακέλου":"Delete Folder"};
-            new AlertDialog.Builder(this).setTitle(e.label).setItems(folderActions,(d,index)->{
-                if(index==3)placeOnWorkspace(e);
-                else if(index==4)LauncherFolders.remove(this,e.pkg.substring(7),this::refreshFolderLayout);
-                else if(index==2)LauncherFolders.edit(this,e.pkg.substring(7),visibleFolderApps(),this::refreshFolderLayout);
-                 else if(index==0)
-                    LauncherFolders.show(this,e.pkg.substring(7),visibleFolderApps(),this::open,
-                        this::refreshFolderLayout);
-                else LauncherAdvanced.toggleDock(this,e,this::renderDock);
+                getString(LauncherAdvanced.dock(this).contains(e.pkg)?R.string.remove_from_dock:R.string.add_to_dock),
+                getString(R.string.edit_group_members),getString(R.string.place_on_home),
+                greek()?"Μετονομασία φακέλου":"Rename folder",
+                greek()?"Χρώμα εικονιδίου":"Icon color",
+                greek()?"Εικόνα φακέλου":"Folder image",
+                getString(R.string.reset_app_icon),
+                greek()?"Επαναφορά ονόματος":"Reset name",
+                getString(R.string.icon_swipe_action),
+                greek()?"Διαγραφή Φακέλου":"Delete folder"};
+            new AlertDialog.Builder(this).setTitle(LauncherAdvanced.customLabel(this,e.pkg,e.label)).setItems(folderActions,(d,index)->{
+                switch(index){
+                    case 0:open(e);break;
+                    case 1:LauncherAdvanced.toggleDock(this,e,this::renderDock);break;
+                    case 2:LauncherFolders.edit(this,name,visibleFolderApps(),this::refreshFolderLayout);break;
+                    case 3:placeOnWorkspace(e);break;
+                    case 4:LauncherAdvanced.rename(this,e.pkg,e.label,this::refreshFolderLayout);break;
+                    case 5:LauncherAdvanced.chooseIconColor(this,e.pkg,greek(),this::refreshFolderLayout);break;
+                    case 6:chooseCustomIcon(e);break;
+                    case 7:resetCustomIcon(e);break;
+                    case 8:LauncherAdvanced.resetLabel(this,e.pkg,this::refreshFolderLayout);break;
+                    case 9:LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);break;
+                    case 10:LauncherFolders.remove(this,name,this::refreshFolderLayout);break;
+                }
             }).show();
             return;
         }
@@ -2150,17 +2210,20 @@ public final class HomeActivity extends Activity {
                     R.string.remove_from_dock:R.string.add_to_dock),
                 getString(R.string.icon_swipe_action),
                 getString(R.string.choose_app_icon),getString(R.string.reset_app_icon),
-                getString(R.string.place_on_home)};
+                getString(R.string.place_on_home),greek()?"Χρώμα εικονιδίου":"Icon color",
+                greek()?"Επαναφορά ονόματος":"Reset name"};
             new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
                 if(n==0)open(e);
                 else if(n==2)hideApp(e);
                 else if(n==3)LauncherFolders.addToFolder(this,e.pkg,this::refreshFolderLayout);
-                else if(n==4)LauncherAdvanced.rename(this,e.pkg,e.label,this::showHomeApps);
+                else if(n==4)LauncherAdvanced.rename(this,e.pkg,e.label,this::refreshFolderLayout);
                 else if(n==5)LauncherAdvanced.toggleDock(this,e,this::renderDock);
                 else if(n==6)LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);
                 else if(n==7)chooseCustomIcon(e);
                 else if(n==8)resetCustomIcon(e);
                 else if(n==9)placeOnWorkspace(e);
+                else if(n==10)LauncherAdvanced.chooseIconColor(this,e.pkg,greek(),this::refreshFolderLayout);
+                else if(n==11)LauncherAdvanced.resetLabel(this,e.pkg,this::refreshFolderLayout);
                 else{
                     if(isPinned)pinned.remove(e.pkg);else pinned.add(e.pkg);
                     savePins();showHomeApps();
@@ -2177,7 +2240,8 @@ public final class HomeActivity extends Activity {
             getString(R.string.icon_swipe_action),
             greek()?"Πληροφορίες εφαρμογής":"App info",getString(R.string.permissions),
             getString(R.string.choose_app_icon),getString(R.string.reset_app_icon),
-            getString(R.string.app_shortcuts),getString(R.string.place_on_home),greek()?"Απεγκατάσταση":"Uninstall"};
+            getString(R.string.app_shortcuts),getString(R.string.place_on_home),greek()?"Απεγκατάσταση":"Uninstall",
+            greek()?"Χρώμα εικονιδίου":"Icon color",greek()?"Επαναφορά ονόματος":"Reset name"};
         new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
             switch(index){
                 case 0:open(e);break;
@@ -2187,7 +2251,7 @@ public final class HomeActivity extends Activity {
                     savePins();showHomeApps();break;
                 case 2:hideApp(e);break;
                 case 3:LauncherFolders.addToFolder(this,e.pkg,this::refreshFolderLayout);break;
-                case 4:LauncherAdvanced.rename(this,e.pkg,e.label,this::showHomeApps);break;
+                case 4:LauncherAdvanced.rename(this,e.pkg,e.label,this::refreshFolderLayout);break;
                 case 5:LauncherAdvanced.toggleDock(this,e,this::renderDock);break;
                 case 6:LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);break;
                 case 7:
@@ -2201,6 +2265,8 @@ public final class HomeActivity extends Activity {
                 case 10:resetCustomIcon(e);break;
                 case 11:showAppShortcuts(e);break;
                 case 12:placeOnWorkspace(e);break;
+                case 14:LauncherAdvanced.chooseIconColor(this,e.pkg,greek(),this::refreshFolderLayout);break;
+                case 15:LauncherAdvanced.resetLabel(this,e.pkg,this::refreshFolderLayout);break;
                 case 13:try{startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+e.pkg)));}catch(Exception ex){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}break;
             }
         }).show();
@@ -2247,8 +2313,32 @@ public final class HomeActivity extends Activity {
         drawer=null;
         drawerCatalogChanged=null;
         drawerResetSearch=null;
+        drawerShown=null;
         old.dismiss();
         android.util.Log.i("DedSecDrawer","Disposed cached drawer at HOME task transition");
+    }
+    private void reopenDrawer(Dialog previous){
+        if(drawer!=previous)return;
+        disposeDrawerForTaskTransition();
+        showDrawer();
+    }
+    private void showBuiltinTabs(Runnable updated){
+        String[] labels={getString(R.string.drawer_tab_favorites),getString(R.string.drawer_tab_dedsec),
+            getString(R.string.drawer_tab_folders),greek()?"Πρόσφατα":"Recents"};
+        boolean[] checked=new boolean[labels.length];
+        for(int i=0;i<checked.length;i++)checked[i]=config.getBoolean("drawer_builtin_tab_"+(i+1),true);
+        new AlertDialog.Builder(this).setTitle(greek()?"Προεπιλεγμένες κατηγορίες":"Default categories")
+            .setMultiChoiceItems(labels,checked,(d,index,on)->checked[index]=on)
+            .setNegativeButton(android.R.string.cancel,null)
+            .setNeutralButton(R.string.reset,(d,w)->{
+                SharedPreferences.Editor change=config.edit();
+                for(int i=0;i<checked.length;i++)change.remove("drawer_builtin_tab_"+(i+1));
+                change.apply();updated.run();
+            }).setPositiveButton(R.string.save,(d,w)->{
+                SharedPreferences.Editor change=config.edit();
+                for(int i=0;i<checked.length;i++)change.putBoolean("drawer_builtin_tab_"+(i+1),checked[i]);
+                change.apply();updated.run();
+            }).show();
     }
     private void showDrawer(){
         if(isFinishing()||isDestroyed())return;
@@ -2258,6 +2348,7 @@ public final class HomeActivity extends Activity {
             // across task transitions. Explicitly show it; don't rely on the
             // framework's logical isShowing() flag as proof of visibility.
             drawer.show();
+            if(drawerShown!=null)drawerShown.run();
             android.util.Log.i("DedSecDrawer","Reused drawer views");
             return;
         }
@@ -2285,7 +2376,7 @@ public final class HomeActivity extends Activity {
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(-1,dp(52),Gravity.CENTER);
-        centered.leftMargin=dp(104);centered.rightMargin=dp(104);
+        centered.leftMargin=dp(52);centered.rightMargin=dp(104);
         drawerHeader.addView(title,centered);
         Button closeDrawer=button("×");
         closeDrawer.setTextSize(24);
@@ -2295,16 +2386,13 @@ public final class HomeActivity extends Activity {
         drawerSettings.setTextSize(24);
         drawerSettings.setContentDescription(getString(R.string.launcher_settings));
         drawerSettings.setOnClickListener(v->{dialog.dismiss();showSettings();});
-        FrameLayout.LayoutParams gear=new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.END|Gravity.CENTER_VERTICAL);
-        gear.rightMargin=dp(52);
-        drawerHeader.addView(drawerSettings,gear);
+        drawerHeader.addView(drawerSettings,
+            new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.START|Gravity.CENTER_VERTICAL));
         Button sortButton=button("⇅");sortButton.setTextSize(20);
         sortButton.setContentDescription(greek()?"Ταξινόμηση εφαρμογών":"Sort Apps");
         FrameLayout.LayoutParams sortParams=new FrameLayout.LayoutParams(dp(48),dp(52),Gravity.END|Gravity.CENTER_VERTICAL);
         sortParams.rightMargin=dp(52);drawerHeader.addView(sortButton,sortParams);
-        gear.rightMargin=0;drawerSettings.setLayoutParams(gear);
-        centered.rightMargin=dp(104);centered.leftMargin=dp(52);title.setLayoutParams(centered);
-        drawerHeader.addView(closeDrawer,new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.START|Gravity.CENTER_VERTICAL));
+        drawerHeader.addView(closeDrawer,new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.END|Gravity.CENTER_VERTICAL));
         if(hardware())drawerHeader.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.frame(lightTheme),LauncherHardwareSkin.line(lightTheme),true));
         root.addView(drawerHeader,new LinearLayout.LayoutParams(-1,dp(52)));
         EditText find=new EditText(this);
@@ -2360,10 +2448,15 @@ public final class HomeActivity extends Activity {
             }
             return false;
         });
-        final int[] drawerTab={0};
         LinkedHashMap<String,LinkedHashSet<String>> userGroups=
             LauncherAdvanced.drawerGroups(this);
         final ArrayList<String> groupNames=new ArrayList<>(userGroups.keySet());
+        int defaultTab=0;
+        for(int i=1;i<DRAWER_USER_START;i++)
+            if(drawerSelection.equals("tab:"+i)&&config.getBoolean("drawer_builtin_tab_"+i,true))defaultTab=i;
+        for(int i=0;i<groupNames.size();i++)
+            if(drawerSelection.equals("group:"+groupNames.get(i)))defaultTab=DRAWER_USER_START+i;
+        final int[] drawerTab={defaultTab};
         GridView grid=new GridView(this);
         grid.setNumColumns(drawerColumns);
         grid.setHorizontalSpacing(dp(clamp(config.getInt("drawer_gap",8),0,24)));
@@ -2562,8 +2655,9 @@ public final class HomeActivity extends Activity {
                 if(drawerTab[0]==1 && !pinned.contains(entry.pkg))continue;
                 if(drawerTab[0]==2 && !entry.pkg.startsWith("embedded:"))continue;
                 if(drawerTab[0]==3)continue;
-                if(drawerTab[0]>=4 && (drawerTab[0]-4>=groupNames.size() ||
-                    !userGroups.get(groupNames.get(drawerTab[0]-4)).contains(entry.pkg)))continue;
+                if(drawerTab[0]==DRAWER_RECENTS && config.getLong("last_opened_"+entry.pkg,0)==0)continue;
+                if(drawerTab[0]>=DRAWER_USER_START &&
+                    !userGroups.get(groupNames.get(drawerTab[0]-DRAWER_USER_START)).contains(entry.pkg))continue;
                 if(!query.isEmpty() && !entry.label.toLowerCase(Locale.ROOT).contains(query)
                     && !LauncherAdvanced.customLabel(this,entry.pkg,entry.label)
                         .toLowerCase(Locale.ROOT).contains(query)
@@ -2572,13 +2666,17 @@ public final class HomeActivity extends Activity {
             }
             if(drawerTab[0]==0 || drawerTab[0]==2 || drawerTab[0]==3){
                 for(String name:LauncherFolders.read(this).keySet()){
-                    if(!query.isEmpty()&&!name.toLowerCase(Locale.ROOT).contains(query))
-                        continue;
+                    if(!query.isEmpty()&&!LauncherAdvanced.customLabel(this,"folder:"+name,name)
+                            .toLowerCase(Locale.ROOT).contains(query))continue;
                     LaunchEntry folder=new LaunchEntry(name,"folder:"+name,getDrawable(android.R.drawable.ic_menu_agenda));
                     if(drawerTab[0]!=2||preInstalled(folder))allMatches.add(folder);
                 }
             }
-            sortDrawer(allMatches);
+            if(drawerTab[0]==DRAWER_RECENTS){
+                allMatches.sort((a,b)->Long.compare(config.getLong("last_opened_"+b.pkg,0),
+                    config.getLong("last_opened_"+a.pkg,0)));
+                if(allMatches.size()>24)allMatches.subList(24,allMatches.size()).clear();
+            }else sortDrawer(allMatches);
             // Keep an explicit launch action outside GridView for one-result
             // searches, rather than forcing repeated taps on an adapter cell.
             if(!query.isEmpty() && allMatches.size()==1 &&
@@ -2615,6 +2713,7 @@ public final class HomeActivity extends Activity {
         labels.add(getString(R.string.drawer_tab_favorites));
         labels.add(getString(R.string.drawer_tab_dedsec));
         labels.add(getString(R.string.drawer_tab_folders));
+        labels.add(greek()?"Πρόσφατα":"Recents");
         labels.addAll(groupNames);
         final Button[] categoryButtons=new Button[labels.size()];
         for(int index=0;index<labels.size();index++){
@@ -2622,21 +2721,46 @@ public final class HomeActivity extends Activity {
             Button choice=button(labels.get(index));
             choice.setTextSize(12);
             categoryButtons[index]=choice;
-            if(index>0&&index<4&&!config.getBoolean("drawer_builtin_tab_"+index,true))choice.setVisibility(View.GONE);
+            if(index>0&&index<DRAWER_USER_START&&!config.getBoolean("drawer_builtin_tab_"+index,true))choice.setVisibility(View.GONE);
             LinearLayout.LayoutParams item=new LinearLayout.LayoutParams(dp(108),dp(46));
             if(index>0)item.leftMargin=dp(5);
             categories.addView(choice,item);
             choice.setOnClickListener(v->{
                 drawerTab[0]=target;
+                drawerSelection=target<DRAWER_USER_START?"tab:"+target:"group:"+groupNames.get(target-DRAWER_USER_START);
                 for(int n=0;n<categoryButtons.length;n++)
                     categoryButtons[n].setAlpha(n==target?1f:0.55f);
                 refreshFiltered.run();
             });
-            choice.setAlpha(index==0?1f:0.55f);
+            choice.setOnLongClickListener(v->{
+                if(target>=DRAWER_USER_START){
+                    LauncherAdvanced.editGroup(this,groupNames.get(target-DRAWER_USER_START),installed,()->reopenDrawer(dialog));
+                }else if(target>0){
+                    new AlertDialog.Builder(this).setTitle(labels.get(target))
+                        .setItems(new String[]{greek()?"Απόκρυψη κατηγορίας":"Hide category"},(d,which)->{
+                            config.edit().putBoolean("drawer_builtin_tab_"+target,false).apply();
+                            reopenDrawer(dialog);
+                        }).show();
+                }else showBuiltinTabs(()->reopenDrawer(dialog));
+                return true;
+            });
+            choice.setAlpha(index==drawerTab[0]?1f:0.55f);
         }
+        Button manageCategories=button("+");
+        manageCategories.setContentDescription(getString(R.string.manage_drawer_groups));
+        manageCategories.setOnClickListener(v->new AlertDialog.Builder(this)
+            .setTitle(getString(R.string.manage_drawer_groups))
+            .setItems(new String[]{getString(R.string.manage_drawer_groups),greek()?"Προεπιλεγμένες κατηγορίες":"Default categories"},(d,n)->{
+                if(n==0)LauncherAdvanced.manageGroups(this,installed,()->reopenDrawer(dialog));
+                else showBuiltinTabs(()->reopenDrawer(dialog));
+            }).show());
         categoryScroll.addView(categories);
-        root.addView(categoryScroll,new LinearLayout.LayoutParams(-1,dp(50)));
-        categoryScroll.setVisibility(config.getBoolean("drawer_show_tabs",true)?
+        LinearLayout categoryBar=new LinearLayout(this);
+        categoryBar.setGravity(Gravity.CENTER_VERTICAL);
+        categoryBar.addView(categoryScroll,new LinearLayout.LayoutParams(0,dp(50),1));
+        categoryBar.addView(manageCategories,new LinearLayout.LayoutParams(dp(48),dp(46)));
+        root.addView(categoryBar,new LinearLayout.LayoutParams(-1,dp(50)));
+        categoryBar.setVisibility(config.getBoolean("drawer_show_tabs",true)?
             View.VISIBLE:View.GONE);
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(sectionList,new LinearLayout.LayoutParams(-1,0,1));
@@ -2650,6 +2774,7 @@ public final class HomeActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable s){}
         });
+        drawerShown=()->{if(drawerTab[0]==DRAWER_RECENTS)refreshFiltered.run();};
         drawerHomeState=drawerMembershipState();
         drawerCatalogChanged=()->{android.util.Log.i("DedSecLayout","Drawer catalog render");drawerHomeState=drawerMembershipState();viewCache.clear();sectionCache.clear();refreshFiltered.run();};
         drawerResetSearch=()->{if(find.length()>0){find.setText("");find.clearFocus();root.requestFocus();}};
@@ -2696,7 +2821,7 @@ public final class HomeActivity extends Activity {
             viewCache.clear();sectionCache.clear();
             grid.setAdapter(null);
             sectionList.setAdapter(null);
-            if(drawer==dialog){drawer=null;drawerCatalogChanged=null;drawerResetSearch=null;}
+            if(drawer==dialog){drawer=null;drawerCatalogChanged=null;drawerResetSearch=null;drawerShown=null;}
         });
         drawer=dialog;
     }
@@ -3235,17 +3360,8 @@ public final class HomeActivity extends Activity {
         }));
         body.addView(drawerGroups,new LinearLayout.LayoutParams(-1,dp(48)));
         Button builtinTabs=button(greek()?"Προεπιλεγμένες Κατηγορίες":"Default Categories");
-        builtinTabs.setOnClickListener(v->{
-            String[] labels={getString(R.string.drawer_tab_favorites),getString(R.string.drawer_tab_dedsec),getString(R.string.drawer_tab_folders)};
-            boolean[] checked=new boolean[3];for(int i=0;i<3;i++)checked[i]=config.getBoolean("drawer_builtin_tab_"+(i+1),true);
-            new AlertDialog.Builder(this).setTitle(builtinTabs.getText()).setMultiChoiceItems(labels,checked,(d,index,on)->{
-                config.edit().putBoolean("drawer_builtin_tab_"+(index+1),on).apply();
-                if(drawer!=null&&drawer.isShowing())drawer.dismiss();
-            }).setNeutralButton(greek()?"Επαναφορά":"Reset",(d,w)->{
-                config.edit().remove("drawer_builtin_tab_1").remove("drawer_builtin_tab_2").remove("drawer_builtin_tab_3").apply();
-                if(drawer!=null&&drawer.isShowing())drawer.dismiss();
-            }).setPositiveButton(android.R.string.ok,null).show();
-        });body.addView(builtinTabs,new LinearLayout.LayoutParams(-1,dp(48)));
+        builtinTabs.setOnClickListener(v->showBuiltinTabs(this::disposeDrawerForTaskTransition));
+        body.addView(builtinTabs,new LinearLayout.LayoutParams(-1,dp(48)));
         slider(body,R.string.drawer_columns,3,7,drawerColumns,v->{
             drawerColumns=v;config.edit().putInt("drawer_columns",v).apply();
         });
@@ -3395,6 +3511,13 @@ public final class HomeActivity extends Activity {
         reorder.setOnClickListener(v->showFavoritesOrder());
         body.addView(reorder,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,homeSection);
+        addChoice(body,R.string.app_icon_shape,
+            greek()?new String[]{"Αρχικό","Κύκλος","Τετράγωνο","Στρογγυλεμένο","Ρόμβος","Εξάγωνο"}:
+                new String[]{"Original","Circle","Square","Rounded square","Diamond","Hexagon"},
+            clamp(config.getInt("app_icon_shape",0),0,5),selected->{
+                config.edit().putInt("app_icon_shape",selected).apply();
+                refreshFolderLayout();
+            });
         Button folders=button(getString(R.string.home_folders));
         folders.setOnClickListener(v->LauncherFolders.manage(this,installed,this::refreshFolderLayout));
         body.addView(folders,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -3992,7 +4115,7 @@ public final class HomeActivity extends Activity {
                         Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     config.edit().putString("custom_icon_"+pendingIconPkg,uri.toString()).apply();
                     LauncherIconOverrides.clearCache();
-                    showHomeApps();
+                    refreshFolderLayout();
                 }catch(Exception error){
                     Toast.makeText(this,getString(R.string.error,error.getMessage()),
                         Toast.LENGTH_LONG).show();

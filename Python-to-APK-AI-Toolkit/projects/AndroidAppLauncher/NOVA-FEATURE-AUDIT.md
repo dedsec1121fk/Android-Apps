@@ -10,12 +10,12 @@ This is a feature-parity audit, not an endorsement or use of Nova source code, i
 | Default Android Home app | HOME intent + RoleManager setup | Implemented; Android 16 tested |
 | Home grid/pages | 3–7 columns, 3–8 rows, free-grid slots, 8 pages | Implemented |
 | Drag home icons | Long-press drag between existing grid slots | Implemented; limited compared with Nova |
-| Favorites, folders, shortcuts | Favorites, home folders (now six icon colors/three shapes), launcher shortcuts context menu | Implemented; deeper folder layouts remain incomplete |
+| Favorites, folders, shortcuts | Favorites, home folders (per-folder labels, images, palette, and reset controls), launcher shortcuts context menu | Implemented; deeper folder layouts remain incomplete |
 | Dock | User-chosen shortcuts, multiple dock pages, centered drawer | Implemented |
 | Widgets | System AppWidgetHost picker, permission/configuration, corner radius; optional half-cell widget canvas with per-page position and size; legacy strip | Implemented in source; widget-canvas runtime QA pending |
-| Icon packs & individual icons | Original app icons, 24 original offline icon-frame styles, compatible appfilter.xml packs with mapped external activities and iconback/iconupon/scale fallback, per-app image override | Added in v3.3.0 source; Android 8/16 preference QA passed; not every third-party mask |
-| Hide/rename apps | Hide/restore, custom labels and icon swipe-up shortcut | Implemented |
-| Drawer | Search, categories, custom tabs, folders, sort modes, vertical list or paged horizontal layout | Implemented |
+| Icon packs & individual icons | Original app icons, 24 original offline icon-frame styles, compatible appfilter.xml packs with mapped external activities and iconback/iconupon/scale fallback, per-app image and tint overrides, and five app icon masks | Added in v3.3.0 source; Android 8/16 preference QA passed; not every third-party mask |
+| Hide/rename apps | Hide/restore, custom labels, images, colors, and separate swipe-up and swipe-down actions | Implemented |
+| Drawer | Search, launcher-local Recents, hideable default tabs, editable and movable custom tabs, folders, sort modes, vertical list or paged horizontal layout | Implemented |
 | Gestures | Swipes, double tap in empty workspace, pinch in/out, two-finger down and limited icon swipe action | Implemented; optional Accessibility for system actions |
 | Color & night mode | 27 modes (dark/light/system + 24 original themed palettes), six fixed accents, Material You (Android 12+) and automatic selected-theme accent | Added in v3.3.0 source, Android 8/16 preference QA passed; no time-based theme scheduling |
 | Notifications | Opt-in local NotificationListener-based dots or numeric counts | Implemented; requires user approval |
@@ -27,8 +27,8 @@ This is a feature-parity audit, not an endorsement or use of Nova source code, i
 
 - **Unrestricted subgrid placement**: DedSec now has a half-cell widget canvas and drag handles, but not free-form overlapping/resizing gestures or every Nova layout behavior. Widget IDs are device-local and do not restore across devices.
 - **Deep search**: contacts, inside-app content integrations, search suggestions, calculator micro-results, unit conversion and package tracking are not integrated into the native drawer.
-- **Nova's complete gesture/icon-action matrix**: per-icon down-swipe, folder gestures, more two-finger and diagonal gestures and assignable app/shortcut actions are not yet all present.
-- **Complete theme/icon masks and effects**: adaptive icon shape masks, every Material You dynamic token, full-screen transitions, dynamic badge media previews and every folder/scroll effect are not reproduced.
+- **Nova's complete gesture/icon-action matrix**: DedSec supports up/down actions on home app and folder tiles. Additional multi-finger and diagonal gestures and direct shortcut binding remain open.
+- **Complete theme/icon masks and effects**: five selectable masks are available. Adaptive foreground/background remapping, every Material You dynamic token, full-screen transitions, dynamic badge media previews and every folder/scroll effect are not reproduced.
 - **Per-app work-profile controls and Google Discover integration** depend on the device or third-party companion services; not implemented.
 - **OEM-controlled system navigation and Recents screen** cannot be made identical by an ordinary third-party HOME launcher. Android and Samsung own those surfaces.
 - **Absolute 1:1 interface parity** with commercial Nova is not the goal; DedSec has an independently authored purple/butterfly visual design.

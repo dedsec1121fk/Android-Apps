@@ -113,8 +113,9 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             "π.χ. Γεια FK, άνοιξε κάμερα"));
         root.addView(command,new LinearLayout.LayoutParams(-1,dp(96)));
         button(root,t("Run typed command","Εκτέλεση εντολής"),()->
-            execute(command.getText().toString()));
+            execute(command.getText().toString(),true));
         button(root,t("Tap to speak","Πάτησε για ομιλία"),this::requestVoice);
+        button(root,t("Stop speaking","Διακοπή εκφώνησης"),()->{if(speech!=null)speech.stop();});
         readAloud=new CheckBox(this);readAloud.setText(t("Speak FK's replies","Εκφώνηση απαντήσεων FK"));
         readAloud.setTextColor(Color.WHITE);readAloud.setChecked(true);
         root.addView(readAloud);
@@ -450,6 +451,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
     }
     private void startListening(boolean onDevice){
         if(listening)return;
+        if(speech!=null)speech.stop();
         try{
             if(recognizer!=null){recognizer.destroy();recognizer=null;}
             recognizer=onDevice && Build.VERSION.SDK_INT>=31?
@@ -473,7 +475,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                         SpeechRecognizer.RESULTS_RECOGNITION);
                     if(matches!=null && !matches.isEmpty()){
                         command.setText(matches.get(0));
-                        execute(matches.get(0));
+                        execute(matches.get(0),true);
                     }else say(t("No speech detected.","Δεν αναγνωρίστηκε ομιλία."));
                 }
                 @Override public void onPartialResults(Bundle partial){}
@@ -510,16 +512,17 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         if(query.isEmpty())return false;
         java.util.TreeMap<String,Runnable> exact=new java.util.TreeMap<>(),partial=new java.util.TreeMap<>();
         for(DedSecCatalog.Item item:DedSecCatalog.APPS){
-            String name=FKLocalIntents.normalize(item.name).replaceAll("[^\\p{L}\\p{N}]+","");
+            String label=LauncherAdvanced.customLabel(this,"embedded:"+item.packageName,item.name);
+            String name=FKLocalIntents.normalize(label).replaceAll("[^\\p{L}\\p{N}]+","");
             boolean alias=("offlinewebsite".equals(query)&&"com.dedsec.projectwebsite".equals(item.packageName));
             if(!alias&&!name.contains(query))continue;
             Runnable action=()->{Intent home=new Intent(this,HomeActivity.class);home.putExtra("fk_open_embedded",item.packageName);launch(home);};
-            (alias||name.equals(query)?exact:partial).put(item.name+" (DedSec)",action);
+            (alias||name.equals(query)?exact:partial).put(label+" (DedSec)",action);
         }
         PackageManager pm=getPackageManager();
         for(ResolveInfo info:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)){
             if(info.activityInfo==null||info.activityInfo.packageName.equals(getPackageName()))continue;
-            String label=String.valueOf(info.loadLabel(pm));
+            String label=LauncherAdvanced.customLabel(this,info.activityInfo.packageName,String.valueOf(info.loadLabel(pm)));
             String name=FKLocalIntents.normalize(label).replaceAll("[^\\p{L}\\p{N}]+","");
             if(!name.contains(query))continue;
             Runnable action=()->{Intent open=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(info.activityInfo.packageName,info.activityInfo.name);
@@ -538,6 +541,42 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         switch(match.action){
             case "calculate":
                 try{say(FKCalculator.evaluate(match.value));}catch(RuntimeException e){say(t("Invalid calculation. Try (12 + 8) * 3 or 200 * 15%.","Μη έγκυρος υπολογισμός. Δοκίμασε (12 + 8) * 3 ή 200 * 15%."));}return true;
+            case "stop_speaking":
+                if(speech!=null)speech.stop();
+                return true;
+            case "convert":{
+                String conversion=LauncherSearchTools.result(match.value.replace(',','.')
+                    .replace(" σε "," to ").replace("κιλα","kg").replace("λιβρες","lb")
+                    .replace("χιλιομετρα","km").replace("μιλια","mi").replace("λιτρα","l"));
+                say(conversion!=null?conversion:t("Try convert 5 km to mi, 70 kg to lb, or 20 C to F.",
+                    "Δοκίμασε μετέτρεψε 5 χιλιόμετρα σε μίλια ή 70 κιλά σε λίβρες."));
+                return true;
+            }
+            case "copy_text":{
+                if(match.value.isEmpty()||match.value.length()>2000){
+                    say(t("Give me up to 2,000 characters to copy.","Δώσε έως 2.000 χαρακτήρες για αντιγραφή."));
+                    return true;
+                }
+                android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
+                if(clipboard!=null){
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("FK",match.value));
+                    say(t("Copied to the clipboard.","Αντιγράφηκε στο πρόχειρο."));
+                }
+                return true;
+            }
+            case "charging":{
+                Intent battery=registerReceiver(null,new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                int status=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
+                if(status==BatteryManager.BATTERY_STATUS_CHARGING)say(t("The phone is charging.","Το κινητό φορτίζει."));
+                else if(status==BatteryManager.BATTERY_STATUS_FULL)say(t("The battery is full.","Η μπαταρία είναι γεμάτη."));
+                else if(status==BatteryManager.BATTERY_STATUS_DISCHARGING||status==BatteryManager.BATTERY_STATUS_NOT_CHARGING)
+                    say(t("The phone is currently not charging.","Το κινητό δεν φορτίζει τώρα."));
+                else say(t("Charging status is unavailable.","Η κατάσταση φόρτισης δεν είναι διαθέσιμη."));
+                return true;
+            }
+            case "recent_apps":speakRecentApps();return true;
+            case "app_info":showRequestedAppInfo(match.value);return true;
+            case "network_settings":launch(new Intent(Settings.ACTION_WIRELESS_SETTINGS));return true;
             case "location_settings":launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));return true;
             case "notification_settings":launch(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return true;
             case "accessibility_settings":launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));return true;
@@ -618,10 +657,12 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                 say(t("Please give a phone number with 3–15 digits.",
                     "Δώσε αριθμό τηλεφώνου 3–15 ψηφίων."));return true;
             case "timer":
+            case "timer_seconds":
                 try {
-                    int minutes=Integer.parseInt(match.value);
+                    int count=Integer.parseInt(match.value);
+                    int seconds="timer_seconds".equals(match.action)?count:count*60;
                     Intent timer=new Intent(AlarmClock.ACTION_SET_TIMER);
-                    timer.putExtra(AlarmClock.EXTRA_LENGTH,minutes*60);
+                    timer.putExtra(AlarmClock.EXTRA_LENGTH,seconds);
                     timer.putExtra(AlarmClock.EXTRA_MESSAGE,"FK timer");
                     timer.putExtra(AlarmClock.EXTRA_SKIP_UI,false);
                     launch(timer);
@@ -630,8 +671,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                 }
                 return true;
             case "timer_invalid":
-                say(t("Specify a time between 1 and 1,440 minutes.",
-                    "Πες διάρκεια από 1 έως 1.440 λεπτά."));return true;
+                say(t("Specify a duration between one second and 24 hours.",
+                    "Πες διάρκεια από ένα δευτερόλεπτο έως 24 ώρες."));return true;
             case "alarm":{
                 String[] parts=match.value.split(":");
                 try{
@@ -664,9 +705,61 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             default:return false;
         }
     }
+    private void speakRecentApps(){
+        android.content.SharedPreferences prefs=LauncherAdvanced.prefs(this);
+        java.util.TreeMap<String,String> labels=new java.util.TreeMap<>();
+        java.util.Set<String> hidden=new java.util.HashSet<>(java.util.Arrays.asList(
+            prefs.getString("hidden","").split("\\|")));
+        PackageManager pm=getPackageManager();
+        for(ResolveInfo info:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)){
+            if(info.activityInfo!=null){
+                String key=info.activityInfo.packageName;
+                if(!hidden.contains(key)&&prefs.getLong("last_opened_"+key,0)>0)
+                    labels.put(key,LauncherAdvanced.customLabel(this,key,String.valueOf(info.loadLabel(pm))));
+            }
+        }
+        for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+            String key="embedded:"+item.packageName;
+            if(!hidden.contains(key)&&prefs.getLong("last_opened_"+key,0)>0)
+                labels.put(key,LauncherAdvanced.customLabel(this,key,item.name));
+        }
+        ArrayList<String> keys=new ArrayList<>(labels.keySet());
+        keys.sort((a,b)->Long.compare(prefs.getLong("last_opened_"+b,0),prefs.getLong("last_opened_"+a,0)));
+        ArrayList<String> recent=new ArrayList<>();
+        for(String key:keys){
+            recent.add(labels.get(key));
+            if(recent.size()==8)break;
+        }
+        say(recent.isEmpty()?t("Your launcher history is empty.","Το ιστορικό του launcher είναι κενό.")
+            :t("Recently opened: ","Πρόσφατες εφαρμογές: ")+String.join(", ",recent));
+    }
+    private void showRequestedAppInfo(String target){
+        PackageManager pm=getPackageManager();
+        java.util.LinkedHashMap<String,String> matches=new java.util.LinkedHashMap<>();
+        for(ResolveInfo info:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)){
+            if(info.activityInfo==null)continue;
+            String packageName=info.activityInfo.packageName;
+            String label=LauncherAdvanced.customLabel(this,packageName,String.valueOf(info.loadLabel(pm)));
+            if(FKLocalIntents.normalize(label).equals(target)||packageName.equals(target))matches.put(packageName,label);
+        }
+        if(matches.isEmpty()){
+            say(t("Say the installed app’s exact name for app info.","Πες το ακριβές όνομα της εγκατεστημένης εφαρμογής."));
+            return;
+        }
+        ArrayList<String> keys=new ArrayList<>(matches.keySet());
+        if(keys.size()==1){openAppInfo(keys.get(0));return;}
+        new AlertDialog.Builder(this).setTitle(t("Which app?","Ποια εφαρμογή;"))
+            .setItems(keys.toArray(new String[0]),(d,n)->openAppInfo(keys.get(n)))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void openAppInfo(String packageName){
+        launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+packageName)));
+    }
     private void wakeHint(){answer.setText(t("Start each request with Hey FK or Γεια FK.","Ξεκίνα κάθε εντολή με Γεια FK ή Hey FK."));}
-    private void execute(String raw){
+    private void execute(String raw){execute(raw,false);}
+    private void execute(String raw,boolean explicitlySubmitted){
         String input=FKLocalIntents.wakeCommand(raw);
+        if(input==null&&explicitlySubmitted&&raw!=null)input=raw.trim();
         if(input==null||input.isEmpty()){wakeHint();return;}
         addConversation(true,raw);
         if(handleNaturalCommand(FKLocalIntents.parse(input)))return;

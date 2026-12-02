@@ -70,6 +70,23 @@ final class FKLocalIntents {
             v=v.substring(3).trim();
         }
         if(v.isEmpty())return null;
+        if(v.matches("(stop speaking|stop talking|silence|σταματα να μιλας|σταματα την εκφωνηση)[.!]?"))
+            return new Match("stop_speaking","");
+        if(v.matches("(charging status|am i charging|is my phone charging|φορτιζει το κινητο|κατασταση φορτισης)[?!.]?"))
+            return new Match("charging","");
+        if(v.matches("(show |list |δειξε )?(recent apps|recent applications|προσφατες εφαρμογες)[.!]?"))
+            return new Match("recent_apps","");
+        if(v.matches("(convert|μετατρεψε) .+"))return new Match("convert",
+            v.replaceFirst("^(convert|μετατρεψε) +",""));
+        if(v.matches("(copy text|αντιγραψε κειμενο) .+")){
+            String literal=raw.trim().replaceFirst("(?iu)^(copy\\s+text|αντίγραψε\\s+κείμενο|αντιγραψε\\s+κειμενο)\\s+","");
+            return new Match("copy_text",literal.equals(raw.trim())?"":literal);
+        }
+        if(v.matches("(show |open |δειξε |ανοιξε )?(mobile data settings|network settings|ρυθμισεις δεδομενων|ρυθμισεις δικτυου)[.!]?"))
+            return new Match("network_settings","");
+        if(v.matches("(show |open |δειξε |ανοιξε )?(app info|πληροφοριες εφαρμογης) .+"))
+            return new Match("app_info",v.replaceFirst("^(show |open |δειξε |ανοιξε )?(app info|πληροφοριες εφαρμογης) +",""));
+
         if(v.matches("(please |παρακαλω )?(calculate|compute|υπολογισε) .+"))return new Match("calculate",v.replaceFirst("^(please |παρακαλω )?(calculate|compute|υπολογισε) +",""));
         if(v.matches("(how much is|what is|ποσο κανει|ποσο ειναι) [0-9 .+*/()%−×÷-]+\\??"))return new Match("calculate",v.replaceFirst("^(how much is|what is|ποσο κανει|ποσο ειναι) +","").replace("?",""));
         if(v.matches("(open |show |ανοιξε |δειξε )?(location settings|gps settings|ρυθμισεις τοποθεσιας)"))return new Match("location_settings","");
@@ -136,6 +153,13 @@ final class FKLocalIntents {
 
         boolean timer=has(v,"timer","countdown","χρονομετρο","αντιστροφη μετρηση");
         if(timer){
+            if(v.matches("(?U).*(seconds?|secs?|δευτερολεπτ[οα])\\b.*")){
+                boolean mixedUnits=v.matches("(?U).*\\b(minutes?|λεπτ[οα]|hours?|ωρ[αε]ς?)\\b.*");
+                boolean negative=v.matches(".*-\\s*\\d.*");
+                int seconds=mixedUnits||negative?-1:numberMinutes(v);
+                return seconds>=1&&seconds<=86400?new Match("timer_seconds",String.valueOf(seconds))
+                    :new Match("timer_invalid","");
+            }
             int minutes=numberMinutes(v);
             return minutes>=1&&minutes<=1440?
                 new Match("timer",String.valueOf(minutes)):new Match("timer_invalid","");
