@@ -576,8 +576,18 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             }
             case "recent_apps":speakRecentApps();return true;
             case "app_info":showRequestedAppInfo(match.value);return true;
-            case "bluetooth_settings":launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));return true;
-            case "display_settings":launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS));return true;
+            case "bluetooth_status":{
+                android.bluetooth.BluetoothManager manager=getSystemService(android.bluetooth.BluetoothManager.class);
+                try{
+                    android.bluetooth.BluetoothAdapter adapter=manager==null?null:manager.getAdapter();
+                    say(adapter==null?t("Bluetooth unavailable.","Το Bluetooth δεν είναι διαθέσιμο."):adapter.isEnabled()?t("Bluetooth is on.","Το Bluetooth είναι ενεργό."):t("Bluetooth is off.","Το Bluetooth είναι ανενεργό."));
+                }catch(SecurityException denied){say(t("Allow Nearby devices to read Bluetooth status.","Επίτρεψε τις Κοντινές συσκευές για έλεγχο Bluetooth."));}
+                return true;}
+            case "location_status":{
+                android.location.LocationManager manager=getSystemService(android.location.LocationManager.class);
+                boolean enabled=manager!=null&&(android.os.Build.VERSION.SDK_INT>=28?manager.isLocationEnabled():
+                    manager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)||manager.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER));
+                say(enabled?t("Location is on.","Η τοποθεσία είναι ενεργή."):t("Location is off.","Η τοποθεσία είναι ανενεργή."));return true;}
             case "network_settings":launch(new Intent(Settings.ACTION_WIRELESS_SETTINGS));return true;
             case "location_settings":launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));return true;
             case "notification_settings":launch(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return true;

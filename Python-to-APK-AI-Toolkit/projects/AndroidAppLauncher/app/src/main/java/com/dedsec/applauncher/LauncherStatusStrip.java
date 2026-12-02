@@ -29,7 +29,11 @@ final class LauncherStatusStrip extends View {
     @Override protected void onWindowVisibilityChanged(int v){super.onWindowVisibilityChanged(v);restart();}
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);restart();}
     private void restart(){removeCallbacks(tick);if(isAttachedToWindow()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(tick,800);}
-    private void refresh(){if(measuring)return;measuring=true;final Context context=getContext();new Thread(()->{String[] result=measure(context);post(()->{measuring=false;if(!isAttachedToWindow())return;lines=result;setContentDescription(String.join(", ",lines));invalidate();});},"launcher-telemetry").start();}
+    private void refresh(){if(measuring)return;measuring=true;final Context context=getContext();new Thread(()->{String[] result=measure(context);post(()->{measuring=false;if(!isAttachedToWindow()||java.util.Arrays.equals(lines,result))return;
+        int visible=getHeight()/getResources().getDisplayMetrics().density>=190?result.length:Math.min(6,result.length);
+        boolean redraw=false;
+        for(int i=0;i<visible;i++)if(!result[i].equals(lines[i])){redraw=true;break;}
+        lines=result;setContentDescription(String.join(", ",lines));if(redraw)invalidate();});},"launcher-telemetry").start();}
     static String summary(Context c,boolean greek){return (greek?"Στοιχεία συσκευής: ":"Device status: ")+String.join(". ",measure(c));}
     private static String gb(long n){return String.format(Locale.US,"%.1fG",n/1073741824.0);}
     private static String[] measure(Context c){

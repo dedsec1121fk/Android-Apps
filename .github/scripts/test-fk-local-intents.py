@@ -21,8 +21,11 @@ final class FKIntentSmoke {
     }
     public static void main(String[] args){
         expect("time","time","");
-        expect("open Bluetooth settings","bluetooth_settings","");
-        expect("άνοιξε ρυθμίσεις οθόνης","display_settings","");
+        expect("is my bluetooth on?","bluetooth_status","");
+        expect("είναι η τοποθεσία ενεργή;","location_status","");
+        expect("Which apps did I open last?","recent_apps","");
+        expect("open Bluetooth settings","bluetooth","");
+        expect("άνοιξε ρυθμίσεις οθόνης","display","");
         if(!"Open Chrome".equals(FKLocalIntents.wakeCommand("Hey, F.K., Open Chrome")))throw new AssertionError("Spoken initials");
         expect("Hi FK!","hello","");
         expect("γεια FK","hello","");

@@ -75,7 +75,15 @@ async function start(saved){
   if(activeDistro==="buildroot"){options.bzimage={url:"buildroot.bin",async:false};options.filesystem={};options.cmdline="tsc=reliable random.trust_cpu=on";$("terminal").hidden=false;}
   else if(activeDistro==="tinycore"){options.cdrom={url:"tinycore.iso",async:false};options.boot_order=0x123;$("terminal").hidden=true;}
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}
-  vm=new V86(options);busy=false;controls();vm.add_listener("serial0-output-byte",output);
+  vm=new V86(options);busy=false;controls();let setupNetwork=Boolean(address)&&!saved&&activeDistro==="buildroot",promptTail="";
+  vm.add_listener("serial0-output-byte",byte=>{
+    output(byte);
+    if(!setupNetwork)return;
+    promptTail=(promptTail+String.fromCharCode(byte)).slice(-8);
+    if(promptTail.endsWith("~% ")){
+      setupNetwork=false;vm.serial0_send("ip link set eth0 up && udhcpc -n -q -i eth0\n");
+    }
+  });
   vm.add_listener("screen-set-size",size=>{screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);screenHeight=size[2]?size[1]:Math.max(200,size[1]*16);setTimeout(scheduleFit,100);});
   vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot){try{await vm.restore_state(snapshot);}finally{snapshot=null;}}if(token!==generation)return;ready=true;if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));}controls();scheduleFit();}catch(e){status(String(e));}});
   vm.add_listener("download-error",e=>status(t("Boot asset error","Σφάλμα εικόνας")+": "+String(e)));

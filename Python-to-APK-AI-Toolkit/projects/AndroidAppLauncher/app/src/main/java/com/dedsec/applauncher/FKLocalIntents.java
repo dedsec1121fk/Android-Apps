@@ -72,8 +72,11 @@ final class FKLocalIntents {
         if(v.isEmpty())return null;
         if(v.matches("(stop speaking|stop talking|silence|σταματα να μιλας|σταματα την εκφωνηση)[.!]?"))
             return new Match("stop_speaking","");
-        if(v.matches("(open |show |ανοιξε |δειξε )?(bluetooth settings|ρυθμισεις bluetooth)[.!?]?"))return new Match("bluetooth_settings","");
-        if(v.matches("(open |show |ανοιξε |δειξε )?(display settings|ρυθμισεις οθονης)[.!?]?"))return new Match("display_settings","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(bluetooth settings|ρυθμισεις bluetooth)[.!?]?"))return new Match("bluetooth","");
+        if(v.matches("(open |show |ανοιξε |δειξε )?(display settings|ρυθμισεις οθονης)[.!?]?"))return new Match("display","");
+        if(v.matches("(what apps did i (open|use) recently|which apps did i open last|ποιες εφαρμογες ανοιξα προσφατα)[?!.;]?"))return new Match("recent_apps","");
+        if(v.matches("(is (my )?bluetooth (on|enabled)|ειναι (το )?bluetooth ενεργο)[?!.;]?"))return new Match("bluetooth_status","");
+        if(v.matches("(is (my )?location (on|enabled)|ειναι (η )?τοποθεσια ενεργη)[?!.;]?"))return new Match("location_status","");
         if(v.matches("(charging status|am i charging|is my phone charging|φορτιζει το κινητο|κατασταση φορτισης)[?!.]?"))
             return new Match("charging","");
         if(v.matches("(show |list |δειξε )?(recent apps|recent applications|προσφατες εφαρμογες)[.!]?"))
