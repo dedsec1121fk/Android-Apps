@@ -88,7 +88,8 @@ final class GhostQuickPrivacy {
             if(entry.getValue() instanceof Boolean)original.put(entry.getKey(),(Boolean)entry.getValue());
         SharedPreferences profile=service.getSharedPreferences("ghost_selected_controls",Context.MODE_PRIVATE);
         if(on){
-            for(String key:selected)wanted.put(key,profile.getBoolean("target:"+key,"airplane".equals(key)));
+            for(String key:ON_ORDER)if(selected.contains(key))wanted.put(key,profile.getBoolean("target:"+key,"airplane".equals(key)));
+            for(String key:new TreeSet<>(selected))if(key.startsWith("tile:"))wanted.put(key,profile.getBoolean("target:"+key,false));
             if(profile.getBoolean("mock",false)&&selected.contains("location"))wanted.put("location",true);
             // Snapshot radios affected by airplane mode for OFF. If not
             // explicitly selected, leave their ON behavior to Android.
@@ -97,7 +98,8 @@ final class GhostQuickPrivacy {
                 if(!wanted.containsKey("bluetooth"))wanted.put("bluetooth",null);
             }
         }else{
-            wanted.putAll(original);
+            for(String key:OFF_ORDER)if(original.containsKey(key))wanted.put(key,original.get(key));
+            for(String key:new TreeSet<>(original.keySet()))if(key.startsWith("tile:"))wanted.put(key,original.get(key));
         }
         if(wanted.isEmpty()){finish("NO_CHANGES");return;}
         openedShade=GhostAssistService.showQuickSettings();
@@ -122,7 +124,7 @@ final class GhostQuickPrivacy {
             unavailable.addAll(missing);
             // Do not change airplane mode unless we can restore the radios
             // affected by it. Other selected controls can still proceed.
-            if(wanted.containsKey("airplane")&&!Boolean.TRUE.equals(states.get("airplane"))
+            if(wanted.containsKey("airplane")&&!Objects.equals(wanted.get("airplane"),states.get("airplane"))
                     &&((!states.containsKey("wifi")&&!original.containsKey("wifi"))
                     ||(!states.containsKey("bluetooth")&&!original.containsKey("bluetooth")))){
                 unavailable.add("airplane");

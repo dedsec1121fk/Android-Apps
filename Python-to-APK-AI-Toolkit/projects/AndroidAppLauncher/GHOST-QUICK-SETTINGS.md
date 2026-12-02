@@ -24,3 +24,10 @@ In Developer options → Select mock location app, choose DedSec Launcher. Turn 
 The build gate compiles the production GhostQuickPrivacy and GhostAssistService in a small disposable Android 13 fixture and uses actual UI clicks to test ON/OFF plus partial ON, partial OFF, and OFF retry with missing tiles. ADB is used only by the external CI test harness for emulator setup and independent system readback, not by the app during its privacy operation. Tests cover the actual camera/mic/location switches and restoration; Samsung radio tiles and hardware sensor capture still need device testing.
 
 AOSP sources: Android 13 SensorPrivacyToggleTile.java (state.value = !isBlocked), SystemUI QSTileViewImpl (checkable Switch semantics), qs_panel.xml (quick_settings_panel ID).
+
+
+### Custom switch profiles / Προσαρμογή διακοπτών
+
+In Ghost Mode, choose **Customize switch targets**. Set a switch to ON, OFF or Skip. To add another visible two-state Quick Settings tile, enter its exact label in the phone’s current language. Ghost OFF retries any pending restorations using the original saved states, including tiles removed from the profile. For a repeatable GPS developer test, choose a latitude and longitude before starting. Mock fixes require Android’s mock-location app selection and precise location permission.
+
+Στο Ghost Mode επίλεξε **Προσαρμογή διακοπτών**. Όρισε ON, OFF ή Παράλειψη. Για προσθήκη ορατού διακόπτη δύο καταστάσεων, πληκτρολόγησε το ακριβές όνομα όπως εμφανίζεται στο κινητό. Το Ghost OFF επαναφέρει τις αρχικές τιμές και για διακόπτες που αφαιρέθηκαν από το προφίλ. Για επαναλήψιμη δοκιμή GPS όρισε συντεταγμένες πριν από την εκκίνηση. Το Android απαιτεί επιλογή εφαρμογής εικονικής τοποθεσίας και άδεια ακριβούς τοποθεσίας.

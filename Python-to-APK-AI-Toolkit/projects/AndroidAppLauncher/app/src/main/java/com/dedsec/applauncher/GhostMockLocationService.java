@@ -93,9 +93,17 @@ public final class GhostMockLocationService extends Service {
                 fail(failure);
                 return START_NOT_STICKY;
             }
-            SecureRandom random = new SecureRandom();
-            latitude = -60 + random.nextDouble() * 120;
-            longitude = -180 + random.nextDouble() * 360;
+            android.content.SharedPreferences prefs=getSharedPreferences(PREF,MODE_PRIVATE);
+            if(prefs.contains("latitude")&&prefs.contains("longitude")){
+                latitude=Double.parseDouble(prefs.getString("latitude",""));
+                longitude=Double.parseDouble(prefs.getString("longitude",""));
+                if(!Double.isFinite(latitude)||Math.abs(latitude)>90||!Double.isFinite(longitude)||Math.abs(longitude)>180)
+                    throw new IllegalArgumentException("Invalid test coordinates");
+            }else{
+                SecureRandom random = new SecureRandom();
+                latitude = -60 + random.nextDouble() * 120;
+                longitude = -180 + random.nextDouble() * 360;
+            }
             manager.addTestProvider(LocationManager.GPS_PROVIDER,
                 false, true, false, false, true, false, false,
                 Criteria.POWER_LOW, Criteria.ACCURACY_FINE);

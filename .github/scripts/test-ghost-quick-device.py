@@ -64,7 +64,7 @@ import android.widget.LinearLayout;
 import java.util.Arrays;
 import java.util.HashSet;
 public final class QuickFixtureActivity extends Activity {
-    private Button on,off,mockOn,mockOff,wifiOn,wifiOff,pagesOn,pagesOff;
+    private Button custom,customOff,on,off,mockOn,mockOff,wifiOn,wifiOff,pagesOn,pagesOff;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         LinearLayout layout=new LinearLayout(this);
@@ -75,6 +75,7 @@ public final class QuickFixtureActivity extends Activity {
         wifiOn=button(layout,"WIFI_ON",true,"wifi");wifiOff=button(layout,"WIFI_OFF",false,"wifi");
         String[] paged={"location","camera","mic"};
         pagesOn=button(layout,"PAGES_ON",true,paged);pagesOff=button(layout,"PAGES_OFF",false,paged);
+        custom=button(layout,"CUSTOM",true,"tile:Auto-rotate");customOff=button(layout,"CUSTOM_OFF",false,"tile:Auto-rotate");
         mockOn=mockButton(layout,"MOCK_ON",true);mockOff=mockButton(layout,"MOCK_OFF",false);
         layout.postDelayed(()->{
             reportBounds();
@@ -93,7 +94,7 @@ public final class QuickFixtureActivity extends Activity {
     }
     private Button button(LinearLayout layout,String name,boolean on,String... keys){
         Button button=new Button(this);button.setText("QA GHOST "+name);
-        layout.addView(button,new LinearLayout.LayoutParams(-1,100));
+        layout.addView(button,new LinearLayout.LayoutParams(-1,72));
         button.setOnClickListener(v->{
             Log.i("GhostQuickQA","CLICK "+name);
             boolean started=GhostAssistService.runQuick(on,new HashSet<>(Arrays.asList(keys)),r->Log.i("GhostQuickQA","RESULT "+r));
@@ -102,7 +103,7 @@ public final class QuickFixtureActivity extends Activity {
     }
     private Button mockButton(LinearLayout layout,String name,boolean start){
         Button button=new Button(this);button.setText("QA "+name);
-        layout.addView(button,new LinearLayout.LayoutParams(-1,100));
+        layout.addView(button,new LinearLayout.LayoutParams(-1,72));
         button.setOnClickListener(v->{
             Log.i("GhostQuickQA","CLICK "+name);
             Intent intent=new Intent(this,GhostMockLocationService.class);
@@ -124,7 +125,7 @@ public final class QuickFixtureActivity extends Activity {
         }else source.postDelayed(()->checkMock(source,expectedMock,attempts+1),400);
     }
     private void reportBounds(){
-        bounds(on,"ON");bounds(off,"OFF");bounds(mockOn,"MOCK_ON");bounds(mockOff,"MOCK_OFF");
+        bounds(custom,"CUSTOM");bounds(customOff,"CUSTOM_OFF");bounds(on,"ON");bounds(off,"OFF");bounds(mockOn,"MOCK_ON");bounds(mockOff,"MOCK_OFF");
         bounds(wifiOn,"WIFI_ON");bounds(wifiOff,"WIFI_OFF");
         bounds(pagesOn,"PAGES_ON");bounds(pagesOff,"PAGES_OFF");
     }
@@ -183,7 +184,7 @@ public static void main(String[] a)throws Exception{
         def open_fixture():
             adb("shell","cmd","statusbar","collapse")
             adb("shell","am","start","-n",activity)
-            return wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF|WIFI_ON|WIFI_OFF|PAGES_ON|PAGES_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
+            return wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF|WIFI_ON|WIFI_OFF|PAGES_ON|PAGES_OFF|CUSTOM|CUSTOM_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
         def press(name, wait_for_handback=False):
             if not wait_for_handback:
                 adb("shell","cmd","statusbar","collapse")
@@ -203,7 +204,7 @@ public static void main(String[] a)throws Exception{
                 adb("shell","cmd","statusbar","collapse")
                 adb("shell","am","start","-W","-n",activity)
                 wait(focused,"Fixture did not regain window focus after retry",20)
-            entries=wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF|WIFI_ON|WIFI_OFF|PAGES_ON|PAGES_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
+            entries=wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF|WIFI_ON|WIFI_OFF|PAGES_ON|PAGES_OFF|CUSTOM|CUSTOM_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
             x,y=next((x,y) for n,x,y in reversed(entries) if n==name)
             count=len(re.findall(r"RESULT ([A-Z_]+(?::[a-z,]+)?)",logs()))
             clicks=logs().count("CLICK "+name)
@@ -310,6 +311,19 @@ public static void main(String[] a)throws Exception{
             assert result=="OFF_READBACK" and wifi(),"Could not restore Wi-Fi from Android's Internet tile: "+result
             print("[PASS] Ghost changed and restored Wi-Fi via the Android Internet tile")
 
+            rotation=adb("shell","settings","get","system","accelerometer_rotation")
+            try:
+                adb("shell","settings","put","system","accelerometer_rotation","1")
+                adb("shell","settings","put","secure","sysui_qs_tiles","rotation,bt,cameratoggle,mictoggle")
+                time.sleep(2)
+                assert press("CUSTOM")=="ON_READBACK"
+                assert adb("shell","settings","get","system","accelerometer_rotation")=="0"
+                assert press("CUSTOM_OFF")=="OFF_READBACK"
+                assert adb("shell","settings","get","system","accelerometer_rotation")=="1"
+                print("[PASS] user-named Auto-rotate tile changes and restores Android rotation")
+            finally:
+                if rotation=="null":adb("shell","settings","delete","system","accelerometer_rotation")
+                else:adb("shell","settings","put","system","accelerometer_rotation",rotation)
             adb("shell","appops","set",pkg,"android:mock_location","allow")
             assert press("MOCK_ON")=="MOCK_ACTIVE","Android did not deliver a mock-marked GPS fix"
             assert press("MOCK_OFF")=="MOCK_STOPPED","Mock GPS still active after stop"

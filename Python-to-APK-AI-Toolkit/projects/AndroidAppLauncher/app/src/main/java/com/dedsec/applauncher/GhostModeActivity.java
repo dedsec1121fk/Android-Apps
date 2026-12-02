@@ -99,7 +99,8 @@ public final class GhostModeActivity extends Activity {
         mockChoice=choice("mock",t("Start Mock GPS with Ghost ON","Έναρξη εικονικού GPS με το Ghost ON"));
         mockStatus=label("",13);
         button(t("How to Enable Developer Options","Ενεργοποίηση Επιλογών Προγραμματιστή"),this::mockGuide);
-        button(t("Start Random Mock GPS","Έναρξη Τυχαίου GPS"),this::startMock);
+        button(t("Choose test coordinates","Επιλογή συντεταγμένων δοκιμής"),this::chooseCoordinates);
+        button(t("Start mock GPS","Έναρξη εικονικού GPS"),this::startMock);
         button(t("Stop Mock GPS","Διακοπή Εικονικού GPS"),this::stopMock);
         button(t("Device administrator settings","Ρυθμίσεις διαχειριστή συσκευής"),this::requestAdmin);
         label(t("System controls — use where automatic policy is unavailable","Έλεγχοι συστήματος — όπου δεν διατίθεται αυτόματη πολιτική"),16);
@@ -162,6 +163,24 @@ public final class GhostModeActivity extends Activity {
                     change.apply();recreate();
                 }).show();
             }).show();
+    }
+    private void chooseCoordinates(){
+        android.widget.EditText field=new android.widget.EditText(this);
+        field.setSingleLine();field.setHint("37.98, 23.73");
+        if(mockState.contains("latitude"))field.setText(mockState.getString("latitude","")+", "+mockState.getString("longitude",""));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+            .setTitle(t("Latitude, longitude","Γεωγραφικό πλάτος, μήκος")).setView(field)
+            .setNeutralButton(t("Random","Τυχαίες"),(box,which)->{stopMock();mockState.edit().remove("latitude").remove("longitude").apply();})
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).create();
+        dialog.setOnShowListener(ignored->dialog.getButton(-1).setOnClickListener(v->{
+            try{
+                String[] parts=field.getText().toString().trim().split(",",-1);
+                if(parts.length!=2)throw new NumberFormatException();
+                double lat=Double.parseDouble(parts[0]),lon=Double.parseDouble(parts[1]);
+                if(!Double.isFinite(lat)||Math.abs(lat)>90||!Double.isFinite(lon)||Math.abs(lon)>180)throw new NumberFormatException();
+                stopMock();mockState.edit().putString("latitude",Double.toString(lat)).putString("longitude",Double.toString(lon)).apply();dialog.dismiss();
+            }catch(NumberFormatException e){field.setError(t("Use latitude −90…90 and longitude −180…180, separated by a comma.","Πλάτος −90…90 και μήκος −180…180, χωρισμένα με κόμμα."));}
+        }));dialog.show();
     }
     private void mockGuide(){
         new android.app.AlertDialog.Builder(this).setTitle(t("Developer Options","Επιλογές Προγραμματιστή"))
