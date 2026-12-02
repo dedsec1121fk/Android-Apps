@@ -36,6 +36,9 @@ final class GhostQuickPrivacy {
         "qs_paged_tile_layout","sec_qs_tile_layout","qs_pager","tile_page","sec_paged_tile_layout"));
     private static final Set<String> PAGERS=new HashSet<>(Arrays.asList(
         "tile_layout","qs_paged_tile_layout","sec_qs_tile_layout","qs_pager","sec_paged_tile_layout"));
+    private static final Set<String> SHADE_IDS=new HashSet<>(Arrays.asList(
+        "notification_panel","notification_panel_view","quick_settings_panel","qs_pager","qs_frame",
+        "sec_qs_panel","quick_panel","expanded_qs_scroll_view"));
     private static final Set<String> PAGE_INDICATORS=new HashSet<>(Arrays.asList(
         "footer_page_indicator","page_indicator","qs_page_indicator","sec_page_indicator"));
     private static final Pattern PAGE_NUMBER=Pattern.compile("^(?:page|σελιδα)\\s+(\\d{1,2})\\s*(?:of|απο|/)\\s*(\\d{1,2})$");
@@ -63,7 +66,8 @@ final class GhostQuickPrivacy {
     private final Callback callback;
     private long expires,stepDeadline,stepStarted;
     private int index,pageMoves;
-    private boolean finished,clicked,forward,internetOpened,hasNavigated,reopened;
+    private boolean finished,clicked,forward,internetOpened,hasNavigated,reopened,openedShade;
+    private int shadeWindow=-1;
     private Integer pageBeforeAction;
     private final Map<String,Boolean> observed=new LinkedHashMap<>();
     private String current;
@@ -93,7 +97,8 @@ final class GhostQuickPrivacy {
             for(String key:OFF_ORDER)if(original.containsKey(key))wanted.put(key,original.get(key));
         }
         if(wanted.isEmpty()){finish("NO_CHANGES");return;}
-        if(!GhostAssistService.showQuickSettings()){finish("OPEN_FAILED");return;}
+        openedShade=GhostAssistService.showQuickSettings();
+        if(!openedShade){finish("OPEN_FAILED");return;}
         beginScan(8500);
         handler.postDelayed(this::preflight,650);
     }
@@ -494,7 +499,11 @@ final class GhostQuickPrivacy {
                 AccessibilityNodeInfo root=window.getRoot();
                 if(root==null)continue;
                 try{
-                    if(isSystemUi(root)&&inspected.add(root.getWindowId()))visitor.accept(root);
+                    if(isSystemUi(root)&&inspected.add(root.getWindowId())){
+                        if(shadeWindow<0&&(window.isFocused()||window.isActive())&&hasShade(root,0,new int[]{140}))
+                            shadeWindow=root.getWindowId();
+                        visitor.accept(root);
+                    }
                 }finally{root.recycle();}
             }finally{window.recycle();}
         }
@@ -510,10 +519,51 @@ final class GhostQuickPrivacy {
         for(AccessibilityNodeInfo node:matches)node.recycle();
         return null;
     }
+    private static boolean hasShade(AccessibilityNodeInfo root,int depth,int[] budget){
+        if(depth>12||budget[0]--<=0||!isSystemUi(root))return false;
+        if(root.isVisibleToUser()&&SHADE_IDS.contains(nativeId(root)))return true;
+        for(int i=0;i<root.getChildCount()&&budget[0]>0;i++){
+            AccessibilityNodeInfo child=root.getChild(i);if(child==null)continue;
+            try{if(hasShade(child,depth+1,budget))return true;}finally{child.recycle();}
+        }
+        return false;
+    }
+    private boolean shadeFocused(){
+        boolean focused=false;
+        for(AccessibilityWindowInfo window:service.getWindows()){
+            try{
+                if(window.getType()!=AccessibilityWindowInfo.TYPE_SYSTEM||!window.isFocused())continue;
+                AccessibilityNodeInfo root=window.getRoot();
+                if(root==null)continue;
+                try{
+                    if(isSystemUi(root)&&(window.getId()==shadeWindow||hasShade(root,0,new int[]{140})))focused=true;
+                }finally{root.recycle();}
+            }finally{window.recycle();}
+        }
+        return focused;
+    }
+    private void finishHandback(String result,int backAttempts){
+        if(!GhostAssistService.isConnected()||!unlocked()||backAttempts==0||!shadeFocused()){
+            callback.done(result);
+            return;
+        }
+        // BACK is only sent when Android still focuses the SystemUI shade we
+        // opened. It must never navigate the launcher or another application.
+        if(!service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)){
+            callback.done(result);
+            return;
+        }
+        handler.postDelayed(()->finishHandback(result,backAttempts-1),550);
+    }
     void cancel(){finish("CANCELLED");}
     private void finish(String result){
         if(finished)return;finished=true;handler.removeCallbacksAndMessages(null);
         closeInternet();
-        callback.done(result);
+        if(!openedShade||!GhostAssistService.isConnected()||!unlocked()){
+            callback.done(result);return;
+        }
+        if(Build.VERSION.SDK_INT>=31)
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
+        handler.postDelayed(()->finishHandback(result,2),650);
     }
 }

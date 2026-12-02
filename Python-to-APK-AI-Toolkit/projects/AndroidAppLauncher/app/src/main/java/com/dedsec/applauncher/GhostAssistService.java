@@ -54,9 +54,6 @@ public final class GhostAssistService extends AccessibilityService {
         service.setServiceInfo(info);
         service.operation=new GhostQuickPrivacy(service,on,keys,result->{
             service.operation=null;
-            if(android.os.Build.VERSION.SDK_INT>=31&&(result.endsWith("_READBACK")||result.startsWith("PARTIAL:"))){
-                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
-            }
             android.accessibilityservice.AccessibilityServiceInfo restore=service.getServiceInfo();
             if(restore!=null){restore.flags=previousFlags;service.setServiceInfo(restore);}
             callback.done(result);

@@ -194,7 +194,9 @@ public static void main(String[] a)throws Exception{
             try:
                 wait(focused,"Fixture did not regain window focus",12)
             except AssertionError:
-                print(adb("shell","dumpsys","window")[-16000:],flush=True)
+                dump=adb("shell","dumpsys","window")
+                print("\n".join(line for line in dump.splitlines() if "mCurrentFocus" in line or "mFocusedApp" in line),flush=True)
+                print(dump[-16000:],flush=True)
                 print(logs()[-6000:],flush=True)
                 if wait_for_handback: raise
                 adb("shell","wm","dismiss-keyguard")
