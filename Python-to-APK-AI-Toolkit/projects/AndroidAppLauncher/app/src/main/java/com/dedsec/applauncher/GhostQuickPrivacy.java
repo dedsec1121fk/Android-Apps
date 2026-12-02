@@ -140,7 +140,9 @@ final class GhostQuickPrivacy {
         }
         try{
             Boolean actual=tile==null?independent:tileState(tile);
-            if(Boolean.valueOf(desired).equals(actual)&&(independent==null||independent==desired)){
+            // The read-only Android API is authoritative for radio and location
+            // state. A tile can reflect its previous page or animation briefly.
+            if(Boolean.valueOf(desired).equals(independent==null?actual:independent)){
                 closeInternet();
                 index++;handler.postDelayed(this::next,250);return;
             }
@@ -298,9 +300,8 @@ final class GhostQuickPrivacy {
         return unavailable.isEmpty()?complete:"PARTIAL:"+String.join(",",unavailable);
     }
     private Boolean state(String key){
-        Boolean tile=read(key),independent=publicState(key);
-        if(tile!=null&&independent!=null&&!tile.equals(independent))return null;
-        return tile==null?independent:tile;
+        Boolean independent=publicState(key);
+        return independent!=null?independent:read(key);
     }
     private Boolean publicState(String key){
         try{

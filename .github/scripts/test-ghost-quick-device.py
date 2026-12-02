@@ -64,7 +64,7 @@ import android.widget.LinearLayout;
 import java.util.Arrays;
 import java.util.HashSet;
 public final class QuickFixtureActivity extends Activity {
-    private Button on,off,mockOn,mockOff,wifiOn,wifiOff;
+    private Button on,off,mockOn,mockOff,wifiOn,wifiOff,pagesOn,pagesOff;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         LinearLayout layout=new LinearLayout(this);
@@ -73,6 +73,8 @@ public final class QuickFixtureActivity extends Activity {
         String[] standard={"camera","mic","location","airplane"};
         on=button(layout,"ON",true,standard);off=button(layout,"OFF",false,standard);
         wifiOn=button(layout,"WIFI_ON",true,"wifi");wifiOff=button(layout,"WIFI_OFF",false,"wifi");
+        String[] paged={"location","camera","mic"};
+        pagesOn=button(layout,"PAGES_ON",true,paged);pagesOff=button(layout,"PAGES_OFF",false,paged);
         mockOn=mockButton(layout,"MOCK_ON",true);mockOff=mockButton(layout,"MOCK_OFF",false);
         layout.postDelayed(()->{
             reportBounds();
@@ -91,7 +93,7 @@ public final class QuickFixtureActivity extends Activity {
     }
     private Button button(LinearLayout layout,String name,boolean on,String... keys){
         Button button=new Button(this);button.setText("QA GHOST "+name);
-        layout.addView(button,new LinearLayout.LayoutParams(-1,150));
+        layout.addView(button,new LinearLayout.LayoutParams(-1,100));
         button.setOnClickListener(v->{
             Log.i("GhostQuickQA","CLICK "+name);
             boolean started=GhostAssistService.runQuick(on,new HashSet<>(Arrays.asList(keys)),r->Log.i("GhostQuickQA","RESULT "+r));
@@ -100,7 +102,7 @@ public final class QuickFixtureActivity extends Activity {
     }
     private Button mockButton(LinearLayout layout,String name,boolean start){
         Button button=new Button(this);button.setText("QA "+name);
-        layout.addView(button,new LinearLayout.LayoutParams(-1,150));
+        layout.addView(button,new LinearLayout.LayoutParams(-1,100));
         button.setOnClickListener(v->{
             Log.i("GhostQuickQA","CLICK "+name);
             Intent intent=new Intent(this,GhostMockLocationService.class);
@@ -124,6 +126,7 @@ public final class QuickFixtureActivity extends Activity {
     private void reportBounds(){
         bounds(on,"ON");bounds(off,"OFF");bounds(mockOn,"MOCK_ON");bounds(mockOff,"MOCK_OFF");
         bounds(wifiOn,"WIFI_ON");bounds(wifiOff,"WIFI_OFF");
+        bounds(pagesOn,"PAGES_ON");bounds(pagesOff,"PAGES_OFF");
     }
     private void bounds(Button b,String name){
         int[] xy=new int[2];b.getLocationOnScreen(xy);
@@ -180,7 +183,7 @@ public static void main(String[] a)throws Exception{
         def open_fixture():
             adb("shell","cmd","statusbar","collapse")
             adb("shell","am","start","-n",activity)
-            return wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF|WIFI_ON|WIFI_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
+            return wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF|WIFI_ON|WIFI_OFF|PAGES_ON|PAGES_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
         def press(name):
             adb("shell","cmd","statusbar","collapse")
             adb("shell","am","start","-W","-n",activity)
@@ -196,7 +199,7 @@ public static void main(String[] a)throws Exception{
                 adb("shell","cmd","statusbar","collapse")
                 adb("shell","am","start","-W","-n",activity)
                 wait(focused,"Fixture did not regain window focus after retry",20)
-            entries=wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF|WIFI_ON|WIFI_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
+            entries=wait(lambda:re.findall(r"BOUNDS (ON|OFF|MOCK_ON|MOCK_OFF|WIFI_ON|WIFI_OFF|PAGES_ON|PAGES_OFF) (\d+) (\d+)",logs()) or None,"Fixture buttons unavailable",12)
             x,y=next((x,y) for n,x,y in reversed(entries) if n==name)
             count=len(re.findall(r"RESULT ([A-Z_]+(?::[a-z,]+)?)",logs()))
             clicks=logs().count("CLICK "+name)
@@ -276,12 +279,12 @@ public static void main(String[] a)throws Exception{
             print("[PASS] partial OFF restores available controls and preserves the remaining originals")
             adb("shell","cmd","statusbar","collapse")
             adb("shell","settings","put","secure","sysui_qs_tiles",
-                "internet,bt,flashlight,dnd,rotation,screenrecord,airplane,battery,cast,night,dark,location,cameratoggle,mictoggle")
+                "internet,location,bt,flashlight,dnd,rotation,screenrecord,airplane,battery,cast,night,dark,cameratoggle,mictoggle")
             time.sleep(2)
-            result=press("ON")
+            result=press("PAGES_ON")
             assert result=="ON_READBACK","Could not apply switches distributed across Quick Settings pages: "+result
-            assert sensor(2) and sensor(1) and not location() and airplane()
-            result=press("OFF")
+            assert sensor(2) and sensor(1) and not location() and not airplane()
+            result=press("PAGES_OFF")
             assert result=="OFF_READBACK","Could not restore switches across Quick Settings pages: "+result
             assert not sensor(2) and not sensor(1) and location() and not airplane()
             print("[PASS] Ghost ON/OFF navigated multiple Quick Settings pages")
