@@ -1,0 +1,30 @@
+name: Publish signed 3.3.77 APK downloads
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Fetch tested APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh run download 47110809724 -R "$GITHUB_REPOSITORY" -n DedSec-Launcher-3.3.77-ARM64 -D files
+          gh run download 47110809724 -R "$GITHUB_REPOSITORY" -n File-Explorer -D files
+          cd files
+          mv AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.77-ARM64.apk
+          mv File-Explorer-debug.apk File-Explorer-1.1.apk
+      - name: Verify and publish direct downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd files
+          sha256sum -c <<'CHECK'
+          c70d7f8a483cd35b4a3af5cceda275e662de0f4d1c7e223fc9978cdf58ea9c87  DedSec-Launcher-3.3.77-ARM64.apk
+          03c9cb8a650baab726bf187f54e652edc5c33e4d70c99a837c4888a3687d0e8a  File-Explorer-1.1.apk
+          CHECK
+          gh release create apk-v3.3.77 *.apk -R "$GITHUB_REPOSITORY" --prerelease --latest=false --target 84bccff198eecf73afffa16e4249fc0df7ba99f8 --title "DedSec Launcher 3.3.77 and File Explorer 1.1" --notes "Signed APKs verified in Android emulator run 47112277261."
