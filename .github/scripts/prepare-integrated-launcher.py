@@ -248,6 +248,8 @@ def stage_english_core(name:str,prefix:str)->None:
         if old not in source:
             raise ValueError("Official Digital Footprint report compatibility anchor missing")
         source=source.replace(old,new,1)
+        from footprint_report import patch_report
+        source=patch_report(source, greek=False)
     compile(source,module+"_en.py","exec")
     (PYTHON/(module+"_en.py")).write_text(source,encoding="utf-8")
     print("[LOCALE] Verified official English source:",original,blob,flush=True)

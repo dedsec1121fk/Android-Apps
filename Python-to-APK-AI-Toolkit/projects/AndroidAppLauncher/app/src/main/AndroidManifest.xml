@@ -98,6 +98,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name="com.dedsec.fileexplorer.ExplorerActivity" android:label="File Explorer" android:theme="@android:style/Theme.Material.NoActionBar" android:taskAffinity="${applicationId}.explorer" android:excludeFromRecents="false" android:noHistory="false" android:exported="false" android:documentLaunchMode="intoExisting" />
         <activity android:name=".AppMonitorActivity" android:taskAffinity="${applicationId}.monitor" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".OfflineContentActivity" android:taskAffinity="${applicationId}.module0" android:process=":workspace" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />

@@ -104,7 +104,21 @@ public final class HomeActivity extends Activity {
     private EditText search;
     private TextView count, modeText;
     private ImageView wallpaperPreview;
-    private Dialog drawer;
+    private DrawerDialog drawer;
+
+    private class DrawerDialog extends Dialog {
+        Runnable releaseViews;
+        DrawerDialog(){super(HomeActivity.this,android.R.style.Theme_Material_NoActionBar);}
+        void detachWindow(){super.dismiss();}
+        @Override public void dismiss(){
+            super.dismiss();
+            if(releaseViews!=null){
+                releaseViews.run();
+                releaseViews=null;
+            }
+        }
+        @Override public void onBackPressed(){hideDrawer();}
+    }
     private LaunchEntry movingApp;
     private boolean placementTouch, placementWasFree;
     private int placementOriginalPage;
@@ -1413,6 +1427,7 @@ public final class HomeActivity extends Activity {
                     try{launcherInstalled=pm.getPackageInfo(getPackageName(),0).firstInstallTime;}
                     catch(PackageManager.NameNotFoundException ignored){}
                     for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+                        if(moduleRemoved(item.packageName))continue;
                         LaunchEntry entry=new LaunchEntry(item.name,"embedded:"+item.packageName,null);
                         entry.installedAt=launcherInstalled;
                         catalog.put(entry.pkg,entry);
@@ -1420,6 +1435,16 @@ public final class HomeActivity extends Activity {
                 }else{
                     for(String pkg:affected){
                         catalog.remove(pkg);
+                        if(pkg.startsWith("embedded:")){
+                            String key=pkg.substring(9);
+                            DedSecCatalog.Item item=DedSecCatalog.byPackage(key);
+                            if(item!=null&&!moduleRemoved(key)){
+                                LaunchEntry entry=new LaunchEntry(item.name,pkg,null);
+                                entry.installedAt=pm.getPackageInfo(getPackageName(),0).firstInstallTime;
+                                catalog.put(pkg,entry);
+                            }
+                            continue;
+                        }
                         for(ResolveInfo activity:pm.queryIntentActivities(new Intent(intent).setPackage(pkg),0))
                             addDiscoveredApp(pm,activity,catalog);
                     }
@@ -1709,7 +1734,32 @@ public final class HomeActivity extends Activity {
         startActivity(intent);
     }
 
+    private boolean moduleRemoved(String pkg){
+        return !"com.dedsec.archive".equals(pkg)&&config.getBoolean("removed_module_"+pkg,false);
+    }
+    private void manageModules(){
+        java.util.List<DedSecCatalog.Item> items=new ArrayList<>(DedSecCatalog.APPS);
+        items.removeIf(i->"com.dedsec.archive".equals(i.packageName));
+        String[] names=new String[items.size()];boolean[] enabled=new boolean[items.size()];
+        for(int i=0;i<items.size();i++){names[i]=items.get(i).name;enabled[i]=!moduleRemoved(items.get(i).packageName);}
+        new AlertDialog.Builder(this).setTitle(greek()?"Εγκατεστημένες ενσωματωμένες εφαρμογές":"Installed built-in apps")
+            .setMultiChoiceItems(names,enabled,(dialog,i,on)->enabled[i]=on)
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.save,(dialog,w)->{
+                SharedPreferences.Editor change=config.edit();
+                for(int i=0;i<items.size();i++){
+                    String pkg=items.get(i).packageName;
+                    if(enabled[i]==moduleRemoved(pkg)){
+                        change.putBoolean("removed_module_"+pkg,!enabled[i]);
+                        dirtyPackages.add("embedded:"+pkg);
+                    }
+                }
+                change.apply();refreshApps();
+            }).show();
+    }
     private void openEmbedded(String packageName){
+        if(moduleRemoved(packageName)){
+            Toast.makeText(this,greek()?"Επαναφορά από τις ρυθμίσεις":"Restore this app in launcher settings",Toast.LENGTH_SHORT).show();return;
+        }
         if(GhostAppLock.protect(this,"embedded:"+packageName,()->openEmbeddedUnlocked(packageName)))return;
         openEmbeddedUnlocked(packageName);
     }
@@ -1742,6 +1792,7 @@ public final class HomeActivity extends Activity {
             startModule(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
             return;
         }
+        if("com.dedsec.fileexplorer".equals(packageName)){startModule(new Intent(this,com.dedsec.fileexplorer.ExplorerActivity.class).putExtra("launcher_language",greek()?"el":"en"));return;}
         if("com.dedsec.monitor".equals(packageName)){startModule(new Intent(this,AppMonitorActivity.class));return;}
         if("com.dedsec.archive".equals(packageName)){startModule(new Intent(this,PreservationArchiveActivity.class));return;}
         if("com.dedsec.ghostmode".equals(packageName)){
@@ -2359,11 +2410,7 @@ public final class HomeActivity extends Activity {
             return;
         }
         android.util.Log.i("DedSecDrawer","Created drawer views");
-        Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar){
-            @Override public void onBackPressed(){hideDrawer();}
-            @Override public boolean dispatchTouchEvent(MotionEvent event){
-        return super.dispatchTouchEvent(event);}
-        };
+        DrawerDialog dialog=new DrawerDialog();
         dialog.setOnKeyListener((d,key,event)->{
             if(key!=android.view.KeyEvent.KEYCODE_BACK)return false;
             if(event.getAction()==android.view.KeyEvent.ACTION_UP&&!event.isCanceled())hideDrawer();
@@ -2821,14 +2868,14 @@ public final class HomeActivity extends Activity {
             }
         }
         if(Build.VERSION.SDK_INT>=33)dialog.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY,this::hideDrawer);
-        dialog.setOnDismissListener(d->{
+        dialog.releaseViews=()->{
             android.util.Log.i("DedSecDrawer","Disposed drawer views");
             drawerSearchHandler.removeCallbacksAndMessages(null);
             viewCache.clear();sectionCache.clear();
             grid.setAdapter(null);
             sectionList.setAdapter(null);
             if(drawer==dialog){drawer=null;drawerCatalogChanged=null;drawerResetSearch=null;drawerShown=null;}
-        });
+        };
         drawer=dialog;
     }
 
@@ -2844,6 +2891,7 @@ public final class HomeActivity extends Activity {
         LinearLayout listing=new LinearLayout(this);
         listing.setOrientation(LinearLayout.VERTICAL);
         for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+            if(moduleRemoved(item.packageName))continue;
             LinearLayout row=new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(2),dp(8),dp(2),dp(8));
@@ -3365,6 +3413,8 @@ public final class HomeActivity extends Activity {
             if(drawer!=null && drawer.isShowing())drawer.dismiss();
         }));
         body.addView(drawerGroups,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button modules=button(greek()?"Διαχείριση ενσωματωμένων εφαρμογών":"Manage built-in apps");
+        modules.setOnClickListener(v->manageModules());body.addView(modules);
         Button builtinTabs=button(greek()?"Προεπιλεγμένες Κατηγορίες":"Default Categories");
         builtinTabs.setOnClickListener(v->showBuiltinTabs(this::disposeDrawerForTaskTransition));
         body.addView(builtinTabs,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -4495,7 +4545,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onPause(){
         wallpaperHandler.removeCallbacks(automaticWallpaper);
         if(languageRequired){super.onPause();return;}
-        disposeDrawerForTaskTransition();
+        if(drawer!=null)drawer.detachWindow();
         if(movingDockApp!=null)cancelDockPlacement();
         if(movingApp!=null)cancelPlacement();
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
@@ -4518,7 +4568,7 @@ public final class HomeActivity extends Activity {
         setIntent(intent);
         // A fresh system HOME request must not restore an obsolete drawer window.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
-            disposeDrawerForTaskTransition();
+            if(drawer!=null)drawer.detachWindow();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
         }

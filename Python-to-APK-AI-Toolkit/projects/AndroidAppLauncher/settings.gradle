@@ -5,3 +5,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "AndroidAppLauncher"
 include(":app")
+include(":explorer")

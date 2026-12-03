@@ -512,7 +512,8 @@ if app == "DigitalFootprintFinder":
     src = src.replace('.card {{ border:1px solid #7775; border-radius:14px; padding:16px; margin:16px 0; overflow:auto; }}', '.card {{ border:1px solid var(--border);border-radius:18px;padding:18px;margin:16px 0;overflow:auto;background:linear-gradient(180deg,#1A1325,var(--panel));box-shadow:0 16px 46px rgba(0,0,0,.28); }}', 1)
     src = src.replace('th,td {{ border-bottom:1px solid #7774; padding:8px; text-align:left; vertical-align:top; }}', 'th,td {{ border-bottom:1px solid rgba(77,43,102,.72);padding:9px;text-align:left;vertical-align:top; }}\nth {{ color:var(--purple); }}', 1)
     src = src.replace('.small {{ opacity:.75; }}', '.small {{ color:var(--muted); }}', 1)
-    core.write_text(src, encoding="utf-8")
+    from footprint_report import patch_report
+    core.write_text(patch_report(src, greek=True), encoding="utf-8")
 
 if app == "SimpleWebsitesCreator":
     activity = project / "app" / "src" / "main" / "java" / "com" / "dedsec" / "webcreator" / "MainActivity.java"
