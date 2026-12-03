@@ -6,6 +6,7 @@ import hashlib
 import http.client
 import os
 import shutil
+import subprocess
 import time
 import urllib.error
 import json
@@ -148,9 +149,10 @@ def main():
                 if item=="dedsec-project-repository-snapshots":
                     # Never reuse a stale Internet Archive working tree for the
                     # main public project. Pin the current GitHub revision.
-                    api="https://api.github.com/repos/dedsec1121fk/DedSec/commits/main"
-                    with request(api) as response:
-                        revision=json.loads(response.read(2*1024*1024))["sha"]
+                    output=subprocess.check_output(
+                        ["git","ls-remote","--exit-code","https://github.com/dedsec1121fk/DedSec.git","refs/heads/main"],
+                        text=True,timeout=90)
+                    revision=output.split()[0]
                     if not re.fullmatch(r"[a-f0-9]{40}",revision):
                         raise RuntimeError("Invalid DedSec revision")
                     name="current-working-tree.tar.gz"
