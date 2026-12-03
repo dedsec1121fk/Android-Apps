@@ -53,6 +53,18 @@ print("[PASS] Three-column explorer dashboard, remote connection screen and retu
 
 import subprocess
 
+def dump_failure(kind,value,tb):
+    import base64,sys
+    from PIL import Image
+    path="/tmp/verify/Failure.png"
+    with open(path,"wb") as stream:subprocess.run(["adb","exec-out","screencap","-p"],stdout=stream)
+    im=Image.open(path).convert("RGB");im.thumbnail((300,550));im.save("/tmp/failure.jpg",quality=65)
+    print("DIAGNOSTIC_IMAGE="+base64.b64encode(Path("/tmp/failure.jpg").read_bytes()).decode(),flush=True)
+    sys.__excepthook__(kind,value,tb)
+
+import sys
+sys.excepthook=dump_failure
+
 def find_control(value, attr="text"):
     return qa["wait_nodes"](lambda nodes: next((n for n in nodes
         if n.get(attr, "").casefold() == value.casefold() and n.get("enabled") == "true"), None),
@@ -74,25 +86,17 @@ for start in range(0,12,3):
     assert len({y for x,y in row})==1 and row[0][0]<row[1][0]<row[2][0], row
 assert len({y for x,y in centers})==4, centers
 capture("Home")
-shell("mkdir -p /sdcard/AAA_ExplorerPreview/Music /sdcard/AAA_ExplorerPreview/Pictures /sdcard/AAA_ExplorerPreview/Projects && echo example > /sdcard/AAA_ExplorerPreview/notes.txt")
 tap("Main storage")
-# DocumentsUI can expose two RecyclerViews during startup. Wait for the
-# navigation result before submitting the tree grant.
-import time
-for attempt in range(4):
-    nodes=list(qa["layout"]().iter("node"))
-    if any(n.get("text")=="notes.txt" for n in nodes):break
-    folders=[n for n in nodes if n.get("text")=="AAA_ExplorerPreview" and n.get("enabled")=="true"]
-    if folders:
-        print("[Picker] matches",[(n.get("resource-id"),n.get("bounds")) for n in folders],flush=True)
-        for folder in reversed(folders):
-            x,y=qa["visible_center"](folder)
-            shell(f"input tap {x} {y}")
-            time.sleep(.8)
-            current=list(qa["layout"]().iter("node"))
-            if any(n.get("text")=="notes.txt" for n in current):break
-    time.sleep(.5)
-find_control("notes.txt")
+# On Android 11 the primary root cannot be granted. Use DocumentsUI's
+# supported creation flow to enter a fresh grantable child directory.
+tap("CREATE NEW FOLDER")
+editor=find_control("android.widget.EditText","class")
+x,y=qa["visible_center"](editor)
+shell(f"input tap {x} {y}")
+shell("input text ExplorerPreview")
+tap("OK")
+find_control("Use this folder")
+shell("mkdir -p /sdcard/ExplorerPreview/Music /sdcard/ExplorerPreview/Pictures /sdcard/ExplorerPreview/Projects && echo example > /sdcard/ExplorerPreview/notes.txt")
 tap("Use this folder")
 tap("Allow")
 find_control("notes.txt")
@@ -106,11 +110,11 @@ print("[PASS] Dashboard geometry, storage permission, folder list and grid with 
 
 # Use real local files to verify gallery grouping, media controls, and navigation.
 import wave
-qa["adb"]("push","/tmp/verify/Explorer-Home.png","/sdcard/AAA_ExplorerPreview/Pictures/dashboard.png")
+qa["adb"]("push","/tmp/verify/Explorer-Home.png","/sdcard/ExplorerPreview/Pictures/dashboard.png")
 with wave.open("/tmp/verify/preview.wav","wb") as track:
     track.setparams((1,2,8000,0,"NONE","not compressed"))
     track.writeframes(bytes(8000*2*30))
-qa["adb"]("push","/tmp/verify/preview.wav","/sdcard/AAA_ExplorerPreview/Music/preview.wav")
+qa["adb"]("push","/tmp/verify/preview.wav","/sdcard/ExplorerPreview/Music/preview.wav")
 
 def back():
     shell("input keyevent KEYCODE_BACK")
