@@ -35,15 +35,18 @@ def patch_report(source, greek):
 
     if "def profile_section(" in source:
         return source
-    for anchor in ("def export_html(", "</header>", "</style>"):
-        if anchor not in source:
-            raise ValueError(f"Missing Digital Footprint report anchor {anchor}")
-    source = source.replace("def export_html(", inspect.getsource(profile_section) + "\n\ndef export_html(", 1)
-    source = source.replace("</header>", "</header>\n{profile_section(d['evidence'], " + str(greek) + ")}", 1)
-    return source.replace("</style>", """
+    before, anchor, report = source.partition("def export_html(")
+    if not anchor:
+        raise ValueError("Missing HTML exporter")
+    for marker in ("</header>", "</style>"):
+        if marker not in report:
+            raise ValueError(f"Missing Digital Footprint report marker {marker}")
+    report = report.replace("</header>", "</header>\n{profile_section(d['evidence'], " + str(greek) + ")}", 1)
+    report = report.replace("</style>", """
 body {{ background:#100e15; color:#f8f6ff; line-height:1.55; }}
 .card {{ background:#1b1721; color:#f8f6ff; overflow-wrap:anywhere; }}
 .small {{ color:#ded6e6; opacity:1; }}
 a,h1,h2,h3 {{ color:#d5c1ff; }}
 svg text {{ fill:currentColor; }}
 </style>""", 1)
+    return before + inspect.getsource(profile_section) + "\n\n" + anchor + report
