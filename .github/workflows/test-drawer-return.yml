@@ -7,7 +7,7 @@ on:
         required: true
         type: string
 permissions:
-  contents: read
+  contents: write
   actions: read
 jobs:
   verify:
@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.77-ARM64
+          name: DedSec-Launcher-3.3.78-ARM64
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
           path: /tmp/verify
@@ -49,3 +49,12 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.68-ARM64-test.apk && python3 .github/scripts/test-drawer-return.py
+      - name: Publish tested APK files
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/verify
+          cp AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.78-ARM64.apk
+          cp File-Explorer-debug.apk File-Explorer-1.2.apk
+          gh release create apk-v3.3.78 DedSec-Launcher-3.3.78-ARM64.apk File-Explorer-1.2.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease --title "DedSec Launcher 3.3.78 and File Explorer 1.2" --notes "Signed APKs tested on Android 11."

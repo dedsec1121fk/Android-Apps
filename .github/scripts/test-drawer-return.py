@@ -24,3 +24,14 @@ shell("am start -W -n com.dedsec.fileexplorer/.ExplorerActivity")
 qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package") == "com.dedsec.fileexplorer"
                                       and n.get("text") == "File Explorer"), None), "Standalone File Explorer failed to open")
 print("[PASS] Standalone explorer installed and its main screen opened")
+
+def dashboard(nodes):
+    labels={n.get("text") for n in nodes if n.get("package")=="com.dedsec.fileexplorer"}
+    return True if {"Main storage","SD card","Downloads","Images","Audio","Videos","Documents","Apps","New files","Cloud","Remote","Access from PC"}.issubset(labels) else None
+
+qa["wait_nodes"](dashboard,"Dashboard destinations unavailable")
+qa["tap_text"]("Remote")
+qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("text")=="WebDAV · HTTPS"),None),"WebDAV connection screen unavailable")
+shell("input keyevent KEYCODE_BACK")
+qa["wait_nodes"](dashboard,"Back did not restore dashboard")
+print("[PASS] Three-column explorer dashboard, remote connection screen and return")
