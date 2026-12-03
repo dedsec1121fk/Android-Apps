@@ -18,8 +18,9 @@ final class ExplorerGlyph extends View {
         c.translate((getWidth()-scale*48)/2,(getHeight()-scale*48)/2);c.scale(scale,scale);
         if(kind==0){fill(ink);path(c,9,6,38,6,43,35,5,35,9,6);fill(paper);c.drawRoundRect(5,34,43,42,3,3,p);fill(highlight);c.drawCircle(12,38,1.7f,p);}
         else if(kind==1){fill(ink);path(c,12,4,36,4,40,9,40,42,9,42,9,13,12,10,12,4);fill(paper);for(int x=17;x<36;x+=5)c.drawRect(x,6,x+3,17,p);}
+        else if(kind==13){fill(ink);path(c,2,14,2,9,16,9,21,13,44,13,44,37,2,37,2,14);fill(0xffa287bf);c.drawRoundRect(2,16,46,39,2,2,p);}
         else{
-            fill(paper);c.drawRoundRect(5,4,43,43,6,6,p);stroke();
+            fill(paper);c.drawRoundRect(4,3,44,44,7,7,p);stroke();p.setStrokeWidth(0.7f);p.setColor(0xff73687e);c.drawRoundRect(4,3,44,44,7,7,p);stroke();
             switch(kind){
             case 2:c.drawLine(24,12,24,28,p);path(c,17,22,24,29,31,22);path(c,13,30,13,34,35,34,35,30);break;
             case 3:c.drawRoundRect(11,14,37,33,2,2,p);path(c,13,30,20,23,24,27,29,21,35,29);fill(ink);c.drawCircle(18,19,2,p);break;

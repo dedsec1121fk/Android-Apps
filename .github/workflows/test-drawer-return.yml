@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.78-ARM64
+          name: DedSec-Launcher-3.3.79-ARM64
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
           path: /tmp/verify
@@ -55,6 +55,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /tmp/verify
-          cp AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.78-ARM64.apk
-          cp File-Explorer-debug.apk File-Explorer-1.2.apk
-          gh release create apk-v3.3.78 DedSec-Launcher-3.3.78-ARM64.apk File-Explorer-1.2.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease --title "DedSec Launcher 3.3.78 and File Explorer 1.2" --notes "Signed APKs tested on Android 11."
+          cp AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.79-ARM64.apk
+          cp File-Explorer-debug.apk File-Explorer-1.3.apk
+          gh release create apk-v3.3.79 DedSec-Launcher-3.3.79-ARM64.apk File-Explorer-1.3.apk Explorer-*.png -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease --title "DedSec Launcher 3.3.79 and File Explorer 1.3" --notes "Signed APKs tested on Android 11."

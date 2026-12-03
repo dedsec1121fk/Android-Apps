@@ -39,3 +39,40 @@ x,y=qa["visible_center"](cancel)
 shell(f"input tap {x} {y}")
 qa["wait_nodes"](dashboard,"Back did not restore dashboard")
 print("[PASS] Three-column explorer dashboard, remote connection screen and return")
+
+import subprocess
+
+def find_control(value, attr="text"):
+    return qa["wait_nodes"](lambda nodes: next((n for n in nodes
+        if n.get(attr, "").casefold() == value.casefold() and n.get("enabled") == "true"), None),
+        f"Missing {value}")
+
+def tap(value, attr="text"):
+    x,y=qa["visible_center"](find_control(value,attr))
+    shell(f"input tap {x} {y}")
+
+def capture(name):
+    with open(f"/tmp/verify/Explorer-{name}.png", "wb") as stream:
+        subprocess.run(["adb","exec-out","screencap","-p"], stdout=stream, check=True)
+
+labels=("Main storage","SD card","Downloads","Images","Audio","Videos","Documents","Apps","New files","Cloud","Remote","Access from PC")
+nodes=list(qa["layout"]().iter("node"))
+centers=[qa["visible_center"](next(n for n in nodes if n.get("text")==label)) for label in labels]
+for start in range(0,12,3):
+    row=centers[start:start+3]
+    assert len({y for x,y in row})==1 and row[0][0]<row[1][0]<row[2][0], row
+assert len({y for x,y in centers})==4, centers
+capture("Home")
+shell("mkdir -p /sdcard/AAA_ExplorerPreview/Music /sdcard/AAA_ExplorerPreview/Pictures /sdcard/AAA_ExplorerPreview/Projects && echo example > /sdcard/AAA_ExplorerPreview/notes.txt")
+tap("Main storage")
+tap("AAA_ExplorerPreview")
+tap("Use this folder")
+tap("Allow")
+find_control("notes.txt")
+capture("List")
+tap("Menu","content-desc")
+tap("Grid view")
+find_control("android.widget.GridView","class")
+find_control("notes.txt")
+capture("Grid")
+print("[PASS] Dashboard geometry, storage permission, folder list and grid with actual files")

@@ -26,7 +26,17 @@ public final class ExplorerActivity extends Activity {
     private final ArrayList<Entry> entries=new ArrayList<>();
     private Uri tree;
     private TextView status;
-    private ListView files;
+    private AbsListView files;
+    private LinearLayout fileArea,crumbs;
+    private TextView searchAction,usageBadge;
+    private final TextView[] counters=new TextView[12];
+    private boolean gridMode;
+    private Uri measuredTree;
+    private final ExecutorService summaryWorker=Executors.newSingleThreadExecutor();
+    private final ExecutorService thumbWorker=Executors.newFixedThreadPool(2);
+    private final android.util.LruCache<String,android.graphics.Bitmap> thumbs=new android.util.LruCache<String,android.graphics.Bitmap>(4096){
+        @Override protected int sizeOf(String key,android.graphics.Bitmap bitmap){return Math.max(1,bitmap.getByteCount()/1024);}
+    };
     private volatile int generation;
     private boolean greek;
     private String category="";
@@ -46,11 +56,11 @@ public final class ExplorerActivity extends Activity {
         android.util.TypedValue value=new android.util.TypedValue();getTheme().resolveAttribute(android.R.attr.selectableItemBackground,value,true);v.setBackgroundResource(value.resourceId);
     }
     private void home(){
-        atHome=true;generation++;browser.setVisibility(View.GONE);dashboard.setVisibility(View.VISIBLE);heading.setText("File Explorer");
+        atHome=true;generation++;browser.setVisibility(View.GONE);dashboard.setVisibility(View.VISIBLE);heading.setText("File Explorer");searchAction.setVisibility(View.GONE);search.setVisibility(View.GONE);refreshCounters();
     }
     private void browse(){
         atHome=false;dashboard.setVisibility(View.GONE);browser.setVisibility(View.VISIBLE);
-        heading.setText(activeTile>=0?label(activeTile):tr("Files","Αρχεία"));list();
+        searchAction.setVisibility(View.VISIBLE);setFileLayout();heading.setText(activeTile>=0?label(activeTile):tr("Files","Αρχεία"));list();
     }
     private void pickFolder(boolean removable){
         android.os.storage.StorageManager manager=getSystemService(android.os.storage.StorageManager.class);
@@ -73,24 +83,96 @@ public final class ExplorerActivity extends Activity {
     }
     private void makeDashboard(){
         dashboard=new ScrollView(this);
-        LinearLayout grid=new LinearLayout(this);grid.setOrientation(1);grid.setPadding(dp(6),dp(10),dp(6),dp(18));dashboard.addView(grid);
+        LinearLayout grid=new LinearLayout(this);grid.setOrientation(1);grid.setPadding(dp(8),dp(12),dp(8),dp(16));dashboard.addView(grid);
         LinearLayout row=null;
-        for(int i=0;i<english.length;i++){
-            if(i%3==0){row=new LinearLayout(this);row.setGravity(Gravity.START);grid.addView(row,new LinearLayout.LayoutParams(-1,-2));}
+        int width=getResources().getConfiguration().screenWidthDp;
+        int columns=width>=600?Math.min(8,Math.max(4,width/106)):3;
+        for(int i=0;i<12;i++){
+            if(i%columns==0){row=new LinearLayout(this);row.setGravity(Gravity.START);grid.addView(row,new LinearLayout.LayoutParams(-1,-2));}
             final int tile=i;
-            LinearLayout cell=new LinearLayout(this);cell.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);cell.setOrientation(1);cell.setPadding(0,dp(8),0,dp(4));selectable(cell);cell.setOnClickListener(v->dashboardAction(tile));cell.setFocusable(true);
-            row.addView(cell,new LinearLayout.LayoutParams(0,-2,1));cell.addView(new ExplorerGlyph(this,i),new LinearLayout.LayoutParams(dp(54),dp(54)));
-            cell.addView(caption(label(i),14,0xffeee8f5),new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout cell=new LinearLayout(this);cell.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);cell.setOrientation(1);cell.setPadding(dp(1),dp(6),dp(1),dp(6));selectable(cell);cell.setOnClickListener(v->dashboardAction(tile));cell.setFocusable(true);
+            row.addView(cell,new LinearLayout.LayoutParams(0,-2,1));cell.addView(new ExplorerGlyph(this,i),new LinearLayout.LayoutParams(dp(72),dp(72)));
+            TextView tileLabel=caption(label(i),16,0xffeee8f5);tileLabel.setSingleLine();tileLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(tileLabel,new LinearLayout.LayoutParams(-1,-2));
+            TextView counter=caption("—",12,0xffbaafc7);counter.setSingleLine(true);cell.addView(counter);counters[i]=counter;
             if(i==0){java.io.File volume=android.os.Environment.getExternalStorageDirectory();
                 String used=android.text.format.Formatter.formatShortFileSize(this,volume.getTotalSpace()-volume.getUsableSpace());
-                String total=android.text.format.Formatter.formatShortFileSize(this,volume.getTotalSpace());cell.addView(caption(used+" / "+total,11,0xffbaafc7));}
+                String total=android.text.format.Formatter.formatShortFileSize(this,volume.getTotalSpace());counter.setText(used+" / "+total);}
             if(i==1){boolean present=false;for(android.os.storage.StorageVolume volume:getSystemService(android.os.storage.StorageManager.class).getStorageVolumes())if(volume.isRemovable()&&android.os.Environment.MEDIA_MOUNTED.equals(volume.getState()))present=true;
-                cell.addView(caption(present?tr("Mounted","Συνδεδεμένη"):tr("No card","Χωρίς κάρτα"),11,0xffbaafc7));}
-            if(i==english.length-1)for(int j=i%3;j<2;j++)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+                counter.setText(present?tr("Mounted","Συνδεδεμένη"):tr("No card","Χωρίς κάρτα"));}
+            if(i==7)counter.setText("("+getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0).size()+")");
+            if(i==9||i==10||i==11)counter.setText("");
+            if(i==11)for(int j=i%columns;j<columns-1;j++)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         }
         root.addView(dashboard,new LinearLayout.LayoutParams(-1,0,1));
     }
 
+    private void refreshCounters(){
+        Uri scope=tree;if(scope==null||scope.equals(measuredTree))return;
+        measuredTree=scope;
+        summaryWorker.execute(()->{
+            long[] totals=new long[9];int[] counts=new int[9];
+            ArrayDeque<String[]> pending=new ArrayDeque<>();Set<String> seen=new HashSet<>();
+            String start=DocumentsContract.getTreeDocumentId(scope);pending.add(new String[]{start,start});
+            try{
+                while(!pending.isEmpty()){
+                    if(Thread.currentThread().isInterrupted())return;
+                    String[] frame=pending.removeFirst();if(!seen.add(frame[0]))continue;
+                    Uri uri=DocumentsContract.buildChildDocumentsUriUsingTree(scope,frame[0]);
+                    try(Cursor c=getContentResolver().query(uri,columns(),null,null,null)){
+                        if(c==null)return;
+                        while(c.moveToNext()){
+                            Entry entry=new Entry(c);
+                            if(entry.directory()){pending.add(new String[]{entry.id,frame[1]+"/"+entry.name});continue;}
+                            for(int tile=2;tile<=6;tile++)if(matchesTile(entry,tile,frame[1])){counts[tile]++;totals[tile]+=entry.size;}
+                            counts[8]++;
+                        }
+                    }
+                }
+                runOnUiThread(()->{if(isDestroyed()||!scope.equals(tree))return;
+                    for(int i=2;i<=6;i++)counters[i].setText(android.text.format.Formatter.formatShortFileSize(this,totals[i])+" ("+counts[i]+")");
+                    counters[8].setText("("+Math.min(100,counts[8])+")");});
+            }catch(RuntimeException ignored){runOnUiThread(()->{if(scope.equals(measuredTree))measuredTree=null;});}
+        });
+    }
+    private static String[] columns(){return new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_FLAGS,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};}
+    private void toolbarMenu(View anchor){
+        PopupMenu menu=new PopupMenu(this,anchor);
+        if(atHome){
+            menu.getMenu().add(label(12)).setOnMenuItemClickListener(i->{dashboardAction(12);return true;});
+            menu.getMenu().add(tr("Saved locations","Αποθηκευμένες τοποθεσίες")).setOnMenuItemClickListener(i->{locations();return true;});
+        }else{
+            menu.getMenu().add(currentGrid()?tr("List view","Λίστα"):tr("Grid view","Πλέγμα")).setOnMenuItemClickListener(i->{boolean next=!currentGrid(); if(activeTile!=3)gridMode=next; getPreferences(0).edit().putBoolean(activeTile==3?"image_grid":"grid",next).apply();setFileLayout();list();return true;});
+            menu.getMenu().add(tr("New folder","Νέος φάκελος")).setOnMenuItemClickListener(i->{nameDialog(null);return true;});
+            menu.getMenu().add(tr("Change location","Αλλαγή τοποθεσίας")).setOnMenuItemClickListener(i->{pickFolder(false);return true;});
+            menu.getMenu().add(tr("More","Περισσότερα")).setOnMenuItemClickListener(i->{more();return true;});
+        }
+        menu.show();
+    }
+    private boolean currentGrid(){return activeTile==3?getPreferences(0).getBoolean("image_grid",true):gridMode;}
+    private void setFileLayout(){
+        boolean grid=currentGrid();
+        fileArea.removeAllViews();
+        if(grid){GridView g=new GridView(this);g.setNumColumns(GridView.AUTO_FIT);g.setColumnWidth(dp(activeTile==3?106:66));g.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);files=g;}
+        else files=new ListView(this);
+        fileArea.addView(files,new LinearLayout.LayoutParams(-1,-1));
+        files.setOnItemClickListener((parent,v,pos,id)->open((Entry)parent.getItemAtPosition(pos)));
+        files.setOnItemLongClickListener((parent,v,pos,id)->{actions((Entry)parent.getItemAtPosition(pos));return true;});
+    }
+    private void updateCrumbs(){
+        crumbs.removeAllViews();
+        crumb("⌂",tr("Home","Αρχική"),this::home);
+        if(tree==null)return;
+        if(activeTile!=0&&activeTile!=1){crumb(label(activeTile),label(activeTile),()->{});return;}
+        for(int i=0;i<folders.size();i++){
+            final int depth=i;String id=folders.get(i);String name=id.substring(Math.max(id.lastIndexOf('/'),id.lastIndexOf(':'))+1);
+            if(name.isEmpty())name=label(activeTile);
+            crumb(name,name,()->{while(folders.size()>depth+1)folders.remove(folders.size()-1);list();});
+        }
+    }
+    private void crumb(String value,String description,Runnable click){
+        if(crumbs.getChildCount()>0)crumbs.addView(caption("›",16,0xffb5aabc));
+        TextView item=caption(value,15,0xffeadcf7);item.setContentDescription(description);item.setPadding(dp(8),0,dp(8),0);selectable(item);item.setOnClickListener(v->click.run());crumbs.addView(item,new LinearLayout.LayoutParams(-2,-1));
+    }
     private static class Entry {
         final String id,name,type;
         String parentId;
@@ -111,19 +193,22 @@ public final class ExplorerActivity extends Activity {
         String lang=getIntent().getStringExtra("launcher_language");
         greek="el".equals(lang==null?Locale.getDefault().getLanguage():lang);
         root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff100c14);
-        root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(12+i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),12+i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
-        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setBackgroundColor(0xff211c27);root.addView(bar,new LinearLayout.LayoutParams(-1,dp(54)));
+        root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setBackgroundColor(0xff211c27);root.addView(bar,new LinearLayout.LayoutParams(-1,dp(56)));
         TextView nav=caption("☰",22,0xffeee4f8);nav.setContentDescription(tr("Navigation","Πλοήγηση"));selectable(nav);bar.addView(nav,new LinearLayout.LayoutParams(dp(52),-1));
-        nav.setOnClickListener(v->new AlertDialog.Builder(this).setItems(greek?hellenic:english,(dialog,i)->dashboardAction(i)).show());
+        nav.setOnClickListener(v->navigate());
         heading=caption("File Explorer",20,0xfffaf5ff);heading.setGravity(Gravity.CENTER_VERTICAL);bar.addView(heading,new LinearLayout.LayoutParams(0,-1,1));
+        searchAction=caption("⚲",25,0xffeee4f8);searchAction.setRotation(-45);searchAction.setContentDescription(tr("Search","Αναζήτηση"));selectable(searchAction);bar.addView(searchAction,new LinearLayout.LayoutParams(dp(48),-1));
+        searchAction.setOnClickListener(v->{boolean open=search.getVisibility()!=View.VISIBLE;search.setVisibility(open?View.VISIBLE:View.GONE);if(open){search.requestFocus();getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}else search.setText("");});
         TextView menu=caption("⋮",24,0xffeee4f8);menu.setContentDescription(tr("Menu","Μενού"));selectable(menu);bar.addView(menu,new LinearLayout.LayoutParams(dp(48),-1));
-        menu.setOnClickListener(v->{if(atHome)locations();else more();});
+        menu.setOnClickListener(this::toolbarMenu);
         makeDashboard();
         browser=new LinearLayout(this);browser.setOrientation(1);root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout row=new LinearLayout(this);browser.addView(row);
-        button(row,tr("Location","Τοποθεσία"),()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),PICK_FOLDER));
-        button(row,tr("New folder","Νέος φάκελος"),()->{if(tree!=null)nameDialog(null);});
-        button(row,tr("More","Περισσότερα"),this::more);
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setBackgroundColor(0xff211c27);browser.addView(row,new LinearLayout.LayoutParams(-1,dp(46)));
+        HorizontalScrollView trail=new HorizontalScrollView(this);trail.setHorizontalScrollBarEnabled(false);row.addView(trail,new LinearLayout.LayoutParams(0,-1,1));
+        crumbs=new LinearLayout(this);crumbs.setGravity(Gravity.CENTER_VERTICAL);trail.addView(crumbs,new HorizontalScrollView.LayoutParams(-2,-1));
+        usageBadge=caption("",12,0xffe9dff2);usageBadge.setPadding(dp(8),0,dp(8),0);row.addView(usageBadge);
+        usageBadge.setOnClickListener(v->{activeTile=12;browse();usage();});
         search=new EditText(this);search.setSingleLine(true);search.setHint(tr("Find in folder","Εύρεση στον φάκελο"));browser.addView(search);
         search.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -132,9 +217,8 @@ public final class ExplorerActivity extends Activity {
         });
         if(state!=null){pendingItem=state.getParcelable("item");pendingParent=state.getParcelable("parent");pendingName=state.getString("name");pendingType=state.getString("type");pendingMove=state.getBoolean("move");}
         status=new TextView(this);status.setTextColor(Color.WHITE);browser.addView(status);
-        files=new ListView(this);browser.addView(files,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
-        files.setOnItemClickListener((parent,v,pos,id)->open((Entry)parent.getItemAtPosition(pos)));
-        files.setOnItemLongClickListener((parent,v,pos,id)->{actions((Entry)parent.getItemAtPosition(pos));return true;});
+        fileArea=new LinearLayout(this);browser.addView(fileArea,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+        gridMode=getPreferences(0).getBoolean("grid",false);
         String saved=getPreferences(0).getString("tree",null);
         if(saved!=null){
             tree=Uri.parse(saved);
@@ -188,20 +272,63 @@ public final class ExplorerActivity extends Activity {
         return new ArrayAdapter<Entry>(this,android.R.layout.simple_list_item_1,found){
             @Override public View getView(int pos,View recycled,ViewGroup parent){
                 Entry entry=getItem(pos);
-                LinearLayout row=(LinearLayout)recycled;
-                if(row==null){row=new LinearLayout(ExplorerActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(6),dp(12),dp(6));}
-                row.removeAllViews();
+                boolean grid=parent instanceof GridView;
+                LinearLayout row=recycled instanceof LinearLayout?(LinearLayout)recycled:new LinearLayout(ExplorerActivity.this);
+                row.removeAllViews();row.setOrientation(grid?1:0);row.setGravity(grid?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(grid?2:6),dp(3),dp(grid?2:8),dp(3));
                 int kind=entry.directory()?13:entry.type.startsWith("image/")?3:entry.type.startsWith("audio/")?4:entry.type.startsWith("video/")?5:6;
-                row.addView(new ExplorerGlyph(ExplorerActivity.this,kind),new LinearLayout.LayoutParams(dp(42),dp(42)));
-                LinearLayout words=new LinearLayout(ExplorerActivity.this);words.setOrientation(1);words.setPadding(dp(12),0,0,0);row.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-                TextView name=caption(entry.name,16,0xfff8f2ff);name.setGravity(Gravity.START);words.addView(name);
-                String date=entry.modified>0?java.text.DateFormat.getDateInstance().format(new Date(entry.modified)):"";
-                TextView meta=caption(entry.directory()?date:android.text.format.Formatter.formatShortFileSize(ExplorerActivity.this,entry.size)+"  "+date,12,0xffbdb2c9);meta.setGravity(Gravity.START);words.addView(meta);
+                int icon=grid?(activeTile==3?98:56):42;
+                FrameLayout preview=new FrameLayout(ExplorerActivity.this);row.addView(preview,new LinearLayout.LayoutParams(activeTile==3&&grid?-1:dp(icon),dp(icon)));
+                preview.addView(new ExplorerGlyph(ExplorerActivity.this,kind),new FrameLayout.LayoutParams(-1,-1));
+                if(kind==3){
+                    ImageView thumb=new ImageView(ExplorerActivity.this);thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);preview.addView(thumb,new FrameLayout.LayoutParams(-1,-1));loadThumbnail(entry,thumb,dp(icon));
+                }
+                LinearLayout words=new LinearLayout(ExplorerActivity.this);words.setOrientation(1);words.setPadding(dp(grid?0:6),0,0,0);
+                row.addView(words,grid?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+                TextView name=caption(entry.name,grid?13:16,0xfff8f2ff);name.setGravity(grid?Gravity.CENTER:Gravity.START);name.setMaxLines(grid?2:1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(name);
+                if(!grid){
+                    TextView meta=caption(entry.directory()?tr("Folder","Φάκελος"):android.text.format.Formatter.formatShortFileSize(ExplorerActivity.this,entry.size),12,0xffbdb2c9);meta.setGravity(Gravity.START);words.addView(meta);
+                    if(entry.modified>0){TextView date=caption(java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(new Date(entry.modified)),12,0xffbdb2c9);row.addView(date);}
+                }
                 return row;
             }
         };
     }
+    private void loadThumbnail(Entry e,ImageView target,int size){
+        Uri uri=document(e.id);
+        String key=uri.toString()+"#"+e.modified+"@"+size;
+        android.graphics.Bitmap cached=thumbs.get(key);
+        if(cached!=null){target.setImageBitmap(cached);return;}
+        int ticket=generation;
+        thumbWorker.execute(()->{
+            if(ticket!=generation)return;
+            try{
+                android.graphics.Bitmap bitmap=android.os.Build.VERSION.SDK_INT>=29?
+                    getContentResolver().loadThumbnail(uri,new android.util.Size(size,size),null):
+                    DocumentsContract.getDocumentThumbnail(getContentResolver(),uri,new android.graphics.Point(size,size),null);
+                if(bitmap!=null){thumbs.put(key,bitmap);runOnUiThread(()->{if(!isDestroyed()&&generation==ticket)target.setImageBitmap(bitmap);});}
+            }catch(Exception ignored){}
+        });
+    }
+    private void navigate(){
+        Dialog drawer=new Dialog(this);
+        ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setBackgroundColor(0xff211c27);scroll.addView(panel);
+        for(int i=-1;i<english.length;i++){
+            int tile=i;LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);selectable(line);line.setPadding(dp(16),0,dp(8),0);
+            panel.addView(line,new LinearLayout.LayoutParams(-1,dp(48)));
+            line.addView(new ExplorerGlyph(this,i<0?0:i),new LinearLayout.LayoutParams(dp(32),dp(32)));
+            TextView title=caption(i<0?tr("Home","Αρχική"):label(i),16,0xffefe7f9);title.setPadding(dp(16),0,0,0);line.addView(title);
+            line.setOnClickListener(v->{drawer.dismiss();if(tile<0)home();else dashboardAction(tile);});
+        }
+        drawer.requestWindowFeature(Window.FEATURE_NO_TITLE);drawer.setContentView(scroll);drawer.show();
+        Window win=drawer.getWindow();if(win!=null){win.setGravity(Gravity.START);win.setBackgroundDrawableResource(android.R.color.transparent);win.setLayout(Math.min(dp(304),getResources().getDisplayMetrics().widthPixels-dp(56)),-1);}
+    }
     private void list(){
+        updateCrumbs();
+        java.io.File volume=android.os.Environment.getExternalStorageDirectory();
+        boolean primary=tree!=null&&"com.android.externalstorage.documents".equals(tree.getAuthority())&&DocumentsContract.getTreeDocumentId(tree).startsWith("primary:");
+        usageBadge.setText(primary&&volume.getTotalSpace()>0?((volume.getTotalSpace()-volume.getUsableSpace())*100/volume.getTotalSpace())+tr("% USED","% ΧΡΗΣΗ"):"");
+        status.setVisibility(View.VISIBLE);
         int ticket=++generation;adapter=null;entries.clear();files.setAdapter(null);
         if(tree==null){status.setText(tr("Choose a location to browse.","Επιλέξτε τοποθεσία για περιήγηση."));return;}
         final boolean sortBySize=largestFirst;final String kind=category;
@@ -233,7 +360,7 @@ public final class ExplorerActivity extends Activity {
                 found.sort(Comparator.comparing((Entry e)->!e.directory()).thenComparing(order));
                 if(tile==8){found.sort(Comparator.comparingLong((Entry e)->e.modified).reversed());if(found.size()>100)found.subList(100,found.size()).clear();}
                 if(!kind.isEmpty())found.removeIf(e->e.directory()||!e.type.startsWith(kind));
-                runOnUiThread(()->{if(isDestroyed()||ticket!=generation)return;entries.addAll(found);adapter=rows(new ArrayList<>(entries));files.setAdapter(adapter);if(search.length()>0)adapter.getFilter().filter(search.getText().toString());status.setText(path+" · "+found.size());});
+                runOnUiThread(()->{if(isDestroyed()||ticket!=generation)return;entries.addAll(found);adapter=rows(new ArrayList<>(entries));files.setAdapter(adapter);if(search.length()>0)adapter.getFilter().filter(search.getText().toString());status.setText(found.isEmpty()?tr("Empty folder","Κενός φάκελος"):"");status.setVisibility(found.isEmpty()?View.VISIBLE:View.GONE);});
             }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&ticket==generation)status.setText(e.getLocalizedMessage());});}
         });
     }
@@ -264,7 +391,7 @@ public final class ExplorerActivity extends Activity {
     private void error(Exception e){Toast.makeText(this,e.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
     private interface Edit {void run() throws Exception;}
     private void edit(Edit operation){
-        worker.execute(()->{try{operation.run();runOnUiThread(()->{if(!isDestroyed())list();});}catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e);});}});
+        worker.execute(()->{try{operation.run();runOnUiThread(()->{if(!isDestroyed()){measuredTree=null;list();}});}catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e);});}});
     }
     private ExplorerFtp ftp;
     private ExplorerDav dav;
@@ -311,7 +438,7 @@ public final class ExplorerActivity extends Activity {
     }
     private void usage(){
         Uri location=tree;String start=current();int token=generation;
-        status.setText(tr("Calculating folder size…","Υπολογισμός μεγέθους…"));
+        status.setVisibility(View.VISIBLE);status.setText(tr("Calculating folder size…","Υπολογισμός μεγέθους…"));
         worker.execute(()->{
             ArrayDeque<String> queue=new ArrayDeque<>();Set<String> visited=new HashSet<>();queue.add(start);
             long bytes=0,count=0,unknown=0;
@@ -330,7 +457,7 @@ public final class ExplorerActivity extends Activity {
                 }
                 String result=count+tr(" files · "," αρχεία · ")+android.text.format.Formatter.formatFileSize(this,bytes)
                     +(unknown==0?"":" · "+unknown+tr(" of unknown size"," αγνώστου μεγέθους"));
-                runOnUiThread(()->{if(!isDestroyed()&&generation==token)status.setText(result);});
+                runOnUiThread(()->{if(!isDestroyed()&&generation==token){status.setVisibility(View.VISIBLE);status.setText(result);}});
             }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&generation==token)status.setText(e.getLocalizedMessage());});}
         });
     }
@@ -363,6 +490,6 @@ public final class ExplorerActivity extends Activity {
             .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->edit(()->{if(!DocumentsContract.deleteDocument(getContentResolver(),item))throw new java.io.IOException(tr("Delete failed","Η διαγραφή απέτυχε"));})).show());}
         if(!names.isEmpty())new AlertDialog.Builder(this).setTitle(entry.name).setItems(names.toArray(new String[0]),(d,i)->handlers.get(i).run()).show();
     }
-    @Override public void onBackPressed(){if(atHome){super.onBackPressed();return;}if((activeTile==0||activeTile==1)&&folders.size()>1){folders.remove(folders.size()-1);list();}else home();}
-    @Override protected void onDestroy(){generation++;if(ftp!=null)ftp.close();if(dav!=null)dav.close();worker.shutdownNow();super.onDestroy();}
+    @Override public void onBackPressed(){if(atHome){super.onBackPressed();return;}if(search.getVisibility()==View.VISIBLE){search.setText("");search.setVisibility(View.GONE);return;}if((activeTile==0||activeTile==1)&&folders.size()>1){folders.remove(folders.size()-1);list();}else home();}
+    @Override protected void onDestroy(){generation++;if(ftp!=null)ftp.close();if(dav!=null)dav.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
 }
