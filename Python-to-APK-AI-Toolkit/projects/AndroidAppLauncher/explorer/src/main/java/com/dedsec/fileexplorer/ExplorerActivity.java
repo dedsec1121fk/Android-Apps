@@ -29,11 +29,14 @@ public final class ExplorerActivity extends Activity {
     private ListView files;
     private int generation;
     private boolean greek;
+    private String category="";
+    private boolean largestFirst;
 
     private static class Entry {
         final String id,name,type;
         final int flags;
-        Entry(Cursor c){id=c.getString(0);name=c.getString(1);type=c.getString(2);flags=c.getInt(3);}
+        final long size;
+        Entry(Cursor c){id=c.getString(0);name=c.getString(1);type=c.getString(2);flags=c.getInt(3);size=c.isNull(4)?0:c.getLong(4);}
         boolean directory(){return Document.MIME_TYPE_DIR.equals(type);}
         @Override public String toString(){return (directory()?"▸  ":"    ")+name;}
     }
@@ -52,6 +55,7 @@ public final class ExplorerActivity extends Activity {
         LinearLayout row=new LinearLayout(this);root.addView(row);
         button(row,tr("Location","Τοποθεσία"),()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),PICK_FOLDER));
         button(row,tr("New folder","Νέος φάκελος"),()->{if(tree!=null)nameDialog(null);});
+        button(row,tr("More","Περισσότερα"),this::more);
         search=new EditText(this);search.setSingleLine(true);search.setHint(tr("Find in folder","Εύρεση στον φάκελο"));root.addView(search);
         search.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -75,6 +79,13 @@ public final class ExplorerActivity extends Activity {
         b.putString("name",pendingName);b.putString("type",pendingType);b.putBoolean("move",pendingMove);if(tree!=null){b.putString("tree",tree.toString());b.putStringArrayList("path",new ArrayList<>(folders));}}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==3){
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null){
+                Uri file=data.getData();
+                try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(file,getContentResolver().getType(file)).addFlags(READ));}catch(Exception e){error(e);}
+            }
+            return;
+        }
         if(request==PICK_DESTINATION){
             if(result==RESULT_OK&&data!=null&&data.getData()!=null&&pendingItem!=null){
                 Uri dest=data.getData();Uri folder=DocumentsContract.buildDocumentUriUsingTree(dest,DocumentsContract.getTreeDocumentId(dest));
@@ -95,15 +106,19 @@ public final class ExplorerActivity extends Activity {
     private void list(){
         int ticket=++generation;adapter=null;entries.clear();files.setAdapter(null);
         if(tree==null){status.setText(tr("Choose a location to browse.","Επιλέξτε τοποθεσία για περιήγηση."));return;}
+        final boolean sortBySize=largestFirst;final String kind=category;
         String path=current();Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,path);
         status.setText(tr("Loading…","Φόρτωση…"));
         worker.execute(()->{
             ArrayList<Entry> found=new ArrayList<>();
-            String[] columns={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_FLAGS};
+            String[] columns={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_FLAGS,Document.COLUMN_SIZE};
             try(Cursor c=getContentResolver().query(children,columns,null,null,null)){
                 if(c==null)throw new java.io.IOException(tr("Provider unavailable","Μη διαθέσιμος πάροχος"));
                 while(c.moveToNext())found.add(new Entry(c));
-                found.sort(Comparator.comparing((Entry e)->!e.directory()).thenComparing(e->e.name,String.CASE_INSENSITIVE_ORDER));
+                Comparator<Entry> alphabet=Comparator.comparing((Entry e)->e.name,String.CASE_INSENSITIVE_ORDER);
+                Comparator<Entry> order=sortBySize?Comparator.comparingLong((Entry e)->e.size).reversed().thenComparing(alphabet):alphabet;
+                found.sort(Comparator.comparing((Entry e)->!e.directory()).thenComparing(order));
+                if(!kind.isEmpty())found.removeIf(e->e.directory()||!e.type.startsWith(kind));
                 runOnUiThread(()->{if(isDestroyed()||ticket!=generation)return;entries.addAll(found);adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>(entries));files.setAdapter(adapter);if(search.length()>0)adapter.getFilter().filter(search.getText().toString());status.setText(path+" · "+found.size());});
             }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&ticket==generation)status.setText(e.getLocalizedMessage());});}
         });
@@ -137,6 +152,54 @@ public final class ExplorerActivity extends Activity {
     private void edit(Edit operation){
         worker.execute(()->{try{operation.run();runOnUiThread(()->{if(!isDestroyed())list();});}catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e);});}});
     }
+    private void more(){
+        String[] labels={tr("All files","Όλα τα αρχεία"),tr("Images","Εικόνες"),tr("Videos","Βίντεο"),tr("Audio","Ήχος"),tr("Text","Κείμενο"),
+            tr("Sort by size","Κατά μέγεθος"),tr("Sort by name","Κατά όνομα"),tr("Folder usage","Χρήση φακέλου"),tr("Saved locations","Αποθηκευμένες τοποθεσίες"),
+            tr("Open document from a provider","Άνοιγμα εγγράφου από πάροχο"),tr("Installed apps","Εγκατεστημένες εφαρμογές")};
+        new AlertDialog.Builder(this).setItems(labels,(d,i)->{
+            if(i<5){category=new String[]{"","image/","video/","audio/","text/"}[i];list();}
+            else if(i==5||i==6){largestFirst=i==5;list();}
+            else if(i==7&&tree!=null)usage();
+            else if(i==8)locations();
+            else if(i==9)startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),3);
+            else if(i==10)startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
+        }).show();
+    }
+    private void locations(){
+        ArrayList<Uri> uris=new ArrayList<>();
+        for(android.content.UriPermission grant:getContentResolver().getPersistedUriPermissions())
+            if(grant.isReadPermission()&&DocumentsContract.isTreeUri(grant.getUri()))uris.add(grant.getUri());
+        String[] names=new String[uris.size()];for(int i=0;i<names.length;i++)names[i]=DocumentsContract.getTreeDocumentId(uris.get(i));
+        new AlertDialog.Builder(this).setTitle(tr("Saved locations","Αποθηκευμένες τοποθεσίες")).setItems(names,(d,i)->{
+            tree=uris.get(i);folders.clear();folders.add(names[i]);category="";search.setText("");
+            getPreferences(0).edit().putString("tree",tree.toString()).apply();list();
+        }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void usage(){
+        Uri location=tree;String start=current();int token=generation;
+        status.setText(tr("Calculating folder size…","Υπολογισμός μεγέθους…"));
+        worker.execute(()->{
+            ArrayDeque<String> queue=new ArrayDeque<>();Set<String> visited=new HashSet<>();queue.add(start);
+            long bytes=0,count=0,unknown=0;
+            try{
+                while(!queue.isEmpty()){
+                    if(Thread.currentThread().isInterrupted())return;
+                    String next=queue.removeFirst();if(!visited.add(next))continue;
+                    Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(location,next);
+                    try(Cursor c=getContentResolver().query(children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE},null,null,null)){
+                        if(c==null)throw new java.io.IOException(tr("Provider unavailable","Μη διαθέσιμος πάροχος"));
+                        while(c.moveToNext()){
+                            if(Document.MIME_TYPE_DIR.equals(c.getString(1)))queue.addLast(c.getString(0));
+                            else{count++;if(c.isNull(2))unknown++;else bytes+=c.getLong(2);}
+                        }
+                    }
+                }
+                String result=count+tr(" files · "," αρχεία · ")+android.text.format.Formatter.formatFileSize(this,bytes)
+                    +(unknown==0?"":" · "+unknown+tr(" of unknown size"," αγνώστου μεγέθους"));
+                runOnUiThread(()->{if(!isDestroyed()&&generation==token)status.setText(result);});
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&generation==token)status.setText(e.getLocalizedMessage());});}
+        });
+    }
     private void nameDialog(Entry e){
         Uri item=document(e==null?current():e.id);
         EditText text=new EditText(this);text.setSingleLine(true);if(e!=null){text.setText(e.name);text.selectAll();}
@@ -152,6 +215,11 @@ public final class ExplorerActivity extends Activity {
         if(!entry.directory()||(entry.flags&Document.FLAG_SUPPORTS_COPY)!=0){names.add(tr("Copy to…","Αντιγραφή σε…"));handlers.add(()->destination(entry,false));}
         if((entry.flags&Document.FLAG_SUPPORTS_MOVE)!=0){names.add(tr("Move to…","Μετακίνηση σε…"));handlers.add(()->destination(entry,true));}
         if(!entry.directory()){
+            Uri parent=document(current());
+            names.add(tr("Compress to ZIP","Συμπίεση σε ZIP"));handlers.add(()->edit(()->ExplorerArchives.compress(getContentResolver(),item,parent,entry.name)));
+            if(entry.name.toLowerCase(Locale.ROOT).endsWith(".zip")){
+                names.add(tr("Extract ZIP here","Εξαγωγή ZIP εδώ"));handlers.add(()->edit(()->ExplorerArchives.extract(getContentResolver(),item,parent,entry.name)));
+            }
             names.add(tr("Share","Κοινοποίηση"));handlers.add(()->{
                 Intent send=new Intent(Intent.ACTION_SEND).setType(entry.type).putExtra(Intent.EXTRA_STREAM,item).addFlags(READ);
                 send.setClipData(ClipData.newRawUri(entry.name,item));startActivity(Intent.createChooser(send,entry.name));});

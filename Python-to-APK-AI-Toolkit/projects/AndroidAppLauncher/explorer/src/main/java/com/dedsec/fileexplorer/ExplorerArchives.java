@@ -1,0 +1,73 @@
+package com.dedsec.fileexplorer;
+
+import android.content.ContentResolver;
+import android.net.Uri;
+import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
+import android.webkit.MimeTypeMap;
+import java.io.*;
+import java.util.*;
+import java.util.zip.*;
+
+final class ExplorerArchives {
+    private static final long MAX_OUTPUT=2L*1024*1024*1024;
+    private static final int MAX_ENTRIES=20000;
+    private static Uri create(ContentResolver resolver,Uri parent,String mime,String name) throws IOException {
+        Uri created=DocumentsContract.createDocument(resolver,parent,mime,name);
+        if(created==null)throw new IOException(name);
+        return created;
+    }
+    private static void rollback(ContentResolver resolver,Uri item,Exception failure){
+        try{DocumentsContract.deleteDocument(resolver,item);}catch(Exception cleanup){failure.addSuppressed(cleanup);}
+    }
+    private static long copy(InputStream in,OutputStream out,long remaining) throws IOException {
+        byte[] buffer=new byte[65536];long bytes=0;int n;
+        while((n=in.read(buffer))!=-1){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            bytes+=n;if(bytes>remaining)throw new IOException("Archive exceeds the extraction limit");
+            out.write(buffer,0,n);
+        }
+        return bytes;
+    }
+    static void compress(ContentResolver resolver,Uri source,Uri parent,String name) throws Exception {
+        Uri zip=create(resolver,parent,"application/zip",name+".zip");
+        try(InputStream in=resolver.openInputStream(source);ZipOutputStream out=new ZipOutputStream(resolver.openOutputStream(zip))){
+            if(in==null)throw new FileNotFoundException(name);
+            out.putNextEntry(new ZipEntry(name.replace('/','_').replace('\\','_')));
+            copy(in,out,Long.MAX_VALUE);out.closeEntry();
+        }catch(Exception e){rollback(resolver,zip,e);throw e;}
+    }
+    static void extract(ContentResolver resolver,Uri source,Uri parent,String name) throws Exception {
+        Uri root=create(resolver,parent,Document.MIME_TYPE_DIR,name+" (extracted)");
+        try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(resolver.openInputStream(source)))){
+            Map<String,Uri> directories=new HashMap<>();directories.put("",root);
+            Set<String> seen=new HashSet<>();long bytes=0;int count=0;ZipEntry entry;
+            while((entry=zip.getNextEntry())!=null){
+                if(++count>MAX_ENTRIES)throw new IOException("Too many archive entries");
+                String path=entry.getName();
+                if(path.endsWith("/")&&entry.isDirectory())path=path.substring(0,path.length()-1);
+                String[] parts=path.split("/",-1);
+                if(parts.length>64||path.indexOf('\\')>=0||!seen.add(path))throw new IOException("Invalid archive path");
+                String key="";Uri dir=root;
+                for(int i=0;i<parts.length;i++){
+                    String part=parts[i];
+                    if(part.isEmpty()||part.equals(".")||part.equals(".."))throw new IOException("Invalid archive path");
+                    key=key+"/"+part;
+                    if(i==parts.length-1&&!entry.isDirectory()){
+                        String extension=part.contains(".")?part.substring(part.lastIndexOf('.')+1).toLowerCase(Locale.ROOT):"";
+                        String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+                        Uri output=create(resolver,dir,type==null?"application/octet-stream":type,part);
+                        try(OutputStream out=resolver.openOutputStream(output)){bytes+=copy(zip,out,MAX_OUTPUT-bytes);}
+                    }else{
+                        Uri child=directories.get(key);
+                        if(child==null){child=create(resolver,dir,Document.MIME_TYPE_DIR,part);directories.put(key,child);}
+                        dir=child;
+                    }
+                }
+                zip.closeEntry();
+            }
+            if(count==0)throw new IOException("Empty or unreadable ZIP");
+        }catch(Exception e){rollback(resolver,root,e);throw e;}
+    }
+    private ExplorerArchives(){}
+}

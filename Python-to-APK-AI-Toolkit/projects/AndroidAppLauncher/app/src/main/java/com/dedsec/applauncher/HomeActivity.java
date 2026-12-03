@@ -2295,6 +2295,10 @@ public final class HomeActivity extends Activity {
                 getString(R.string.choose_app_icon),getString(R.string.reset_app_icon),
                 getString(R.string.place_on_home),greek()?"Χρώμα εικονιδίου":"Icon color",
                 greek()?"Επαναφορά ονόματος":"Reset name"};
+            if(!"embedded:com.dedsec.archive".equals(e.pkg)){
+                actions=java.util.Arrays.copyOf(actions,actions.length+1);
+                actions[actions.length-1]=greek()?"Αφαίρεση με διατήρηση δεδομένων":"Remove and keep data";
+            }
             new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
                 if(n==0)open(e);
                 else if(n==2)hideApp(e);
@@ -2307,6 +2311,10 @@ public final class HomeActivity extends Activity {
                 else if(n==9)placeOnWorkspace(e);
                 else if(n==10)LauncherAdvanced.chooseIconColor(this,e.pkg,greek(),this::refreshFolderLayout);
                 else if(n==11)LauncherAdvanced.resetLabel(this,e.pkg,this::refreshFolderLayout);
+                else if(n==12){
+                    config.edit().putBoolean("removed_module_"+e.pkg.substring(9),true).apply();
+                    dirtyPackages.add(e.pkg);refreshApps();
+                }
                 else{
                     if(isPinned)pinned.remove(e.pkg);else pinned.add(e.pkg);
                     savePins();showHomeApps();
@@ -2325,6 +2333,9 @@ public final class HomeActivity extends Activity {
             getString(R.string.choose_app_icon),getString(R.string.reset_app_icon),
             getString(R.string.app_shortcuts),getString(R.string.place_on_home),greek()?"Απεγκατάσταση":"Uninstall",
             greek()?"Χρώμα εικονιδίου":"Icon color",greek()?"Επαναφορά ονόματος":"Reset name"};
+        if(android.os.Build.VERSION.SDK_INT>=35&&DedSecCatalog.byPackage(e.pkg)!=null){
+            options[13]=greek()?"Αρχειοθέτηση με διατήρηση δεδομένων":"Archive and keep data";
+        }
         new AlertDialog.Builder(this).setTitle(e.label).setItems(options,(d,index)->{
             switch(index){
                 case 0:open(e);break;
@@ -2350,7 +2361,10 @@ public final class HomeActivity extends Activity {
                 case 12:placeOnWorkspace(e);break;
                 case 14:LauncherAdvanced.chooseIconColor(this,e.pkg,greek(),this::refreshFolderLayout);break;
                 case 15:LauncherAdvanced.resetLabel(this,e.pkg,this::refreshFolderLayout);break;
-                case 13:try{startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+e.pkg)));}catch(Exception ex){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}break;
+                case 13:if(android.os.Build.VERSION.SDK_INT>=35&&DedSecCatalog.byPackage(e.pkg)!=null){
+                    ArchiveStatusActivity.request(this,e.pkg);break;
+                }
+                try{startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+e.pkg)));}catch(Exception ex){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}break;
             }
         }).show();
     }

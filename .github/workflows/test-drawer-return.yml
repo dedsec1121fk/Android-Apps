@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.76-ARM64
+          name: DedSec-Launcher-3.3.77-ARM64
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
           path: /tmp/verify

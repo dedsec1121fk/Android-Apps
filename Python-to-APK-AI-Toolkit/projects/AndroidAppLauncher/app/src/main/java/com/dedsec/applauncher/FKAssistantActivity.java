@@ -512,6 +512,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         if(query.isEmpty())return false;
         java.util.TreeMap<String,Runnable> exact=new java.util.TreeMap<>(),partial=new java.util.TreeMap<>();
         for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+            if(LauncherAdvanced.prefs(this).getBoolean("removed_module_"+item.packageName,false))continue;
             String label=LauncherAdvanced.customLabel(this,"embedded:"+item.packageName,item.name);
             String name=FKLocalIntents.normalize(label).replaceAll("[^\\p{L}\\p{N}]+","");
             boolean alias=("offlinewebsite".equals(query)&&"com.dedsec.projectwebsite".equals(item.packageName));
@@ -638,7 +639,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                 java.util.TreeSet<String> names=new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
                 Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
                 for(ResolveInfo info:getPackageManager().queryIntentActivities(query,0))names.add(String.valueOf(info.loadLabel(getPackageManager())));
-                for(DedSecCatalog.Item item:DedSecCatalog.APPS)names.add(item.name);
+                for(DedSecCatalog.Item item:DedSecCatalog.APPS)if(!LauncherAdvanced.prefs(this).getBoolean("removed_module_"+item.packageName,false))names.add(item.name);
                 say(t("Available apps: ","Διαθέσιμες εφαρμογές: ")+String.join(", ",names));return true;}
             case "device_metrics":
                 say(LauncherStatusStrip.summary(this,greek));return true;
@@ -731,6 +732,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             }
         }
         for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+            if(LauncherAdvanced.prefs(this).getBoolean("removed_module_"+item.packageName,false))continue;
             String key="embedded:"+item.packageName;
             if(!hidden.contains(key)&&prefs.getLong("last_opened_"+key,0)>0)
                 labels.put(key,LauncherAdvanced.customLabel(this,key,item.name));
