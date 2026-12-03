@@ -76,7 +76,23 @@ assert len({y for x,y in centers})==4, centers
 capture("Home")
 shell("mkdir -p /sdcard/AAA_ExplorerPreview/Music /sdcard/AAA_ExplorerPreview/Pictures /sdcard/AAA_ExplorerPreview/Projects && echo example > /sdcard/AAA_ExplorerPreview/notes.txt")
 tap("Main storage")
-tap("AAA_ExplorerPreview")
+# DocumentsUI can expose two RecyclerViews during startup. Wait for the
+# navigation result before submitting the tree grant.
+import time
+for attempt in range(4):
+    nodes=list(qa["layout"]().iter("node"))
+    if any(n.get("text")=="notes.txt" for n in nodes):break
+    folders=[n for n in nodes if n.get("text")=="AAA_ExplorerPreview" and n.get("enabled")=="true"]
+    if folders:
+        print("[Picker] matches",[(n.get("resource-id"),n.get("bounds")) for n in folders],flush=True)
+        for folder in reversed(folders):
+            x,y=qa["visible_center"](folder)
+            shell(f"input tap {x} {y}")
+            time.sleep(.8)
+            current=list(qa["layout"]().iter("node"))
+            if any(n.get("text")=="notes.txt" for n in current):break
+    time.sleep(.5)
+find_control("notes.txt")
 tap("Use this folder")
 tap("Allow")
 find_control("notes.txt")
