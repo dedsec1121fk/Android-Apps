@@ -54,12 +54,9 @@ print("[PASS] Three-column explorer dashboard, remote connection screen and retu
 import subprocess
 
 def dump_failure(kind,value,tb):
-    import base64,sys
-    from PIL import Image
+    import sys
     path="/tmp/verify/Failure.png"
     with open(path,"wb") as stream:subprocess.run(["adb","exec-out","screencap","-p"],stdout=stream)
-    im=Image.open(path).convert("RGB");im.thumbnail((300,550));im.save("/tmp/failure.jpg",quality=65)
-    print("DIAGNOSTIC_IMAGE="+base64.b64encode(Path("/tmp/failure.jpg").read_bytes()).decode(),flush=True)
     sys.__excepthook__(kind,value,tb)
 
 import sys
@@ -113,7 +110,7 @@ import wave
 qa["adb"]("push","/tmp/verify/Explorer-Home.png","/sdcard/ExplorerPreview/Pictures/dashboard.png")
 with wave.open("/tmp/verify/preview.wav","wb") as track:
     track.setparams((1,2,8000,0,"NONE","not compressed"))
-    track.writeframes(bytes(8000*2*30))
+    track.writeframes(bytes(8000*2*3))
 qa["adb"]("push","/tmp/verify/preview.wav","/sdcard/ExplorerPreview/Music/preview.wav")
 
 def back():
@@ -134,7 +131,7 @@ capture("Albums")
 back()
 tap("Audio")
 tap("preview.wav")
-find_control("0:30")
+find_control("0:03")
 capture("Audio")
 back()
 find_control("preview.wav")

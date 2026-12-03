@@ -95,7 +95,12 @@ final class ExplorerMedia {
     private void release(){ready=false;timer.removeCallbacksAndMessages(null);if(player!=null){player.release();player=null;}}
     private void tick(){
         timer.removeCallbacksAndMessages(null);if(!ready)return;
-        seek.setProgress(player.getCurrentPosition());elapsed.setText(clock(player.getCurrentPosition()));play.setText(player.isPlaying()?"Ⅱ":"▶");timer.postDelayed(this::tick,500);
+        int ms=player.getCurrentPosition();boolean playing=player.isPlaying();
+        if(seek.getProgress()!=ms)seek.setProgress(ms);
+        String time=clock(ms),glyph=playing?"Ⅱ":"▶";
+        if(!time.contentEquals(elapsed.getText()))elapsed.setText(time);
+        if(!glyph.contentEquals(play.getText()))play.setText(glyph);
+        if(playing)timer.postDelayed(this::tick,1000);
     }
     private void display(){
         release();int token=++request;Item i=playlist.get(index);title.setText(i.name);
@@ -104,7 +109,7 @@ final class ExplorerMedia {
         if(audio){
             art.setImageDrawable(new android.graphics.drawable.ColorDrawable(0xff211a29));seek.setProgress(0);elapsed.setText("0:00");total.setText("0:00");
             try{player=new MediaPlayer();player.setDataSource(host,i.uri);player.setOnPreparedListener(p->{if(p!=player)return;ready=true;seek.setMax(p.getDuration());total.setText(clock(p.getDuration()));p.start();tick();});
-                player.setOnCompletionListener(p->{if(index+1<playlist.size())change(1);else if(ready){p.seekTo(0);tick();}});
+                player.setOnCompletionListener(p->{if(index+1<playlist.size())change(1);else if(ready){p.seekTo(0);p.setOnSeekCompleteListener(done->{if(ready&&done==player)tick();});tick();}});
                 player.setOnErrorListener((p,a,b)->{ready=false;title.setText(tr("Cannot play ","Αδυναμία αναπαραγωγής ")+i.name);return true;});player.prepareAsync();
             }catch(Exception e){title.setText(tr("Cannot play ","Αδυναμία αναπαραγωγής ")+i.name);}
         }
