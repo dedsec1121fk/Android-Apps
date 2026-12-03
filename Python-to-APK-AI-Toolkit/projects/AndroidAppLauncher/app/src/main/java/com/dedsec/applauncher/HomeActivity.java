@@ -1737,6 +1737,32 @@ public final class HomeActivity extends Activity {
     private boolean moduleRemoved(String pkg){
         return !"com.dedsec.archive".equals(pkg)&&config.getBoolean("removed_module_"+pkg,false);
     }
+    private void restoreStandalone(){
+        try{
+            String[] files=getAssets().list("restore");
+            if(files==null||files.length==0)return;
+            java.util.Arrays.sort(files);
+            new AlertDialog.Builder(this).setTitle(greek()?"Εγκατάσταση εφαρμογής":"Install standalone app")
+                .setItems(files,(d,index)->new Thread(()->{
+                    String name=files[index];
+                    try{
+                        java.io.File dir=new java.io.File(getCacheDir(),"restore");dir.mkdirs();
+                        java.io.File tmp=java.io.File.createTempFile("install",".tmp",dir);
+                        try{
+                            try(java.io.InputStream in=getAssets().open("restore/"+name);java.io.OutputStream out=new java.io.FileOutputStream(tmp)){
+                                byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+                            }
+                            java.nio.file.Files.move(tmp.toPath(),new java.io.File(dir,name).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        }finally{tmp.delete();}
+                        runOnUiThread(()->{
+                            if(isDestroyed()||isFinishing())return;
+                            try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(OfflineApkProvider.uriForRestore(name),"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
+                            catch(Exception error){Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
+                        });
+                    }catch(Exception error){runOnUiThread(()->Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show());}
+                },"RestoreInstaller").start()).show();
+        }catch(java.io.IOException error){Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
+    }
     private void manageModules(){
         java.util.List<DedSecCatalog.Item> items=new ArrayList<>(DedSecCatalog.APPS);
         items.removeIf(i->"com.dedsec.archive".equals(i.packageName));
@@ -3415,6 +3441,8 @@ public final class HomeActivity extends Activity {
         body.addView(drawerGroups,new LinearLayout.LayoutParams(-1,dp(48)));
         Button modules=button(greek()?"Διαχείριση ενσωματωμένων εφαρμογών":"Manage built-in apps");
         modules.setOnClickListener(v->manageModules());body.addView(modules);
+        Button restore=button(greek()?"Εγκατάσταση αυτόνομης εφαρμογής":"Install standalone app");
+        restore.setOnClickListener(v->restoreStandalone());body.addView(restore);
         Button builtinTabs=button(greek()?"Προεπιλεγμένες Κατηγορίες":"Default Categories");
         builtinTabs.setOnClickListener(v->showBuiltinTabs(this::disposeDrawerForTaskTransition));
         body.addView(builtinTabs,new LinearLayout.LayoutParams(-1,dp(48)));

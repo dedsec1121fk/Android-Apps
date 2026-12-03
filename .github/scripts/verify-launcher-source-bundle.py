@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Fail the launcher build if it contains any nested APK installer assets.
-
-The prior Offline edition embedded eight full APK files. The new edition
-integrates source directly into one compiled Android/Python application.
-"""
+"""Verify compiled modules and the exact offline restore installer inventory."""
 import json
 import io
 import sys
@@ -25,7 +21,11 @@ assert inventory["python_files"]>=5, "Not enough embedded Python source files"
 with zipfile.ZipFile(apk) as z:
     names=z.namelist()
     nested=[p for p in names if p.lower().endswith(".apk")]
-    assert not nested, "Launcher must not include APKs: "+repr(nested)
+    restore_names = expected | {"FileExplorer", "PhoneSpecs"}
+    assert set(nested)=={f"assets/restore/{n}.apk" for n in restore_names}, nested
+    for name in nested:
+        with zipfile.ZipFile(io.BytesIO(z.read(name))) as installer:
+            assert "AndroidManifest.xml" in installer.namelist() and "classes.dex" in installer.namelist(), name
     dex=[p for p in names if p.endswith(".dex")]
     assert dex, "Launcher does not contain compiled Android bytecode"
     python=[p for p in names if "chaquopy" in p.lower()]
@@ -47,5 +47,5 @@ with zipfile.ZipFile(apk) as z:
         print("[SOURCE BUNDLE] All 28 original bilingual editions and Android runner packaged")
     print(f"[SOURCE BUNDLE] {len(expected)} original module sources, {inventory['java_files']} Java, "
           f"{inventory['python_files']} Python sources; {len(dex)} compiled dex; "
-          f"{len(python)} Python runtime files; 0 nested APK files.")
+          f"{len(python)} Python runtime files; {len(nested)} offline restore installers.")
     print(f"[SOURCE BUNDLE] Finished launcher APK: {apk.stat().st_size} bytes")

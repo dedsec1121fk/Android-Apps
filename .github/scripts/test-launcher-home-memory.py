@@ -519,7 +519,7 @@ def main():
             time.sleep(4)
             wait_nodes(drawer_search,"App drawer lost before memory sample")
             if cycle==0:
-                wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Pre-Installed Apps · 31"),None),"Pre-installed app count must include all 31 built-ins inside the five seeded folders")
+                wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Pre-Installed Apps · 32"),None),"Pre-installed app count must include all 32 built-ins inside the five seeded folders")
                 print("[PASS] Drawer count reports 31 apps, not five folders",flush=True)
             if cycle==0:
                 baseline=shell("logcat -d -s DedSecLayout:I").count("Catalog changed:")

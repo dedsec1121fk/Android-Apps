@@ -21,13 +21,21 @@ public final class OfflineApkProvider extends ContentProvider {
         return new Uri.Builder().scheme("content").authority(AUTHORITY)
             .appendPath("updates").appendPath(filename).build();
     }
+    static Uri uriForRestore(String filename) {
+        return new Uri.Builder().scheme("content").authority(AUTHORITY)
+            .appendPath("restore").appendPath(filename).build();
+    }
     private File checked(Uri uri) throws FileNotFoundException {
         if(uri==null || !AUTHORITY.equals(uri.getAuthority())
             || uri.getPathSegments().size()!=2
-            || !"updates".equals(uri.getPathSegments().get(0)))
+            )
             throw new FileNotFoundException("Invalid APK URI");
         String filename=uri.getPathSegments().get(1);
         String area=uri.getPathSegments().get(0);
+        if("restore".equals(area)&&filename.matches("[A-Za-z]+[.]apk")){
+            File cached=new File(new File(getContext().getCacheDir(),"restore"),filename);
+            if(cached.isFile())return cached;
+        }
         if("updates".equals(area)){
             if(!LauncherUpdateManager.ready(getContext())
                 || !filename.equals(LauncherUpdateManager.prefs(getContext())
