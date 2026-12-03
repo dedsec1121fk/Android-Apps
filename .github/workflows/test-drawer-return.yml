@@ -1,0 +1,51 @@
+name: Verify signed launcher upgrade and module return
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Run containing the signed ARM64 and File Explorer APKs
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DedSec-Launcher-3.3.76-ARM64
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: /tmp/verify
+      - uses: actions/download-artifact@v4
+        with:
+          name: File-Explorer
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: /tmp/verify
+      - name: Fetch and verify prior release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/verify
+          gh release download dedsec-launcher-v3.3.68-test-46304927043 -R "$GITHUB_REPOSITORY" -p DedSec-Launcher-3.3.68-ARM64-test.apk
+          echo '3d808d80c4e9b28fd74e6b6954fb52a314826aa9aa3907f76244112933b8acd3  DedSec-Launcher-3.3.68-ARM64-test.apk' | sha256sum -c -
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.68-ARM64-test.apk && python3 .github/scripts/test-drawer-return.py
