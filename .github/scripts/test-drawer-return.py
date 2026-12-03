@@ -30,8 +30,12 @@ def dashboard(nodes):
     return True if {"Main storage","SD card","Downloads","Images","Audio","Videos","Documents","Apps","New files","Cloud","Remote","Access from PC"}.issubset(labels) else None
 
 qa["wait_nodes"](dashboard,"Dashboard destinations unavailable")
-qa["tap_text"]("Remote")
+remote=qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package")=="com.dedsec.fileexplorer" and n.get("text")=="Remote"),None),"Remote tile unavailable")
+x,y=qa["visible_center"](remote)
+shell(f"input tap {x} {y}")
 qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("text")=="WebDAV · HTTPS"),None),"WebDAV connection screen unavailable")
-shell("input keyevent KEYCODE_BACK")
+cancel=qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("resource-id")=="android:id/button2"),None),"Cancel button unavailable")
+x,y=qa["visible_center"](cancel)
+shell(f"input tap {x} {y}")
 qa["wait_nodes"](dashboard,"Back did not restore dashboard")
 print("[PASS] Three-column explorer dashboard, remote connection screen and return")
