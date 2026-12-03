@@ -19,6 +19,17 @@ assert log.count("Created drawer views") == 1, log
 assert log.count("Reused drawer views") >= 2, log
 print("[PASS] Same drawer used after both HOME and Back")
 
+# Exercise the launcher entry before installing the standalone package.
+search=qa["drawer_search"](list(qa["layout"]().iter("node")))
+x,y=qa["visible_center"](search)
+shell(f"input tap {x} {y}")
+shell("input text File%sExplorer")
+result=qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("content-desc")=="File Explorer" and n.get("class")=="android.widget.Button"),None),"Missing built-in File Explorer result")
+x,y=qa["visible_center"](result)
+shell(f"input tap {x} {y}")
+qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package")==qa["PKG"] and n.get("text")=="Main storage"),None),"Built-in explorer failed to open")
+print("[PASS] File Explorer launched from the drawer inside the launcher package")
+
 qa["adb"]("install", "--no-streaming", "/tmp/verify/File-Explorer-debug.apk")
 shell("am start -W -n com.dedsec.fileexplorer/.ExplorerActivity")
 qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package") == "com.dedsec.fileexplorer"
@@ -119,3 +130,17 @@ tap("Storage analysis")
 find_control("No files over 10 MB")
 capture("Analysis")
 print("[PASS] Image albums, photo viewer, music playback, cloud picker and storage analysis")
+
+
+back()
+find_control("Main storage")
+shell("settings put system accelerometer_rotation 0")
+shell("settings put system user_rotation 1")
+def wide_dashboard(nodes):
+    own={n.get("text"):n for n in nodes if n.get("package")=="com.dedsec.fileexplorer" and n.get("text") in labels}
+    if not all(name in own for name in labels[:4]):return None
+    ys=[qa["visible_center"](own[name])[1] for name in labels[:4]]
+    return True if len(set(ys))==1 else None
+qa["wait_nodes"](wide_dashboard,"Landscape must fit at least four locations per row")
+capture("Landscape")
+print("[PASS] Dashboard reflows in landscape")
