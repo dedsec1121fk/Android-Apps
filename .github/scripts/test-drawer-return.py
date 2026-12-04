@@ -10,11 +10,13 @@ shell("logcat -c")
 pid = shell("pidof com.dedsec.applauncher")
 for key in ("KEYCODE_HOME", "KEYCODE_BACK"):
     qa["open_built_in"]("Phone Specs")
+    render_log=shell("logcat -d -s DedSecLayout:I")
     shell("input keyevent " + key)
     if key=="KEYCODE_BACK":
         qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("class")=="android.widget.EditText" and n.get("text")=="Phone Specs"),None),"Back lost the original drawer search")
         shell("input keyevent KEYCODE_BACK")
     qa["wait_home"]()
+    assert shell("logcat -d -s DedSecLayout:I")==render_log,"Launcher rebuilt the app catalog or drawer during module return"
     assert shell("pidof com.dedsec.applauncher") == pid, "HOME process restarted"
 qa["open_drawer"]()
 log = shell("logcat -d -s DedSecDrawer:I")
@@ -195,6 +197,31 @@ find_control("Download")
 capture("Internal-storage")
 tap("ExplorerPreview")
 find_control("notes.txt")
+# Round-trip real TAR, GZ and XZ archives through the direct-storage provider.
+import gzip, io, lzma, tarfile
+testbytes=b"archive integrity"
+for ext in ("tar","gz","xz"):
+    filename=f"fixture.{ext}"
+    local="/tmp/verify/"+filename
+    if ext=="tar":
+        with tarfile.open(local,"w") as archive:
+            member=tarfile.TarInfo("folder/result");member.size=len(testbytes)
+            archive.addfile(member,io.BytesIO(testbytes))
+    else:
+        Path(local).write_bytes((gzip.compress if ext=="gz" else lzma.compress)(testbytes))
+    qa["adb"]("push",local,"/sdcard/ExplorerPreview/"+filename)
+back()
+tap("ExplorerPreview")
+for ext in ("tar","gz","xz"):
+    filename=f"fixture.{ext}"
+    node=find_control(filename);x,y=qa["visible_center"](node)
+    shell(f"input swipe {x} {y} {x} {y} 850")
+    tap("More")
+    tap("Extract here")
+    find_control(filename+" (extracted)")
+    member="folder/result" if ext=="tar" else "fixture"
+    assert shell(f"cat '/sdcard/ExplorerPreview/{filename} (extracted)/{member}'")=="archive integrity"
+print("[PASS] Direct-storage TAR, GZ and XZ extraction preserved file bytes")
 back()
 tap("Download")
 back()
