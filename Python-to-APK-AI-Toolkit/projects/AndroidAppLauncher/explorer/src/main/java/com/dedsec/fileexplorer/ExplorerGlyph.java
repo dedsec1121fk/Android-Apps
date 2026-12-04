@@ -8,7 +8,20 @@ import android.view.View;
 final class ExplorerGlyph extends View {
     private final int kind;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    ExplorerGlyph(Context context,int kind){super(context);this.kind=kind;}
+    private final String filename;
+    ExplorerGlyph(Context context,int kind){this(context,kind,null);}
+    ExplorerGlyph(Context context,int kind,String filename){super(context);this.kind=kind;this.filename=filename;}
+    private String badge(){
+        if(filename==null)return "";
+        String name=filename.toLowerCase(java.util.Locale.ROOT);
+        if(kind!=13){int dot=name.lastIndexOf('.');return dot<0?"":name.substring(dot+1,Math.min(name.length(),dot+5)).toUpperCase(java.util.Locale.ROOT);}
+        switch(name){case "music":case "audio":return "♫";case "download":case "downloads":return "↓";
+        case "pictures":case "dcim":return "▧";case "movies":case "videos":return "▷";case "documents":return "≡";default:return "";}
+    }
+    private void badge(Canvas c){
+        String tag=badge();if(tag.isEmpty())return;
+        fill(highlight);c.drawRoundRect(13,20,39,35,2,2,p);fill(paper);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(kind==13?14:9);c.drawText(tag,26,32,p);
+    }
     private final int paper=0xff25212d, ink=0xffcab0ed, highlight=0xfff1e4ff;
     private void fill(int color){p.setColor(color);p.setStyle(Paint.Style.FILL);}
     private void stroke(){p.setColor(ink);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.6f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);}
@@ -19,7 +32,9 @@ final class ExplorerGlyph extends View {
         if(kind==0){fill(ink);path(c,9,6,38,6,43,35,5,35,9,6);fill(paper);c.drawRoundRect(5,34,43,42,3,3,p);fill(highlight);c.drawCircle(12,38,1.7f,p);}
         else if(kind==1){fill(ink);path(c,12,4,36,4,40,9,40,42,9,42,9,13,12,10,12,4);fill(paper);for(int x=17;x<36;x+=5)c.drawRect(x,6,x+3,17,p);}
         else if(kind==13){fill(ink);path(c,2,14,2,9,16,9,21,13,44,13,44,37,2,37,2,14);fill(0xffa287bf);c.drawRoundRect(2,16,46,39,2,2,p);}
-        else{
+        else if(filename!=null){
+            fill(ink);path(c,9,3,31,3,41,13,41,44,9,44,9,3);fill(0xff88729e);path(c,31,3,31,13,41,13,31,3);
+        }else{
             fill(paper);c.drawRoundRect(4,3,44,44,7,7,p);stroke();p.setStrokeWidth(0.7f);p.setColor(0xff73687e);c.drawRoundRect(4,3,44,44,7,7,p);stroke();
             switch(kind){
             case 2:c.drawLine(24,12,24,28,p);path(c,17,22,24,29,31,22);path(c,13,30,13,34,35,34,35,30);break;
@@ -36,6 +51,6 @@ final class ExplorerGlyph extends View {
             default:path(c,9,33,9,15,20,15,23,19,39,19,39,33,9,33);
             }
         }
-        c.restore();
+        badge(c);c.restore();
     }
 }

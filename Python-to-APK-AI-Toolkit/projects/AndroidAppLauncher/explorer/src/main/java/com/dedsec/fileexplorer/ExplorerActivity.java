@@ -57,8 +57,69 @@ public final class ExplorerActivity extends Activity {
     private void selectable(View v){
         android.util.TypedValue value=new android.util.TypedValue();getTheme().resolveAttribute(android.R.attr.selectableItemBackground,value,true);v.setBackgroundResource(value.resourceId);
     }
+    private final LinkedHashMap<String,Entry> selected=new LinkedHashMap<>();
+    private final ArrayList<Bundle> clipboard=new ArrayList<>();
+    private boolean cutting,pasting;
+    private LinearLayout commands;
+    private void toggleSelection(Entry e){
+        if(e.albumLabel!=null){open(e);return;}
+        if(selected.remove(e.id)==null)selected.put(e.id,e);
+        adapter.notifyDataSetChanged();updateCommands();
+    }
+    private void command(String title,Runnable run){
+        TextView item=caption(title,14,0xffeee0fd);selectable(item);item.setOnClickListener(v->run.run());
+        commands.addView(item,new LinearLayout.LayoutParams(0,-1,1));
+    }
+    private void updateCommands(){
+        commands.removeAllViews();commands.setVisibility(View.GONE);
+        if(atHome||activeTile==7||activeTile>=9)return;
+        if(!selected.isEmpty()){
+            heading.setText(String.valueOf(selected.size())+tr(" selected"," επιλεγμένα"));
+            commands.setVisibility(View.VISIBLE);
+            command(tr("Copy","Αντιγραφή"),()->stage(false));
+            if(selected.values().stream().allMatch(e->(e.flags&Document.FLAG_SUPPORTS_MOVE)!=0))command(tr("Cut","Αποκοπή"),()->stage(true));
+            if(selected.size()==1)command(tr("More","Περισσότερα"),()->actions(selected.values().iterator().next()));
+            command(tr("All","Όλα"),()->{for(int i=0;i<adapter.getCount();i++){Entry e=adapter.getItem(i);if(e.albumLabel==null)selected.put(e.id,e);}adapter.notifyDataSetChanged();updateCommands();});
+            command("×",this::clearSelection);
+        }else{
+            heading.setText(label(activeTile));
+            if(!clipboard.isEmpty()&&(activeTile==0||activeTile==1)){
+                commands.setVisibility(View.VISIBLE);command(tr("Paste","Επικόλληση")+" ("+clipboard.size()+")",this::paste);
+                command(tr("Cancel","Ακύρωση"),()->{if(!pasting){clipboard.clear();updateCommands();}});
+            }
+        }
+    }
+    private void clearSelection(){selected.clear();if(adapter!=null)adapter.notifyDataSetChanged();updateCommands();}
+    private void stage(boolean move){
+        if(pasting)return;clipboard.clear();cutting=move;
+        for(Entry e:selected.values()){
+            Bundle b=new Bundle();b.putParcelable("uri",document(e.id));b.putParcelable("parent",document(e.parentId));
+            b.putString("name",e.name);b.putString("type",e.type);clipboard.add(b);
+        }
+        clearSelection();
+        if(activeTile!=0&&activeTile!=1){activeTile=0;browse();}
+    }
+    private void paste(){
+        if(pasting||clipboard.isEmpty())return;
+        Uri target=document(current());boolean move=cutting;pasting=true;
+        ArrayList<Bundle> batch=new ArrayList<>(clipboard);
+        worker.execute(()->{
+            ArrayList<Bundle> remaining=new ArrayList<>(batch);Exception problem=null;
+            try{
+                for(Bundle b:batch){Uri src=b.getParcelable("uri"),parent=b.getParcelable("parent");String mime=b.getString("type");
+                    if(move&&parent.equals(target))throw new java.io.IOException(tr("Already in this folder","Ήδη σε αυτόν τον φάκελο"));
+                    transfer(src,parent,target,b.getString("name"),mime,move);remaining.remove(b);
+                }
+            }catch(Exception e){problem=e;}
+            Exception failed=problem;runOnUiThread(()->{
+                if(isDestroyed())return;pasting=false;clipboard.clear();clipboard.addAll(remaining);measuredTree=null;
+                if(failed!=null)error(failed);
+                if(!atHome&&(activeTile==0||activeTile==1))list();else updateCommands();
+            });
+        });
+    }
     private void home(){
-        album=null;
+        album=null;selected.clear();commands.setVisibility(View.GONE);
         atHome=true;generation++;browser.setVisibility(View.GONE);dashboard.setVisibility(View.VISIBLE);heading.setText("File Explorer");searchAction.setVisibility(View.GONE);search.setVisibility(View.GONE);refreshCounters();
     }
     private void browse(){
@@ -75,10 +136,10 @@ public final class ExplorerActivity extends Activity {
         startActivityForResult(pick,PICK_FOLDER);
     }
     private void dashboardAction(int tile){
-        activeTile=tile;album=null;category="";search.setText("");
+        selected.clear();commands.setVisibility(View.GONE);activeTile=tile;album=null;category="";search.setText("");
         if(tile==0){if(tree!=null)browse();else pickFolder(false);return;}
         if(tile==1){pickFolder(true);return;}
-        if(tile==7){startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));return;}
+        if(tile==7){apps();return;}
         if(tile==9){cloudLocations();return;}
         if(tile==10){if(dav!=null)dav.close();dav=new ExplorerDav(this,greek);dav.connect(tile==9);return;}
         if(tile==11){pcAccess();return;}
@@ -145,12 +206,18 @@ public final class ExplorerActivity extends Activity {
         if(atHome){
             menu.getMenu().add(label(12)).setOnMenuItemClickListener(i->{dashboardAction(12);return true;});
             menu.getMenu().add(tr("Saved locations","Αποθηκευμένες τοποθεσίες")).setOnMenuItemClickListener(i->{locations();return true;});
+            menu.getMenu().add(tr("Bookmarks","Σελιδοδείκτες")).setOnMenuItemClickListener(i->{bookmarks();return true;});
+        }else if(activeTile==7){
+            menu.getMenu().add(tr("System app settings","Ρυθμίσεις εφαρμογών συστήματος")).setOnMenuItemClickListener(i->{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));return true;});
         }else if(activeTile==9){
             menu.getMenu().add(tr("Add Cloud","Προσθήκη cloud")).setOnMenuItemClickListener(i->{addCloud();return true;});
         }else if(activeTile==12){
             menu.getMenu().add(tr("Refresh","Ανανέωση")).setOnMenuItemClickListener(i->{analysis();return true;});
         }else{
             menu.getMenu().add(currentGrid()?tr("List view","Λίστα"):tr("Grid view","Πλέγμα")).setOnMenuItemClickListener(i->{boolean next=!currentGrid(); if(activeTile!=3)gridMode=next; getPreferences(0).edit().putBoolean(activeTile==3?"image_grid":"grid",next).apply();setFileLayout();list();return true;});
+            if(activeTile==0||activeTile==1)menu.getMenu().add(tr("Bookmark this folder","Σελιδοδείκτης φακέλου")).setOnMenuItemClickListener(i->{
+                Set<String> marks=new TreeSet<>(getPreferences(0).getStringSet("bookmarks",Collections.emptySet()));marks.add(document(current()).toString());
+                getPreferences(0).edit().putStringSet("bookmarks",marks).apply();Toast.makeText(this,tr("Bookmark saved","Ο σελιδοδείκτης αποθηκεύτηκε"),Toast.LENGTH_SHORT).show();return true;});
             menu.getMenu().add(tr("New folder","Νέος φάκελος")).setOnMenuItemClickListener(i->{nameDialog(null);return true;});
             menu.getMenu().add(tr("Change location","Αλλαγή τοποθεσίας")).setOnMenuItemClickListener(i->{pickFolder(false);return true;});
             menu.getMenu().add(tr("More","Περισσότερα")).setOnMenuItemClickListener(i->{more();return true;});
@@ -164,8 +231,8 @@ public final class ExplorerActivity extends Activity {
         if(grid){GridView g=new GridView(this);g.setNumColumns(GridView.AUTO_FIT);g.setColumnWidth(dp(activeTile==3?106:66));g.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);files=g;}
         else files=new ListView(this);
         fileArea.addView(files,new LinearLayout.LayoutParams(-1,-1));
-        files.setOnItemClickListener((parent,v,pos,id)->open((Entry)parent.getItemAtPosition(pos)));
-        files.setOnItemLongClickListener((parent,v,pos,id)->{actions((Entry)parent.getItemAtPosition(pos));return true;});
+        files.setOnItemClickListener((parent,v,pos,id)->{Entry e=(Entry)parent.getItemAtPosition(pos);if(selected.isEmpty())open(e);else toggleSelection(e);});
+        files.setOnItemLongClickListener((parent,v,pos,id)->{toggleSelection((Entry)parent.getItemAtPosition(pos));return true;});
     }
     private String folderLabel(String id){
         String name=id.substring(Math.max(id.lastIndexOf('/'),id.lastIndexOf(':'))+1);
@@ -230,7 +297,8 @@ public final class ExplorerActivity extends Activity {
         });
         if(state!=null){pendingItem=state.getParcelable("item");pendingParent=state.getParcelable("parent");pendingName=state.getString("name");pendingType=state.getString("type");pendingMove=state.getBoolean("move");}
         status=new TextView(this);status.setTextColor(Color.WHITE);browser.addView(status);
-        fileArea=new LinearLayout(this);browser.addView(fileArea,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+        fileArea=new LinearLayout(this);browser.addView(fileArea,new LinearLayout.LayoutParams(-1,0,1));commands=new LinearLayout(this);commands.setBackgroundColor(0xff302738);commands.setVisibility(View.GONE);root.addView(commands,-1,dp(52));setContentView(root);
+        if(state!=null){ArrayList<Bundle> savedClip=state.getParcelableArrayList("clipboard");if(savedClip!=null)clipboard.addAll(savedClip);cutting=state.getBoolean("cutting");}
         gridMode=getPreferences(0).getBoolean("grid",false);
         String saved=getPreferences(0).getString("tree",null);
         if(saved!=null){
@@ -238,9 +306,9 @@ public final class ExplorerActivity extends Activity {
             if(state!=null&&saved.equals(state.getString("tree"))&&state.getStringArrayList("path")!=null)folders.addAll(state.getStringArrayList("path"));
             if(folders.isEmpty())folders.add(DocumentsContract.getTreeDocumentId(tree));
         }
-        if(state==null||state.getBoolean("home",true))home();else{activeTile=state.getInt("tile",-1);album=state.getString("album");if(activeTile==9)cloudLocations();else browse();}
+        if(state==null||state.getBoolean("home",true))home();else{activeTile=state.getInt("tile",-1);album=state.getString("album");if(activeTile==9)cloudLocations();else if(activeTile==7)apps();else browse();}
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("home",atHome);b.putInt("tile",activeTile);b.putString("album",album);b.putParcelable("item",pendingItem);b.putParcelable("parent",pendingParent);
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);if(!pasting)b.putParcelableArrayList("clipboard",clipboard);b.putBoolean("cutting",cutting);b.putBoolean("home",atHome);b.putInt("tile",activeTile);b.putString("album",album);b.putParcelable("item",pendingItem);b.putParcelable("parent",pendingParent);
         b.putString("name",pendingName);b.putString("type",pendingType);b.putBoolean("move",pendingMove);if(tree!=null){b.putString("tree",tree.toString());b.putStringArrayList("path",new ArrayList<>(folders));}}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -296,12 +364,12 @@ public final class ExplorerActivity extends Activity {
                 Entry entry=getItem(pos);
                 boolean grid=parent instanceof GridView;
                 LinearLayout row=recycled instanceof LinearLayout?(LinearLayout)recycled:new LinearLayout(ExplorerActivity.this);
-                row.removeAllViews();row.setOrientation(grid?1:0);row.setGravity(grid?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER_VERTICAL);
+                row.removeAllViews();row.setBackgroundColor(selected.containsKey(entry.id)?0xff514060:Color.TRANSPARENT);row.setOrientation(grid?1:0);row.setGravity(grid?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(grid?2:6),dp(3),dp(grid?2:8),dp(3));
                 int kind=entry.directory()?13:entry.type==null?6:entry.type.startsWith("image/")?3:entry.type.startsWith("audio/")?4:entry.type.startsWith("video/")?5:6;
                 int icon=grid?(activeTile==3?98:56):42;
                 FrameLayout preview=new FrameLayout(ExplorerActivity.this);row.addView(preview,new LinearLayout.LayoutParams(activeTile==3&&grid?-1:dp(icon),dp(icon)));
-                preview.addView(new ExplorerGlyph(ExplorerActivity.this,kind),new FrameLayout.LayoutParams(-1,-1));
+                preview.addView(new ExplorerGlyph(ExplorerActivity.this,kind,entry.name),new FrameLayout.LayoutParams(-1,-1));
                 if(kind==3){
                     ImageView thumb=new ImageView(ExplorerActivity.this);thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);preview.addView(thumb,new FrameLayout.LayoutParams(-1,-1));loadThumbnail(entry,thumb,dp(icon));
                 }
@@ -346,6 +414,7 @@ public final class ExplorerActivity extends Activity {
         Window win=drawer.getWindow();if(win!=null){win.setGravity(Gravity.START);win.setBackgroundDrawableResource(android.R.color.transparent);win.setLayout(Math.min(dp(304),getResources().getDisplayMetrics().widthPixels-dp(56)),-1);}
     }
     private void list(){
+        selected.clear();updateCommands();
         updateCrumbs();
         java.io.File volume=android.os.Environment.getExternalStorageDirectory();
         boolean primary=tree!=null&&"com.android.externalstorage.documents".equals(tree.getAuthority())&&DocumentsContract.getTreeDocumentId(tree).startsWith("primary:");
@@ -402,19 +471,33 @@ public final class ExplorerActivity extends Activity {
     }
     private void transfer(Uri item,Uri parent,Uri folder,String name,String type,boolean move) throws Exception {
         android.content.ContentResolver resolver=getContentResolver();
+        if(Document.MIME_TYPE_DIR.equals(type)&&item.getAuthority().equals(folder.getAuthority())&&
+            (DocumentsContract.getDocumentId(item).equals(DocumentsContract.getDocumentId(folder))||DocumentsContract.isChildDocument(resolver,item,folder)))
+            throw new java.io.IOException(tr("Choose a folder outside the source","Επιλέξτε φάκελο εκτός της προέλευσης"));
         if(move){
             if(!item.getAuthority().equals(folder.getAuthority()))throw new java.io.IOException(tr("Move requires the same storage provider.","Η μετακίνηση απαιτεί τον ίδιο πάροχο αποθήκευσης."));
             if(DocumentsContract.moveDocument(resolver,item,parent,folder)==null)throw new java.io.IOException(tr("Move failed","Η μετακίνηση απέτυχε"));
-        }else if(Document.MIME_TYPE_DIR.equals(type)){
-            if(!item.getAuthority().equals(folder.getAuthority())||DocumentsContract.copyDocument(resolver,item,folder)==null)throw new java.io.IOException(tr("Folder copy unavailable here","Μη διαθέσιμη αντιγραφή φακέλου εδώ"));
         }else{
-            Uri output=DocumentsContract.createDocument(resolver,folder,type,name);
-            if(output==null)throw new java.io.IOException(tr("Cannot create copy","Αδυναμία δημιουργίας αντιγράφου"));
-            try(java.io.InputStream in=resolver.openInputStream(item);java.io.OutputStream out=resolver.openOutputStream(output)){
-                if(in==null||out==null)throw new java.io.IOException(tr("File unavailable","Μη διαθέσιμο αρχείο"));
-                byte[] buffer=new byte[65536];int count;while((count=in.read(buffer))!=-1)out.write(buffer,0,count);
-            }catch(Exception e){DocumentsContract.deleteDocument(resolver,output);throw e;}
+            copyTree(item,folder,name,type,0,new HashSet<>());
         }
+    }
+    private void copyTree(Uri src,Uri dest,String name,String type,int depth,Set<Uri> ancestors) throws Exception{
+        if(depth>128||!ancestors.add(src))throw new java.io.IOException(tr("Folder nesting limit","Όριο εμφώλευσης φακέλων"));
+        android.content.ContentResolver resolver=getContentResolver();
+        Uri out=DocumentsContract.createDocument(resolver,dest,type==null?"application/octet-stream":type,name);
+        if(out==null)throw new java.io.IOException(tr("Cannot create copy","Αδυναμία δημιουργίας αντιγράφου"));
+        try{
+            if(Document.MIME_TYPE_DIR.equals(type)){
+                String id=DocumentsContract.getDocumentId(src);
+                try(Cursor c=resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(src,id),columns(),null,null,null)){
+                    if(c==null)throw new java.io.IOException(tr("Folder unavailable","Μη διαθέσιμος φάκελος"));
+                    while(c.moveToNext()){Entry child=new Entry(c);copyTree(DocumentsContract.buildDocumentUriUsingTree(src,child.id),out,child.name,child.type,depth+1,ancestors);}
+                }
+            }else try(java.io.InputStream in=resolver.openInputStream(src);java.io.OutputStream stream=resolver.openOutputStream(out)){
+                if(in==null||stream==null)throw new java.io.IOException(tr("File unavailable","Μη διαθέσιμο αρχείο"));
+                byte[] buffer=new byte[65536];int count;while((count=in.read(buffer))!=-1)stream.write(buffer,0,count);
+            }
+        }catch(Exception e){DocumentsContract.deleteDocument(resolver,out);throw e;}finally{ancestors.remove(src);}
     }
     private void open(Entry e){
         if(e.albumLabel!=null){album=e.parentId;search.setText("");list();return;}
@@ -488,6 +571,54 @@ public final class ExplorerActivity extends Activity {
             if(i==0){startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),PICK_CLOUD);return;}
             if(dav!=null)dav.close();dav=new ExplorerDav(this,greek);dav.connect(true);
         }).show();
+    }
+    private void bookmarks(){
+        List<String> marks=new ArrayList<>(new TreeSet<>(getPreferences(0).getStringSet("bookmarks",Collections.emptySet())));
+        ArrayList<String> names=new ArrayList<>();for(String mark:marks)names.add(DocumentsContract.getDocumentId(Uri.parse(mark)));
+        AlertDialog.Builder chooser=new AlertDialog.Builder(this).setTitle(tr("Bookmarks","Σελιδοδείκτες"));
+        if(marks.isEmpty())chooser.setMessage(tr("Use the folder menu to save a bookmark.","Αποθηκεύστε έναν σελιδοδείκτη από το μενού φακέλου."));
+        else chooser.setItems(names.toArray(new String[0]),(d,n)->{
+            Uri item=Uri.parse(marks.get(n));String id=DocumentsContract.getDocumentId(item);
+            Uri scope=DocumentsContract.buildTreeDocumentUri(item.getAuthority(),DocumentsContract.getTreeDocumentId(item));
+            try(Cursor c=getContentResolver().query(item,new String[]{Document.COLUMN_MIME_TYPE},null,null,null)){
+                if(c==null||!c.moveToFirst()||!Document.MIME_TYPE_DIR.equals(c.getString(0)))throw new IllegalStateException();
+                tree=scope;getPreferences(0).edit().putString("tree",tree.toString()).apply();folders.clear();folders.add(DocumentsContract.getTreeDocumentId(tree));if(!current().equals(id))folders.add(id);dashboardAction(0);
+            }catch(RuntimeException e){Toast.makeText(this,tr("Folder unavailable","Μη διαθέσιμος φάκελος"),Toast.LENGTH_LONG).show();}
+        }).setNeutralButton(tr("Remove","Αφαίρεση"),(d,w)->new AlertDialog.Builder(this).setItems(names.toArray(new String[0]),(dlg,n)->{marks.remove(n);getPreferences(0).edit().putStringSet("bookmarks",new TreeSet<>(marks)).apply();}).show());
+        chooser.setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void apps(){
+        atHome=false;int ticket=++generation;dashboard.setVisibility(View.GONE);browser.setVisibility(View.VISIBLE);
+        heading.setText(label(7));search.setVisibility(View.GONE);searchAction.setVisibility(View.GONE);
+        ((View)crumbs.getParent().getParent()).setVisibility(View.GONE);fileArea.removeAllViews();
+        ListView installed=new ListView(this);fileArea.addView(installed,-1,-1);status.setVisibility(View.VISIBLE);status.setText(tr("Loading…","Φόρτωση…"));
+        android.content.pm.PackageManager pm=getPackageManager();
+        worker.execute(()->{
+            LinkedHashMap<String,android.content.pm.ResolveInfo> distinct=new LinkedHashMap<>();
+            for(android.content.pm.ResolveInfo app:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0))distinct.putIfAbsent(app.activityInfo.packageName,app);
+            ArrayList<android.content.pm.ResolveInfo> rows=new ArrayList<>(distinct.values());rows.sort(new android.content.pm.ResolveInfo.DisplayNameComparator(pm));
+            runOnUiThread(()->{
+                if(ticket!=generation||isDestroyed())return;status.setVisibility(View.GONE);
+                counters[7].setText("("+rows.size()+")");
+                installed.setAdapter(new ArrayAdapter<android.content.pm.ResolveInfo>(this,android.R.layout.simple_list_item_1,rows){
+                    public View getView(int pos,View recycled,ViewGroup parent){
+                        android.content.pm.ResolveInfo app=getItem(pos);LinearLayout row=new LinearLayout(ExplorerActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(7),dp(12),dp(7));
+                        ImageView icon=new ImageView(ExplorerActivity.this);icon.setImageDrawable(app.loadIcon(pm));row.addView(icon,dp(44),dp(44));
+                        LinearLayout words=new LinearLayout(ExplorerActivity.this);words.setOrientation(1);words.setPadding(dp(12),0,0,0);row.addView(words);
+                        TextView name=caption(app.loadLabel(pm).toString(),16,Color.WHITE);name.setGravity(Gravity.START);words.addView(name);
+                        TextView pkg=caption(app.activityInfo.packageName,12,0xffc7b8d5);pkg.setGravity(Gravity.START);words.addView(pkg);return row;
+                    }
+                });
+                installed.setOnItemClickListener((parent,v,pos,id)->{
+                    android.content.pm.ResolveInfo app=rows.get(pos);String pkg=app.activityInfo.packageName;
+                    String[] options={tr("Open","Άνοιγμα"),tr("App info","Πληροφορίες εφαρμογής")};
+                    new AlertDialog.Builder(this).setTitle(app.loadLabel(pm)).setItems(options,(dialog,n)->{
+                        Intent intent=n==0?pm.getLaunchIntentForPackage(pkg):new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg));
+                        if(intent!=null)try{startActivity(intent);}catch(RuntimeException e){error(e);}
+                    }).show();
+                });
+            });
+        });
     }
     private void locations(){
         ArrayList<Uri> uris=new ArrayList<>();
@@ -593,7 +724,7 @@ public final class ExplorerActivity extends Activity {
         if(entry.albumLabel!=null){open(entry);return;}
         ArrayList<String> names=new ArrayList<>();ArrayList<Runnable> handlers=new ArrayList<>();
         Uri item=document(entry.id);
-        if(!entry.directory()||(entry.flags&Document.FLAG_SUPPORTS_COPY)!=0){names.add(tr("Copy to…","Αντιγραφή σε…"));handlers.add(()->destination(entry,false));}
+        {names.add(tr("Copy to…","Αντιγραφή σε…"));handlers.add(()->destination(entry,false));}
         if((entry.flags&Document.FLAG_SUPPORTS_MOVE)!=0){names.add(tr("Move to…","Μετακίνηση σε…"));handlers.add(()->destination(entry,true));}
         if(!entry.directory()){
             Uri parent=document(entry.parentId);
@@ -609,6 +740,6 @@ public final class ExplorerActivity extends Activity {
         if((entry.flags&Document.FLAG_SUPPORTS_DELETE)!=0){names.add(tr("Delete","Διαγραφή"));handlers.add(()->confirmDelete(entry));}
         if(!names.isEmpty())new AlertDialog.Builder(this).setTitle(entry.name).setItems(names.toArray(new String[0]),(d,i)->handlers.get(i).run()).show();
     }
-    @Override public void onBackPressed(){if(atHome){super.onBackPressed();return;}if(search.getVisibility()==View.VISIBLE){search.setText("");search.setVisibility(View.GONE);return;}if(album!=null){album=null;list();return;}if((activeTile==0||activeTile==1)&&folders.size()>1){folders.remove(folders.size()-1);list();}else home();}
+    @Override public void onBackPressed(){if(!selected.isEmpty()){clearSelection();return;}if(atHome){super.onBackPressed();return;}if(search.getVisibility()==View.VISIBLE){search.setText("");search.setVisibility(View.GONE);return;}if(album!=null){album=null;list();return;}if((activeTile==0||activeTile==1)&&folders.size()>1){folders.remove(folders.size()-1);list();}else home();}
     @Override protected void onDestroy(){generation++;if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
 }
