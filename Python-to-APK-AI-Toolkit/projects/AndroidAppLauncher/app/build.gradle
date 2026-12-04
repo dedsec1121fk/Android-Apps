@@ -10,8 +10,8 @@ android {
         applicationId "com.dedsec.applauncher"
         minSdk 26
         targetSdk 36
-        versionCode 101
-        versionName "3.3.81"
+        versionCode 102
+        versionName "3.3.82"
         ndk {
             // Build universal by default; TEST distribution builds small phone-specific APKs.
             def targetAbis = (project.findProperty("dedsecAbis") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
@@ -156,11 +156,12 @@ def preservationScript = rootProject.file('../../../.github/scripts/prepare-pres
 def preservationOutput = file('src/main/assets/save_dedsec_project.zip')
 tasks.register('preparePreservationArchive', Exec) {
     inputs.file(preservationScript)
-    outputs.file(preservationOutput)
+    def index = file("src/main/assets/preservation-index.json")
+    outputs.files(preservationOutput, index)
     commandLine 'python3', preservationScript.absolutePath
     onlyIf {
         if (project.findProperty("dedsecPreservationPrepared") == "true") {
-            if (!preservationOutput.isFile() || preservationOutput.length() == 0) {
+            if (!index.isFile() || !preservationOutput.isFile() || preservationOutput.length() == 0) {
                 throw new GradleException("Expected pre-generated preservation archive; refusing incomplete APK")
             }
             return false

@@ -273,7 +273,7 @@ print('[PASS] OEM-independent widget binding, resizable system information and t
 
 # Real system wallpaper IDs, independent retained module tasks, and HOME excluded.
 assert 'wallpaper_system_sync_v2' in home and 'wallpaperIsCurrent()' in home
-assert 'Intent.FLAG_ACTIVITY_RETAIN_IN_RECENTS' in home and 'intent.addCategory(Intent.CATEGORY_LAUNCHER)' in home
+assert 'Intent.FLAG_ACTIVITY_RETAIN_IN_RECENTS' in home and 'intent.setAction(Intent.ACTION_VIEW)' in home
 assert components['.HomeActivity'].get(ns+'excludeFromRecents')=='true'
 for name,component in components.items():
     if component.get(ns+'taskAffinity'):

@@ -393,6 +393,8 @@ public final class HomeActivity extends Activity {
         widgetsOnHome=config.getBoolean("widgets_on_home",false);
         drawerScrollMode=clamp(config.getInt("drawer_scroll_mode",0),0,1);
         if(saved!=null){pendingIconPkg=saved.getString("pending_icon_pkg");pendingWidget=saved.getInt("pending_widget",-1);
+            homePage=saved.getInt("home_page",0);
+            drawerSelection=saved.getString("drawer_selection","tab:0");
             pendingNativeWallpaperChoice=saved.getInt("native_wallpaper_choice",-1);
             pendingNativeWallpaperId=saved.getInt("native_wallpaper_id",-1);}
         if(config.getInt("wallpaper_scope",2)<1)config.edit().putInt("wallpaper_scope",2).remove("wallpaper_applied_choice").apply();
@@ -1124,18 +1126,28 @@ public final class HomeActivity extends Activity {
         final String packageName;
         final android.graphics.Path shapePath;
         final android.graphics.Paint shapePaint;
+        final android.graphics.Path borderPath;
+        final int borderWidth;
         int shownNumber=-1;
         BadgeFrame(View icon,String pkg,int size){
             super(HomeActivity.this);packageName=pkg;
             int shape=pkg.startsWith("folder:")?0:config.getInt("app_icon_shape",0);
             shapePath=iconMask(shape,size);
-            shapePaint=shapePath==null?null:new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            borderWidth=dp(clamp(config.getInt("icon_border_width",1),1,4));
+            borderPath=!pkg.startsWith("folder:")&&config.getBoolean("hardware_tile_frames",true)
+                ?(shapePath==null?iconMask(3,size):shapePath):null;
+            shapePaint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             int artworkSize=shapePath!=null&&!(icon instanceof DedSecIconView)?Math.round(size*.76f):size;
             addView(icon,new FrameLayout.LayoutParams(artworkSize,artworkSize,Gravity.CENTER));
             refreshBadge();
         }
         @Override protected boolean drawChild(android.graphics.Canvas canvas,View child,long time){
-            if(shapePath==null||child!=getChildAt(0))return super.drawChild(canvas,child,time);
+            if(child!=getChildAt(0))return super.drawChild(canvas,child,time);
+            if(shapePath==null){
+                boolean more=super.drawChild(canvas,child,time);
+                drawBorder(canvas);
+                return more;
+            }
             shapePaint.setColor(Color.BLACK);
             shapePaint.setStyle(android.graphics.Paint.Style.FILL);
             canvas.drawPath(shapePath,shapePaint);
@@ -1143,13 +1155,19 @@ public final class HomeActivity extends Activity {
             canvas.clipPath(shapePath);
             boolean more=super.drawChild(canvas,child,time);
             canvas.restoreToCount(save);
-            if(config.getBoolean("hardware_tile_frames",true)){
-                shapePaint.setStyle(android.graphics.Paint.Style.STROKE);
-                shapePaint.setStrokeWidth(dp(1));
-                shapePaint.setColor(LauncherHardwareSkin.LAVENDER);
-                canvas.drawPath(shapePath,shapePaint);
-            }
+            drawBorder(canvas);
             return more;
+        }
+        private void drawBorder(android.graphics.Canvas canvas){
+            if(borderPath!=null){
+                shapePaint.setStyle(android.graphics.Paint.Style.STROKE);
+                shapePaint.setStrokeWidth(borderWidth*2f);
+                int save=canvas.save();
+                canvas.clipPath(borderPath);
+                shapePaint.setColor(LauncherHardwareSkin.LAVENDER);
+                canvas.drawPath(borderPath,shapePaint);
+                canvas.restoreToCount(save);
+            }
         }
         void refreshBadge(){
             int number=notificationDots&&!packageName.startsWith("embedded:")?LauncherNotificationDots.count(packageName):0;
@@ -1638,7 +1656,8 @@ public final class HomeActivity extends Activity {
         homeContentRows=Math.max(1,(visible.size()+columns-1)/columns);
         int fitRows=movingApp!=null?Math.max(1,rows):Math.min(3,homeContentRows);
         int height=homeGrid.getHeight();
-        int next=height<=0?0:Math.max(dp(20),(height-homeGrid.getPaddingTop()-homeGrid.getPaddingBottom()-dp(gridGap)*(fitRows-1))/fitRows);
+        if(height<=0)return;
+        int next=Math.max(dp(20),(height-homeGrid.getPaddingTop()-homeGrid.getPaddingBottom()-dp(gridGap)*(fitRows-1))/fitRows);
         homeGrid.setVerticalScrollBarEnabled(homeCanScroll());
         if(next!=homeCellHeight){
             homeCellHeight=next;
@@ -1676,7 +1695,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(LaunchEntry e){
-        if(!e.pkg.startsWith("embedded:"))hideDrawer();
+        if(e.pkg.startsWith("folder:")||e.pkg.startsWith("result:"))hideDrawer();
         if(e.pkg.startsWith("result:")){
             android.content.ClipboardManager clipboard=
                 (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -1709,6 +1728,7 @@ public final class HomeActivity extends Activity {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
                 Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             startActivity(launch);
+            returningFromApp=true;
             recordOpened(e.pkg);
         }catch(Exception error){Toast.makeText(this,
             getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
@@ -1718,14 +1738,13 @@ public final class HomeActivity extends Activity {
             .putInt("opened_"+key,Math.min(2000000000,config.getInt("opened_"+key,0)+1)).apply();
     }
 
-    private boolean returningFromModule;
+    private boolean returningFromApp;
     private void startModule(Intent intent){
         // Give each module an actual launcher-style task root, not HOME's
         // task. A stable document identity resumes the same task from Recents.
         ComponentName component=intent.getComponent();
         if(component==null)throw new IllegalArgumentException("Explicit module required");
-        intent.setAction(Intent.ACTION_MAIN);
-        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        intent.setAction(Intent.ACTION_VIEW);
         if(intent.getData()==null)intent.setData(Uri.parse("dedsec-module:"+component.getClassName()));
         intent.setFlags((intent.getFlags()&~(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS|Intent.FLAG_ACTIVITY_NO_HISTORY|Intent.FLAG_ACTIVITY_CLEAR_TASK))|Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RETAIN_IN_RECENTS);
         // Chaquopy runs a single interpreter in scriptconsole. Do not create
@@ -1733,7 +1752,7 @@ public final class HomeActivity extends Activity {
         if(!component.getClassName().equals(OriginalScriptActivity.class.getName()))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
         startActivity(intent);
-        returningFromModule=true;
+        returningFromApp=true;
     }
 
     private boolean moduleRemoved(String pkg){
@@ -2908,7 +2927,6 @@ public final class HomeActivity extends Activity {
                 root.animate().alpha(1f).setDuration(duration).start();
             }
         }
-        if(Build.VERSION.SDK_INT>=33)dialog.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY,this::hideDrawer);
         dialog.releaseViews=()->{
             android.util.Log.i("DedSecDrawer","Disposed drawer views");
             drawerSearchHandler.removeCallbacksAndMessages(null);
@@ -3240,6 +3258,22 @@ public final class HomeActivity extends Activity {
             startActivity(new Intent(this,LauncherPermissionsActivity.class)));
         body.addView(permissionSetup,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,systemSection);
+        addChoice(lookSection,R.string.app_icon_shape,
+            greek()?new String[]{"Αρχικό","Κύκλος","Τετράγωνο","Στρογγυλεμένο","Ρόμβος","Εξάγωνο"}:
+                new String[]{"Original","Circle","Square","Rounded square","Diamond","Hexagon"},
+            clamp(config.getInt("app_icon_shape",0),0,5),selected->{
+                config.edit().putInt("app_icon_shape",selected).apply();
+                refreshFolderLayout();
+            });
+        toggle(lookSection,R.string.icon_borders,config.getBoolean("hardware_tile_frames",true),on->{
+            config.edit().putBoolean("hardware_tile_frames",on).apply();
+            if(gridPreview!=null)gridPreview.setBorders(on);
+            refreshFolderLayout();
+        });
+        slider(lookSection,R.string.icon_border_width,1,4,clamp(config.getInt("icon_border_width",1),1,4),width->{
+            config.edit().putInt("icon_border_width",width).apply();
+            refreshFolderLayout();
+        });
         addChoice(body,R.string.appearance_theme,
             LauncherPersonalization.themes(this),themeMode,
             selected->{
@@ -3381,11 +3415,6 @@ public final class HomeActivity extends Activity {
         });
         slider(body,R.string.rows,3,8,rows,v->{
             rows=v;config.edit().putInt("rows",v).apply();if(gridPreview!=null)gridPreview.setGrid(columns,rows);showHomeApps();
-        });
-        toggle(body,R.string.icon_borders,config.getBoolean("hardware_tile_frames",true),on->{
-            config.edit().putBoolean("hardware_tile_frames",on).apply();
-            if(gridPreview!=null)gridPreview.setBorders(on);
-            showHomeApps();renderDock();if(drawer!=null&&drawer.isShowing())drawer.dismiss();
         });
         toggle(body,R.string.fk_bar_visible,config.getBoolean("show_fk_bar",true),on->{
             config.edit().putBoolean("show_fk_bar",on).apply();
@@ -3610,13 +3639,6 @@ public final class HomeActivity extends Activity {
         reorder.setOnClickListener(v->showFavoritesOrder());
         body.addView(reorder,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,homeSection);
-        addChoice(body,R.string.app_icon_shape,
-            greek()?new String[]{"Αρχικό","Κύκλος","Τετράγωνο","Στρογγυλεμένο","Ρόμβος","Εξάγωνο"}:
-                new String[]{"Original","Circle","Square","Rounded square","Diamond","Hexagon"},
-            clamp(config.getInt("app_icon_shape",0),0,5),selected->{
-                config.edit().putInt("app_icon_shape",selected).apply();
-                refreshFolderLayout();
-            });
         Button folders=button(getString(R.string.home_folders));
         folders.setOnClickListener(v->LauncherFolders.manage(this,installed,this::refreshFolderLayout));
         body.addView(folders,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -3887,6 +3909,14 @@ public final class HomeActivity extends Activity {
                 settingsDialog=null;
                 automaticThemeIconsCheck=null;
             }
+        });
+        currentSettings.setOnKeyListener((dialog,key,event)->{
+            if(key!=android.view.KeyEvent.KEYCODE_BACK)return false;
+            if(event.getAction()==android.view.KeyEvent.ACTION_UP&&!event.isCanceled()){
+                if(settingsBack.getVisibility()==View.VISIBLE)settingsBack.performClick();
+                else currentSettings.dismiss();
+            }
+            return true;
         });
         currentSettings.show();
         if(currentSettings.getWindow()!=null){
@@ -4236,6 +4266,8 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
+        state.putInt("home_page",homePage);
+        state.putString("drawer_selection",drawerSelection);
         state.putString("pending_icon_pkg",pendingIconPkg);
         state.putInt("pending_widget",pendingWidget);
         state.putInt("native_wallpaper_choice",pendingNativeWallpaperChoice);
@@ -4503,7 +4535,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         if(languageRequired)return;
-        returningFromModule=false;
+        returningFromApp=false;
         fkWakeResumed=true;
         FKWakeSession.setHomeVisible(hasWindowFocus());
         refreshFkWakeButton();startPendingFkWake();
@@ -4612,12 +4644,12 @@ public final class HomeActivity extends Activity {
         setIntent(intent);
         // A fresh system HOME request must not restore an obsolete drawer window.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
-            if(!returningFromModule)hideDrawer();
+            if(!returningFromApp)hideDrawer();
             if(drawer!=null)drawer.detachWindow();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
         }
-        if(search!=null&&!returningFromModule){
+        if(search!=null&&!returningFromApp){
             if(search.length()>0)search.setText("");
             search.clearFocus();
             android.view.inputmethod.InputMethodManager keyboard=

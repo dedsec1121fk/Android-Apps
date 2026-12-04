@@ -6,6 +6,7 @@ import hashlib
 import http.client
 import os
 import shutil
+import struct
 import subprocess
 import time
 import urllib.error
@@ -125,6 +126,21 @@ def checksums(path):
         m=re.fullmatch(r"([0-9a-fA-F]{64})\s+\*?(.+)",line.strip())
         if m:entries[m[2].removeprefix("./")]=m[1].lower()
     return entries
+def write_download_index(bundle_path, inventory, destination):
+    rows = []
+    with zipfile.ZipFile(bundle_path) as bundle, bundle_path.open("rb") as stream:
+        for record in inventory:
+            path = record["path"]
+            info = bundle.getinfo(path)
+            stream.seek(info.header_offset)
+            header = stream.read(30)
+            if header[:4] != b"PK\x03\x04" or info.compress_type != zipfile.ZIP_STORED:
+                raise ValueError(f"Expected a stored preservation member: {path}")
+            name_length, extra_length = struct.unpack_from("<HH", header, 26)
+            offset = stream.tell() + name_length + extra_length
+            rows.append({"path": path, "offset": offset, "length": info.file_size})
+    destination.write_text(json.dumps(rows), encoding="utf-8")
+
 def main():
     DEST.parent.mkdir(parents=True,exist_ok=True)
     partial=DEST.with_suffix(".zip.part")
@@ -188,6 +204,7 @@ def main():
         if len(inventory)!=13:raise RuntimeError("Incomplete preservation set")
         with zipfile.ZipFile(partial) as z:
             if z.testzip() is not None:raise RuntimeError("ZIP CRC verification failed")
+        write_download_index(partial, inventory, DEST.with_name("preservation-index.json"))
         partial.replace(DEST)
     finally:
         partial.unlink(missing_ok=True)

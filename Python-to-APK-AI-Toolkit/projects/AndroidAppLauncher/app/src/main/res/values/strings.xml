@@ -360,4 +360,5 @@
     <string name="show_dock_apps">Show dock app icons</string>
     <string name="app_icon_shape">App icon shape</string>
     <string name="local_recent_apps">DedSec recent apps</string>
+    <string name="icon_border_width">Icon border width</string>
 </resources>

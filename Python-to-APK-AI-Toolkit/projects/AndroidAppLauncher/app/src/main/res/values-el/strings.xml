@@ -360,4 +360,5 @@
     <string name="show_dock_apps">Εμφάνιση εφαρμογών dock</string>
     <string name="app_icon_shape">Σχήμα εικονιδίων εφαρμογών</string>
     <string name="local_recent_apps">Πρόσφατες εφαρμογές DedSec</string>
+    <string name="icon_border_width">Πάχος περιγράμματος εικονιδίων</string>
 </resources>
