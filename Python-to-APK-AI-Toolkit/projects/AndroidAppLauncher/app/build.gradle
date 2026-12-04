@@ -10,8 +10,8 @@ android {
         applicationId "com.dedsec.applauncher"
         minSdk 26
         targetSdk 36
-        versionCode 100
-        versionName "3.3.80"
+        versionCode 101
+        versionName "3.3.81"
         ndk {
             // Build universal by default; TEST distribution builds small phone-specific APKs.
             def targetAbis = (project.findProperty("dedsecAbis") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
@@ -171,4 +171,8 @@ tasks.register('preparePreservationArchive', Exec) {
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(tasks.named('preparePreservationArchive')) }
 android.androidResources.noCompress += ['zip']
 
-dependencies { implementation "com.squareup.okhttp3:okhttp:4.12.0" }
+dependencies {
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
+    implementation "org.apache.commons:commons-compress:1.28.0"
+    implementation "org.tukaani:xz:1.10"
+}

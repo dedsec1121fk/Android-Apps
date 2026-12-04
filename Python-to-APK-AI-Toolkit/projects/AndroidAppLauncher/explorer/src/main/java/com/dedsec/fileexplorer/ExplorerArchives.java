@@ -37,7 +37,45 @@ final class ExplorerArchives {
             copy(in,out,Long.MAX_VALUE);out.closeEntry();
         }catch(Exception e){rollback(resolver,zip,e);throw e;}
     }
+    static boolean supported(String name){return name.toLowerCase(Locale.ROOT).matches(".*\\.(zip|gz|xz|tgz|txz|tar)$");}
+    static void extractOther(ContentResolver resolver,Uri source,Uri parent,String name)throws Exception{
+        String lower=name.toLowerCase(Locale.ROOT);
+        boolean tar=lower.endsWith(".tar")||lower.endsWith(".tar.gz")||lower.endsWith(".tar.xz")||lower.endsWith(".tgz")||lower.endsWith(".txz");
+        Uri root=create(resolver,parent,Document.MIME_TYPE_DIR,name+" (extracted)");
+        try(InputStream raw=resolver.openInputStream(source);InputStream decoded=lower.endsWith("gz")?new GZIPInputStream(raw):
+                lower.endsWith("xz")?new org.tukaani.xz.XZInputStream(raw,65536):raw){
+            if(!tar){
+                String file=name.substring(0,name.lastIndexOf('.'));if(file.isEmpty())file="output";
+                Uri target=create(resolver,root,"application/octet-stream",file);
+                try(OutputStream out=resolver.openOutputStream(target)){copy(decoded,out,MAX_OUTPUT);}
+                return;
+            }
+            try(org.apache.commons.compress.archivers.tar.TarArchiveInputStream in=new org.apache.commons.compress.archivers.tar.TarArchiveInputStream(decoded)){
+                Map<String,Uri> dirs=new HashMap<>();dirs.put("",root);Set<String> seen=new HashSet<>();long bytes=0;int count=0;
+                org.apache.commons.compress.archivers.tar.TarArchiveEntry e;
+                while((e=in.getNextTarEntry())!=null){
+                    if(++count>MAX_ENTRIES||!(e.isDirectory()||e.isFile())||e.isSymbolicLink()||e.isLink()||e.isSparse())throw new IOException("Unsupported TAR entry");
+                    String path=e.getName();while(path.startsWith("./"))path=path.substring(2);
+                    if(e.isDirectory()&&path.endsWith("/"))path=path.substring(0,path.length()-1);
+                    if(e.isDirectory()&&(path.isEmpty()||path.equals(".")))continue;
+                    String[] parts=path.split("/",-1);
+                    if(parts.length>64||!seen.add(path))throw new IOException("Invalid TAR path");
+                    String key="";Uri dir=root;
+                    for(int i=0;i<parts.length;i++){
+                        String part=parts[i];if(part.isEmpty()||part.equals("..")||part.equals(".")||part.indexOf('\\')>=0)throw new IOException("Invalid TAR path");
+                        key+="/"+part;
+                        if(i==parts.length-1&&!e.isDirectory()){
+                            Uri target=create(resolver,dir,"application/octet-stream",part);
+                            try(OutputStream out=resolver.openOutputStream(target)){bytes+=copy(in,out,MAX_OUTPUT-bytes);}
+                        }else{Uri next=dirs.get(key);if(next==null){next=create(resolver,dir,Document.MIME_TYPE_DIR,part);dirs.put(key,next);}dir=next;}
+                    }
+                }
+                if(count==0)throw new IOException("Empty TAR archive");
+            }
+        }catch(Exception e){rollback(resolver,root,e);throw e;}
+    }
     static void extract(ContentResolver resolver,Uri source,Uri parent,String name) throws Exception {
+        if(!name.toLowerCase(Locale.ROOT).endsWith(".zip")){extractOther(resolver,source,parent,name);return;}
         Uri root=create(resolver,parent,Document.MIME_TYPE_DIR,name+" (extracted)");
         try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(resolver.openInputStream(source)))){
             Map<String,Uri> directories=new HashMap<>();directories.put("",root);

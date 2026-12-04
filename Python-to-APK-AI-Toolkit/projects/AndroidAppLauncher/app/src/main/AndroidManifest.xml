@@ -38,7 +38,7 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
+        android:maxSdkVersion="29" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
     <permission android:name="com.dedsec.applauncher.permission.INTERNAL_UPDATE_STATUS"
@@ -83,9 +83,14 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.intent.action.RECOGNIZE_SPEECH" /></intent>
     </queries>
-    <application android:name=".ModuleApplication" android:allowBackup="false"
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
+    <application android:requestLegacyExternalStorage="true" android:name=".ModuleApplication" android:allowBackup="false"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="@string/app_name"
         android:theme="@style/AppTheme" android:usesCleartextTraffic="true">
+        <provider android:name="com.dedsec.fileexplorer.SharedStorageProvider" android:authorities="${applicationId}.explorer.storage"
+            android:permission="android.permission.MANAGE_DOCUMENTS" android:exported="true" android:grantUriPermissions="true"/>
+
         <activity android:name=".HomeActivity" android:exported="true" android:theme="@style/HomeWallpaperTheme"
             android:launchMode="singleTask" android:stateNotNeeded="true" android:excludeFromRecents="true">
             <intent-filter>

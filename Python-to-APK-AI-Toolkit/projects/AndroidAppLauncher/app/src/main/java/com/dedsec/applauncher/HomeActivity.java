@@ -945,7 +945,7 @@ public final class HomeActivity extends Activity {
             openTile.setContentDescription(entry.label);
             openTile.setBackgroundColor(Color.TRANSPARENT);
             openTile.setPadding(0,0,0,0);
-            openTile.setOnClickListener(v->{hideDrawer();open(entry);});
+            openTile.setOnClickListener(v->open(entry));
             openTile.setOnLongClickListener(v->{showIconHoldMenu(entry);return true;});
             if(!entry.pkg.startsWith("result:"))bindTileGesture(openTile,entry,true);
             hitTarget.addView(openTile,new FrameLayout.LayoutParams(-1,-1));
@@ -1676,7 +1676,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(LaunchEntry e){
-        hideDrawer();
+        if(!e.pkg.startsWith("embedded:"))hideDrawer();
         if(e.pkg.startsWith("result:")){
             android.content.ClipboardManager clipboard=
                 (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -2599,7 +2599,6 @@ public final class HomeActivity extends Activity {
                     Context.INPUT_METHOD_SERVICE);
             if(keyboard!=null && find.getWindowToken()!=null)
                 keyboard.hideSoftInputFromWindow(find.getWindowToken(),0);
-            hideDrawer();
             open(entry);
         };
         grid.setOnItemClickListener((p,v,i,id)->{
@@ -4587,7 +4586,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onPause(){
         wallpaperHandler.removeCallbacks(automaticWallpaper);
         if(languageRequired){super.onPause();return;}
-        if(drawer!=null)drawer.detachWindow();
+        if(drawer!=null&&!drawer.isShowing())drawer.detachWindow();
         if(movingDockApp!=null)cancelDockPlacement();
         if(movingApp!=null)cancelPlacement();
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
@@ -4610,6 +4609,7 @@ public final class HomeActivity extends Activity {
         setIntent(intent);
         // A fresh system HOME request must not restore an obsolete drawer window.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
+            hideDrawer();
             if(drawer!=null)drawer.detachWindow();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
