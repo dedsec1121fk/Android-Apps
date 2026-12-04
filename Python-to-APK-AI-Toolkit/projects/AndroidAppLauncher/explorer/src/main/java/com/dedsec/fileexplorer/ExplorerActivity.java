@@ -165,7 +165,7 @@ public final class ExplorerActivity extends Activity {
                 String total=android.text.format.Formatter.formatShortFileSize(this,volume.getTotalSpace());counter.setText(used+" / "+total);}
             if(i==1){boolean present=false;for(android.os.storage.StorageVolume volume:getSystemService(android.os.storage.StorageManager.class).getStorageVolumes())if(volume.isRemovable()&&android.os.Environment.MEDIA_MOUNTED.equals(volume.getState()))present=true;
                 counter.setText(present?tr("Mounted","Συνδεδεμένη"):tr("No card","Χωρίς κάρτα"));}
-            if(i==7)counter.setText("("+getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0).size()+")");
+            if(i==7)counter.setText("("+getPackageManager().getInstalledApplications(0).size()+")");
             if(i==9||i==10||i==11)counter.setText("");
             if(i==11)for(int j=i%columns;j<columns-1;j++)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         }
@@ -511,6 +511,9 @@ public final class ExplorerActivity extends Activity {
             }
             if(!items.isEmpty()){preview=new ExplorerMedia(this,items,index,greek);preview.show();}return;
         }
+        if(e.type!=null&&(e.type.startsWith("text/")||"application/json".equals(e.type)||"application/xml".equals(e.type))){
+            new ExplorerText(this,worker,document(e.id),e.name,greek,(e.flags&Document.FLAG_SUPPORTS_WRITE)!=0).open();return;
+        }
         if(e.directory()){folders.add(e.id);list();return;}
         try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(document(e.id),e.type).addFlags(READ));}catch(Exception ex){error(ex);}
     }
@@ -594,26 +597,26 @@ public final class ExplorerActivity extends Activity {
         ListView installed=new ListView(this);fileArea.addView(installed,-1,-1);status.setVisibility(View.VISIBLE);status.setText(tr("Loading…","Φόρτωση…"));
         android.content.pm.PackageManager pm=getPackageManager();
         worker.execute(()->{
-            LinkedHashMap<String,android.content.pm.ResolveInfo> distinct=new LinkedHashMap<>();
-            for(android.content.pm.ResolveInfo app:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0))distinct.putIfAbsent(app.activityInfo.packageName,app);
-            ArrayList<android.content.pm.ResolveInfo> rows=new ArrayList<>(distinct.values());rows.sort(new android.content.pm.ResolveInfo.DisplayNameComparator(pm));
+            ArrayList<android.content.pm.ApplicationInfo> rows=new ArrayList<>(pm.getInstalledApplications(0));
+            rows.sort(Comparator.comparing((android.content.pm.ApplicationInfo app)->(app.flags&android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0)
+                .thenComparing(new android.content.pm.ApplicationInfo.DisplayNameComparator(pm)));
             runOnUiThread(()->{
                 if(ticket!=generation||isDestroyed())return;status.setVisibility(View.GONE);
                 counters[7].setText("("+rows.size()+")");
-                installed.setAdapter(new ArrayAdapter<android.content.pm.ResolveInfo>(this,android.R.layout.simple_list_item_1,rows){
+                installed.setAdapter(new ArrayAdapter<android.content.pm.ApplicationInfo>(this,android.R.layout.simple_list_item_1,rows){
                     public View getView(int pos,View recycled,ViewGroup parent){
-                        android.content.pm.ResolveInfo app=getItem(pos);LinearLayout row=new LinearLayout(ExplorerActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(7),dp(12),dp(7));
+                        android.content.pm.ApplicationInfo app=getItem(pos);LinearLayout row=new LinearLayout(ExplorerActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(7),dp(12),dp(7));
                         ImageView icon=new ImageView(ExplorerActivity.this);icon.setImageDrawable(app.loadIcon(pm));row.addView(icon,dp(44),dp(44));
                         LinearLayout words=new LinearLayout(ExplorerActivity.this);words.setOrientation(1);words.setPadding(dp(12),0,0,0);row.addView(words);
                         TextView name=caption(app.loadLabel(pm).toString(),16,Color.WHITE);name.setGravity(Gravity.START);words.addView(name);
-                        TextView pkg=caption(app.activityInfo.packageName,12,0xffc7b8d5);pkg.setGravity(Gravity.START);words.addView(pkg);return row;
+                        TextView pkg=caption(app.packageName,12,0xffc7b8d5);pkg.setGravity(Gravity.START);words.addView(pkg);return row;
                     }
                 });
                 installed.setOnItemClickListener((parent,v,pos,id)->{
-                    android.content.pm.ResolveInfo app=rows.get(pos);String pkg=app.activityInfo.packageName;
-                    String[] options={tr("Open","Άνοιγμα"),tr("App info","Πληροφορίες εφαρμογής")};
+                    android.content.pm.ApplicationInfo app=rows.get(pos);String pkg=app.packageName;
+                    Intent launch=pm.getLaunchIntentForPackage(pkg);String[] options=launch==null?new String[]{tr("App info","Πληροφορίες εφαρμογής")}:new String[]{tr("Open","Άνοιγμα"),tr("App info","Πληροφορίες εφαρμογής")};
                     new AlertDialog.Builder(this).setTitle(app.loadLabel(pm)).setItems(options,(dialog,n)->{
-                        Intent intent=n==0?pm.getLaunchIntentForPackage(pkg):new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg));
+                        Intent intent=n==0&&launch!=null?launch:new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg));
                         if(intent!=null)try{startActivity(intent);}catch(RuntimeException e){error(e);}
                     }).show();
                 });

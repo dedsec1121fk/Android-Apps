@@ -126,6 +126,17 @@ tap("Projects")
 tap("Paste (1)")
 find_control("notes.txt")
 assert shell("cat /sdcard/ExplorerPreview/Projects/notes.txt")=="example"
+tap("notes.txt")
+editor=find_control("android.widget.EditText","class")
+x,y=qa["visible_center"](editor)
+shell(f"input tap {x} {y}")
+shell("input keyevent KEYCODE_MOVE_END")
+shell("input text edited")
+tap("Save")
+find_control("notes.txt")
+assert "edited" in shell("cat /sdcard/ExplorerPreview/Projects/notes.txt")
+assert shell("cat /sdcard/ExplorerPreview/notes.txt")=="example"
+
 tap("Menu","content-desc")
 tap("Bookmark this folder")
 back()
