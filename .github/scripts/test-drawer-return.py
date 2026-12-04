@@ -40,6 +40,14 @@ shell(f"input tap {x} {y}")
 qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package")==qa["PKG"] and n.get("text")=="Main storage"),None),"Built-in explorer failed to open")
 print("[PASS] File Explorer launched from the drawer inside the launcher package")
 
+# The embedded explorer runs under the launcher's own Android permission.
+shell("cmd appops set --uid com.dedsec.applauncher MANAGE_EXTERNAL_STORAGE allow")
+tile=qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package")==qa["PKG"] and n.get("text")=="Main storage"),None),"Built-in root tile missing")
+x,y=qa["visible_center"](tile)
+shell(f"input tap {x} {y}")
+qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package")==qa["PKG"] and n.get("text")=="Download"),None),"Built-in root did not list shared directories")
+print("[PASS] Built-in explorer opened shared storage directly")
+
 qa["adb"]("install", "--no-streaming", "/tmp/verify/File-Explorer-debug.apk")
 shell("am start -W -n com.dedsec.fileexplorer/.ExplorerActivity")
 qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package") == "com.dedsec.fileexplorer"
