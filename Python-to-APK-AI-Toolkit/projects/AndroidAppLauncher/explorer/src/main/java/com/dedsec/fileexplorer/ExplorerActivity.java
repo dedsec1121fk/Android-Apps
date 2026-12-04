@@ -343,7 +343,7 @@ public final class ExplorerActivity extends Activity {
         }
         if(tree!=null&&localAuthority().equals(tree.getAuthority())&&!SharedStorageProvider.allowed(this)){tree=null;folders.clear();}
         if(state==null&&SharedStorageProvider.allowed(this))useVolume("primary");
-        if(state==null||state.getBoolean("home",true))home();else{activeTile=state.getInt("tile",-1);album=state.getString("album");if(activeTile==9)cloudLocations();else if(activeTile==7)apps();else browse();}
+        if(state==null||state.getBoolean("home",true)||(tree==null&&activeTile!=7&&activeTile!=9))home();else{activeTile=state.getInt("tile",-1);album=state.getString("album");if(activeTile==9)cloudLocations();else if(activeTile==7)apps();else browse();}
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);if(!pasting)b.putParcelableArrayList("clipboard",clipboard);b.putBoolean("cutting",cutting);b.putBoolean("home",atHome);b.putInt("tile",activeTile);b.putString("album",album);b.putParcelable("item",pendingItem);b.putParcelable("parent",pendingParent);
         b.putString("name",pendingName);b.putString("type",pendingType);b.putBoolean("move",pendingMove);if(tree!=null){b.putString("tree",tree.toString());b.putStringArrayList("path",new ArrayList<>(folders));}}
@@ -623,7 +623,7 @@ public final class ExplorerActivity extends Activity {
             Uri scope=DocumentsContract.buildTreeDocumentUri(item.getAuthority(),DocumentsContract.getTreeDocumentId(item));
             try(Cursor c=getContentResolver().query(item,new String[]{Document.COLUMN_MIME_TYPE},null,null,null)){
                 if(c==null||!c.moveToFirst()||!Document.MIME_TYPE_DIR.equals(c.getString(0)))throw new IllegalStateException();
-                tree=scope;getPreferences(0).edit().putString("tree",tree.toString()).apply();folders.clear();folders.add(DocumentsContract.getTreeDocumentId(tree));if(!current().equals(id))folders.add(id);dashboardAction(0);
+                tree=scope;getPreferences(0).edit().putString("tree",tree.toString()).apply();folders.clear();folders.add(DocumentsContract.getTreeDocumentId(tree));if(!current().equals(id))folders.add(id);activeTile=0;album=null;category="";search.setText("");browse();
             }catch(RuntimeException e){Toast.makeText(this,tr("Folder unavailable","Μη διαθέσιμος φάκελος"),Toast.LENGTH_LONG).show();}
         }).setNeutralButton(tr("Remove","Αφαίρεση"),(d,w)->new AlertDialog.Builder(this).setItems(names.toArray(new String[0]),(dlg,n)->{marks.remove(n);getPreferences(0).edit().putStringSet("bookmarks",new TreeSet<>(marks)).apply();}).show());
         chooser.setNegativeButton(android.R.string.cancel,null).show();

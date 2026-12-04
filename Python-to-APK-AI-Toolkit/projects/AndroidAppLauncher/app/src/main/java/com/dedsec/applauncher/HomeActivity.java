@@ -1718,6 +1718,7 @@ public final class HomeActivity extends Activity {
             .putInt("opened_"+key,Math.min(2000000000,config.getInt("opened_"+key,0)+1)).apply();
     }
 
+    private boolean returningFromModule;
     private void startModule(Intent intent){
         // Give each module an actual launcher-style task root, not HOME's
         // task. A stable document identity resumes the same task from Recents.
@@ -1732,6 +1733,7 @@ public final class HomeActivity extends Activity {
         if(!component.getClassName().equals(OriginalScriptActivity.class.getName()))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
         startActivity(intent);
+        returningFromModule=true;
     }
 
     private boolean moduleRemoved(String pkg){
@@ -4501,6 +4503,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         if(languageRequired)return;
+        returningFromModule=false;
         fkWakeResumed=true;
         FKWakeSession.setHomeVisible(hasWindowFocus());
         refreshFkWakeButton();startPendingFkWake();
@@ -4609,12 +4612,12 @@ public final class HomeActivity extends Activity {
         setIntent(intent);
         // A fresh system HOME request must not restore an obsolete drawer window.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
-            hideDrawer();
+            if(!returningFromModule)hideDrawer();
             if(drawer!=null)drawer.detachWindow();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
         }
-        if(search!=null){
+        if(search!=null&&!returningFromModule){
             if(search.length()>0)search.setText("");
             search.clearFocus();
             android.view.inputmethod.InputMethodManager keyboard=

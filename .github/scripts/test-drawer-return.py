@@ -18,6 +18,11 @@ for key in ("KEYCODE_HOME", "KEYCODE_BACK"):
     qa["wait_home"]()
     assert shell("logcat -d -s DedSecLayout:I")==render_log,"Launcher rebuilt the app catalog or drawer during module return"
     assert shell("pidof com.dedsec.applauncher") == pid, "HOME process restarted"
+    if key=="KEYCODE_HOME":
+        node=qa["open_drawer"]()
+        assert node.get("text")=="Phone Specs","HOME lost the drawer search after a module switch"
+        shell("input keyevent KEYCODE_BACK")
+        qa["wait_home"]()
 qa["open_drawer"]()
 log = shell("logcat -d -s DedSecDrawer:I")
 assert log.count("Created drawer views") == 1, log
