@@ -15,6 +15,8 @@ def check(label, action):
     except Exception as error:
         print("[FAIL]", label, error, flush=True)
         errors.append(label)
+        print(shell("dumpsys window | grep mCurrentFocus; logcat -d -s DedSecOffline:V AndroidRuntime:E python.stderr:V chromium:E libc:F | tail -100"),flush=True)
+        print([(n.get("text") or n.get("content-desc") or "")[:130] for n in qa["layout"]().iter("node")][:35],flush=True)
         # Discard this failed case's dialog/task before starting an independent check.
         shell("am force-stop "+pkg)
         shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {pkg}/.HomeActivity")
@@ -113,6 +115,7 @@ def root_controls():
 
 qa["wait_android_ready"]()
 qa["fixture"]()
+check("Offline Survival navigation and database search",qa["check_survival_navigation"])
 check("Icon shape selection, border switch, width and Settings Back",settings)
 check("External Settings launch, hardware Back and unchanged drawer render log",external)
 check("Save DedSec Project per-item UI and Android save destination",archive)
@@ -128,5 +131,4 @@ for key,activity in [
     ("com.dedsec.linuxenvironment","LinuxVirtualMachineActivity"),
 ]:
     check(key+" launcher entry",lambda k=key,c=activity:launch(k,c))
-check("Offline Survival navigation and database search",qa["check_survival_navigation"])
 if errors:raise SystemExit("Failed checks: "+", ".join(errors))
