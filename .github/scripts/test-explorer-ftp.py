@@ -43,19 +43,30 @@ def ftp_listing():
             if not on_dashboard(qa["layout"]().iter("node")):back()
             tap(text_node("Remote"))
             tap(text_node("FTP / FTPS"))
-            fields=[n for n in qa["layout"]().iter("node") if n.get("class")=="android.widget.EditText"]
-            tap(fields[0]);shell("input text 10.0.2.2")
-            tap(fields[1]);shell("input keyevent KEYCODE_MOVE_END; input keyevent KEYCODE_DEL; input keyevent KEYCODE_DEL; input text "+str(port))
-            if "mInputShown=true" in shell("dumpsys input_method"):back()
+            def fields():
+                return [n for n in qa["layout"]().iter("node") if n.get("class")=="android.widget.EditText"]
+            def hide_keyboard():
+                if "mInputShown=true" in shell("dumpsys input_method"):back()
+            tap(fields()[0])
+            shell("input text 10.0.2.2")
+            hide_keyboard()
+            tap(fields()[1])
+            shell("input keyevent KEYCODE_MOVE_END; input keyevent KEYCODE_DEL; input keyevent KEYCODE_DEL; input text "+str(port))
+            hide_keyboard()
+            values=[n.get("text") for n in fields()]
+            assert values[:2]==["10.0.2.2",str(port)],values
             tap(text_node("FTPS · TLS"))
+            assert text_node("FTPS · TLS").get("checked")=="false"
             def positive():
                 tap(qa["wait_nodes"](lambda nodes:next((n for n in nodes if n.get("resource-id")=="android:id/button1"),None),"confirm"))
-            positive();positive()
+            positive()
+            text_node("Plain FTP sends your login and files without encryption.")
+            positive()
             tap(text_node("qa-files.txt"))
             qa["wait_nodes"](lambda ns:True if any("documentsui" in n.get("package","") for n in ns) else None,"FTP Android save picker")
             tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").lower()=="save" and n.get("clickable")=="true"),None),"Save file"))
             for _ in range(30):
-                if shell("cat /sdcard/Download/qa-files.txt 2>/dev/null").strip()=="DedSec FTP test":break
+                if shell("cat /sdcard/Download/qa-files.txt 2>/dev/null || true").strip()=="DedSec FTP test":break
                 time.sleep(1)
             else:raise AssertionError("Downloaded bytes missing from Downloads")
         finally:
