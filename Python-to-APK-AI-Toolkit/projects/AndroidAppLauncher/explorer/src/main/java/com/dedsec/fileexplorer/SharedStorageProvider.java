@@ -27,6 +27,14 @@ public final class SharedStorageProvider extends DocumentsProvider {
         if(Build.VERSION.SDK_INT>=30)for(StorageVolume v:c.getSystemService(StorageManager.class).getStorageVolumes()){
             if(!v.isPrimary()&&v.getUuid()!=null&&v.getDirectory()!=null)result.put(v.getUuid(),v.getDirectory());
         }
+        if(Build.VERSION.SDK_INT<30)for(File appDir:c.getExternalFilesDirs(null)){
+            if(appDir==null)continue;
+            StorageVolume volume=c.getSystemService(StorageManager.class).getStorageVolume(appDir);
+            if(volume==null||volume.isPrimary()||volume.getUuid()==null)continue;
+            File android=appDir;
+            while(android!=null&&!"Android".equals(android.getName()))android=android.getParentFile();
+            if(android!=null&&android.getParentFile()!=null)result.put(volume.getUuid(),android.getParentFile());
+        }
         return result;
     }
     public boolean onCreate(){return true;}

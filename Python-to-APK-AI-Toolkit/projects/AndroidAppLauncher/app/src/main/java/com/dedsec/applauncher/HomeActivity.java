@@ -3257,6 +3257,9 @@ public final class HomeActivity extends Activity {
         permissionSetup.setOnClickListener(v->
             startActivity(new Intent(this,LauncherPermissionsActivity.class)));
         body.addView(permissionSetup,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button rootTools=button(greek()?"Πρόσβαση root και εργαλεία συσκευής":"Root access and device tools");
+        rootTools.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.open(this,greek()));
+        body.addView(rootTools);
         transferSettings(body,systemSection);
         addChoice(lookSection,R.string.app_icon_shape,
             greek()?new String[]{"Αρχικό","Κύκλος","Τετράγωνο","Στρογγυλεμένο","Ρόμβος","Εξάγωνο"}:

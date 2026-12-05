@@ -37,6 +37,7 @@ final class ExplorerGlyph extends View {
         }else{
             fill(paper);c.drawRoundRect(4,3,44,44,7,7,p);stroke();p.setStrokeWidth(0.7f);p.setColor(0xff73687e);c.drawRoundRect(4,3,44,44,7,7,p);stroke();
             switch(kind){
+            case 20:c.drawCircle(17,18,6,p);path(c,21,22,34,35,37,32,34,29,31,32);break;
             case 2:c.drawLine(24,12,24,28,p);path(c,17,22,24,29,31,22);path(c,13,30,13,34,35,34,35,30);break;
             case 3:c.drawRoundRect(11,14,37,33,2,2,p);path(c,13,30,20,23,24,27,29,21,35,29);fill(ink);c.drawCircle(18,19,2,p);break;
             case 4:path(c,19,30,19,15,32,12,32,27);fill(ink);c.drawOval(12,27,20,34,p);c.drawOval(25,24,33,31,p);break;

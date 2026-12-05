@@ -16,7 +16,7 @@ import javax.net.ssl.HttpsURLConnection;
 final class ExplorerDav {
     private final ExplorerActivity activity;
     private final boolean greek;
-    private URI root,selected;
+    private URI root,selected,uploadDirectory;
     private String auth;
     private boolean closed;
     ExplorerDav(ExplorerActivity activity,boolean greek){this.activity=activity;this.greek=greek;}
@@ -84,9 +84,48 @@ final class ExplorerDav {
                     .setItems(labels.toArray(new String[0]),(d,i)->{Item item=items.get(i);if(item.dir)browse(collection(item.uri));else{
                         selected=item.uri;activity.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,item.label),4);
                     }}).setNegativeButton(android.R.string.cancel,null);
+                menu.setPositiveButton(t("Add","Προσθήκη"),(dialog,n)->new AlertDialog.Builder(activity)
+                    .setItems(new String[]{t("Upload file","Μεταφόρτωση αρχείου"),t("New folder","Νέος φάκελος")},(actions,i)->{
+                        if(i==0){uploadDirectory=uri;activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),71);}
+                        else{EditText name=new EditText(activity);name.setSingleLine(true);new AlertDialog.Builder(activity).setTitle(t("New folder","Νέος φάκελος")).setView(name)
+                            .setPositiveButton(android.R.string.ok,(a,b)->write(uri,name.getText().toString(),null)).setNegativeButton(android.R.string.cancel,null).show();}
+                    }).show());
                 if(!root.equals(uri))menu.setNeutralButton(t("Up","Πάνω"),(d,w)->browse(uri.resolve("../")));menu.show();
             });}catch(Exception e){activity.runOnUiThread(()->failure(e));}
         },"Explorer-DAV-list").start();
+    }
+    void upload(Uri source){
+        URI directory=uploadDirectory;uploadDirectory=null;
+        if(directory==null)return;
+        try(android.database.Cursor row=activity.getContentResolver().query(source,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(row==null||!row.moveToFirst())throw new IOException(t("Unknown filename","Άγνωστο όνομα αρχείου"));
+            write(directory,row.getString(0),source);
+        }catch(Exception e){failure(e);}
+    }
+    private void write(URI directory,String name,Uri source){
+        if(name==null||name.isEmpty()||name.equals(".")||name.equals("..")||name.contains("/")||name.contains("\\")){
+            failure(new IOException(t("Invalid name","Μη έγκυρο όνομα")));return;
+        }
+        new Thread(()->{
+            try{
+                URI target=directory.resolve("./"+Uri.encode(name));
+                okhttp3.RequestBody body=source==null?okhttp3.RequestBody.create(null,new byte[0]):new okhttp3.RequestBody(){
+                    public okhttp3.MediaType contentType(){return okhttp3.MediaType.parse("application/octet-stream");}
+                    public void writeTo(okio.BufferedSink sink)throws IOException{
+                        try(InputStream input=activity.getContentResolver().openInputStream(source)){
+                            if(input==null)throw new IOException("Unable to read file");
+                            byte[] buffer=new byte[65536];int count;
+                            while((count=input.read(buffer))!=-1)sink.write(buffer,0,count);
+                        }
+                    }
+                };
+                try(okhttp3.Response response=client.newCall(request(target).header("If-None-Match","*").method(source==null?"MKCOL":"PUT",body).build()).execute()){
+                    if(!response.isSuccessful())throw new IOException("WebDAV HTTP "+response.code());
+                }
+                activity.runOnUiThread(()->{if(alive())browse(directory);});
+            }catch(Exception e){activity.runOnUiThread(()->failure(e));}
+        },"Explorer-DAV-write").start();
     }
     void download(Uri destination){
         URI file=selected;if(file==null)return;

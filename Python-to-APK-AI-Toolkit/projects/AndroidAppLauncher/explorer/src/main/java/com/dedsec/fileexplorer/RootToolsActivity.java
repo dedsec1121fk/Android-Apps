@@ -1,0 +1,182 @@
+package com.dedsec.fileexplorer;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.*;
+import android.os.Bundle;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+
+/** Local, interactive administration in the standalone explorer's separate UID. */
+public final class RootToolsActivity extends Activity {
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private LinearLayout panel;
+    private TextView status;
+    private boolean greek,busy;
+    private String directory;
+    private android.net.Uri firstQmg;
+    private final String user=Integer.toString(android.os.Process.myUid()/100000);
+    private String t(String en,String el){return greek?el:en;}
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);greek=getIntent().getBooleanExtra("greek",false);
+        if(!RootEntry.PACKAGE.equals(getPackageName())){finish();return;}
+        ScrollView scroll=new ScrollView(this);panel=new LinearLayout(this);
+        panel.setOrientation(1);int pad=(int)(16*getResources().getDisplayMetrics().density);panel.setPadding(pad,pad,pad,pad);
+        scroll.addView(panel);setContentView(scroll);
+        if(android.os.Build.VERSION.SDK_INT>=30)scroll.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
+            scroll.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
+        if(saved!=null)firstQmg=saved.getParcelable("first_qmg");
+        menu();
+    }
+    private void label(String text){TextView v=new TextView(this);v.setText(text);v.setTextSize(17);panel.addView(v);}
+    private void button(String text,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setOnClickListener(v->{if(!busy)action.run();});panel.addView(b);}
+    private void menu(){
+        directory=null;panel.removeAllViews();label(t("Root tools","Εργαλεία root"));
+        status=new TextView(this);panel.addView(status);
+        button(t("Check root access","Έλεγχος πρόσβασης root"),()->task(()->su("id -u").trim(),uid->
+            status.setText(uid.equals("0")?t("Root granted (UID 0)","Πρόσβαση root (UID 0)"):t("Root unavailable","Χωρίς root"))));
+        button(t("Browse system /","Περιήγηση συστήματος /"),()->browse("/"));
+        button(t("Review optional preinstalled apps","Έλεγχος προαιρετικών προεγκατεστημένων εφαρμογών"),()->packages(true));
+        button(t("Manage any installed package","Διαχείριση εγκατεστημένων πακέτων"),()->packages(false));
+        button(t("Restore removed system apps","Επαναφορά αφαιρεμένων εφαρμογών συστήματος"),this::restore);
+        button(t("System animation speed","Ταχύτητα εφέ συστήματος"),this::speed);
+        button(t("Boot animation (Magisk)","Κινούμενη εικόνα εκκίνησης (Magisk)"),this::animation);
+    }
+    static String quote(String value){return "'"+value.replace("'","'\"'\"'")+"'";}
+    static String su(String command)throws Exception{
+        Process process=new ProcessBuilder("su","-c",command).redirectErrorStream(true).start();
+        try{
+            process.getOutputStream().close();
+            FutureTask<byte[]> read=new FutureTask<>(()->{
+                try(InputStream in=process.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                    byte[] buf=new byte[8192];int n;
+                    while((n=in.read(buf))!=-1){if(out.size()+n>4*1024*1024)throw new IOException("Listing too large");out.write(buf,0,n);}return out.toByteArray();
+                }
+            });
+            Thread reader=new Thread(read,"root-response");reader.setDaemon(true);reader.start();
+            if(!process.waitFor(90,TimeUnit.SECONDS))throw new IOException("Root request timed out");
+            String result=new String(read.get(5,TimeUnit.SECONDS),StandardCharsets.UTF_8);
+            if(process.exitValue()!=0)throw new IOException(result.trim().isEmpty()?"Root denied or operation unavailable":result.trim());
+            return result;
+        }finally{process.destroyForcibly();}
+    }
+    private <T> void task(Callable<T> work,Consumer<T> success){
+        if(busy)return;busy=true;status.setText(t("Working…","Σε εξέλιξη…"));
+        worker.execute(()->{
+            try{T result=work.call();runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText("");success.accept(result);});}
+            catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText(t("Could not complete: ","Αποτυχία: ")+e.getMessage());});}
+        });
+    }
+    private void browse(String path){
+        task(()->su("cd "+quote(path)+" || exit 1; for f in .[!.]* ..?* *; do [ -e \"$f\" ] || [ -L \"$f\" ] || continue; if [ -d \"$f\" ]; then k=d; else k=f; fi; printf '%s%s\\0' \"$k\" \"$f\"; done"),output->{
+            directory=path;panel.removeAllViews();label(path);status=new TextView(this);panel.addView(status);
+            button(t("Up","Πάνω"),this::onBackPressed);
+            String[] entries=output.split("\u0000");Arrays.sort(entries,String.CASE_INSENSITIVE_ORDER);
+            List<String> visible=new ArrayList<>();List<String> names=new ArrayList<>();
+            for(String e:entries)if(e.length()>1){names.add(e.substring(1));visible.add((e.charAt(0)=='d'?"▸  ":"    ")+e.substring(1));}
+            ListView list=new ListView(this);setContentViewForList(list);
+            list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,visible));
+            list.setOnItemClickListener((p,v,n,id)->{
+                String child=new File(path,names.get(n)).getPath();
+                if(visible.get(n).startsWith("▸"))browse(child);
+                else task(()->su("ls -ldn -- "+quote(child)),result->new AlertDialog.Builder(this).setTitle(names.get(n)).setMessage(result).setPositiveButton(android.R.string.ok,null).show());
+            });
+        });
+    }
+    private void setContentViewForList(ListView list){
+        panel.addView(list,new LinearLayout.LayoutParams(-1,Math.max(300,getResources().getDisplayMetrics().heightPixels*2/3)));
+    }
+    private static final Set<String> OPTIONAL=new HashSet<>(Arrays.asList("com.facebook.appmanager","com.facebook.services","com.facebook.system","com.microsoft.skydrive","com.linkedin.android","com.netflix.partner.activation","com.samsung.android.app.tips"));
+    private void packages(boolean optional){
+        task(()->{
+            TreeMap<String,String> rows=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            PackageManager pm=getPackageManager();
+            for(ApplicationInfo a:pm.getInstalledApplications(0)){
+                if(optional&&(!OPTIONAL.contains(a.packageName)||(a.flags&ApplicationInfo.FLAG_SYSTEM)==0||!a.enabled))continue;
+                rows.put(a.loadLabel(pm)+"\n"+a.packageName,a.packageName);
+            }
+            return rows;
+        },rows->{
+            if(rows.isEmpty()){status.setText(t("No matching optional packages on this device.","Δεν βρέθηκαν προαιρετικά πακέτα σε αυτή τη συσκευή."));return;}
+            String[] labels=rows.keySet().toArray(new String[0]);String[] ids=rows.values().toArray(new String[0]);
+            AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(optional?t("Select apps to disable","Επιλογή εφαρμογών για απενεργοποίηση"):t("Installed packages","Εγκατεστημένα πακέτα"));
+            if(optional){
+                boolean[] selected=new boolean[ids.length];
+                dialog.setMultiChoiceItems(labels,selected,(d,i,on)->selected[i]=on)
+                    .setPositiveButton(t("Review","Έλεγχος"),(d,w)->{
+                        List<String> chosen=new ArrayList<>();for(int i=0;i<ids.length;i++)if(((AlertDialog)d).getListView().isItemChecked(i))chosen.add(ids[i]);
+                        if(!chosen.isEmpty())new AlertDialog.Builder(this).setItems(new String[]{t("Disable selected","Απενεργοποίηση επιλεγμένων"),t("Uninstall selected for this user","Απεγκατάσταση επιλεγμένων για αυτόν τον χρήστη")},(options,n)->confirm(chosen,n==0?0:2)).show();
+                    });
+            }else dialog.setItems(labels,(d,i)->new AlertDialog.Builder(this).setTitle(ids[i]).setItems(new String[]{
+                t("Disable","Απενεργοποίηση"),t("Enable","Ενεργοποίηση"),t("Uninstall for this user","Απεγκατάσταση για αυτόν τον χρήστη")},(a,n)->confirm(Collections.singletonList(ids[i]),n)).show());
+            if(optional)dialog.setNeutralButton(t("Select all","Επιλογή όλων"),null);
+            AlertDialog shown=dialog.setNegativeButton(android.R.string.cancel,null).show();
+            if(optional)shown.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+                ListView list=shown.getListView();
+                for(int i=0;i<ids.length;i++)list.setItemChecked(i,true);
+            });
+        });
+    }
+    private void confirm(List<String> ids,int action){
+        String[] commands={"disable-user","enable","uninstall -k","install-existing"};
+        String[] actions={t("Disable","Απενεργοποίηση"),t("Enable","Ενεργοποίηση"),t("Uninstall","Απεγκατάσταση"),t("Restore","Επαναφορά")};
+        String message=String.join("\n",ids);
+        if(action==0||action==2)message+="\n\n"+t("Removing a dialer, launcher or system service can break calls, navigation or startup. A user-installed app may need its original APK to reinstall.","Η αφαίρεση τηλεφώνου, launcher ή υπηρεσίας μπορεί να διακόψει κλήσεις, πλοήγηση ή εκκίνηση. Μια εφαρμογή χρήστη μπορεί να χρειαστεί το αρχικό APK για επανεγκατάσταση.");
+        new AlertDialog.Builder(this).setTitle(actions[action]).setMessage(message).setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(actions[action],(d,w)->task(()->{
+                StringBuilder report=new StringBuilder();for(String pkg:ids){
+                    try{String result=su("pm "+commands[action]+" --user "+user+" "+quote(pkg)).trim();
+                        report.append(pkg).append(": ").append(result).append('\n');}
+                    catch(Exception error){report.append(pkg).append(": ").append(error.getMessage()).append('\n');}
+                }return report.toString();
+            },result->status.setText(result))).show();
+    }
+    private void restore(){
+        task(()->{
+            Set<String> all=new TreeSet<>(Arrays.asList(su("pm list packages -s -u --user "+user).split("\\s+")));
+            all.removeAll(Arrays.asList(su("pm list packages -s --user "+user).split("\\s+")));
+            ArrayList<String> result=new ArrayList<>();for(String pkg:all)if(pkg.startsWith("package:"))result.add(pkg.substring(8));return result;
+        },rows->{
+            if(rows.isEmpty()){status.setText(t("No removed system apps found.","Δεν βρέθηκαν αφαιρεμένες εφαρμογές συστήματος."));return;}
+            new AlertDialog.Builder(this).setTitle(t("Restore for this user","Επαναφορά για αυτόν τον χρήστη")).setItems(rows.toArray(new String[0]),(d,n)->confirm(Collections.singletonList(rows.get(n)),3)).show();
+        });
+    }
+    private void speed(){
+        String[] factors={"0","0.5","1","1.5","2"};
+        new AlertDialog.Builder(this).setTitle(t("System animation scale (default 1×)","Κλίμακα εφέ συστήματος (αρχική 1×)")).setItems(factors,(d,n)->task(()->su(
+            "for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global \"$k\" "+factors[n]+" || exit 1; done"),r->status.setText(factors[n]+"×"))).show();
+    }
+    private void animation(){
+        new AlertDialog.Builder(this).setTitle(t("Boot animation","Εικόνα εκκίνησης")).setItems(new String[]{
+            t("Choose bootanimation.zip","Επιλογή bootanimation.zip"),t("Choose Samsung startup and loop QMG files","Επιλογή QMG εκκίνησης και επανάληψης Samsung"),t("Remove DedSec overlay on next reboot","Αφαίρεση επικάλυψης DedSec στην επόμενη εκκίνηση")},
+            (d,n)->{if(n<2){firstQmg=null;pickArt(n==0?17:18);}
+                else task(()->su("test -d /data/adb/modules/dedsec_boot_visual && touch /data/adb/modules/dedsec_boot_visual/remove"),r->status.setText(t("Removal scheduled for next reboot.","Η αφαίρεση θα γίνει στην επόμενη εκκίνηση.")));}).show();
+    }
+    private void pickArt(int request){
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+            .putExtra(Intent.EXTRA_TITLE,request==18?"bootsamsung.qmg":request==19?"bootsamsungloop.qmg":"bootanimation.zip"),request);
+    }
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putParcelable("first_qmg",firstQmg);}
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(result!=RESULT_OK||data==null||data.getData()==null){firstQmg=null;return;}
+        if(request==18){
+            firstQmg=data.getData();new AlertDialog.Builder(this).setMessage(t("Now choose bootsamsungloop.qmg.","Τώρα επέλεξε το bootsamsungloop.qmg."))
+                .setPositiveButton(android.R.string.ok,(d,w)->pickArt(19)).show();return;
+        }
+        if(request==17||request==19&&firstQmg!=null){
+            android.net.Uri uri=request==17?data.getData():firstQmg;
+            android.net.Uri loop=request==19?data.getData():null;firstQmg=null;
+            new AlertDialog.Builder(this).setTitle(t("Install boot animation with Magisk?","Εγκατάσταση μέσω Magisk;"))
+                .setMessage(t("Changes take effect on your next reboot. You can disable the DedSec Boot Visual module in Magisk.","Η αλλαγή ισχύει στην επόμενη εκκίνηση. Η μονάδα DedSec Boot Visual απενεργοποιείται από το Magisk."))
+                .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->task(()->BootVisual.install(this,uri,loop,greek),status::setText)).show();
+        }
+    }
+    @Override public void onBackPressed(){if(directory==null)super.onBackPressed();else if(directory.equals("/"))menu();else browse(new File(directory).getParent());}
+    @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
+}

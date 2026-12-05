@@ -289,3 +289,24 @@ def wide_dashboard(nodes):
 qa["wait_nodes"](wide_dashboard,"Landscape must fit at least four locations per row")
 capture("Landscape")
 print("[PASS] Dashboard reflows in landscape")
+
+# Verify a cold launch with an existing all-files grant, then enter Root through
+# the explorer's navigation. These checks require no superuser grant.
+shell("settings put system user_rotation 0")
+shell("am force-stop com.dedsec.fileexplorer")
+shell("am start -W -n com.dedsec.fileexplorer/.ExplorerActivity")
+find_control("Download")
+tap("Navigation","content-desc")
+# If the device is short the final drawer entry is below the fold.
+for _ in range(5):
+    nodes=list(qa["layout"]().iter("node"))
+    if any(n.get("text")=="Root" for n in nodes):break
+    view=next(n for n in nodes if n.get("scrollable")=="true")
+    import re
+    left,top,right,bottom=map(int,re.findall(r"\d+",view.get("bounds")))
+    shell(f"input swipe {(left+right)//2} {bottom-10} {(left+right)//2} {top+10} 400")
+tap("Root")
+find_control("Check root access")
+shell("input keyevent KEYCODE_BACK")
+find_control("Download")
+print("[PASS] Standalone direct volume startup, Root menu and hardware Back")
