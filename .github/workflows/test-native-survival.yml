@@ -1,0 +1,73 @@
+name: Verify the shipped Survival database on native Android
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build isolated Survival activity with a native Python runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          project="$RUNNER_TEMP/survival"
+          source=Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main
+          java="$project/src/main/java/com/dedsec/applauncher"
+          mkdir -p "$java" "$project/src/main/python" "$project/src/main/assets"
+          cp "$source/java/com/dedsec/applauncher/"{OfflineContentActivity,OfflineContentUpdates,LauncherSafeInsets,LauncherLanguage,LauncherLanguageProvider,EmbeddedPythonRuntime}.java "$java/"
+          echo 'package com.dedsec.applauncher; public class HomeActivity extends android.app.Activity {}' > "$java/HomeActivity.java"
+          cp "$source/python/offline_survival_android.py" "$project/src/main/python/"
+          gh release download apk-v3.3.83 -p DedSec-Launcher-3.3.83-ARM64.apk --dir "$RUNNER_TEMP"
+          unzip -p "$RUNNER_TEMP/DedSec-Launcher-3.3.83-ARM64.apk" assets/dedsec_survival_snapshot.zip > "$project/src/main/assets/dedsec_survival_snapshot.zip"
+          echo "f467001ae58d87574f072a3169b33ce5656ea0df67f4f8aa7cdbabd6ff3ee04a  $project/src/main/assets/dedsec_survival_snapshot.zip" | sha256sum -c -
+          cat > "$project/settings.gradle" <<'GRADLE'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'SurvivalDeviceCheck'
+          GRADLE
+          cat > "$project/build.gradle" <<'GRADLE'
+          plugins {
+              id 'com.android.application' version '8.13.2'
+              id 'com.chaquo.python' version '17.0.0'
+          }
+          android {
+              namespace 'com.dedsec.applauncher'
+              compileSdk 36
+              defaultConfig { applicationId 'com.dedsec.survivalcheck'; minSdk 26; targetSdk 36; ndk { abiFilters 'x86_64' } }
+          }
+          GRADLE
+          cat > "$project/src/main/AndroidManifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+            <application android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.NoActionBar">
+              <provider android:name="com.dedsec.applauncher.LauncherLanguageProvider" android:authorities="com.dedsec.survivalcheck.language" android:exported="false"/>
+              <activity android:name="com.dedsec.applauncher.OfflineContentActivity" android:exported="true"/>
+            </application>
+          </manifest>
+          XML
+          gradle -p "$project" --no-daemon assembleDebug
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: adb install "$(find "$RUNNER_TEMP/survival/build/outputs/apk" -name '*.apk' -print -quit)" && python3 .github/scripts/test-native-survival.py
