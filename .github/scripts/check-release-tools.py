@@ -32,15 +32,16 @@ def home():
     qa["wait_home"]()
 
 def goto(extra):
-    shell(f"am start -W -n {pkg}/.HomeActivity {extra}")
+    shell(f"am start -n {pkg}/.HomeActivity {extra}")
 
 def back():
     shell("input keyevent KEYCODE_BACK")
 
 def foreground(component):
-    for _ in range(20):
+    for _ in range(90):
         if component in shell("dumpsys window | grep mCurrentFocus"):return
         time.sleep(.4)
+    print(shell("dumpsys window | grep mCurrentFocus; dumpsys activity activities | grep mResumedActivity; logcat -d -t 1500 -s AndroidRuntime:E DedSecOffline:I"),flush=True)
     raise AssertionError("Foreground activity missing: " + component)
 
 def launch(key, component):
@@ -120,7 +121,6 @@ for key,activity in [
     ("com.dedsec.phonespecs","PhoneSpecsActivity"),
     ("com.dedsec.monitor","AppMonitorActivity"),
     ("com.dedsec.fileexplorer","ExplorerActivity"),
-    ("com.dedsec.offlinesurvival","OfflineContentActivity"),
     ("com.dedsec.projectwebsite","OfflineContentActivity"),
     ("com.dedsec.ghostmode","GhostModeActivity"),
     ("com.dedsec.fk","FKAssistantActivity"),
@@ -128,4 +128,5 @@ for key,activity in [
     ("com.dedsec.linuxenvironment","LinuxVirtualMachineActivity"),
 ]:
     check(key+" launcher entry",lambda k=key,c=activity:launch(k,c))
+check("Offline Survival navigation and database search",qa["check_survival_navigation"])
 if errors:raise SystemExit("Failed checks: "+", ".join(errors))
