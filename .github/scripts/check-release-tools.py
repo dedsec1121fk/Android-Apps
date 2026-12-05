@@ -15,6 +15,7 @@ def check(label, action):
     except Exception as error:
         print("[FAIL]", label, error, flush=True)
         errors.append(label)
+        print(shell("logcat -b crash -d | tail -160"),flush=True)
         print(shell("dumpsys window | grep mCurrentFocus; logcat -d -s DedSecOffline:V AndroidRuntime:E python.stderr:V chromium:E libc:F | tail -100"),flush=True)
         print([(n.get("text") or n.get("content-desc") or "")[:130] for n in qa["layout"]().iter("node")][:35],flush=True)
         # Discard this failed case's dialog/task before starting an independent check.
