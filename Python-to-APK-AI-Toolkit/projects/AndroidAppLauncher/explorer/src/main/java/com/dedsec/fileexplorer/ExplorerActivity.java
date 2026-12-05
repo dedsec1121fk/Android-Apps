@@ -376,6 +376,7 @@ public final class ExplorerActivity extends Activity {
         b.putString("name",pendingName);b.putString("type",pendingType);b.putBoolean("move",pendingMove);if(tree!=null){b.putString("tree",tree.toString());b.putStringArrayList("path",new ArrayList<>(folders));}}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==RemoteFtpBrowser.SAVE_FILE){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&remoteFtp!=null)remoteFtp.save(data.getData());return;}
         if(request==71){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&dav!=null)dav.upload(data.getData());return;}
         if(request==ALL_STORAGE){if(SharedStorageProvider.allowed(this))openStorage();else limitedStorage();return;}
         if(request==PICK_CLOUD){
@@ -591,6 +592,11 @@ public final class ExplorerActivity extends Activity {
     }
     private ExplorerFtp ftp;
     private ExplorerDav dav;
+    private RemoteFtpBrowser remoteFtp;
+    void ftpBrowser(){
+        if(remoteFtp!=null)remoteFtp.close();
+        remoteFtp=new RemoteFtpBrowser(this,greek);remoteFtp.show();
+    }
     private void pcAccess(){
         if(tree==null){pickFolder(false);return;}
         new AlertDialog.Builder(this).setTitle(label(11)).setMessage(tr("Share this folder read-only over FTP on a trusted local network. FTP traffic is unencrypted.","Κοινή χρήση φακέλου μόνο για ανάγνωση μέσω FTP σε έμπιστο τοπικό δίκτυο. Η κίνηση δεν κρυπτογραφείται.")+"\n"+DocumentsContract.getTreeDocumentId(tree))
@@ -811,5 +817,5 @@ public final class ExplorerActivity extends Activity {
         if(!names.isEmpty())new AlertDialog.Builder(this).setTitle(entry.name).setItems(names.toArray(new String[0]),(d,i)->handlers.get(i).run()).show();
     }
     @Override public void onBackPressed(){if(!selected.isEmpty()){clearSelection();return;}if(atHome){super.onBackPressed();return;}if(search.getVisibility()==View.VISIBLE){search.setText("");search.setVisibility(View.GONE);return;}if(album!=null){album=null;list();return;}if((activeTile==0||activeTile==1)&&folders.size()>1){folders.remove(folders.size()-1);list();}else home();}
-    @Override protected void onDestroy(){generation++;if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){generation++;if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();if(remoteFtp!=null)remoteFtp.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
 }

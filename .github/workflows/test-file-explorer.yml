@@ -1,0 +1,43 @@
+name: Build and verify standalone File Explorer
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  explorer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build and sign File Explorer
+        env:
+          TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
+        run: |
+          project=Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher
+          gradle -p "$project" --no-daemon :explorer:assembleDebug
+          python3 .github/scripts/sign-explorer.py "$project/explorer/build/outputs/apk/debug/explorer-debug.apk" "$RUNNER_TEMP/File-Explorer-1.7.apk"
+      - name: Prepare disposable device and FTP fixture
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/ftp-fixture" pyftpdlib==2.1.0
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: adb install "$RUNNER_TEMP/File-Explorer-1.7.apk" && python3 .github/scripts/test-explorer-ftp.py
+      - name: Publish tested standalone APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create file-explorer-v1.7 "$RUNNER_TEMP/File-Explorer-1.7.apk" --target "$GITHUB_SHA" --latest=false --title "File Explorer 1.7" --notes "Adds FTP and explicit FTPS browsing. Tested a loopback FTP download on Android 11."

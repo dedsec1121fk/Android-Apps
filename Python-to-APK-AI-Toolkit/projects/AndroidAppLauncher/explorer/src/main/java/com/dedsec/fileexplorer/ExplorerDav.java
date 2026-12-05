@@ -27,7 +27,7 @@ final class ExplorerDav {
         EditText user=field(form,t("Username","Όνομα χρήστη"));EditText password=field(form,t("Password","Κωδικός"));password.setInputType(129);
         new AlertDialog.Builder(activity).setTitle(cloud?t("Cloud storage","Χώρος cloud"):t("Remote storage","Απομακρυσμένος χώρος")).setMessage("WebDAV · HTTPS").setView(form)
             .setNegativeButton(android.R.string.cancel,null)
-            .setNeutralButton(t("Other providers","Άλλοι πάροχοι"),(d,w)->activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),3))
+            .setNeutralButton(cloud?t("Other providers","Άλλοι πάροχοι"):"FTP / FTPS",(d,w)->{if(cloud)activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),3);else activity.ftpBrowser();})
             .setPositiveButton(t("Connect","Σύνδεση"),(d,w)->{
                 try{
                     URI address=URI.create(url.getText().toString().trim()).normalize();
