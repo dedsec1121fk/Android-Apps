@@ -1,0 +1,128 @@
+"""Non-destructive interaction checks against the signed APKs on a disposable Android emulator."""
+from pathlib import Path
+import runpy
+import time
+import re
+
+qa = runpy.run_path(str(Path(__file__).with_name("test-launcher-home-memory.py")))
+shell = qa["shell"]
+pkg = qa["PKG"]
+errors = []
+
+def check(label, action):
+    try:
+        action()
+        print("[PASS]", label, flush=True)
+    except Exception as error:
+        print("[FAIL]", label, error, flush=True)
+        errors.append(label)
+
+def text_node(text, starts=False):
+    return qa["wait_nodes"](lambda nodes: next((node for node in nodes
+        if (node.get("text", "").startswith(text) if starts else node.get("text", "") == text)), None), text, timeout=12)
+
+def tap(node):
+    x, y = qa["visible_center"](node)
+    shell(f"input tap {x} {y}")
+
+def home():
+    shell("input keyevent KEYCODE_HOME")
+    qa["wait_home"]()
+
+def goto(extra):
+    shell(f"am start -W -n {pkg}/.HomeActivity {extra}")
+
+def back():
+    shell("input keyevent KEYCODE_BACK")
+
+def foreground(component):
+    for _ in range(20):
+        if component in shell("dumpsys window | grep mCurrentFocus"):return
+        time.sleep(.4)
+    raise AssertionError("Foreground activity missing: " + component)
+
+def launch(key, component):
+    home()
+    goto("--es fk_open_embedded " + key)
+    foreground(component)
+
+def settings():
+    home()
+    goto("--ez fk_launcher_settings true")
+    # Filter the category list using the app's own settings search.
+    node = qa["wait_nodes"](lambda ns: next((n for n in ns if n.get("class")=="android.widget.EditText"),None),"settings search")
+    tap(node)
+    shell("input text borders")
+    tap(text_node("Look & feel"))
+    tap(text_node("App icon shape",True))
+    tap(text_node("Hexagon"))
+    text_node("App icon shape · Hexagon")
+    tap(text_node("Show icon borders"))
+    text_node("Icon border width",True)
+    back()
+    text_node("Launcher settings")
+    back()
+    qa["wait_home"]()
+
+def external():
+    home()
+    drawer=qa["open_drawer"]()
+    tap(drawer)
+    shell("input text Settings")
+    result=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("content-desc")=="Settings" and n.get("class")=="android.widget.Button"),None),"Settings app result")
+    original=shell("logcat -d -s DedSecLayout:I")
+    tap(result)
+    foreground("com.android.settings")
+    back()
+    qa["wait_nodes"](lambda ns:any(n.get("class")=="android.widget.EditText" and n.get("text")=="Settings" for n in ns),"drawer search after external app")
+    assert original==shell("logcat -d -s DedSecLayout:I"), "Home or drawer layout rebuilt"
+    back()
+
+def archive():
+    launch("com.dedsec.archive", "PreservationArchiveActivity")
+    text_node("Export complete ZIP")
+    tap(text_node("Save individual repository"))
+    text_node("offline-survival-project-repository-snapshots.tar.gz")
+    back()
+    tap(text_node("Save standalone APK"))
+    tap(text_node("F-Droid.apk"))
+    qa["wait_nodes"](lambda ns: any("documentsui" in n.get("package","") for n in ns), "Android save picker")
+    back()
+    text_node("Export complete ZIP")
+
+def root_controls():
+    shell("am start -W -n com.dedsec.fileexplorer/.ExplorerActivity --ez root_tools true")
+    tap(text_node("Check root access"))
+    qa["wait_nodes"](lambda ns:any(n.get("text","").startswith(("Root granted","Root unavailable","Could not complete:")) for n in ns),"root check result")
+    tap(text_node("Review optional preinstalled apps"))
+    qa["wait_nodes"](lambda ns:any(n.get("text","").startswith(("No matching optional","Select apps to disable")) for n in ns),"optional package result")
+    if any(n.get("text")=="Select apps to disable" for n in qa["layout"]().iter("node")):back()
+    tap(text_node("Manage any installed package"))
+    text_node("Installed packages")
+    back()
+    tap(text_node("System animation speed"))
+    text_node("0.5")
+    back()
+    tap(text_node("Boot animation (Magisk)"))
+    text_node("Choose Samsung startup and loop QMG files")
+    back()
+
+qa["wait_android_ready"]()
+qa["fixture"]()
+check("Icon shape selection, border switch, width and Settings Back",settings)
+check("External Settings launch, hardware Back and unchanged drawer render log",external)
+check("Save DedSec Project per-item UI and Android save destination",archive)
+check("Root request result, package list, optional candidates, speed and Samsung animation choices",root_controls)
+for key,activity in [
+    ("com.dedsec.phonespecs","PhoneSpecsActivity"),
+    ("com.dedsec.monitor","AppMonitorActivity"),
+    ("com.dedsec.fileexplorer","ExplorerActivity"),
+    ("com.dedsec.offlinesurvival","OfflineContentActivity"),
+    ("com.dedsec.projectwebsite","OfflineContentActivity"),
+    ("com.dedsec.ghostmode","GhostModeActivity"),
+    ("com.dedsec.fk","FKAssistantActivity"),
+    ("com.dedsec.transfer","DedSecTransferActivity"),
+    ("com.dedsec.linuxenvironment","LinuxVirtualMachineActivity"),
+]:
+    check(key+" launcher entry",lambda k=key,c=activity:launch(k,c))
+if errors:raise SystemExit("Failed checks: "+", ".join(errors))
