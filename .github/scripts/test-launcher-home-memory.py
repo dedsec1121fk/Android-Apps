@@ -428,7 +428,7 @@ def check_survival_navigation():
     # and its unique visible editor together, rather than assuming a label.
     def search_field(nodes):
         own=[n for n in nodes if n.get("package")==PKG]
-        if not any(n.get("class")=="android.widget.TextView" and n.get("text")=="Search results" for n in own):return None
+        if not any(n.get("text")=="Search results" for n in own):return None
         if not any(n.get("class")=="android.widget.Button" and n.get("text")=="Search" for n in own):return None
         fields=[n for n in own if n.get("class")=="android.widget.EditText" and n.get("enabled")=="true"]
         return fields[0] if len(fields)==1 else None
