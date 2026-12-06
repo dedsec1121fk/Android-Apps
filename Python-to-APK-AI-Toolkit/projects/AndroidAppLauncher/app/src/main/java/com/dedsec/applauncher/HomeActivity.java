@@ -409,8 +409,14 @@ public final class HomeActivity extends Activity {
         String savedHidden=config.getString("hidden","");
         if(!savedHidden.isEmpty())
             for(String pkg:savedHidden.split("\\|"))if(!pkg.isEmpty())hidden.add(pkg);
+        if(!config.getBoolean("explorer_visible_v386",false)){
+            hidden.remove("embedded:com.dedsec.fileexplorer");
+            config.edit().remove("removed_module_com.dedsec.fileexplorer").putBoolean("explorer_visible_v386",true).apply();
+            saveHidden();LauncherFolders.detach(this,"embedded:com.dedsec.fileexplorer");
+        }
         String savedPins=config.getString("pinned","");
         if(!savedPins.isEmpty()) for(String p:savedPins.split("\\|")) if(!p.isEmpty()) pinned.add(p);
+        if(!config.getBoolean("explorer_favorite_v386",false)){pinned.add("embedded:com.dedsec.fileexplorer");savePins();config.edit().putBoolean("explorer_favorite_v386",true).apply();}
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         getWindow().setStatusBarColor(backgroundColor);
@@ -3260,6 +3266,9 @@ public final class HomeActivity extends Activity {
         Button rootTools=button(greek()?"Πρόσβαση root και εργαλεία συσκευής":"Root access and device tools");
         rootTools.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.open(this,greek()));
         body.addView(rootTools);
+        Button requestRoot=button(greek()?"Αίτημα πρόσβασης root":"Request root access");
+        requestRoot.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.request(this,greek()));
+        body.addView(requestRoot);
         transferSettings(body,systemSection);
         addChoice(lookSection,R.string.app_icon_shape,
             greek()?new String[]{"Αρχικό","Κύκλος","Τετράγωνο","Στρογγυλεμένο","Ρόμβος","Εξάγωνο"}:
