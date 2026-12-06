@@ -48,6 +48,32 @@ shell(f"input tap {x} {y}")
 qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package")==qa["PKG"] and n.get("text")=="Download"),None),"Built-in root did not list shared directories")
 print("[PASS] Built-in explorer opened shared storage directly")
 
+# With no standalone File Explorer installed, enter the embedded Root screen.
+assert not shell("pm path com.dedsec.fileexplorer").strip(), "Standalone Explorer must not be installed for this check"
+def embedded_tap(value, attr="text"):
+    node=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("package")==qa["PKG"] and n.get(attr)==value),None),"Missing embedded control: "+value)
+    x,y=qa["visible_center"](node)
+    shell(f"input tap {x} {y}")
+embedded_tap("Navigation","content-desc")
+import re
+for _ in range(5):
+    nodes=list(qa["layout"]().iter("node"))
+    if any(n.get("text")=="Root" and n.get("package")==qa["PKG"] for n in nodes):break
+    view=next(n for n in nodes if n.get("scrollable")=="true")
+    left,top,right,bottom=map(int,re.findall(r"\d+",view.get("bounds")))
+    shell(f"input swipe {(left+right)//2} {bottom-10} {(left+right)//2} {top+10} 400")
+embedded_tap("Root")
+qa["wait_nodes"](lambda ns:True if any(n.get("package")==qa["PKG"] and n.get("text")=="Check root access" for n in ns) else None,"Root UI must belong to launcher")
+embedded_tap("Request root access")
+qa["wait_nodes"](lambda ns:True if any(n.get("package")==qa["PKG"] and n.get("text")=="Ask Magisk" for n in ns) else None,"Explicit root consent missing")
+shell("input keyevent KEYCODE_BACK")
+embedded_tap("Check root access")
+qa["wait_nodes"](lambda ns:True if any(n.get("package")==qa["PKG"] and n.get("text","").startswith(("Root granted","Root unavailable","Could not complete:")) for n in ns) else None,"Launcher UID root check result",timeout=100)
+shell("input keyevent KEYCODE_BACK")
+qa["wait_nodes"](lambda ns:True if any(n.get("package")==qa["PKG"] and n.get("text")=="Download" for n in ns) else None,"Built-in root did not return to embedded explorer")
+print("[PASS] Embedded File Explorer root tools, explicit consent and root check under launcher UID without standalone APK")
+
+
 qa["adb"]("install", "--no-streaming", "/tmp/verify/File-Explorer-debug.apk")
 shell("am start -W -n com.dedsec.fileexplorer/.ExplorerActivity")
 qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package") == "com.dedsec.fileexplorer"
