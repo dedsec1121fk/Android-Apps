@@ -47,8 +47,8 @@ jobs:
           echo "BUILD_SHA=$build_sha" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.86-ARM64
-          run-id: 47706966571
+          name: DedSec-Launcher-3.3.87-ARM64
+          run-id: 47712909485
           github-token: ${{ github.token }}
           path: /tmp/previous
       - name: Fetch and verify prior release
@@ -56,8 +56,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /tmp/verify
-          cp /tmp/previous/AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.86-previous.apk
-          echo 'dcf54ba2143dd66b1b917d2eb5572353dd778a748b0fb34ddf30572c7c089ec9  DedSec-Launcher-3.3.86-previous.apk' | sha256sum -c -
+          cp /tmp/previous/AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.87-previous.apk
+          echo '256db071b31446cc17e3603ee7006c8cd4191bd0bed77fea4c01c134257c8cca  DedSec-Launcher-3.3.87-previous.apk' | sha256sum -c -
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -70,7 +70,7 @@ jobs:
           disk-size: 8G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
-          script: PREVIOUS_LAUNCHER_VERSION=3.3.86 bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.86-previous.apk && python3 .github/scripts/test-drawer-return.py && python3 .github/scripts/check-release-tools.py --translated-arm64
+          script: PREVIOUS_LAUNCHER_VERSION=3.3.87 bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.87-previous.apk && python3 .github/scripts/test-drawer-return.py && python3 .github/scripts/check-release-tools.py --translated-arm64
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
