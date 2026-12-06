@@ -78,7 +78,7 @@ public final class RootToolsActivity extends Activity {
     }
     static String quote(String value){return "'"+value.replace("'","'\"'\"'")+"'";}
     static String su(String command)throws Exception{
-        Process process=RootEntry.startSu(command);
+        Process process=RootEntry.startSu("if [ \"$(id -u)\" != 0 ]; then echo \"Superuser UID 0 not granted\"; exit 126; fi; "+command);
         try{
             process.getOutputStream().close();
             FutureTask<byte[]> read=new FutureTask<>(()->{
@@ -350,12 +350,12 @@ public final class RootToolsActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==SAVE_BUNDLED_MODULE){
             int choice=bundledModule;bundledModule=-1;
-            if(result!=RESULT_OK||data==null||data.getData()==null||choice<0||choice>1)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null||(choice<0||choice==2||choice>3))return;
             android.net.Uri target=data.getData();
             task(()->{
                 try(OutputStream out=getContentResolver().openOutputStream(target,"w")){
                     if(out==null)throw new IOException("Cannot write ZIP");
-                    BundledRootCatalog.write(choice,out);
+                    BundledRootCatalog.export(this,choice,out);
                 }
                 return BundledRootCatalog.name(choice);
             },name->status.setText(t("Saved: ","Αποθηκεύτηκε: ")+name));return;
