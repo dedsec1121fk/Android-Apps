@@ -201,6 +201,7 @@ jobs:
           fi
           if [[ "$SELECTED" == "both" || "$SELECTED" == "all" || "$SELECTED" == "AndroidAppLauncher" ]]; then
             python3 -m py_compile .github/scripts/test-drawer-return.py .github/scripts/check-release-tools.py
+            python3 .github/scripts/test-magisk-module-pack.py
             python3 .github/scripts/test-launcher-search.py
             python3 .github/scripts/test-fk-local-intents.py
             python3 .github/scripts/test-launcher-graphics-contract.py
