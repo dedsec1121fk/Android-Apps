@@ -85,3 +85,38 @@ def verify_full_archive(stream, expected):
         missing = sorted(set(expected) - seen)
         raise ValueError(f"Archive omitted {len(missing)} tracked entries: {missing[:10]}")
     return len(seen)
+
+def self_test():
+    import io
+
+    def make_archive(files):
+        output = io.BytesIO()
+        with tarfile.open(fileobj=output, mode="w:gz") as archive:
+            for name, data, mode in files:
+                entry = tarfile.TarInfo("DedSec-test/" + name)
+                entry.mode = mode
+                entry.size = len(data)
+                archive.addfile(entry, io.BytesIO(data))
+        output.seek(0)
+        return output
+
+    files = [("README.md", b"documentation", 0o644),
+             ("Scripts/example.py", b"print('test')", 0o755),
+             ("assets/test.bin", b"\x00\x01", 0o644)]
+    expected = {name: {"mode": "100755" if mode & 0o111 else "100644",
+                       "oid": hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()}
+                for name, data, mode in files}
+    assert verify_full_archive(make_archive(files), expected) == len(files)
+    for invalid in [files[:-1], files + [files[0]],
+                    [files[0], ("Scripts/example.py", b"changed", 0o755), files[2]],
+                    [files[0], ("Scripts/example.py", files[1][1], 0o644), files[2]]]:
+        try:
+            verify_full_archive(make_archive(invalid), expected)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Incomplete or changed archive was accepted")
+    print("[PASS] Full repository verifier rejects missing, duplicate, modified and wrong-mode entries")
+
+if __name__ == "__main__":
+    self_test()
