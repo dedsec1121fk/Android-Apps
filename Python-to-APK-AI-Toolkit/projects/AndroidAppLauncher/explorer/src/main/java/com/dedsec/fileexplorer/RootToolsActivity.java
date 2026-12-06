@@ -11,7 +11,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 
-/** Local, interactive administration in the standalone explorer's separate UID. */
+/** Local, interactive administration in the current app UID, only after explicit user approval. */
 public final class RootToolsActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private LinearLayout panel;
@@ -23,7 +23,7 @@ public final class RootToolsActivity extends Activity {
     private String t(String en,String el){return greek?el:en;}
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);greek=getIntent().getBooleanExtra("greek",false);
-        if(!RootEntry.PACKAGE.equals(getPackageName())){finish();return;}
+        if(!RootEntry.PACKAGE.equals(getPackageName())&&!"com.dedsec.applauncher".equals(getPackageName())){finish();return;}
         ScrollView scroll=new ScrollView(this);panel=new LinearLayout(this);
         panel.setOrientation(1);int pad=(int)(16*getResources().getDisplayMetrics().density);panel.setPadding(pad,pad,pad,pad);
         scroll.addView(panel);setContentView(scroll);
@@ -32,20 +32,31 @@ public final class RootToolsActivity extends Activity {
             scroll.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
         if(saved!=null)firstQmg=saved.getParcelable("first_qmg");
         menu();
+        if(saved==null&&getIntent().getBooleanExtra("request_root",false))requestRoot();
     }
     private void label(String text){TextView v=new TextView(this);v.setText(text);v.setTextSize(17);panel.addView(v);}
     private void button(String text,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setOnClickListener(v->{if(!busy)action.run();});panel.addView(b);}
     private void menu(){
         directory=null;panel.removeAllViews();label(t("Root tools","Εργαλεία root"));
         status=new TextView(this);panel.addView(status);
-        button(t("Check root access","Έλεγχος πρόσβασης root"),()->task(()->su("id -u").trim(),uid->
-            status.setText(uid.equals("0")?t("Root granted (UID 0)","Πρόσβαση root (UID 0)"):t("Root unavailable","Χωρίς root"))));
+        button(t("Check root access","Έλεγχος πρόσβασης root"),this::checkRoot);
         button(t("Browse system /","Περιήγηση συστήματος /"),()->browse("/"));
         button(t("Review optional preinstalled apps","Έλεγχος προαιρετικών προεγκατεστημένων εφαρμογών"),()->packages(true));
         button(t("Manage any installed package","Διαχείριση εγκατεστημένων πακέτων"),()->packages(false));
         button(t("Restore removed system apps","Επαναφορά αφαιρεμένων εφαρμογών συστήματος"),this::restore);
         button(t("System animation speed","Ταχύτητα εφέ συστήματος"),this::speed);
         button(t("Boot animation (Magisk)","Κινούμενη εικόνα εκκίνησης (Magisk)"),this::animation);
+    }
+    private void requestRoot(){
+        new AlertDialog.Builder(this).setTitle(t("Request root access","Αίτημα πρόσβασης root"))
+            .setMessage(t("Magisk may ask to grant this entire app superuser access. All built-in code shares its Android UID. Only grant it if you trust the entire APK. You can deny or revoke it in Magisk.",
+                "Το Magisk μπορεί να ζητήσει root για ολόκληρη την εφαρμογή. Όλος ο ενσωματωμένος κώδικας μοιράζεται το UID. Δώσε άδεια μόνο αν εμπιστεύεσαι όλο το APK. Μπορείς να την αρνηθείς ή να την ανακαλέσεις στο Magisk."))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Ask Magisk","Αίτημα στο Magisk"),(d,w)->checkRoot()).show();
+    }
+    private void checkRoot(){
+        task(()->su("id -u").trim(),uid->status.setText(uid.equals("0")?
+            t("Root granted (UID 0)","Πρόσβαση root (UID 0)"):t("Root unavailable","Χωρίς root")));
     }
     static String quote(String value){return "'"+value.replace("'","'\"'\"'")+"'";}
     static String su(String command)throws Exception{
