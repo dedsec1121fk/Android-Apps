@@ -97,22 +97,61 @@ def archive():
     back()
     text_node("Export complete ZIP")
 
+def root_tap(title):
+    import re
+    # Root tools is a scrollable panel. New options may be below the fold.
+    for direction in (1,-1):
+        for _ in range(7):
+            nodes=list(qa["layout"]().iter("node"))
+            found=next((n for n in nodes if n.get("text")==title and n.get("enabled")=="true"),None)
+            if found is not None:
+                try:
+                    tap(found)
+                    return
+                except AssertionError:pass
+            view=next(n for n in nodes if n.get("scrollable")=="true")
+            left,top,right,bottom=map(int,re.findall(r"\d+",view.get("bounds")))
+            y1,y2=(top+15,bottom-15) if direction==1 else (bottom-15,top+15)
+            shell(f"input swipe {(left+right)//2} {y1} {(left+right)//2} {y2} 350")
+    raise AssertionError("Missing root menu entry: "+title)
+
 def root_controls():
     shell("am force-stop com.dedsec.fileexplorer")
     shell("am start -W -n com.dedsec.fileexplorer/.ExplorerActivity --ez root_tools true")
     tap(text_node("Check root access"))
     qa["wait_nodes"](lambda ns:True if any(n.get("text","").startswith(("Root granted","Root unavailable","Could not complete:")) for n in ns) else None,"root check result")
-    tap(text_node("Review optional preinstalled apps"))
+    root_tap("Review optional preinstalled apps")
     qa["wait_nodes"](lambda ns:True if any(n.get("text","").startswith(("No matching optional","Select apps to disable")) for n in ns) else None,"optional package result")
     if any(n.get("text")=="Select apps to disable" for n in qa["layout"]().iter("node")):back()
-    tap(text_node("Manage any installed package"))
+    root_tap("Manage any installed package")
     text_node("Installed packages")
     back()
-    tap(text_node("System animation speed"))
+    root_tap("System animation speed")
     text_node("0.5")
     back()
-    tap(text_node("Boot animation (Magisk)"))
+    root_tap("Boot animation (Magisk)")
     text_node("Choose Samsung startup and loop QMG files")
+    tap(text_node("Built-in Android boot animations"))
+    tap(text_node("DedSec Purple"))
+    qa["wait_nodes"](lambda ns:True if any(n.get("text","").casefold()=="install with magisk" for n in ns) else None,"Built-in boot preset confirmation")
+    back()
+    root_tap("Boot animation (Magisk)")
+    tap(text_node("Samsung QMG animation catalog"))
+    qa["wait_nodes"](lambda ns:True if any(n.get("text","").casefold()=="choose theme" for n in ns) else None,"Samsung QMG theme chooser")
+    back()
+    root_tap("Uninstall system / preinstalled apps")
+    text_node("System and preinstalled apps")
+    item=qa["wait_nodes"](lambda ns:next((n for n in ns if "\n" in n.get("text","") and n.get("class")=="android.widget.TextView" and n.get("package")=="com.dedsec.fileexplorer"),None),"System package list row")
+    tap(item)
+    text_node("Uninstall for this user")
+    back()
+    root_tap("Available Magisk modules")
+    tap(text_node("DedSec Systemless Hosts · Built in"))
+    qa["wait_nodes"](lambda ns:True if any(n.get("text","").casefold()=="save zip" for n in ns) and any(n.get("text","").casefold()=="install with magisk" for n in ns) else None,"Built-in module install and export choices")
+    back()
+    root_tap("Available Magisk modules")
+    tap(text_node("bindhosts 2.1.5 · Bundled ZIP"))
+    qa["wait_nodes"](lambda ns:True if any(n.get("text","").casefold()=="save zip" for n in ns) else None,"Offline bindhosts export choice")
     back()
     for title in ("Restore disabled system apps","Installed Magisk modules"):
         for _ in range(5):
@@ -123,7 +162,7 @@ def root_controls():
             import re
             left,top,right,bottom=map(int,re.findall(r"\d+",view.get("bounds")))
             shell(f"input swipe {(left+right)//2} {bottom-10} {(left+right)//2} {top+10} 400")
-        tap(text_node(title))
+        root_tap(title)
         qa["wait_nodes"](lambda ns:True if any(n.get("text","").startswith(("No disabled system apps found","Restore disabled system apps","No installed modules found","Could not complete:")) and n.get("class")=="android.widget.TextView" for n in ns) else None,"Root management result",timeout=100)
         if any(n.get("text")==title and n.get("class")=="android.widget.TextView" for n in qa["layout"]().iter("node")):back()
     for _ in range(5):
@@ -133,7 +172,7 @@ def root_controls():
         import re
         left,top,right,bottom=map(int,re.findall(r"\d+",view.get("bounds")))
         shell(f"input swipe {(left+right)//2} {bottom-10} {(left+right)//2} {top+10} 400")
-    tap(text_node("Pack selected Magisk ZIPs"))
+    root_tap("Pack selected Magisk ZIPs")
     qa["wait_nodes"](lambda ns:True if any(n.get("text","").casefold()=="choose zips" for n in ns) else None,"Module pack consent dialog")
     back()
 
