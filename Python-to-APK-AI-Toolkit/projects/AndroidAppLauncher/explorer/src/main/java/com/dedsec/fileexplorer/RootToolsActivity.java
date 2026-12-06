@@ -148,9 +148,30 @@ public final class RootToolsActivity extends Activity {
     }
     private void modules(){
         task(()->su("test -d /data/adb/modules || exit 1; for d in /data/adb/modules/*; do [ -d \"$d\" ] || continue; id=${d##*/}; state=enabled; [ ! -e \"$d/disable\" ] || state=disabled; [ ! -e \"$d/remove\" ] || state=removal_pending; printf '%s: %s\\n' \"$id\" \"$state\"; done"),output->{
+            ArrayList<String> labels=new ArrayList<>(),ids=new ArrayList<>(),states=new ArrayList<>();
+            for(String line:output.split("\\r?\\n")){
+                int colon=line.lastIndexOf(": ");if(colon<1)continue;
+                String id=line.substring(0,colon),state=line.substring(colon+2);
+                if(!id.matches("[A-Za-z][A-Za-z0-9._-]{0,127}")||!Arrays.asList("enabled","disabled","removal_pending").contains(state))continue;
+                ids.add(id);states.add(state);labels.add(id+" · "+state);
+            }
+            if(ids.isEmpty()){status.setText(t("No installed modules found.","Δεν βρέθηκαν μονάδες."));return;}
             new AlertDialog.Builder(this).setTitle(t("Installed Magisk modules","Εγκατεστημένες μονάδες Magisk"))
-                .setMessage(output.trim().isEmpty()?t("No installed modules found.","Δεν βρέθηκαν μονάδες."):output)
-                .setPositiveButton(android.R.string.ok,null).show();
+                .setItems(labels.toArray(new String[0]),(d,n)->{
+                    String id=ids.get(n),state=states.get(n);
+                    if("removal_pending".equals(state)){status.setText(t("Removal pending; review in Magisk.","Εκκρεμεί αφαίρεση· ελέγξτε στο Magisk."));return;}
+                    boolean enable="disabled".equals(state);
+                    String verb=enable?t("Enable","Ενεργοποίηση"):t("Disable","Απενεργοποίηση");
+                    new AlertDialog.Builder(this).setTitle(verb+" "+id+"?")
+                        .setMessage(t("This changes the installed module's state on the next reboot. Enabling an incompatible module can prevent startup. Review your recovery options first. No new modules will be installed.",
+                            "Η αλλαγή ισχύει στην επόμενη εκκίνηση. Ασύμβατη μονάδα μπορεί να εμποδίσει την εκκίνηση. Ελέγξτε πρώτα τις επιλογές ανάκτησης. Δεν εγκαθίστανται νέες μονάδες."))
+                        .setNegativeButton(android.R.string.cancel,null)
+                        .setPositiveButton(verb,(a,w)->task(()->{
+                            String dir=quote("/data/adb/modules/"+id);
+                            String marker=quote("/data/adb/modules/"+id+"/disable");
+                            return su("test -d "+dir+" && test ! -L "+dir+" && test ! -e "+quote("/data/adb/modules/"+id+"/remove")+" && "+(enable?"rm -f -- ":"touch -- ")+marker);
+                        },r->status.setText(t("Module state changed. Reboot when ready.","Η κατάσταση άλλαξε. Επανεκκινήστε όταν είστε έτοιμοι.")))).show();
+                }).setNegativeButton(android.R.string.cancel,null).show();
         });
     }
     private void packages(boolean optional){
@@ -188,7 +209,7 @@ public final class RootToolsActivity extends Activity {
         String[] commands={"disable-user","enable","uninstall -k","install-existing"};
         String[] actions={t("Disable","Απενεργοποίηση"),t("Enable","Ενεργοποίηση"),t("Uninstall","Απεγκατάσταση"),t("Restore","Επαναφορά")};
         String message=String.join("\n",ids);
-        if(action==0)message+="\\n\\n"+t("Disable is reversible. Restore disabled system apps from the Root tools menu. Even optional apps can affect features you use.","Η απενεργοποίηση είναι αναστρέψιμη. Επαναφορά από τα εργαλεία root. Ακόμη και προαιρετικές εφαρμογές μπορεί να επηρεάζουν λειτουργίες.");
+        if(action==0)message+="\n\n"+t("Disable is reversible. Restore disabled system apps from the Root tools menu. Even optional apps can affect features you use.","Η απενεργοποίηση είναι αναστρέψιμη. Επαναφορά από τα εργαλεία root. Ακόμη και προαιρετικές εφαρμογές μπορεί να επηρεάζουν λειτουργίες.");
         if(action==0||action==2)message+="\n\n"+t("Removing a dialer, launcher or system service can break calls, navigation or startup. A user-installed app may need its original APK to reinstall.","Η αφαίρεση τηλεφώνου, launcher ή υπηρεσίας μπορεί να διακόψει κλήσεις, πλοήγηση ή εκκίνηση. Μια εφαρμογή χρήστη μπορεί να χρειαστεί το αρχικό APK για επανεγκατάσταση.");
         new AlertDialog.Builder(this).setTitle(actions[action]).setMessage(message).setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(actions[action],(d,w)->task(()->{
