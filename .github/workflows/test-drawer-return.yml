@@ -1,5 +1,8 @@
 name: Verify signed launcher upgrade and module return
 on:
+  push:
+    branches: [main]
+    paths: ['.github/scripts/test-drawer-return.py']
   workflow_dispatch:
     inputs:
       build_run:
@@ -15,7 +18,7 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, 'integrate-root-explorer'))
+    if: (github.event_name == 'push' && contains(github.event.head_commit.message, 'retest-root-consent-386')) || github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, 'integrate-root-explorer'))
     concurrency:
       group: verify-launcher-3-3-86
       cancel-in-progress: false
@@ -28,19 +31,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: DedSec-Launcher-3.3.86-ARM64
-          run-id: ${{ github.event.workflow_run.id || inputs.build_run }}
+          run-id: ${{ github.event.workflow_run.id || inputs.build_run || '47706966571' }}
           github-token: ${{ github.token }}
           path: /tmp/verify
       - uses: actions/download-artifact@v4
         with:
           name: File-Explorer
-          run-id: ${{ github.event.workflow_run.id || inputs.build_run }}
+          run-id: ${{ github.event.workflow_run.id || inputs.build_run || '47706966571' }}
           github-token: ${{ github.token }}
           path: /tmp/verify
       - name: Identify the commit that built the APK
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN: ${{ github.event.workflow_run.id || inputs.build_run }}
+          BUILD_RUN: ${{ github.event.workflow_run.id || inputs.build_run || '47706966571' }}
         run: |
           build_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" --jq .head_sha)"
           [[ "$build_sha" =~ ^[0-9a-f]{40}$ ]]
