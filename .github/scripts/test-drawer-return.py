@@ -51,7 +51,7 @@ print("[PASS] Built-in explorer opened shared storage directly")
 # With no standalone File Explorer installed, enter the embedded Root screen.
 assert not shell("pm path com.dedsec.fileexplorer || true").strip(), "Standalone Explorer must not be installed for this check"
 def embedded_tap(value, attr="text"):
-    node=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("package")==qa["PKG"] and n.get(attr)==value),None),"Missing embedded control: "+value)
+    node=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("package")==qa["PKG"] and n.get(attr,"").casefold()==value.casefold()),None),"Missing embedded control: "+value)
     x,y=qa["visible_center"](node)
     shell(f"input tap {x} {y}")
 embedded_tap("Navigation","content-desc")
@@ -65,9 +65,8 @@ for _ in range(5):
 embedded_tap("Root")
 qa["wait_nodes"](lambda ns:True if any(n.get("package")==qa["PKG"] and n.get("text")=="Check root access" for n in ns) else None,"Root UI must belong to launcher")
 embedded_tap("Request root access")
-qa["wait_nodes"](lambda ns:True if any(n.get("package")==qa["PKG"] and n.get("text")=="Ask Magisk" for n in ns) else None,"Explicit root consent missing")
-shell("input keyevent KEYCODE_BACK")
-embedded_tap("Check root access")
+qa["wait_nodes"](lambda ns:True if any(n.get("package")==qa["PKG"] and n.get("text","").casefold()=="ask magisk" for n in ns) else None,"Explicit root consent missing")
+embedded_tap("Ask Magisk")
 qa["wait_nodes"](lambda ns:True if any(n.get("package")==qa["PKG"] and n.get("text","").startswith(("Root granted","Root unavailable","Could not complete:")) for n in ns) else None,"Launcher UID root check result",timeout=100)
 shell("input keyevent KEYCODE_BACK")
 qa["wait_nodes"](lambda ns:True if any(n.get("package")==qa["PKG"] and n.get("text")=="Download" for n in ns) else None,"Built-in root did not return to embedded explorer")
