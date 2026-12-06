@@ -71,5 +71,5 @@ fi
 sha256sum "$apk" > "$proof"
 printf 'Android API %s; native bridge %s\n' "$sdk" "$bridge" >> "$proof"
 echo 'PASS signed ARM64 install and same-certificate update' >> "$proof"
-echo 'PASS upgrade from previous ${PREVIOUS_LAUNCHER_VERSION:-3.3.68} APK with automatic ABI selection' >> "$proof"
+echo "PASS upgrade from previous ${PREVIOUS_LAUNCHER_VERSION:-3.3.68} APK with automatic ABI selection" >> "$proof"
 cat "$proof"
