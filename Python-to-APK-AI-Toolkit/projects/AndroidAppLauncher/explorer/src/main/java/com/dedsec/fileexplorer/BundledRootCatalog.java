@@ -16,7 +16,7 @@ final class BundledRootCatalog {
             "DedSec Systemless Hosts · "+t(greek,"Built in","Ενσωματωμένο"),
             "DedSec BusyBox Shortcut · "+t(greek,"Built in","Ενσωματωμένο"),
             "BusyBox NDK 1.36.1 · "+t(greek,"Official download","Επίσημη λήψη"),
-            "bindhosts 2.1.5 · "+t(greek,"Official download","Επίσημη λήψη")
+            "bindhosts 2.1.5 · "+(hasUpstream(activity)?t(greek,"Bundled ZIP","Ενσωματωμένο ZIP"):t(greek,"Official download","Επίσημη λήψη"))
         };
         new AlertDialog.Builder(activity).setTitle(t(greek,"Available Magisk modules","Διαθέσιμες μονάδες Magisk"))
             .setItems(labels,(d,n)->{
@@ -32,6 +32,13 @@ final class BundledRootCatalog {
                         .setNegativeButton(android.R.string.cancel,null)
                         .setNeutralButton(t(greek,"Save ZIP","Αποθήκευση ZIP"),(a,w)->activity.saveBundledModule(n))
                         .setPositiveButton(t(greek,"Install with Magisk","Εγκατάσταση με Magisk"),(a,w)->activity.installBundledModule(n)).show();
+                }else if(n==3&&hasUpstream(activity)){
+                    new AlertDialog.Builder(activity).setTitle(labels[n])
+                        .setMessage(t(greek,"Original bindhosts release ZIP, included offline with upstream SHA-256 verification. By xx and KOWX712, WTFPL-2.0. Export, review and install manually in Magisk; do not combine with other hosts overlays.",
+                            "Αρχικό ZIP bindhosts, διαθέσιμο εκτός σύνδεσης με έλεγχο SHA-256. Δημιουργοί xx και KOWX712, WTFPL-2.0. Εξαγωγή, έλεγχος και χειροκίνητη εγκατάσταση στο Magisk· όχι μαζί με άλλη μονάδα hosts."))
+                        .setNeutralButton(t(greek,"Source","Πηγή"),(a,w)->open(activity,"https://github.com/bindhosts/bindhosts/releases/tag/v2.1.5"))
+                        .setNegativeButton(android.R.string.cancel,null)
+                        .setPositiveButton(t(greek,"Save ZIP","Αποθήκευση ZIP"),(a,w)->activity.saveBundledModule(n)).show();
                 }else{
                     String url=n==2?"https://github.com/Magisk-Modules-Repo/busybox-ndk/releases/tag/13614":
                         "https://github.com/bindhosts/bindhosts/releases/tag/v2.1.5";
@@ -50,10 +57,11 @@ final class BundledRootCatalog {
     static String name(int choice){
         if(choice==0)return "dedsec-systemless-hosts.zip";
         if(choice==1)return "dedsec-busybox-shortcut.zip";
+        if(choice==3)return "bindhosts-2.1.5.zip";
         throw new IllegalArgumentException("Invalid module");
     }
     static void write(int choice,OutputStream output)throws IOException{
-        name(choice);
+        if(choice<0||choice>1)throw new IllegalArgumentException("Invalid generated module");
         try(ZipOutputStream zip=new ZipOutputStream(output)){
             if(choice==0){
                 entry(zip,"module.prop","id=dedsec_systemless_hosts\nname=DedSec Systemless Hosts\nversion=1.0\nversionCode=1\nauthor=DedSec\ndescription=Systemless hosts starter, preserves current hosts content\n");
@@ -77,6 +85,33 @@ final class BundledRootCatalog {
                     "[ -x /data/adb/magisk/busybox ] || exit 1\n"+
                     "exec /data/adb/magisk/busybox \"$@\"\n");
             }
+        }
+    }
+    private static boolean hasUpstream(Context context){
+        try(InputStream ignored=context.getAssets().open("root_catalog/bindhosts.json")){return true;}
+        catch(IOException e){return false;}
+    }
+    static void export(Context context,int choice,OutputStream out)throws Exception{
+        if(choice!=3){write(choice,out);return;}
+        byte[] manifest;
+        try(InputStream in=context.getAssets().open("root_catalog/bindhosts.json")){
+            ByteArrayOutputStream data=new ByteArrayOutputStream();
+            byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(data.size()+n>65536)throw new IOException("Manifest too large");data.write(buf,0,n);}manifest=data.toByteArray();
+        }
+        org.json.JSONObject info=new org.json.JSONObject(new String(manifest,StandardCharsets.UTF_8));
+        String expected=info.getString("sha256");
+        long size=info.getLong("size");
+        if(!expected.matches("[0-9a-f]{64}")||size<=0||size>32L*1024*1024)throw new IOException("Invalid asset manifest");
+        java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+        // Verify the exact APK asset first, then export the same bytes.
+        long count=0;
+        try(InputStream in=context.getAssets().open("root_catalog/bindhosts.zip")){
+            byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){count+=n;if(count>size)throw new IOException("Unexpected asset length");digest.update(buf,0,n);}
+        }
+        StringBuilder actual=new StringBuilder();for(byte b:digest.digest())actual.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+        if(count!=size||!expected.equals(actual.toString()))throw new IOException("Bundled bindhosts integrity check failed");
+        try(InputStream in=context.getAssets().open("root_catalog/bindhosts.zip")){
+            byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
         }
     }
     static String install(Context context,int choice)throws Exception{
