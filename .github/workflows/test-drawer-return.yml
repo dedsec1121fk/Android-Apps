@@ -1,8 +1,5 @@
 name: Verify signed launcher upgrade and module return
 on:
-  push:
-    branches: [main]
-    paths: ['.github/scripts/test-drawer-return.py']
   workflow_dispatch:
     inputs:
       build_run:
@@ -18,7 +15,7 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: (github.event_name == 'push' && contains(github.event.head_commit.message, 'retest-root-explorer-387')) || github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, 'root-explorer-refinement-387'))
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, 'root-explorer-refinement-387'))
     concurrency:
       group: verify-launcher-3-3-87
       cancel-in-progress: false
