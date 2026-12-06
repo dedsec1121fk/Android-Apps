@@ -19,7 +19,7 @@ public final class RootToolsActivity extends Activity {
     private boolean greek,busy;
     private String directory;
     private android.net.Uri firstQmg;
-    private static final int PICK_MODULES=21,SAVE_MODULE_PACK=22,SAVE_BUNDLED_MODULE=23;
+    private static final int PICK_MODULES=21,SAVE_MODULE_PACK=22,SAVE_BUNDLED_MODULE=23,PICK_SAMSUNG_ZIP=24;
     private int bundledModule=-1;
     private ArrayList<android.net.Uri> selectedModules=new ArrayList<>();
     private final String user=Integer.toString(android.os.Process.myUid()/100000);
@@ -303,9 +303,12 @@ public final class RootToolsActivity extends Activity {
     }
     private void animation(){
         new AlertDialog.Builder(this).setTitle(t("Boot animation","Εικόνα εκκίνησης")).setItems(new String[]{
-            t("Choose bootanimation.zip","Επιλογή bootanimation.zip"),t("Choose Samsung startup and loop QMG files","Επιλογή QMG εκκίνησης και επανάληψης Samsung"),t("Remove DedSec overlay on next reboot","Αφαίρεση επικάλυψης DedSec στην επόμενη εκκίνηση"),t("Built-in Android boot animations","Ενσωματωμένες εικόνες εκκίνησης Android"),t("Samsung QMG animation catalog","Κατάλογος εικόνων Samsung QMG")},
+            t("Choose bootanimation.zip","Επιλογή bootanimation.zip"),t("Choose Samsung startup and loop QMG files","Επιλογή QMG εκκίνησης και επανάληψης Samsung"),t("Remove DedSec overlay on next reboot","Αφαίρεση επικάλυψης DedSec στην επόμενη εκκίνηση"),t("Built-in Android boot animations","Ενσωματωμένες εικόνες εκκίνησης Android"),t("Samsung QMG animation catalog","Κατάλογος εικόνων Samsung QMG"),t("Import downloaded Samsung theme ZIP","Εισαγωγή ZIP θέματος Samsung")},
             (d,n)->{if(n<2){firstQmg=null;pickArt(n==0?17:18);}
-                else if(n==2)task(()->su("test -d /data/adb/modules/dedsec_boot_visual && touch /data/adb/modules/dedsec_boot_visual/remove"),r->status.setText(t("Removal scheduled for next reboot.","Η αφαίρεση θα γίνει στην επόμενη εκκίνηση.")));else if(n==3)bootPresets();else samsungPresets();}).show();
+                else if(n==2)task(()->su("test -d /data/adb/modules/dedsec_boot_visual && touch /data/adb/modules/dedsec_boot_visual/remove"),r->status.setText(t("Removal scheduled for next reboot.","Η αφαίρεση θα γίνει στην επόμενη εκκίνηση.")));else if(n==3)bootPresets();else if(n==4)samsungPresets();else pickSamsungZip();}).show();
+    }
+    private void pickSamsungZip(){
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),PICK_SAMSUNG_ZIP);
     }
     private void bootPresets(){
         String[] names={"DedSec Purple","DedSec Green","DedSec Monochrome"};
@@ -348,6 +351,16 @@ public final class RootToolsActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("bundled_module",bundledModule);state.putParcelable("first_qmg",firstQmg);state.putParcelableArrayList("module_pack_sources",selectedModules);}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==PICK_SAMSUNG_ZIP){
+            if(result!=RESULT_OK||data==null||data.getData()==null)return;
+            android.net.Uri source=data.getData();
+            new AlertDialog.Builder(this).setTitle(t("Apply Samsung QMG theme?","Εφαρμογή θέματος Samsung QMG;"))
+                .setMessage(t("Only the startup and loop QMG files are extracted. No third-party installation scripts run. The data-only overlay requires Magisk; remove conflicting boot themes first.",
+                    "Εξάγονται μόνο τα αρχεία QMG εκκίνησης και επανάληψης. Δεν εκτελούνται scripts τρίτων. Απαιτείται Magisk· αφαιρέστε πρώτα άλλα θέματα εκκίνησης."))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(t("Install with Magisk","Εγκατάσταση με Magisk"),(d,w)->task(()->BootVisual.installSamsungZip(this,source,greek),status::setText)).show();
+            return;
+        }
         if(request==SAVE_BUNDLED_MODULE){
             int choice=bundledModule;bundledModule=-1;
             if(result!=RESULT_OK||data==null||data.getData()==null||(choice<0||choice==2||choice>3))return;
