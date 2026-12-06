@@ -10,6 +10,19 @@ public final class RootEntry {
     public static void open(Activity activity,boolean greek){
         activity.startActivity(new Intent(activity,RootToolsActivity.class).putExtra("greek",greek));
     }
+    public static void openPage(Activity activity,boolean greek,String page){
+        activity.startActivity(new Intent(activity,RootToolsActivity.class).putExtra("greek",greek).putExtra("root_page",page));
+    }
+    static Process startSu(String command)throws java.io.IOException{
+        java.io.IOException last=null;
+        // A missing PATH is different from a root manager refusing a request.
+        // Never retry after a started process reports denial.
+        for(String binary:new String[]{"su","/system/bin/su","/system/xbin/su","/sbin/su","/debug_ramdisk/su"}){
+            try{return new ProcessBuilder(binary,"-c",command).redirectErrorStream(true).start();}
+            catch(java.io.IOException e){last=e;}
+        }
+        throw new java.io.IOException("No accessible su executable. Check that Magisk is installed, root is active after boot, and DedSec Launcher is allowed in Superuser.",last);
+    }
     public static boolean suAvailable(){
         String path=System.getenv("PATH");
         if(path!=null)for(String dir:path.split(java.io.File.pathSeparator)){
