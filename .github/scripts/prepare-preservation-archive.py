@@ -175,13 +175,12 @@ def main():
                     url="https://codeload.github.com/dedsec1121fk/DedSec/tar.gz/"+revision
                     path=work/name
                     digest,size=download(url,path,LIMIT-total)
-                    import tarfile
-                    with tarfile.open(path,"r:gz") as tree:
-                        if not any(member.name.endswith("/README.md") and member.isfile() for member in tree):
-                            raise RuntimeError("DedSec working tree is incomplete")
+                    from launcher_backup_sources import curate_project
+                    curate_project(path)
+                    digest,size=hash_file(path,LIMIT-total)
                     total+=size;bundle.write(path,item+"/"+name);path.unlink()
                     bundle.writestr(item+"/SHA256SUMS.txt",f"{digest}  {name}\n")
-                    bundle.writestr(item+"/manifest.json",json.dumps({"schema_version":1,"repository":"dedsec1121fk/DedSec","revision":revision,"source_url":url,"files":{name:{"sha256":digest,"size":size}},"note":"Pinned current GitHub source tree; release assets preserved separately."},indent=2))
+                    bundle.writestr(item+"/manifest.json",json.dumps({"schema_version":1,"repository":"dedsec1121fk/DedSec","revision":revision,"source_url":url,"files":{name:{"sha256":digest,"size":size}},"note":"Selected bilingual launcher scripts from the pinned revision; Android backup is a curated export."},indent=2))
                     inventory.append({"path":item+"/"+name,"sha256":digest,"bytes":size,"source":url,"revision":revision})
                     print("[PRESERVED] latest DedSec source",revision,size,flush=True)
                     continue
@@ -200,7 +199,7 @@ def main():
                     inventory.append({"path":item+"/"+name,"sha256":digest,"bytes":size,"source":url+name})
                     print("[PRESERVED]",item,name,size,flush=True)
             bundle.writestr("PRESERVATION.json",json.dumps({"source":"https://github.com/dedsec1121fk/Save-DedSec-Project","built_at":datetime.now(timezone.utc).isoformat(),"objects":inventory},indent=2))
-            bundle.writestr("README.txt","Current pinned DedSec GitHub working tree, archived snapshots of the other selected repositories and pinned APK dependencies. No Git history or live Wayback captures. GitHub Release binaries are separate, to avoid embedding the launcher within its own archive. Extract the nested archives only on demand.\n")
+            bundle.writestr("README.txt","Selected bilingual DedSec scripts (EN/EL), archived snapshots of the other selected repositories and pinned APK dependencies. No Git history or live Wayback captures. GitHub Release binaries are separate, to avoid embedding the launcher within its own archive. Extract the nested archives only on demand.\n")
         if len(inventory)!=13:raise RuntimeError("Incomplete preservation set")
         with zipfile.ZipFile(partial) as z:
             if z.testzip() is not None:raise RuntimeError("ZIP CRC verification failed")
