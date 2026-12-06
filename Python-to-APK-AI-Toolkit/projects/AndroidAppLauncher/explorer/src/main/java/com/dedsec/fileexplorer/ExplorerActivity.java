@@ -261,6 +261,7 @@ public final class ExplorerActivity extends Activity {
                 Set<String> marks=new TreeSet<>(getPreferences(0).getStringSet("bookmarks",Collections.emptySet()));marks.add(document(current()).toString());
                 getPreferences(0).edit().putStringSet("bookmarks",marks).apply();Toast.makeText(this,tr("Bookmark saved","Ο σελιδοδείκτης αποθηκεύτηκε"),Toast.LENGTH_SHORT).show();return true;});
             if(activeTile==0||activeTile==1){
+                menu.getMenu().add(tr("Search subfolders","Αναζήτηση υποφακέλων")).setOnMenuItemClickListener(i->{recursiveSearch();return true;});
                 menu.getMenu().add(tr("New text file","Νέο αρχείο κειμένου")).setOnMenuItemClickListener(i->{
                     EditText name=new EditText(this);name.setSingleLine(true);name.setText("notes.txt");name.selectAll();
                     new AlertDialog.Builder(this).setTitle(tr("New text file","Νέο αρχείο κειμένου")).setView(name)
@@ -279,6 +280,79 @@ public final class ExplorerActivity extends Activity {
             menu.getMenu().add(tr("More","Περισσότερα")).setOnMenuItemClickListener(i->{more();return true;});
         }
         menu.show();
+    }
+    private static final class SearchFolder{
+        final ArrayList<String> ids;final String label;
+        SearchFolder(ArrayList<String> ids,String label){this.ids=ids;this.label=label;}
+    }
+    private void recursiveSearch(){
+        if(tree==null||folders.isEmpty())return;
+        EditText query=new EditText(this);query.setSingleLine(true);query.setHint(tr("File or folder name","Όνομα αρχείου ή φακέλου"));
+        new AlertDialog.Builder(this).setTitle(tr("Search subfolders","Αναζήτηση υποφακέλων")).setView(query)
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(tr("Search","Αναζήτηση"),(dialog,which)->{
+                String term=query.getText().toString().trim().toLowerCase(Locale.ROOT);
+                if(!term.isEmpty())runRecursiveSearch(term);
+            }).show();
+    }
+    private void runRecursiveSearch(String term){
+        final Uri scope=tree;
+        final ArrayList<String> start=new ArrayList<>(folders);
+        final boolean includeHidden=getPreferences(0).getBoolean("hidden_files",false);
+        final android.os.CancellationSignal cancellation=new android.os.CancellationSignal();
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);
+        TextView summary=new TextView(this);summary.setPadding(dp(16),dp(12),dp(16),dp(8));
+        summary.setText(tr("Searching…","Αναζήτηση…"));panel.addView(summary);
+        ListView results=new ListView(this);panel.addView(results,new LinearLayout.LayoutParams(-1,dp(360)));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(tr("Search results","Αποτελέσματα αναζήτησης"))
+            .setView(panel).setNegativeButton(android.R.string.cancel,null).create();
+        dialog.setOnDismissListener(d->cancellation.cancel());dialog.show();
+        worker.execute(()->{
+            final ArrayList<SearchFolder> hits=new ArrayList<>();
+            ArrayDeque<SearchFolder> pending=new ArrayDeque<>();Set<String> seen=new HashSet<>();
+            pending.add(new SearchFolder(start,folderLabel(start.get(start.size()-1))));
+            int scanned=0,skipped=0;boolean limited=false;
+            try{
+                while(!pending.isEmpty()&&!limited){
+                    cancellation.throwIfCanceled();
+                    SearchFolder frame=pending.removeFirst();
+                    String parent=frame.ids.get(frame.ids.size()-1);
+                    if(!seen.add(parent))continue;
+                    try(Cursor c=getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(scope,parent),columns(),null,null,null,cancellation)){
+                        if(c==null){skipped++;continue;}
+                        while(c.moveToNext()){
+                            cancellation.throwIfCanceled();
+                            if(++scanned>20000||hits.size()>=500){limited=true;break;}
+                            Entry entry=new Entry(c);
+                            if(entry.name==null||(!includeHidden&&entry.name.startsWith(".")))continue;
+                            ArrayList<String> path=new ArrayList<>(frame.ids);
+                            String label=frame.label+"/"+entry.name;
+                            if(entry.directory()){
+                                path.add(entry.id);
+                                if(path.size()<start.size()+64)pending.add(new SearchFolder(path,label));else skipped++;
+                            }
+                            if(entry.name.toLowerCase(Locale.ROOT).contains(term))hits.add(new SearchFolder(path,label));
+                        }
+                    }catch(SecurityException inaccessible){skipped++;}
+                }
+                final boolean capped=limited;final int unavailable=skipped;final int total=scanned;
+                runOnUiThread(()->{
+                    if(isDestroyed()||!dialog.isShowing()||cancellation.isCanceled())return;
+                    summary.setText(hits.size()+tr(" results · "," αποτελέσματα · ")+total+tr(" entries scanned"," καταχωρίσεις")
+                        +(capped?tr(" · limit reached"," · όριο αναζήτησης"):"")
+                        +(unavailable>0?" · "+unavailable+tr(" unavailable folders"," μη διαθέσιμοι φάκελοι"):"")
+                        +tr("\nTap to open the result's folder.","\nΠατήστε για άνοιγμα του φακέλου αποτελέσματος."));
+                    ArrayList<String> labels=new ArrayList<>();for(SearchFolder hit:hits)labels.add(hit.label);
+                    results.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels));
+                    results.setOnItemClickListener((p,v,n,id)->{
+                        SearchFolder hit=hits.get(n);dialog.dismiss();
+                        if(!scope.equals(tree))return;
+                        folders.clear();folders.addAll(hit.ids);search.setText("");search.setVisibility(View.GONE);category="";album=null;browse();
+                    });
+                });
+            }catch(android.os.OperationCanceledException ignored){}
+            catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())summary.setText(String.valueOf(e.getLocalizedMessage()));});}
+        });
     }
     private boolean currentGrid(){return activeTile==3?getPreferences(0).getBoolean("image_grid",true):gridMode;}
     private void setFileLayout(){
