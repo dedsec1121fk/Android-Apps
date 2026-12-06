@@ -49,7 +49,7 @@ qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package")==qa["P
 print("[PASS] Built-in explorer opened shared storage directly")
 
 # With no standalone File Explorer installed, enter the embedded Root screen.
-assert not shell("pm path com.dedsec.fileexplorer").strip(), "Standalone Explorer must not be installed for this check"
+assert not shell("pm path com.dedsec.fileexplorer || true").strip(), "Standalone Explorer must not be installed for this check"
 def embedded_tap(value, attr="text"):
     node=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("package")==qa["PKG"] and n.get(attr)==value),None),"Missing embedded control: "+value)
     x,y=qa["visible_center"](node)
