@@ -364,7 +364,7 @@ public final class ExplorerActivity extends Activity {
         }
         if(tree!=null&&localAuthority().equals(tree.getAuthority())&&!SharedStorageProvider.allowed(this)){tree=null;folders.clear();}
         if(state==null&&SharedStorageProvider.allowed(this))useVolume("primary");
-        if(state==null&&getIntent().getBooleanExtra("root_tools",false)&&getPackageName().equals(RootEntry.PACKAGE)){
+        if(state==null&&getIntent().getBooleanExtra("root_tools",false)){
             home();RootEntry.open(this,greek);return;
         }
         if(state==null&&SharedStorageProvider.allowed(this)&&getPreferences(0).getBoolean("start_in_storage",true)){
