@@ -44,7 +44,7 @@ public final class PreservationArchiveActivity extends Activity {
         TextView title=new TextView(this);title.setText("SAVE DEDSEC PROJECT");
         title.setTextColor(0xffc99ef1);title.setTextSize(24);root.addView(title);
         status=new TextView(this);status.setTextColor(Color.WHITE);
-        status.setText(t("Save the complete backup or individual files. The main project export contains selected bilingual scripts.","Αποθήκευσε όλο το αντίγραφο ή μεμονωμένα αρχεία. Η εξαγωγή του κύριου έργου περιέχει επιλεγμένα δίγλωσσα σενάρια."));root.addView(status);
+        status.setText(t("Save the complete backup or individual files. The main project export contains the entire tracked repository.","Αποθήκευσε όλο το αντίγραφο ή μεμονωμένα αρχεία. Η εξαγωγή του κύριου έργου περιέχει ολόκληρο το αποθετήριο αρχείων."));root.addView(status);
         items.put(complete.name,complete);
         button(root,t("Export complete ZIP","Εξαγωγή πλήρους ZIP"),()->chooseDestination(complete));
         List<String> repos=new ArrayList<>(),apks=new ArrayList<>();
