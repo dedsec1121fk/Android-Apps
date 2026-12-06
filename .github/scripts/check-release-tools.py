@@ -126,6 +126,16 @@ def root_controls():
         tap(text_node(title))
         qa["wait_nodes"](lambda ns:True if any(n.get("text","").startswith(("No disabled system apps found","Restore disabled system apps","No installed modules found","Could not complete:")) and n.get("class")=="android.widget.TextView" for n in ns) else None,"Root management result",timeout=100)
         if any(n.get("text")==title and n.get("class")=="android.widget.TextView" for n in qa["layout"]().iter("node")):back()
+    for _ in range(5):
+        nodes=list(qa["layout"]().iter("node"))
+        if any(n.get("text")=="Pack selected Magisk ZIPs" for n in nodes):break
+        view=next(n for n in nodes if n.get("scrollable")=="true")
+        import re
+        left,top,right,bottom=map(int,re.findall(r"\d+",view.get("bounds")))
+        shell(f"input swipe {(left+right)//2} {bottom-10} {(left+right)//2} {top+10} 400")
+    tap(text_node("Pack selected Magisk ZIPs"))
+    qa["wait_nodes"](lambda ns:True if any(n.get("text","").casefold()=="choose zips" for n in ns) else None,"Module pack consent dialog")
+    back()
 
 qa["wait_android_ready"]()
 qa["fixture"]()
