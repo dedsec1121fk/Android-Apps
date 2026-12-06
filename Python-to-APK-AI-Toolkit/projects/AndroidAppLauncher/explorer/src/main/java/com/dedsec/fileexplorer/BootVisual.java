@@ -12,48 +12,76 @@ final class BootVisual {
     private BootVisual(){}
     static String install(Context context,Uri selected,Uri loop,boolean greek)throws Exception{
         File art=File.createTempFile("boot-art",".tmp",context.getCacheDir());
-        File module=File.createTempFile("boot-module",".zip",context.getCacheDir());
         File loopFile=null;
         try{
-            String file=loop==null?"bootanimation.zip":"bootsamsung.qmg";
-            String directory=RootToolsActivity.su("command -v magisk >/dev/null || exit 1; for d in /product/media /system/media; do if [ -f \"$d/"+file+"\" ]; then echo \"$d\"; break; fi; done").trim();
-            if(!directory.equals("/system/media")&&!directory.equals("/product/media"))throw new IOException(greek?"Δεν βρέθηκε συμβατή εργοστασιακή εικόνα.":"No matching stock animation was found.");
             stage(context,selected,art);
-            if(loop==null)verifyZip(art);
-            else{
-                loopFile=File.createTempFile("boot-loop",".tmp",context.getCacheDir());
-                stage(context,loop,loopFile);verifyQmg(art);verifyQmg(loopFile);
-                RootToolsActivity.su("test -f "+directory+"/bootsamsungloop.qmg");
-            }
-            String prefix=directory.equals("/product/media")?"system/product/media/":"system/media/";
-            try(ZipOutputStream zip=new ZipOutputStream(new FileOutputStream(module))){
-                zip.putNextEntry(new ZipEntry("module.prop"));
-                zip.write(("id=dedsec_boot_visual\nname=DedSec Boot Visual\nversion=1\nversionCode=1\nauthor=DedSec\ndescription=User-selected startup animation\n").getBytes("UTF-8"));zip.closeEntry();
-                add(zip,prefix+file,art);
-                if(loopFile!=null)add(zip,prefix+"bootsamsungloop.qmg",loopFile);
-            }
-            RootToolsActivity.su("magisk --install-module "+RootToolsActivity.quote(module.getAbsolutePath()));
-            return greek?"Η μονάδα εγκαταστάθηκε. Ισχύει από την επόμενη εκκίνηση.":"Module installed. The animation changes on the next reboot.";
-        }finally{art.delete();module.delete();if(loopFile!=null)loopFile.delete();}
+            if(loop!=null){loopFile=File.createTempFile("boot-loop",".tmp",context.getCacheDir());stage(context,loop,loopFile);}
+            return installStaged(context,art,loopFile,greek);
+        }finally{art.delete();if(loopFile!=null)loopFile.delete();}
     }
-    static String installPreset(Context context,int preset,boolean greek)throws Exception{
-        File art=File.createTempFile("dedsec-boot-preset",".zip",context.getCacheDir());
-        File module=File.createTempFile("dedsec-boot-module",".zip",context.getCacheDir());
+    static String installSamsungZip(Context context,Uri source,boolean greek)throws Exception{
+        File archive=File.createTempFile("samsung-theme",".zip",context.getCacheDir());
+        File first=File.createTempFile("samsung-start",".qmg",context.getCacheDir());
+        File loop=File.createTempFile("samsung-loop",".qmg",context.getCacheDir());
         try{
-            String directory=RootToolsActivity.su("command -v magisk >/dev/null || exit 1; for d in /product/media /system/media; do if [ -f \"$d/bootanimation.zip\" ]; then echo \"$d\"; break; fi; done").trim();
-            if(!directory.equals("/system/media")&&!directory.equals("/product/media"))
-                throw new IOException(greek?"Η συσκευή απαιτεί άλλη μορφή, π.χ. Samsung QMG. Χρησιμοποίησε τον κατάλογο Samsung.":"This device has no compatible stock bootanimation.zip. For Samsung One UI, use the QMG catalog instead.");
-            try(OutputStream out=new FileOutputStream(art)){writePreset(preset,out);}
-            verifyZip(art);
-            String prefix=directory.equals("/product/media")?"system/product/media/":"system/media/";
+            stage(context,source,archive);
+            try(ZipFile zip=new ZipFile(archive)){
+                ZipEntry startEntry=null,loopEntry=null;int count=0;
+                for(Enumeration<? extends ZipEntry> it=zip.entries();it.hasMoreElements();){
+                    ZipEntry entry=it.nextElement();String name=entry.getName();
+                    if(++count>20000||name.startsWith("/")||name.contains("\\")||Arrays.asList(name.split("/")).contains(".."))
+                        throw new IOException("Unsafe archive directory");
+                    if(entry.isDirectory())continue;
+                    if(name.equals("bootsamsung.qmg")||name.endsWith("/bootsamsung.qmg")){
+                        if(startEntry!=null)throw new IOException("Ambiguous startup animation");startEntry=entry;
+                    }
+                    if(name.equals("bootsamsungloop.qmg")||name.endsWith("/bootsamsungloop.qmg")){
+                        if(loopEntry!=null)throw new IOException("Ambiguous loop animation");loopEntry=entry;
+                    }
+                }
+                if(startEntry==null||loopEntry==null)throw new IOException("Both Samsung QMG files are required");
+                extractQmg(zip,startEntry,first);extractQmg(zip,loopEntry,loop);
+            }
+            return installStaged(context,first,loop,greek);
+        }finally{archive.delete();first.delete();loop.delete();}
+    }
+    private static void extractQmg(ZipFile zip,ZipEntry entry,File file)throws IOException{
+        if(entry.getSize()<16||entry.getSize()>LIMIT)throw new IOException("Invalid QMG size");
+        long count=0;
+        try(InputStream in=zip.getInputStream(entry);OutputStream out=new FileOutputStream(file)){
+            byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){count+=n;if(count>LIMIT)throw new IOException("QMG too large");out.write(buf,0,n);}
+        }
+        if(count!=entry.getSize())throw new IOException("QMG length mismatch");
+        verifyQmg(file);
+    }
+    private static String installStaged(Context context,File art,File loop,boolean greek)throws Exception{
+        if(loop==null)verifyZip(art);else{verifyQmg(art);verifyQmg(loop);}
+        File module=File.createTempFile("boot-module",".zip",context.getCacheDir());
+        try{
+            String file=loop==null?"bootanimation.zip":"bootsamsung.qmg";
+            String directory=RootToolsActivity.su("command -v magisk >/dev/null || exit 1; for d in /product/media /system/media /vendor/media; do if [ -f \"$d/"+file+"\" ]; then echo \"$d\"; break; fi; done").trim();
+            if(!Arrays.asList("/system/media","/product/media","/vendor/media").contains(directory))
+                throw new IOException(greek?"Δεν βρέθηκε συμβατή εργοστασιακή εικόνα.":"No matching stock animation was found.");
+            if(loop!=null)RootToolsActivity.su("test -f "+directory+"/bootsamsungloop.qmg");
+            String prefix=directory.equals("/product/media")?"system/product/media/":directory.equals("/vendor/media")?"system/vendor/media/":"system/media/";
             try(ZipOutputStream zip=new ZipOutputStream(new FileOutputStream(module))){
                 zip.putNextEntry(new ZipEntry("module.prop"));
-                zip.write(("id=dedsec_boot_visual\nname=DedSec Boot Visual\nversion=2\nversionCode=2\nauthor=DedSec\ndescription=Original DedSec startup animation preset\n").getBytes("UTF-8"));zip.closeEntry();
-                add(zip,prefix+"bootanimation.zip",art);
+                zip.write(("id=dedsec_boot_visual\nname=DedSec Boot Visual\nversion=2\nversionCode=2\nauthor=DedSec\ndescription=User-selected startup animation, data-only overlay\n").getBytes("UTF-8"));zip.closeEntry();
+                add(zip,prefix+file,art);
+                if(loop!=null)add(zip,prefix+"bootsamsungloop.qmg",loop);
             }
             RootToolsActivity.su("magisk --install-module "+RootToolsActivity.quote(module.getAbsolutePath()));
             return greek?"Η μονάδα εγκαταστάθηκε. Ισχύει από την επόμενη εκκίνηση.":"Module installed. Review Magisk before rebooting.";
-        }finally{art.delete();module.delete();}
+        }finally{module.delete();}
+    }
+    static String installPreset(Context context,int preset,boolean greek)throws Exception{
+        File art=File.createTempFile("dedsec-boot-preset",".zip",context.getCacheDir());
+        try{
+            // Reject Samsung QMG-only firmware before generating frames.
+            RootToolsActivity.su("test -f /product/media/bootanimation.zip || test -f /system/media/bootanimation.zip || test -f /vendor/media/bootanimation.zip");
+            try(OutputStream out=new FileOutputStream(art)){writePreset(preset,out);}
+            return installStaged(context,art,null,greek);
+        }finally{art.delete();}
     }
     static void writePreset(int preset,OutputStream out)throws IOException{
         if(preset<0||preset>2)throw new IllegalArgumentException("Invalid preset");
