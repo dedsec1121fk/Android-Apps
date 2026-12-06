@@ -19,6 +19,8 @@ public final class RootToolsActivity extends Activity {
     private boolean greek,busy;
     private String directory;
     private android.net.Uri firstQmg;
+    private static final int PICK_MODULES=21,SAVE_MODULE_PACK=22;
+    private ArrayList<android.net.Uri> selectedModules=new ArrayList<>();
     private final String user=Integer.toString(android.os.Process.myUid()/100000);
     private String t(String en,String el){return greek?el:en;}
     @Override public void onCreate(Bundle saved){
@@ -30,7 +32,7 @@ public final class RootToolsActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT>=30)scroll.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
             scroll.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
-        if(saved!=null)firstQmg=saved.getParcelable("first_qmg");
+        if(saved!=null){firstQmg=saved.getParcelable("first_qmg");ArrayList<android.net.Uri> restored=saved.getParcelableArrayList("module_pack_sources");if(restored!=null)selectedModules=restored;}
         menu();
         if(saved==null&&getIntent().getBooleanExtra("request_root",false))requestRoot();
     }
@@ -49,6 +51,7 @@ public final class RootToolsActivity extends Activity {
         button(t("Boot animation (Magisk)","Κινούμενη εικόνα εκκίνησης (Magisk)"),this::animation);
         button(t("Restore disabled system apps","Επαναφορά απενεργοποιημένων εφαρμογών"),this::restoreDisabled);
         button(t("Installed Magisk modules","Εγκατεστημένες μονάδες Magisk"),this::modules);
+        button(t("Pack selected Magisk ZIPs","Πακέτο επιλεγμένων ZIP Magisk"),this::selectModulePack);
     }
     private void requestRoot(){
         new AlertDialog.Builder(this).setTitle(t("Request root access","Αίτημα πρόσβασης root"))
@@ -169,7 +172,7 @@ public final class RootToolsActivity extends Activity {
                         .setPositiveButton(verb,(a,w)->task(()->{
                             String dir=quote("/data/adb/modules/"+id);
                             String marker=quote("/data/adb/modules/"+id+"/disable");
-                            return su("test -d "+dir+" && test ! -L "+dir+" && test ! -e "+quote("/data/adb/modules/"+id+"/remove")+" && "+(enable?"rm -f -- ":"touch -- ")+marker);
+                            return su("test -d "+dir+" && test ! -L "+dir+" && test ! -e "+quote("/data/adb/modules/"+id+"/remove")+" && test ! -L "+marker+" && "+(enable?"rm -f -- ":"touch -- ")+marker);
                         },r->status.setText(t("Module state changed. Reboot when ready.","Η κατάσταση άλλαξε. Επανεκκινήστε όταν είστε έτοιμοι.")))).show();
                 }).setNegativeButton(android.R.string.cancel,null).show();
         });
@@ -241,13 +244,45 @@ public final class RootToolsActivity extends Activity {
             (d,n)->{if(n<2){firstQmg=null;pickArt(n==0?17:18);}
                 else task(()->su("test -d /data/adb/modules/dedsec_boot_visual && touch /data/adb/modules/dedsec_boot_visual/remove"),r->status.setText(t("Removal scheduled for next reboot.","Η αφαίρεση θα γίνει στην επόμενη εκκίνηση.")));}).show();
     }
+    private void selectModulePack(){
+        new AlertDialog.Builder(this).setTitle(t("Pack selected Magisk ZIPs","Πακέτο επιλεγμένων ZIP Magisk"))
+            .setMessage(t("Choose trusted module ZIPs already on your phone. The backup preserves their original bytes and SHA-256 checksums. It is not flashable and does not install modules. Up to 32 files, 512 MiB total.",
+                "Επίλεξε έμπιστα ZIP μονάδων από το κινητό. Το πακέτο διατηρεί τα αρχικά αρχεία και SHA-256. Δεν είναι εγκαταστάσιμο και δεν εγκαθιστά μονάδες. Έως 32 αρχεία, 512 MiB συνολικά."))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Choose ZIPs","Επιλογή ZIP"),(d,w)->{
+                selectedModules.clear();
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),PICK_MODULES);
+            }).show();
+    }
     private void pickArt(int request){
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
             .putExtra(Intent.EXTRA_TITLE,request==18?"bootsamsung.qmg":request==19?"bootsamsungloop.qmg":"bootanimation.zip"),request);
     }
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putParcelable("first_qmg",firstQmg);}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putParcelable("first_qmg",firstQmg);state.putParcelableArrayList("module_pack_sources",selectedModules);}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==PICK_MODULES){
+            selectedModules.clear();
+            if(result!=RESULT_OK||data==null)return;
+            LinkedHashSet<android.net.Uri> picked=new LinkedHashSet<>();
+            if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++){
+                android.net.Uri uri=data.getClipData().getItemAt(i).getUri();if(uri!=null)picked.add(uri);
+            }
+            if(data.getData()!=null)picked.add(data.getData());
+            if(picked.isEmpty()||picked.size()>32){status.setText(t("Select 1–32 ZIP files.","Επίλεξε 1–32 ZIP."));return;}
+            selectedModules.addAll(picked);
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip")
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"DedSec-Magisk-Modules.zip"),SAVE_MODULE_PACK);
+            return;
+        }
+        if(request==SAVE_MODULE_PACK){
+            ArrayList<android.net.Uri> sources=new ArrayList<>(selectedModules);selectedModules.clear();
+            if(result!=RESULT_OK||data==null||data.getData()==null||sources.isEmpty())return;
+            android.net.Uri target=data.getData();
+            task(()->ModulePack.export(this,sources,target),count->status.setText(count+t(" module ZIPs exported with checksums."," ZIP μονάδων εξήχθησαν με αθροίσματα ελέγχου.")));
+            return;
+        }
         if(result!=RESULT_OK||data==null||data.getData()==null){firstQmg=null;return;}
         if(request==18){
             firstQmg=data.getData();new AlertDialog.Builder(this).setMessage(t("Now choose bootsamsungloop.qmg.","Τώρα επέλεξε το bootsamsungloop.qmg."))
