@@ -28,10 +28,11 @@ final class ModulePack {
             ZipEntry prop=zip.getEntry("module.prop");
             if(prop==null||prop.isDirectory()||prop.getSize()<=0||prop.getSize()>65536)throw new IOException("Missing or invalid module.prop");
             String id=null;
-            try(BufferedReader in=new BufferedReader(new InputStreamReader(zip.getInputStream(prop),StandardCharsets.UTF_8))){
-                String line;int chars=0;
-                while((line=in.readLine())!=null){
-                    chars+=line.length()+1;if(chars>65536)throw new IOException("Metadata too large");
+            try(InputStream in=zip.getInputStream(prop);ByteArrayOutputStream metadata=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[4096];int n;
+                while((n=in.read(buffer))!=-1){if(metadata.size()+n>65536)throw new IOException("Metadata too large");metadata.write(buffer,0,n);}
+                if(metadata.size()!=prop.getSize())throw new IOException("Metadata length mismatch");
+                for(String line:new String(metadata.toByteArray(),StandardCharsets.UTF_8).split("\\r?\\n")){
                     if(line.startsWith("id=")){if(id!=null)throw new IOException("Duplicate module id");id=line.substring(3).trim();}
                 }
             }
