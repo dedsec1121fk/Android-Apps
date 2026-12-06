@@ -34,7 +34,15 @@ public final class RootToolsActivity extends Activity {
             scroll.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
         if(saved!=null){firstQmg=saved.getParcelable("first_qmg");ArrayList<android.net.Uri> restored=saved.getParcelableArrayList("module_pack_sources");if(restored!=null)selectedModules=restored;}
         menu();
-        if(saved==null&&getIntent().getBooleanExtra("request_root",false))requestRoot();
+        if(saved==null){
+            if(getIntent().getBooleanExtra("request_root",false))requestRoot();
+            else{
+                String page=getIntent().getStringExtra("root_page");
+                if("system_apps".equals(page))systemPackages();
+                else if("modules".equals(page))moduleCatalog();
+                else if("boot".equals(page))animation();
+            }
+        }
     }
     private void label(String text){TextView v=new TextView(this);v.setText(text);v.setTextSize(17);panel.addView(v);}
     private void button(String text,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setOnClickListener(v->{if(!busy)action.run();});panel.addView(b);}
@@ -46,11 +54,13 @@ public final class RootToolsActivity extends Activity {
         button(t("Browse system /","Περιήγηση συστήματος /"),()->browse("/"));
         button(t("Review optional preinstalled apps","Έλεγχος προαιρετικών προεγκατεστημένων εφαρμογών"),()->packages(true));
         button(t("Manage any installed package","Διαχείριση εγκατεστημένων πακέτων"),()->packages(false));
+        button(t("Uninstall system / preinstalled apps","Απεγκατάσταση εφαρμογών συστήματος"),this::systemPackages);
         button(t("Restore removed system apps","Επαναφορά αφαιρεμένων εφαρμογών συστήματος"),this::restore);
         button(t("System animation speed","Ταχύτητα εφέ συστήματος"),this::speed);
         button(t("Boot animation (Magisk)","Κινούμενη εικόνα εκκίνησης (Magisk)"),this::animation);
         button(t("Restore disabled system apps","Επαναφορά απενεργοποιημένων εφαρμογών"),this::restoreDisabled);
         button(t("Installed Magisk modules","Εγκατεστημένες μονάδες Magisk"),this::modules);
+        button(t("Available Magisk modules","Διαθέσιμες μονάδες Magisk"),this::moduleCatalog);
         button(t("Pack selected Magisk ZIPs","Πακέτο επιλεγμένων ZIP Magisk"),this::selectModulePack);
     }
     private void requestRoot(){
@@ -66,7 +76,7 @@ public final class RootToolsActivity extends Activity {
     }
     static String quote(String value){return "'"+value.replace("'","'\"'\"'")+"'";}
     static String su(String command)throws Exception{
-        Process process=new ProcessBuilder("su","-c",command).redirectErrorStream(true).start();
+        Process process=RootEntry.startSu(command);
         try{
             process.getOutputStream().close();
             FutureTask<byte[]> read=new FutureTask<>(()->{
@@ -78,7 +88,7 @@ public final class RootToolsActivity extends Activity {
             Thread reader=new Thread(read,"root-response");reader.setDaemon(true);reader.start();
             if(!process.waitFor(90,TimeUnit.SECONDS))throw new IOException("Root request timed out");
             String result=new String(read.get(5,TimeUnit.SECONDS),StandardCharsets.UTF_8);
-            if(process.exitValue()!=0)throw new IOException(result.trim().isEmpty()?"Root denied or operation unavailable":result.trim());
+            if(process.exitValue()!=0)throw new IOException((result.trim().isEmpty()?"Root denied or command unavailable":result.trim())+" (exit "+process.exitValue()+"). Check Magisk > Superuser for the current app.");
             return result;
         }finally{process.destroyForcibly();}
     }
@@ -92,6 +102,7 @@ public final class RootToolsActivity extends Activity {
     private void browse(String path){
         task(()->su("cd "+quote(path)+" || exit 1; for f in .[!.]* ..?* *; do [ -e \"$f\" ] || [ -L \"$f\" ] || continue; if [ -d \"$f\" ]; then k=d; else k=f; fi; printf '%s%s\\0' \"$k\" \"$f\"; done"),output->{
             directory=path;panel.removeAllViews();label(path);status=new TextView(this);panel.addView(status);
+            button(t("Root tools","Εργαλεία root"),this::menu);
             button(t("Up","Πάνω"),this::onBackPressed);
             String[] entries=output.split("\u0000");Arrays.sort(entries,String.CASE_INSENSITIVE_ORDER);
             List<String> visible=new ArrayList<>();List<String> names=new ArrayList<>();
@@ -177,6 +188,40 @@ public final class RootToolsActivity extends Activity {
                 }).setNegativeButton(android.R.string.cancel,null).show();
         });
     }
+    private void systemPackages(){
+        task(()->{
+            TreeMap<String,String> rows=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            PackageManager pm=getPackageManager();Set<String> protectedIds=protectedPackages();
+            for(ApplicationInfo a:pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)){
+                if((a.flags&ApplicationInfo.FLAG_SYSTEM)==0)continue;
+                String state=protectedIds.contains(a.packageName)?t(" · Critical/default"," · Κρίσιμη/προεπιλογή"):OPTIONAL.contains(a.packageName)?t(" · Optional candidate"," · Προαιρετική"):"";
+                if(!a.enabled)state+=t(" · Disabled"," · Απενεργοποιημένη");
+                rows.put(a.loadLabel(pm)+"\n"+a.packageName+state,a.packageName);
+            }
+            return rows;
+        },rows->{
+            if(rows.isEmpty()){status.setText(t("No preinstalled apps visible.","Δεν εμφανίζονται προεγκατεστημένες εφαρμογές."));return;}
+            EditText filter=new EditText(this);filter.setSingleLine(true);filter.setHint(t("Search app or package","Αναζήτηση εφαρμογής ή πακέτου"));
+            ListView list=new ListView(this);ArrayList<String> labels=new ArrayList<>(rows.keySet());
+            ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels);
+            list.setAdapter(adapter);
+            LinearLayout content=new LinearLayout(this);content.setOrientation(1);content.addView(filter);content.addView(list,new LinearLayout.LayoutParams(-1,(int)(getResources().getDisplayMetrics().heightPixels*.48)));
+            AlertDialog dialog=new AlertDialog.Builder(this).setTitle(t("System and preinstalled apps","Εφαρμογές συστήματος")).setView(content)
+                .setNegativeButton(android.R.string.cancel,null).create();
+            filter.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){adapter.getFilter().filter(s);}
+                public void afterTextChanged(android.text.Editable s){}
+            });
+            list.setOnItemClickListener((p,v,n,id)->{
+                String pkg=rows.get(adapter.getItem(n));if(pkg==null)return;dialog.dismiss();
+                new AlertDialog.Builder(this).setTitle(pkg).setItems(new String[]{
+                    t("Disable (reversible)","Απενεργοποίηση (αναστρέψιμη)"),t("Enable","Ενεργοποίηση"),
+                    t("Uninstall for this user","Απεγκατάσταση για αυτόν τον χρήστη")},(a,which)->confirm(Collections.singletonList(pkg),which)).show();
+            });dialog.show();
+        });
+    }
+    private void moduleCatalog(){BundledRootCatalog.show(this,greek);}
     private void packages(boolean optional){
         task(()->{
             TreeMap<String,String> rows=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
@@ -196,7 +241,7 @@ public final class RootToolsActivity extends Activity {
                 dialog.setMultiChoiceItems(labels,selected,(d,i,on)->selected[i]=on)
                     .setPositiveButton(t("Review","Έλεγχος"),(d,w)->{
                         List<String> chosen=new ArrayList<>();for(int i=0;i<ids.length;i++)if(((AlertDialog)d).getListView().isItemChecked(i))chosen.add(ids[i]);
-                        if(!chosen.isEmpty())confirm(chosen,0);
+                        if(!chosen.isEmpty())new AlertDialog.Builder(this).setTitle(t("Choose action","Επιλογή ενέργειας")).setItems(new String[]{t("Disable selected (recommended)","Απενεργοποίηση επιλεγμένων"),t("Uninstall selected for this user","Απεγκατάσταση επιλεγμένων για αυτόν τον χρήστη")},(a,n)->confirm(chosen,n==0?0:2)).show();
                     });
             }else dialog.setItems(labels,(d,i)->new AlertDialog.Builder(this).setTitle(ids[i]).setItems(new String[]{
                 t("Disable","Απενεργοποίηση"),t("Enable","Ενεργοποίηση"),t("Uninstall for this user","Απεγκατάσταση για αυτόν τον χρήστη")},(a,n)->confirm(Collections.singletonList(ids[i]),n)).show());
