@@ -295,6 +295,11 @@ public final class LauncherPermissionsActivity extends Activity {
             13,0xFFE2D5EF);
         intro.setPadding(0,dp(8),0,dp(16));
         body.addView(intro);
+        addCard(t("Root access (Magisk)","Πρόσβαση root (Magisk)"),
+            t("Optional superuser access for the entire launcher UID. Approval is managed by Magisk, not Android runtime permissions.",
+              "Προαιρετική πρόσβαση root για το UID του launcher. Η έγκριση γίνεται από το Magisk."),
+            false,t("Request root access","Αίτημα πρόσβασης root"),
+            ()->com.dedsec.fileexplorer.RootEntry.request(this,greek));
         // Sideloaded Android 13+ installs cannot directly enable
         // Notification Listener or Accessibility. Put the *manual*
         // app-information step before either sensitive setting, and let users
