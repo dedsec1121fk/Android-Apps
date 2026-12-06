@@ -36,6 +36,58 @@ final class BootVisual {
             return greek?"Η μονάδα εγκαταστάθηκε. Ισχύει από την επόμενη εκκίνηση.":"Module installed. The animation changes on the next reboot.";
         }finally{art.delete();module.delete();if(loopFile!=null)loopFile.delete();}
     }
+    static String installPreset(Context context,int preset,boolean greek)throws Exception{
+        File art=File.createTempFile("dedsec-boot-preset",".zip",context.getCacheDir());
+        File module=File.createTempFile("dedsec-boot-module",".zip",context.getCacheDir());
+        try{
+            String directory=RootToolsActivity.su("command -v magisk >/dev/null || exit 1; for d in /product/media /system/media; do if [ -f \"$d/bootanimation.zip\" ]; then echo \"$d\"; break; fi; done").trim();
+            if(!directory.equals("/system/media")&&!directory.equals("/product/media"))
+                throw new IOException(greek?"Η συσκευή απαιτεί άλλη μορφή, π.χ. Samsung QMG. Χρησιμοποίησε τον κατάλογο Samsung.":"This device has no compatible stock bootanimation.zip. For Samsung One UI, use the QMG catalog instead.");
+            try(OutputStream out=new FileOutputStream(art)){writePreset(preset,out);}
+            verifyZip(art);
+            String prefix=directory.equals("/product/media")?"system/product/media/":"system/media/";
+            try(ZipOutputStream zip=new ZipOutputStream(new FileOutputStream(module))){
+                zip.putNextEntry(new ZipEntry("module.prop"));
+                zip.write(("id=dedsec_boot_visual\nname=DedSec Boot Visual\nversion=2\nversionCode=2\nauthor=DedSec\ndescription=Original DedSec startup animation preset\n").getBytes("UTF-8"));zip.closeEntry();
+                add(zip,prefix+"bootanimation.zip",art);
+            }
+            RootToolsActivity.su("magisk --install-module "+RootToolsActivity.quote(module.getAbsolutePath()));
+            return greek?"Η μονάδα εγκαταστάθηκε. Ισχύει από την επόμενη εκκίνηση.":"Module installed. Review Magisk before rebooting.";
+        }finally{art.delete();module.delete();}
+    }
+    static void writePreset(int preset,OutputStream out)throws IOException{
+        if(preset<0||preset>2)throw new IllegalArgumentException("Invalid preset");
+        int width=360,height=800;
+        android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas=new android.graphics.Canvas(image);
+        android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        int color=preset==0?0xffc99ef1:preset==1?0xff4ceab1:0xffe6e6e6;
+        try(ZipOutputStream zip=new ZipOutputStream(out)){
+            stored(zip,"desc.txt",("360 800 24\np 0 0 part0\n").getBytes("UTF-8"));
+            for(int i=0;i<36;i++){
+                canvas.drawColor(0xff000000);
+                float progress=(float)i/36f;
+                paint.setColor(color);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(3f);
+                for(int ring=0;ring<3;ring++){
+                    float radius=45+ring*21;
+                    android.graphics.RectF box=new android.graphics.RectF(180-radius,340-radius,180+radius,340+radius);
+                    canvas.drawArc(box,progress*360*(ring%2==0?1:-1)+ring*80,110+ring*35,false,paint);
+                }
+                paint.setStyle(android.graphics.Paint.Style.FILL);paint.setTypeface(android.graphics.Typeface.MONOSPACE);
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);paint.setTextSize(34);
+                canvas.drawText("DEDSEC",180,485,paint);
+                paint.setTextSize(12);canvas.drawText(preset==0?"SYSTEM ONLINE":preset==1?"INITIALIZING":"BOOT SEQUENCE",180,515,paint);
+                java.io.ByteArrayOutputStream png=new java.io.ByteArrayOutputStream();
+                if(!image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,png))throw new IOException("Frame encoding failed");
+                stored(zip,String.format(Locale.ROOT,"part0/%04d.png",i),png.toByteArray());
+            }
+        }finally{image.recycle();}
+    }
+    private static void stored(ZipOutputStream zip,String name,byte[] bytes)throws IOException{
+        CRC32 crc=new CRC32();crc.update(bytes);ZipEntry entry=new ZipEntry(name);
+        entry.setMethod(ZipEntry.STORED);entry.setSize(bytes.length);entry.setCompressedSize(bytes.length);entry.setCrc(crc.getValue());
+        zip.putNextEntry(entry);zip.write(bytes);zip.closeEntry();
+    }
     private static void stage(Context context,Uri uri,File dest)throws IOException{
         try(InputStream in=context.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(dest)){
             if(in==null)throw new IOException("Unable to read animation");
