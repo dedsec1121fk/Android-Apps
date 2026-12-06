@@ -441,6 +441,18 @@ public final class HomeActivity extends Activity {
                 if(!isFinishing() && !isDestroyed())
                     startActivity(new Intent(this,LauncherPermissionsActivity.class).putExtra("first_run_review",true));
             },260);
+        }else if(!config.getBoolean("root_review_v386",false)
+                &&com.dedsec.fileexplorer.RootEntry.suAvailable()
+                &&(getIntent()==null||Intent.ACTION_MAIN.equals(getIntent().getAction()))
+                &&(getIntent()==null||getIntent().getExtras()==null)){
+            getWindow().getDecorView().postDelayed(()->{
+                if(isFinishing()||isDestroyed()||!hasWindowFocus())return;
+                config.edit().putBoolean("root_review_v386",true).apply();
+                new AlertDialog.Builder(this).setTitle(greek()?"Πρόσβαση root":"Root access available")
+                    .setMessage(greek()?"Εντοπίστηκε πιθανή πρόσβαση root. Θέλεις να ζητήσεις άδεια για τον Launcher μέσω Magisk;":"A superuser executable was detected. Request optional root access for DedSec Launcher through Magisk?")
+                    .setNegativeButton(greek()?"Όχι τώρα":"Not now",null)
+                    .setPositiveButton(greek()?"Αίτημα πρόσβασης root":"Request root access",(d,w)->com.dedsec.fileexplorer.RootEntry.request(this,greek())).show();
+            },700);
         }
     }
 
@@ -1531,7 +1543,7 @@ public final class HomeActivity extends Activity {
         if(result.activityInfo==null)return;
         String pkg=result.activityInfo.packageName;
         if(pkg.equals(getPackageName())||catalog.containsKey(pkg))return;
-        CharSequence label=result.loadLabel(pm);
+        CharSequence label="com.dedsec.fileexplorer".equals(pkg)?(greek()?"File Explorer (αυτόνομο)":"File Explorer (standalone)"):result.loadLabel(pm);
         LaunchEntry entry=new LaunchEntry(label==null?pkg:label.toString(),pkg,null,result.activityInfo.name);
         try{
             android.content.pm.PackageInfo metadata=pm.getPackageInfo(pkg,0);
