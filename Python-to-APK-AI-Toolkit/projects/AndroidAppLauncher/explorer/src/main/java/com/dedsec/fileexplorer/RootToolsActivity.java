@@ -321,7 +321,14 @@ public final class RootToolsActivity extends Activity {
             .setMessage(t("SMbootFX by John0n1 offers DedSec, Android Purple, Blue Lines and Linux/Android QMG themes. These are external downloads, not embedded files. The Galaxy A22 is not explicitly tested by the author. Verify compatibility, licensing and recovery options; install only one theme at a time.",
                 "Το SMbootFX του John0n1 διαθέτει QMG DedSec, Android Purple, Blue Lines και Linux/Android. Είναι εξωτερικές λήψεις. Το Galaxy A22 δεν αναφέρεται ως δοκιμασμένο. Ελέγξτε συμβατότητα, άδειες και ανάκτηση· μία εικόνα κάθε φορά."))
             .setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton(t("Open theme catalog","Άνοιγμα καταλόγου"),(d,w)->BundledRootCatalog.open(this,"https://github.com/John0n1/SMbootFX")).show();
+            .setPositiveButton(t("Choose theme","Επιλογή θέματος"),(d,w)->{
+                String[] names={"DedSec","Android Purple","Blue Lines","Linux / Android"};
+                String[] files={"dedsec","android","blue-lines-a","linux"};
+                new AlertDialog.Builder(this).setTitle(t("Samsung themes · external downloads","Θέματα Samsung · εξωτερικές λήψεις"))
+                    .setItems(names,(a,n)->BundledRootCatalog.open(this,"https://github.com/John0n1/SMbootFX/releases/download/3.1.0/"+files[n]+"-bootfx-3.1.0-magisk.zip"))
+                    .setNeutralButton(t("Source & credits","Πηγή και δημιουργοί"),(a,n)->BundledRootCatalog.open(this,"https://github.com/John0n1/SMbootFX"))
+                    .setNegativeButton(android.R.string.cancel,null).show();
+            }).show();
     }
     private void selectModulePack(){
         new AlertDialog.Builder(this).setTitle(t("Pack selected Magisk ZIPs","Πακέτο επιλεγμένων ZIP Magisk"))
