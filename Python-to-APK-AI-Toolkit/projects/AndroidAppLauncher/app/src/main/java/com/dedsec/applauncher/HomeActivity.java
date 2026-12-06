@@ -3281,6 +3281,15 @@ public final class HomeActivity extends Activity {
         Button requestRoot=button(greek()?"Αίτημα πρόσβασης root":"Request root access");
         requestRoot.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.request(this,greek()));
         body.addView(requestRoot);
+        Button systemUninstall=button(greek()?"Απεγκατάσταση εφαρμογών συστήματος":"Uninstall system / preinstalled apps");
+        systemUninstall.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.openPage(this,greek(),"system_apps"));
+        body.addView(systemUninstall);
+        Button magiskModules=button(greek()?"Διαθέσιμες μονάδες Magisk":"Available Magisk modules");
+        magiskModules.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.openPage(this,greek(),"modules"));
+        body.addView(magiskModules);
+        Button bootAnimations=button(greek()?"Εικόνες εκκίνησης":"Boot animations");
+        bootAnimations.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.openPage(this,greek(),"boot"));
+        body.addView(bootAnimations);
         transferSettings(body,systemSection);
         addChoice(lookSection,R.string.app_icon_shape,
             greek()?new String[]{"Αρχικό","Κύκλος","Τετράγωνο","Στρογγυλεμένο","Ρόμβος","Εξάγωνο"}:
