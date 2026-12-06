@@ -47,6 +47,8 @@ public final class RootToolsActivity extends Activity {
         button(t("Restore removed system apps","Επαναφορά αφαιρεμένων εφαρμογών συστήματος"),this::restore);
         button(t("System animation speed","Ταχύτητα εφέ συστήματος"),this::speed);
         button(t("Boot animation (Magisk)","Κινούμενη εικόνα εκκίνησης (Magisk)"),this::animation);
+        button(t("Restore disabled system apps","Επαναφορά απενεργοποιημένων εφαρμογών"),this::restoreDisabled);
+        button(t("Installed Magisk modules","Εγκατεστημένες μονάδες Magisk"),this::modules);
     }
     private void requestRoot(){
         new AlertDialog.Builder(this).setTitle(t("Request root access","Αίτημα πρόσβασης root"))
@@ -103,13 +105,61 @@ public final class RootToolsActivity extends Activity {
     private void setContentViewForList(ListView list){
         panel.addView(list,new LinearLayout.LayoutParams(-1,Math.max(300,getResources().getDisplayMetrics().heightPixels*2/3)));
     }
-    private static final Set<String> OPTIONAL=new HashSet<>(Arrays.asList("com.facebook.appmanager","com.facebook.services","com.facebook.system","com.microsoft.skydrive","com.linkedin.android","com.netflix.partner.activation","com.samsung.android.app.tips"));
+    // Conservative review list; never treat an entire vendor or prefix as safe.
+    private static final Set<String> OPTIONAL=new HashSet<>(Arrays.asList(
+        "com.facebook.appmanager","com.facebook.services","com.facebook.system",
+        "com.microsoft.skydrive","com.linkedin.android","com.netflix.partner.activation",
+        "com.samsung.android.app.tips","com.samsung.android.app.spage",
+        "com.samsung.android.kidsinstaller","com.samsung.android.game.gamehome",
+        "com.samsung.android.app.notes.addons","com.samsung.android.app.watchmanagerstub"));
+    private Set<String> protectedPackages(){
+        Set<String> result=new HashSet<>(Arrays.asList(getPackageName(),"com.dedsec.applauncher","com.dedsec.fileexplorer"));
+        PackageManager pm=getPackageManager();
+        for(Intent intent:new Intent[]{
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                new Intent(Intent.ACTION_DIAL,android.net.Uri.parse("tel:123")),
+                new Intent(Intent.ACTION_SENDTO,android.net.Uri.parse("smsto:123"))}){
+            ResolveInfo info=pm.resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY);
+            if(info!=null&&info.activityInfo!=null)result.add(info.activityInfo.packageName);
+        }
+        try{
+            android.app.admin.DevicePolicyManager dpm=(android.app.admin.DevicePolicyManager)getSystemService(DEVICE_POLICY_SERVICE);
+            if(dpm!=null&&dpm.getActiveAdmins()!=null)
+                for(ComponentName admin:dpm.getActiveAdmins())result.add(admin.getPackageName());
+        }catch(RuntimeException ignored){}
+        return result;
+    }
+    private void restoreDisabled(){
+        task(()->{
+            TreeMap<String,String> rows=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            PackageManager pm=getPackageManager();
+            for(ApplicationInfo a:pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)){
+                if((a.flags&ApplicationInfo.FLAG_SYSTEM)!=0&&!a.enabled)
+                    rows.put(a.loadLabel(pm)+"\n"+a.packageName,a.packageName);
+            }
+            return rows;
+        },rows->{
+            if(rows.isEmpty()){status.setText(t("No disabled system apps found.","Δεν βρέθηκαν απενεργοποιημένες εφαρμογές."));return;}
+            String[] labels=rows.keySet().toArray(new String[0]),ids=rows.values().toArray(new String[0]);
+            new AlertDialog.Builder(this).setTitle(t("Restore disabled system apps","Επαναφορά απενεργοποιημένων εφαρμογών"))
+                .setItems(labels,(d,n)->confirm(Collections.singletonList(ids[n]),1))
+                .setNegativeButton(android.R.string.cancel,null).show();
+        });
+    }
+    private void modules(){
+        task(()->su("test -d /data/adb/modules || exit 1; for d in /data/adb/modules/*; do [ -d \"$d\" ] || continue; id=${d##*/}; state=enabled; [ ! -e \"$d/disable\" ] || state=disabled; [ ! -e \"$d/remove\" ] || state=removal_pending; printf '%s: %s\\n' \"$id\" \"$state\"; done"),output->{
+            new AlertDialog.Builder(this).setTitle(t("Installed Magisk modules","Εγκατεστημένες μονάδες Magisk"))
+                .setMessage(output.trim().isEmpty()?t("No installed modules found.","Δεν βρέθηκαν μονάδες."):output)
+                .setPositiveButton(android.R.string.ok,null).show();
+        });
+    }
     private void packages(boolean optional){
         task(()->{
             TreeMap<String,String> rows=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             PackageManager pm=getPackageManager();
+            Set<String> protectedIds=protectedPackages();
             for(ApplicationInfo a:pm.getInstalledApplications(0)){
-                if(optional&&(!OPTIONAL.contains(a.packageName)||(a.flags&ApplicationInfo.FLAG_SYSTEM)==0||!a.enabled))continue;
+                if(optional&&(!OPTIONAL.contains(a.packageName)||(a.flags&ApplicationInfo.FLAG_SYSTEM)==0||!a.enabled||protectedIds.contains(a.packageName)))continue;
                 rows.put(a.loadLabel(pm)+"\n"+a.packageName,a.packageName);
             }
             return rows;
@@ -122,7 +172,7 @@ public final class RootToolsActivity extends Activity {
                 dialog.setMultiChoiceItems(labels,selected,(d,i,on)->selected[i]=on)
                     .setPositiveButton(t("Review","Έλεγχος"),(d,w)->{
                         List<String> chosen=new ArrayList<>();for(int i=0;i<ids.length;i++)if(((AlertDialog)d).getListView().isItemChecked(i))chosen.add(ids[i]);
-                        if(!chosen.isEmpty())new AlertDialog.Builder(this).setItems(new String[]{t("Disable selected","Απενεργοποίηση επιλεγμένων"),t("Uninstall selected for this user","Απεγκατάσταση επιλεγμένων για αυτόν τον χρήστη")},(options,n)->confirm(chosen,n==0?0:2)).show();
+                        if(!chosen.isEmpty())confirm(chosen,0);
                     });
             }else dialog.setItems(labels,(d,i)->new AlertDialog.Builder(this).setTitle(ids[i]).setItems(new String[]{
                 t("Disable","Απενεργοποίηση"),t("Enable","Ενεργοποίηση"),t("Uninstall for this user","Απεγκατάσταση για αυτόν τον χρήστη")},(a,n)->confirm(Collections.singletonList(ids[i]),n)).show());
@@ -138,6 +188,7 @@ public final class RootToolsActivity extends Activity {
         String[] commands={"disable-user","enable","uninstall -k","install-existing"};
         String[] actions={t("Disable","Απενεργοποίηση"),t("Enable","Ενεργοποίηση"),t("Uninstall","Απεγκατάσταση"),t("Restore","Επαναφορά")};
         String message=String.join("\n",ids);
+        if(action==0)message+="\\n\\n"+t("Disable is reversible. Restore disabled system apps from the Root tools menu. Even optional apps can affect features you use.","Η απενεργοποίηση είναι αναστρέψιμη. Επαναφορά από τα εργαλεία root. Ακόμη και προαιρετικές εφαρμογές μπορεί να επηρεάζουν λειτουργίες.");
         if(action==0||action==2)message+="\n\n"+t("Removing a dialer, launcher or system service can break calls, navigation or startup. A user-installed app may need its original APK to reinstall.","Η αφαίρεση τηλεφώνου, launcher ή υπηρεσίας μπορεί να διακόψει κλήσεις, πλοήγηση ή εκκίνηση. Μια εφαρμογή χρήστη μπορεί να χρειαστεί το αρχικό APK για επανεγκατάσταση.");
         new AlertDialog.Builder(this).setTitle(actions[action]).setMessage(message).setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(actions[action],(d,w)->task(()->{
