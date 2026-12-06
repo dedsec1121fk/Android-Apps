@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 public final class RootToolsActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private LinearLayout panel;
+    private ScrollView scroll;
     private TextView status;
     private boolean greek,busy;
     private String directory;
@@ -27,7 +28,7 @@ public final class RootToolsActivity extends Activity {
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);greek=getIntent().getBooleanExtra("greek",false);
         if(!RootEntry.PACKAGE.equals(getPackageName())&&!"com.dedsec.applauncher".equals(getPackageName())){finish();return;}
-        ScrollView scroll=new ScrollView(this);panel=new LinearLayout(this);
+        scroll=new ScrollView(this);panel=new LinearLayout(this);
         panel.setOrientation(1);int pad=(int)(16*getResources().getDisplayMetrics().density);panel.setPadding(pad,pad,pad,pad);
         scroll.addView(panel);setContentView(scroll);
         if(android.os.Build.VERSION.SDK_INT>=30)scroll.setOnApplyWindowInsetsListener((v,insets)->{
@@ -97,8 +98,10 @@ public final class RootToolsActivity extends Activity {
     private <T> void task(Callable<T> work,Consumer<T> success){
         if(busy)return;busy=true;status.setText(t("Working…","Σε εξέλιξη…"));
         worker.execute(()->{
-            try{T result=work.call();runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText("");success.accept(result);});}
-            catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText(t("Could not complete: ","Αποτυχία: ")+e.getMessage());});}
+            try{T result=work.call();runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText("");success.accept(result);
+                if(status.length()>0)scroll.post(()->scroll.smoothScrollTo(0,0));});}
+            catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText(t("Could not complete: ","Αποτυχία: ")+e.getMessage());scroll.post(()->scroll.smoothScrollTo(0,0));
+                Toast.makeText(this,t("Could not complete. See root status above.","Αποτυχία. Ελέγξτε την κατάσταση root."),Toast.LENGTH_LONG).show();});}
         });
     }
     private void chooseRootPath(){
@@ -213,14 +216,14 @@ public final class RootToolsActivity extends Activity {
             if(rows.isEmpty()){status.setText(t("No preinstalled apps visible.","Δεν εμφανίζονται προεγκατεστημένες εφαρμογές."));return;}
             EditText filter=new EditText(this);filter.setSingleLine(true);filter.setHint(t("Search app or package","Αναζήτηση εφαρμογής ή πακέτου"));
             ListView list=new ListView(this);ArrayList<String> labels=new ArrayList<>(rows.keySet());
-            ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels);
+            ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>(labels));
             list.setAdapter(adapter);
             LinearLayout content=new LinearLayout(this);content.setOrientation(1);content.addView(filter);content.addView(list,new LinearLayout.LayoutParams(-1,(int)(getResources().getDisplayMetrics().heightPixels*.48)));
             AlertDialog dialog=new AlertDialog.Builder(this).setTitle(t("System and preinstalled apps","Εφαρμογές συστήματος")).setView(content)
                 .setNegativeButton(android.R.string.cancel,null).create();
             filter.addTextChangedListener(new android.text.TextWatcher(){
                 public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-                public void onTextChanged(CharSequence s,int start,int before,int count){adapter.getFilter().filter(s);}
+                public void onTextChanged(CharSequence s,int start,int before,int count){String term=s.toString().toLowerCase(Locale.ROOT);ArrayList<String> filtered=new ArrayList<>();for(String label:labels)if(label.toLowerCase(Locale.ROOT).contains(term))filtered.add(label);adapter.clear();adapter.addAll(filtered);}
                 public void afterTextChanged(android.text.Editable s){}
             });
             list.setOnItemClickListener((p,v,n,id)->{
