@@ -103,3 +103,6 @@ Retry 46315406395: passed compilation, signing, original source/browser checks, 
 
 
 3.3.71 ARM64 TEST: encode actual opaque PNG wallpaper in private cache, use Android WallpaperManager static image streams for HOME and LOCK, offer Android's native crop-and-set wallpaper picker using a narrow read-only URI grant, preserve user's theme and native picker selection, migrate old wallpaper state once. Keep all folder, memory, source, signing, install and publication gates. Physical OEM Recents color remains unverified.
+
+
+3.3.85 ARM64 TEST: restore the complete pinned main DedSec repository working tree byte-for-byte, verify every tracked Git blob and executable mode, retain all nine selected repository snapshots and four standalone APKs, keep the four user-requested exclusions and per-item export. Use the existing signing identity, one ARM64 compilation, then verify the exact APK on Android and retain the verified artifact independently of release publication.
