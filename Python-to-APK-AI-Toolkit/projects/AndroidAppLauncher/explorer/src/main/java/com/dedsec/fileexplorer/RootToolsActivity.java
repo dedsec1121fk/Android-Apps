@@ -19,7 +19,8 @@ public final class RootToolsActivity extends Activity {
     private boolean greek,busy;
     private String directory;
     private android.net.Uri firstQmg;
-    private static final int PICK_MODULES=21,SAVE_MODULE_PACK=22;
+    private static final int PICK_MODULES=21,SAVE_MODULE_PACK=22,SAVE_BUNDLED_MODULE=23;
+    private int bundledModule=-1;
     private ArrayList<android.net.Uri> selectedModules=new ArrayList<>();
     private final String user=Integer.toString(android.os.Process.myUid()/100000);
     private String t(String en,String el){return greek?el:en;}
@@ -32,7 +33,7 @@ public final class RootToolsActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT>=30)scroll.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
             scroll.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
-        if(saved!=null){firstQmg=saved.getParcelable("first_qmg");ArrayList<android.net.Uri> restored=saved.getParcelableArrayList("module_pack_sources");if(restored!=null)selectedModules=restored;}
+        if(saved!=null){bundledModule=saved.getInt("bundled_module",-1);firstQmg=saved.getParcelable("first_qmg");ArrayList<android.net.Uri> restored=saved.getParcelableArrayList("module_pack_sources");if(restored!=null)selectedModules=restored;}
         menu();
         if(saved==null){
             if(getIntent().getBooleanExtra("request_root",false))requestRoot();
@@ -52,6 +53,7 @@ public final class RootToolsActivity extends Activity {
         button(t("Check root access","Έλεγχος πρόσβασης root"),this::checkRoot);
         button(t("Request root access","Αίτημα πρόσβασης root"),this::requestRoot);
         button(t("Browse system /","Περιήγηση συστήματος /"),()->browse("/"));
+        button(t("Open root folder path","Άνοιγμα διαδρομής root"),this::chooseRootPath);
         button(t("Review optional preinstalled apps","Έλεγχος προαιρετικών προεγκατεστημένων εφαρμογών"),()->packages(true));
         button(t("Manage any installed package","Διαχείριση εγκατεστημένων πακέτων"),()->packages(false));
         button(t("Uninstall system / preinstalled apps","Απεγκατάσταση εφαρμογών συστήματος"),this::systemPackages);
@@ -99,6 +101,14 @@ public final class RootToolsActivity extends Activity {
             catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText(t("Could not complete: ","Αποτυχία: ")+e.getMessage());});}
         });
     }
+    private void chooseRootPath(){
+        EditText path=new EditText(this);path.setSingleLine(true);path.setText("/");
+        new AlertDialog.Builder(this).setTitle(t("Root folder path","Διαδρομή root")).setView(path)
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(t("Open","Άνοιγμα"),(d,w)->{
+                String value=path.getText().toString().trim();
+                if(value.startsWith("/")&&value.indexOf((char)0)<0)browse(value);
+            }).show();
+    }
     private void browse(String path){
         task(()->su("cd "+quote(path)+" || exit 1; for f in .[!.]* ..?* *; do [ -e \"$f\" ] || [ -L \"$f\" ] || continue; if [ -d \"$f\" ]; then k=d; else k=f; fi; printf '%s%s\\0' \"$k\" \"$f\"; done"),output->{
             directory=path;panel.removeAllViews();label(path);status=new TextView(this);panel.addView(status);
@@ -112,7 +122,7 @@ public final class RootToolsActivity extends Activity {
             list.setOnItemClickListener((p,v,n,id)->{
                 String child=new File(path,names.get(n)).getPath();
                 if(visible.get(n).startsWith("▸"))browse(child);
-                else task(()->su("ls -ldn -- "+quote(child)),result->new AlertDialog.Builder(this).setTitle(names.get(n)).setMessage(result).setPositiveButton(android.R.string.ok,null).show());
+                else new AlertDialog.Builder(this).setTitle(names.get(n)).setItems(new String[]{t("File information","Πληροφορίες αρχείου"),t("Preview regular file (64 KiB max)","Προεπισκόπηση αρχείου (έως 64 KiB)")},(d,which)->task(()->su(which==0?"ls -ldn -- "+quote(child):"test -f "+quote(child)+" && test ! -L "+quote(child)+" && head -c 65536 -- "+quote(child)),result->new AlertDialog.Builder(this).setTitle(names.get(n)).setMessage(result.replace((char)0,' ')).setPositiveButton(android.R.string.ok,null).show())).show();
             });
         });
     }
@@ -222,6 +232,14 @@ public final class RootToolsActivity extends Activity {
         });
     }
     private void moduleCatalog(){BundledRootCatalog.show(this,greek);}
+    void installBundledModule(int choice){
+        task(()->BundledRootCatalog.install(this,choice),result->status.setText(t("Magisk install result. Review before reboot: ","Αποτέλεσμα εγκατάστασης. Ελέγξτε πριν την επανεκκίνηση: ")+result));
+    }
+    void saveBundledModule(int choice){
+        bundledModule=choice;
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip")
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,BundledRootCatalog.name(choice)),SAVE_BUNDLED_MODULE);
+    }
     private void packages(boolean optional){
         task(()->{
             TreeMap<String,String> rows=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
@@ -304,9 +322,21 @@ public final class RootToolsActivity extends Activity {
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
             .putExtra(Intent.EXTRA_TITLE,request==18?"bootsamsung.qmg":request==19?"bootsamsungloop.qmg":"bootanimation.zip"),request);
     }
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putParcelable("first_qmg",firstQmg);state.putParcelableArrayList("module_pack_sources",selectedModules);}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("bundled_module",bundledModule);state.putParcelable("first_qmg",firstQmg);state.putParcelableArrayList("module_pack_sources",selectedModules);}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==SAVE_BUNDLED_MODULE){
+            int choice=bundledModule;bundledModule=-1;
+            if(result!=RESULT_OK||data==null||data.getData()==null||choice<0||choice>1)return;
+            android.net.Uri target=data.getData();
+            task(()->{
+                try(OutputStream out=getContentResolver().openOutputStream(target,"w")){
+                    if(out==null)throw new IOException("Cannot write ZIP");
+                    BundledRootCatalog.write(choice,out);
+                }
+                return BundledRootCatalog.name(choice);
+            },name->status.setText(t("Saved: ","Αποθηκεύτηκε: ")+name));return;
+        }
         if(request==PICK_MODULES){
             selectedModules.clear();
             if(result!=RESULT_OK||data==null)return;
