@@ -303,9 +303,25 @@ public final class RootToolsActivity extends Activity {
     }
     private void animation(){
         new AlertDialog.Builder(this).setTitle(t("Boot animation","Εικόνα εκκίνησης")).setItems(new String[]{
-            t("Choose bootanimation.zip","Επιλογή bootanimation.zip"),t("Choose Samsung startup and loop QMG files","Επιλογή QMG εκκίνησης και επανάληψης Samsung"),t("Remove DedSec overlay on next reboot","Αφαίρεση επικάλυψης DedSec στην επόμενη εκκίνηση")},
+            t("Choose bootanimation.zip","Επιλογή bootanimation.zip"),t("Choose Samsung startup and loop QMG files","Επιλογή QMG εκκίνησης και επανάληψης Samsung"),t("Remove DedSec overlay on next reboot","Αφαίρεση επικάλυψης DedSec στην επόμενη εκκίνηση"),t("Built-in Android boot animations","Ενσωματωμένες εικόνες εκκίνησης Android"),t("Samsung QMG animation catalog","Κατάλογος εικόνων Samsung QMG")},
             (d,n)->{if(n<2){firstQmg=null;pickArt(n==0?17:18);}
-                else task(()->su("test -d /data/adb/modules/dedsec_boot_visual && touch /data/adb/modules/dedsec_boot_visual/remove"),r->status.setText(t("Removal scheduled for next reboot.","Η αφαίρεση θα γίνει στην επόμενη εκκίνηση.")));}).show();
+                else if(n==2)task(()->su("test -d /data/adb/modules/dedsec_boot_visual && touch /data/adb/modules/dedsec_boot_visual/remove"),r->status.setText(t("Removal scheduled for next reboot.","Η αφαίρεση θα γίνει στην επόμενη εκκίνηση.")));else if(n==3)bootPresets();else samsungPresets();}).show();
+    }
+    private void bootPresets(){
+        String[] names={"DedSec Purple","DedSec Green","DedSec Monochrome"};
+        new AlertDialog.Builder(this).setTitle(t("Built-in Android boot animations","Ενσωματωμένες εικόνες εκκίνησης Android")).setItems(names,(d,n)->
+            new AlertDialog.Builder(this).setTitle(names[n])
+                .setMessage(t("Original offline animation for devices using bootanimation.zip. Samsung One UI normally requires QMG instead. No firmware partitions are modified. Remove other boot animation modules before installing.",
+                    "Αρχική εικόνα για συσκευές με bootanimation.zip. Το Samsung One UI συνήθως απαιτεί QMG. Δεν αλλάζει το firmware. Αφαιρέστε άλλες μονάδες εικόνας πριν την εγκατάσταση."))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(t("Install with Magisk","Εγκατάσταση με Magisk"),(a,w)->task(()->BootVisual.installPreset(this,n,greek),status::setText)).show()).show();
+    }
+    private void samsungPresets(){
+        new AlertDialog.Builder(this).setTitle(t("Samsung QMG animation catalog","Κατάλογος εικόνων Samsung QMG"))
+            .setMessage(t("SMbootFX by John0n1 offers DedSec, Android Purple, Blue Lines and Linux/Android QMG themes. These are external downloads, not embedded files. The Galaxy A22 is not explicitly tested by the author. Verify compatibility, licensing and recovery options; install only one theme at a time.",
+                "Το SMbootFX του John0n1 διαθέτει QMG DedSec, Android Purple, Blue Lines και Linux/Android. Είναι εξωτερικές λήψεις. Το Galaxy A22 δεν αναφέρεται ως δοκιμασμένο. Ελέγξτε συμβατότητα, άδειες και ανάκτηση· μία εικόνα κάθε φορά."))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Open theme catalog","Άνοιγμα καταλόγου"),(d,w)->BundledRootCatalog.open(this,"https://github.com/John0n1/SMbootFX")).show();
     }
     private void selectModulePack(){
         new AlertDialog.Builder(this).setTitle(t("Pack selected Magisk ZIPs","Πακέτο επιλεγμένων ZIP Magisk"))
