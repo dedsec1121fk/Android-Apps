@@ -183,6 +183,24 @@ find_control("notes.txt")
 assert "edited" in shell("cat /sdcard/ExplorerPreview/Projects/notes.txt")
 assert shell("cat /sdcard/ExplorerPreview/notes.txt")=="example"
 
+# Search across a nested folder, then navigate to the result's real parent.
+back()
+shell("mkdir -p /sdcard/ExplorerPreview/Projects/Deep && echo search > /sdcard/ExplorerPreview/Projects/Deep/unique-search-fixture.txt")
+tap("Menu","content-desc")
+tap("Search subfolders")
+editor=find_control("android.widget.EditText","class")
+x,y=qa["visible_center"](editor)
+shell(f"input tap {x} {y}")
+shell("input text unique-search-fixture")
+tap("Search")
+hit=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").endswith("/Projects/Deep/unique-search-fixture.txt")),None),"Nested file search result",timeout=60)
+x,y=qa["visible_center"](hit)
+shell(f"input tap {x} {y}")
+find_control("unique-search-fixture.txt")
+shell("rm /sdcard/ExplorerPreview/Projects/Deep/unique-search-fixture.txt && rmdir /sdcard/ExplorerPreview/Projects/Deep")
+back()
+print("[PASS] Recursive file search found nested file and opened its containing folder")
+
 # Copy a populated directory and a file together, then move the copied file.
 back()
 x,y=qa["visible_center"](find_control("Pictures"))
