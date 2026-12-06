@@ -220,6 +220,7 @@ jobs:
             python3 -m py_compile .github/scripts/prepare-offline-firstparty.py
             python3 .github/scripts/prepare-offline-firstparty.py
             node .github/scripts/test-survival-navigation.mjs
+            python3 .github/scripts/launcher_backup_sources.py
             python3 .github/scripts/prepare-preservation-archive.py
             test -s "$launcher/app/src/main/assets/dedsec_website_snapshot.zip"
             test -s "$launcher/app/src/main/assets/dedsec_survival_snapshot.zip"
