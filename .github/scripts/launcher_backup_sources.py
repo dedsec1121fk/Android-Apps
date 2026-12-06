@@ -1,43 +1,87 @@
-"""Limit the main project's Android backup to the bilingual source inventory."""
+"""Check a pinned, unmodified repository archive against Git's tracked tree."""
 import hashlib
-import io
-from pathlib import Path
-import runpy
+import os
+import subprocess
+import tempfile
+from pathlib import PurePosixPath
 import tarfile
 
+PROJECT_URL = "https://github.com/dedsec1121fk/DedSec.git"
 
-def approved_sources():
-    inventory = runpy.run_path(str(Path(__file__).with_name("prepare-script-apps.py")))["APPS"]
-    sources = {}
-    for en, en_hash, el, el_hash in inventory.values():
-        sources["Scripts/" + en] = en_hash
-        sources["Scripts/Ελληνική Έκδοση/" + el] = el_hash
-    return sources
+def tracked_tree(revision):
+    # Fetch trees and commit metadata only; the archive supplies the blob bytes.
+    with tempfile.TemporaryDirectory(prefix="dedsec-tree-") as work:
+        subprocess.run(["git", "init", "-q", work], check=True)
+        subprocess.run(["git", "-C", work, "fetch", "--quiet", "--depth=1",
+                        "--filter=blob:none", "--no-tags", PROJECT_URL, revision],
+                       check=True, timeout=180)
+        actual = subprocess.check_output(["git", "-C", work, "rev-parse", "FETCH_HEAD"], text=True).strip()
+        if actual != revision:
+            raise ValueError("Unexpected fetched revision")
+        raw = subprocess.check_output(["git", "-C", work, "ls-tree", "-r", "-z", revision])
+    entries = {}
+    for line in raw.split(b"\0"):
+        if not line:
+            continue
+        meta, name = line.split(b"\t", 1)
+        mode, kind, oid = meta.decode("ascii").split()
+        path = os.fsdecode(name)
+        if path in entries or kind not in ("blob", "commit"):
+            raise ValueError("Invalid Git tree member")
+        entries[path] = {"mode": mode, "oid": oid}
+    if not entries or "README.md" not in entries:
+        raise ValueError("Missing complete main repository tree")
+    return entries
 
-
-def verify_source(source, expected):
-    digest = hashlib.sha1(f"blob {len(source)}\0".encode() + source).hexdigest()
-    if digest != expected:
-        raise ValueError("Source differs from the launcher's reviewed revision")
-
-
-def curate_project(path):
-    approved = approved_sources()
-    written = set()
-    output = path.with_suffix(".curated")
-    with tarfile.open(path, "r:gz") as src, tarfile.open(output, "w:gz") as dst:
-        for member in src:
-            name = member.name.partition("/")[2]
-            if name not in approved:
+def verify_full_archive(stream, expected):
+    if not expected or "README.md" not in expected:
+        raise ValueError("Missing expected repository tree")
+    seen = set()
+    root = None
+    with tarfile.open(fileobj=stream, mode="r|gz") as archive:
+        for member in archive:
+            parts = PurePosixPath(member.name).parts
+            if not parts or member.name.startswith("/") or ".." in parts:
+                raise ValueError("Invalid archive path")
+            if root is None:
+                root = parts[0]
+            if parts[0] != root:
+                raise ValueError("Multiple archive roots")
+            if len(parts) == 1:
+                if not member.isdir():
+                    raise ValueError("Invalid archive root")
                 continue
-            if not member.isfile() or member.size > 3_500_000 or name in written:
-                raise ValueError("Unexpected project source entry")
-            data = src.extractfile(member).read()
-            verify_source(data, approved[name])
-            entry = tarfile.TarInfo(name)
-            entry.size = len(data)
-            dst.addfile(entry, io.BytesIO(data))
-            written.add(name)
-    if written != approved.keys():
-        raise ValueError("Missing reviewed project source files")
-    output.replace(path)
+            path = "/".join(parts[1:])
+            if member.isdir() and path not in expected:
+                continue
+            if path not in expected or path in seen:
+                raise ValueError("Unexpected or duplicate archive path: " + path)
+            record = expected[path]
+            mode, oid = record["mode"], record["oid"]
+            if mode == "160000":
+                if not member.isdir():
+                    raise ValueError("Invalid submodule placeholder: " + path)
+                seen.add(path)
+                continue
+            if mode == "120000":
+                if not member.issym():
+                    raise ValueError("Missing symbolic link: " + path)
+                data = os.fsencode(member.linkname)
+                actual = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+            else:
+                if mode not in ("100644", "100755") or not member.isfile():
+                    raise ValueError("Invalid tracked file: " + path)
+                if bool(member.mode & 0o111) != (mode == "100755"):
+                    raise ValueError("Executable bit mismatch: " + path)
+                h = hashlib.sha1(f"blob {member.size}\0".encode())
+                with archive.extractfile(member) as source:
+                    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                        h.update(chunk)
+                actual = h.hexdigest()
+            if actual != oid:
+                raise ValueError("Git blob mismatch: " + path)
+            seen.add(path)
+    if seen != set(expected):
+        missing = sorted(set(expected) - seen)
+        raise ValueError(f"Archive omitted {len(missing)} tracked entries: {missing[:10]}")
+    return len(seen)
