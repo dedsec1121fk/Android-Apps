@@ -40,6 +40,7 @@ final class LauncherFolders {
         LinkedHashSet<String> assigned=new LinkedHashSet<>();
         for(LinkedHashSet<String> values:folders.values())assigned.addAll(values);
         for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+            if("com.dedsec.fileexplorer".equals(item.packageName))continue;
             String key="embedded:"+item.packageName;
             if(assigned.contains(key))continue;
             String name=repositoryFolder(item.packageName);
