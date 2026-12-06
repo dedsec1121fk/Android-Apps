@@ -15,9 +15,9 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.id == 47635854343)
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, 'restore-full-backup'))
     concurrency:
-      group: verify-launcher-3-3-84
+      group: verify-launcher-3-3-85
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.84-ARM64
+          name: DedSec-Launcher-3.3.85-ARM64
           run-id: ${{ github.event.workflow_run.id || inputs.build_run }}
           github-token: ${{ github.token }}
           path: /tmp/verify
@@ -71,12 +71,22 @@ jobs:
           name: explorer-ui-diagnostics
           path: /tmp/verify/*.png
           retention-days: 7
+      - name: Retain tested APK and screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: Verified-Launcher-3.3.85
+          path: |
+            /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk
+            /tmp/verify/File-Explorer-debug.apk
+            /tmp/verify/Explorer-*.png
+          compression-level: 0
+          retention-days: 7
       - name: Publish tested APK files
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /tmp/verify
-          cp AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.84-ARM64.apk
+          cp AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.85-ARM64.apk
           cp File-Explorer-debug.apk File-Explorer-1.7.apk
-          gh release create apk-v3.3.84 DedSec-Launcher-3.3.84-ARM64.apk File-Explorer-1.7.apk Explorer-*.png -R "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --latest=false --prerelease --title "DedSec Launcher 3.3.84 and File Explorer 1.7" --notes "Signed APKs tested on Android 11. Save DedSec Project includes a curated main-project export of 28 bilingual script editions, repository snapshots and standalone APKs."
+          gh release create apk-v3.3.85 DedSec-Launcher-3.3.85-ARM64.apk File-Explorer-1.7.apk Explorer-*.png -R "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --latest=false --prerelease --title "DedSec Launcher 3.3.85 and File Explorer 1.7" --notes "Signed APKs tested on Android 11. Save DedSec Project includes the complete pinned main-project working tree, repository snapshots and standalone APKs."
