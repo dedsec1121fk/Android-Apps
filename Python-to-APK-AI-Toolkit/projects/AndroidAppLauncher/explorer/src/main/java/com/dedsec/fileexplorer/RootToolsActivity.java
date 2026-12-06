@@ -40,6 +40,7 @@ public final class RootToolsActivity extends Activity {
         directory=null;panel.removeAllViews();label(t("Root tools","Εργαλεία root"));
         status=new TextView(this);panel.addView(status);
         button(t("Check root access","Έλεγχος πρόσβασης root"),this::checkRoot);
+        button(t("Request root access","Αίτημα πρόσβασης root"),this::requestRoot);
         button(t("Browse system /","Περιήγηση συστήματος /"),()->browse("/"));
         button(t("Review optional preinstalled apps","Έλεγχος προαιρετικών προεγκατεστημένων εφαρμογών"),()->packages(true));
         button(t("Manage any installed package","Διαχείριση εγκατεστημένων πακέτων"),()->packages(false));
