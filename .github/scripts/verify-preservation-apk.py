@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify the full archive asset was packaged byte-for-byte, without loading it into RAM."""
 import hashlib,json,sys,tarfile,zipfile
-from launcher_backup_sources import approved_sources,verify_source
+from launcher_backup_sources import verify_full_archive
 from pathlib import Path
 def digest(stream):
     h=hashlib.sha256()
@@ -15,16 +15,14 @@ with zipfile.ZipFile(source) as z:
     excluded={"pocket-ai-repository-snapshots","dedsec-project-backup-repository-snapshots","dedsec-website-mirror-repository-snapshots","corrupted-files-project-repository-snapshots"}
     assert not any(n.split("/")[0] in excluded for n in z.namelist())
     assert any(o["path"]=="dedsec-project-repository-snapshots/current-working-tree.tar.gz" for o in objects)
-    approved=approved_sources()
-    seen=set()
-    with z.open("dedsec-project-repository-snapshots/current-working-tree.tar.gz") as stream, tarfile.open(fileobj=stream,mode="r|gz") as tree:
-        for entry in tree:
-            assert entry.isfile() and entry.name in approved and entry.name not in seen
-            verify_source(tree.extractfile(entry).read(),approved[entry.name])
-            seen.add(entry.name)
-    assert seen==approved.keys()
+    tree=json.loads(z.read('dedsec-project-repository-snapshots/tracked-tree.json'))
+    with z.open('dedsec-project-repository-snapshots/current-working-tree.tar.gz') as stream:
+        count=verify_full_archive(stream,tree)
+    print('[PASS] Every tracked main repository entry verified:',count)
     for o in objects:
         assert z.getinfo(o["path"]).file_size==o["bytes"],o["path"]
+        with z.open(o["path"]) as stream:
+            assert digest(stream)==o["sha256"],o["path"]
 with source.open("rb") as stream:expected=digest(stream)
 with zipfile.ZipFile(apk) as z:
     item=z.getinfo("assets/save_dedsec_project.zip")
