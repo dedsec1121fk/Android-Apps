@@ -106,3 +106,6 @@ Retry 46315406395: passed compilation, signing, original source/browser checks, 
 
 
 3.3.85 ARM64 TEST: restore the complete pinned main DedSec repository working tree byte-for-byte, verify every tracked Git blob and executable mode, retain all nine selected repository snapshots and four standalone APKs, keep the four user-requested exclusions and per-item export. Use the existing signing identity, one ARM64 compilation, then verify the exact APK on Android and retain the verified artifact independently of release publication.
+
+
+3.3.86 ARM64 TEST: integrate File Explorer 1.8 including root administration activity into the launcher itself; restore its visibility on upgrade, keep the standalone APK optional, add Magisk permission review at first launch when su is detected and manual setup/settings access. No automatic root grant or system changes. Preserve complete pinned main-repository archive and all selected backups, existing certificate, and install/reinstall validation. Test embedded Root screen under the launcher UID with no standalone Explorer present, permission confirmation and non-destructive root status. Publish checksum and verify downloaded release bytes.
