@@ -114,6 +114,18 @@ def root_controls():
     tap(text_node("Boot animation (Magisk)"))
     text_node("Choose Samsung startup and loop QMG files")
     back()
+    for title in ("Restore disabled system apps","Installed Magisk modules"):
+        for _ in range(5):
+            nodes=list(qa["layout"]().iter("node"))
+            found=next((n for n in nodes if n.get("text")==title and n.get("enabled")=="true"),None)
+            if found is not None:break
+            view=next(n for n in nodes if n.get("scrollable")=="true")
+            import re
+            left,top,right,bottom=map(int,re.findall(r"\d+",view.get("bounds")))
+            shell(f"input swipe {(left+right)//2} {bottom-10} {(left+right)//2} {top+10} 400")
+        tap(text_node(title))
+        qa["wait_nodes"](lambda ns:True if any(n.get("text","").startswith(("No disabled system apps found","Restore disabled system apps","No installed modules found","Could not complete:")) and n.get("class")=="android.widget.TextView" for n in ns) else None,"Root management result",timeout=100)
+        if any(n.get("text")==title and n.get("class")=="android.widget.TextView" for n in qa["layout"]().iter("node")):back()
 
 qa["wait_android_ready"]()
 qa["fixture"]()
