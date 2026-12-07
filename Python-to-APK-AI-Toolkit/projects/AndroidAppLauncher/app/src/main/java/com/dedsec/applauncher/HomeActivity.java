@@ -177,7 +177,7 @@ public final class HomeActivity extends Activity {
         @Override protected boolean removeEldestEntry(Map.Entry<String,View> e){return size()>32;}
     };
     private final android.os.Handler geometryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable stableHomeGeometry=()->{if(fkWakeResumed&&!returningFromApp&&!isDestroyed())updateHomeGridSizing();};
+    private final Runnable stableHomeGeometry=()->{if(fkWakeResumed&&!this.returningFromApp&&!isDestroyed())updateHomeGridSizing();};
     private void scheduleHomeGeometry(){geometryHandler.removeCallbacks(stableHomeGeometry);if(fkWakeResumed&&!returningFromApp)geometryHandler.postDelayed(stableHomeGeometry,300);}
     private final HashMap<String,LaunchEntry> installedByPackage=new HashMap<>();
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
