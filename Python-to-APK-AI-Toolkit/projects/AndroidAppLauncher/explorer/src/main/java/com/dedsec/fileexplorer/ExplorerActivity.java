@@ -240,7 +240,7 @@ public final class ExplorerActivity extends Activity {
     private void toolbarMenu(View anchor){
         PopupMenu menu=new PopupMenu(this,anchor);
         menu.getMenu().add(tr("Start in main storage","Εκκίνηση στον κύριο χώρο")).setCheckable(true)
-            .setChecked(getPreferences(0).getBoolean("start_in_storage",true))
+            .setChecked(getPreferences(0).getBoolean("start_in_storage",false))
             .setOnMenuItemClickListener(i->{getPreferences(0).edit().putBoolean("start_in_storage",!i.isChecked()).apply();return true;});
         if(atHome){
             menu.getMenu().add(label(12)).setOnMenuItemClickListener(i->{dashboardAction(12);return true;});
@@ -430,6 +430,7 @@ public final class ExplorerActivity extends Activity {
         fileArea=new LinearLayout(this);browser.addView(fileArea,new LinearLayout.LayoutParams(-1,0,1));commands=new LinearLayout(this);commands.setBackgroundColor(0xff302738);commands.setVisibility(View.GONE);root.addView(commands,-1,dp(52));setContentView(root);
         if(state!=null){ArrayList<Bundle> savedClip=state.getParcelableArrayList("clipboard");if(savedClip!=null)clipboard.addAll(savedClip);cutting=state.getBoolean("cutting");}
         gridMode=getPreferences(0).getBoolean("grid",false);
+        if(!getPreferences(0).getBoolean("dashboard_default_v2",false))getPreferences(0).edit().putBoolean("start_in_storage",false).putBoolean("dashboard_default_v2",true).apply();
         String saved=getPreferences(0).getString("tree",null);
         if(saved!=null){
             tree=Uri.parse(saved);
@@ -441,10 +442,15 @@ public final class ExplorerActivity extends Activity {
         if(state==null&&getIntent().getBooleanExtra("root_tools",false)){
             home();RootEntry.open(this,greek);return;
         }
-        if(state==null&&SharedStorageProvider.allowed(this)&&getPreferences(0).getBoolean("start_in_storage",true)){
+        if(state==null&&!getIntent().getBooleanExtra("open_dashboard",false)&&SharedStorageProvider.allowed(this)&&getPreferences(0).getBoolean("start_in_storage",false)){
             activeTile=0;browse();return;
         }
         if(state==null||state.getBoolean("home",true)||(tree==null&&activeTile!=7&&activeTile!=9))home();else{activeTile=state.getInt("tile",-1);album=state.getString("album");if(activeTile==9)cloudLocations();else if(activeTile==7)apps();else browse();}
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        if(intent.getBooleanExtra("root_tools",false)){home();RootEntry.open(this,greek);return;}
+        if(Intent.ACTION_MAIN.equals(intent.getAction())||intent.getBooleanExtra("open_dashboard",false)){activeTile=-1;search.setText("");home();}
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);if(!pasting)b.putParcelableArrayList("clipboard",clipboard);b.putBoolean("cutting",cutting);b.putBoolean("home",atHome);b.putInt("tile",activeTile);b.putString("album",album);b.putParcelable("item",pendingItem);b.putParcelable("parent",pendingParent);
         b.putString("name",pendingName);b.putString("type",pendingType);b.putBoolean("move",pendingMove);if(tree!=null){b.putString("tree",tree.toString());b.putStringArrayList("path",new ArrayList<>(folders));}}
