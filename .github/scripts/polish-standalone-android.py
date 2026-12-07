@@ -651,7 +651,7 @@ if app == "DevicesFinder":
              if(cap==null||!(cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)||cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)))continue;
              android.net.LinkProperties lp=cm.getLinkProperties(network);
              if(lp!=null)for(android.net.LinkAddress link:lp.getLinkAddresses()){
-                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress()&&link.getPrefixLength()<=24)return a.getHostAddress();
+                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress())return a.getHostAddress();
              }
          }
          // Hotspot interfaces may not be exposed as an Android Network.
@@ -660,7 +660,7 @@ if app == "DevicesFinder":
              NetworkInterface n=ns.nextElement();String name=n.getName();
              if(!n.isUp()||n.isLoopback()||!(name.startsWith("wlan")||name.startsWith("ap")||name.startsWith("swlan")||name.startsWith("eth")))continue;
              for(InterfaceAddress link:n.getInterfaceAddresses()){
-                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress()&&link.getNetworkPrefixLength()<=24)return a.getHostAddress();
+                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress())return a.getHostAddress();
              }
          }
      }catch(Exception ignored){}
@@ -669,14 +669,14 @@ if app == "DevicesFinder":
         if old not in java:raise ValueError("Devices Finder address anchor missing")
         java=java.replace(old,new,1)
         old='List<Integer> op=new ArrayList<>();for(int p:ports){if(cancel.get())break;if(open(ip,p,120))op.add(p);}if(!op.isEmpty()){'
-        new='List<Integer> op=new ArrayList<>();boolean present=known.contains(ip)||pingHost(ip);for(int p:ports){if(cancel.get()||Thread.currentThread().isInterrupted())break;int answer=probe(ip,p,180);if(answer==1)op.add(p);if(answer!=0)present=true;}if(!cancel.get()&&(present||!op.isEmpty())){'
+        new='List<Integer> op=new ArrayList<>();boolean present=pingHost(ip);for(int p:ports){if(cancel.get()||Thread.currentThread().isInterrupted())break;int answer=probe(ip,p,180);if(answer==1)op.add(p);if(answer!=0)present=true;}if(!cancel.get()&&(present||!op.isEmpty())){'
         if old not in java:raise ValueError("Devices Finder discovery anchor missing")
         java=java.replace(old,new,1)
-        java=java.replace('pool=Executors.newFixedThreadPool(32);AtomicInteger done=new AtomicInteger();','pool=Executors.newFixedThreadPool(24);AtomicInteger done=new AtomicInteger();final Set<String> known=Collections.synchronizedSet(new HashSet<>());',1)
+        java=java.replace('pool=Executors.newFixedThreadPool(32);AtomicInteger done=new AtomicInteger();','pool=Executors.newFixedThreadPool(24);AtomicInteger done=new AtomicInteger();',1)
         # Neighbor-cache records after the scan can discover devices with no open TCP ports.
         old='try{pool.awaitTermination(90,TimeUnit.SECONDS);}catch(Exception e){}runOnUiThread(()->finishScan());'
         new=r'''try{
-            while(!pool.awaitTermination(1,TimeUnit.SECONDS)){if(cancel.get()){pool.shutdownNow();break;}}
+            while(!pool.awaitTermination(1,TimeUnit.SECONDS)){if(cancel.get())pool.shutdownNow();}
             if(!cancel.get()){
                 Set<String> seen=new HashSet<>();synchronized(found){for(Device d:found)seen.add(d.ip);}
                 for(String ip:neighborHosts(prefix))if(!ip.equals(me)&&seen.add(ip)){
