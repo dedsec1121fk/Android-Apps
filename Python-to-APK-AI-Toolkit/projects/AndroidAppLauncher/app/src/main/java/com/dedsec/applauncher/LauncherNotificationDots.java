@@ -57,9 +57,11 @@ public final class LauncherNotificationDots extends NotificationListenerService 
                 if(notification!=null&&(notification.flags&Notification.FLAG_GROUP_SUMMARY)==0)add(changed,notice.getPackageName());
             }
         }catch(SecurityException ignored){}
+        Map<String,Integer> previousOwn=own;
+        boolean changedExternal=!external.equals(changed);
         external=changed;
         refreshOwn(this);
-        notifyLauncher();
+        if(changedExternal||!previousOwn.equals(own))notifyLauncher();
     }
     private void notifyLauncher(){sendBroadcast(new Intent(ACTION).setPackage(getPackageName()));}
     @Override public void onListenerConnected(){super.onListenerConnected();refresh();}
