@@ -263,6 +263,10 @@ assert 'terminalColumns()' in console and 'terminalRows()' in console and 'updat
 curses=(main/'python/dedsec_curses_compat.py').read_text()
 assert 'console._bridge.terminalRows()' in curses and 'console._bridge.terminalColumns()' in curses
 assert 'drawer.hide()' in home and 'Reused drawer views' in home
+assert 'detachWindow()' not in home
+assert 'if(nextSignature.equals(displayedSignature[0]))return;' in home
+assert 'quickOpen.setOnLongClickListener' in home
+assert 'RootEntry.rootVerified()' in home and 'control.setEnabled(allowed)' in home
 print('[PASS] Full wallpaper picker, installed-app inventory, adaptive terminal geometry and retained drawer')
 
 # OEM-independent widget provider picker and explicit bind approval; dashboard resize and real home rows.
