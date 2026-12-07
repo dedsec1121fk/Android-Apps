@@ -2686,6 +2686,7 @@ public final class HomeActivity extends Activity {
         // Keep a small bounded item-view cache. GridView rebinds existing
         // rows when scrolling; recreated icons would otherwise redraw many
         // expensive bitmap/vector resources on low-end devices.
+        final int[] presentationRevision={0};
         final LinkedHashMap<String,View> viewCache=new LinkedHashMap<String,View>(
                 32,.75f,true){
             @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){
@@ -2698,7 +2699,7 @@ public final class HomeActivity extends Activity {
             @Override public long getItemId(int p){return p;}
             @Override public View getView(int p,View old,ViewGroup parent){
                 LaunchEntry app=matches.get(p);
-                String binding=app.artworkBinding();
+                String binding=presentationRevision[0]+":"+app.artworkBinding();
                 if(old!=null && binding.equals(old.getTag()))return old;
                 View cached=viewCache.get(binding);
                 if(cached!=null && cached.getParent()==null)return cached;
@@ -2760,7 +2761,7 @@ public final class HomeActivity extends Activity {
                 }
                 @SuppressWarnings("unchecked") java.util.List<LaunchEntry> row=(java.util.List<LaunchEntry>)item;
                 StringBuilder identity=new StringBuilder();for(LaunchEntry entry:row)identity.append(entry.artworkBinding()).append('\u001f');
-                String binding=identity.toString();
+                String binding=presentationRevision[0]+":"+identity.toString();
                 if(old!=null&&binding.equals(old.getTag()))return old;
                 View cached=sectionCache.get(binding);if(cached!=null&&cached.getParent()==null)return cached;
                 LinearLayout line=new LinearLayout(HomeActivity.this);line.setOrientation(LinearLayout.HORIZONTAL);
@@ -2793,7 +2794,6 @@ public final class HomeActivity extends Activity {
         pageBar.addView(drawerPageStatus,new LinearLayout.LayoutParams(0,dp(46),1));
         pageBar.addView(nextPage,new LinearLayout.LayoutParams(dp(70),dp(46)));
         final String[] displayedSignature={null};
-        final int[] presentationRevision={0};
         final Runnable displayPage=()->{
             StringBuilder signature=new StringBuilder();
             signature.append(presentationRevision[0]).append(':').append(drawerTab[0]).append(':').append(drawerPage[0]).append(':').append(drawerScrollMode).append(':').append(find.getText());
@@ -2905,12 +2905,14 @@ public final class HomeActivity extends Activity {
                 LaunchEntry onlyResult=allMatches.get(0);
                 quickOpen.setText(getString(R.string.open)+" · "+onlyResult.label);
                 quickOpen.setContentDescription(onlyResult.label);
+                quickOpen.setOnLongClickListener(v->{showIconHoldMenu(onlyResult);return true;});
                 quickOpen.setOnClickListener(v->{
                     android.util.Log.i("DedSecDrawer","Quick open "+onlyResult.pkg);
                     launchFromDrawer.accept(onlyResult);
                 });
                 quickOpen.setVisibility(View.VISIBLE);
             }else{
+                quickOpen.setOnLongClickListener(null);
                 quickOpen.setVisibility(View.GONE);
             }
             if(drawerTab[0]==0 && !query.isEmpty()){
