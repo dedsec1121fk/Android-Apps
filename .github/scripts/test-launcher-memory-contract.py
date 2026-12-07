@@ -196,6 +196,9 @@ assert 'sortButton.setOnClickListener' in home and 'drawer_builtin_tab_' in home
 hold=home.split('private void showIconHoldMenu(',1)[1].split('private void bindTileGesture(',1)[0]
 assert 'drawer.dismiss()' not in hold
 assert 'if(index==0)startPlacement(app);else contextMenu(app);' in hold
+assert 'new String[]{"Move","App Info","Uninstall","All Options"}' in hold
+assert 'case 1:quickAppInfo(app);break;' in hold and 'case 2:quickUninstall(app);break;' in hold
+assert 'case 3:contextMenu(app);break;' in hold
 assert 'static boolean validLayoutKey(String key)' in workspace and 'key.startsWith("folder:")' in workspace
 print("[PASS] Repository folder defaults, move-out and create-on-add, persistent drawer sorting and category controls")
 
