@@ -977,10 +977,71 @@ public final class HomeActivity extends Activity {
     private void showIconHoldMenu(LaunchEntry app){
         if(movingApp!=null||app.placeholder)return;
         if(app.pkg.startsWith("result:")){return;}
-        String[] choices={greek()?"Μετακίνηση":"Move",greek()?"Όλες οι επιλογές":"All Options"};
+        if(app.pkg.startsWith("folder:")){
+            String[] choices={greek()?"Μετακίνηση":"Move",greek()?"Όλες οι επιλογές":"All Options"};
+            new AlertDialog.Builder(this).setTitle(app.label).setItems(choices,(d,index)->{
+                if(index==0)startPlacement(app);else contextMenu(app);
+            }).setNegativeButton(android.R.string.cancel,null).show();
+            return;
+        }
+        String[] choices=greek()?new String[]{"Μετακίνηση","Πληροφορίες εφαρμογής","Απεγκατάσταση","Όλες οι επιλογές"}:
+            new String[]{"Move","App Info","Uninstall","All Options"};
         new AlertDialog.Builder(this).setTitle(app.label).setItems(choices,(d,index)->{
-            if(index==0)startPlacement(app);else contextMenu(app);
+            switch(index){
+                case 0:startPlacement(app);break;
+                case 1:quickAppInfo(app);break;
+                case 2:quickUninstall(app);break;
+                case 3:contextMenu(app);break;
+            }
         }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void quickAppInfo(LaunchEntry app){
+        if(app.pkg.startsWith("embedded:")){
+            DedSecCatalog.Item item=DedSecCatalog.byPackage(app.pkg.substring(9));
+            if(item==null)return;
+            String detail=item.detail(greek())+"\n\n"+item.packageName+"\n"+
+                (greek()?"Ενσωματωμένη εφαρμογή · χρησιμοποιεί το πακέτο και τις άδειες του Launcher.":"Built-in app · shares the Launcher package and permissions.");
+            new AlertDialog.Builder(this).setTitle(app.label).setMessage(detail)
+                .setPositiveButton(android.R.string.ok,null)
+                .setNeutralButton(greek()?"Πληροφορίες Launcher":"Launcher App Info",(d,w)->{
+                    try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
+                    catch(Exception error){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}
+                }).show();
+            return;
+        }
+        try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+app.pkg)));}
+        catch(Exception error){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}
+    }
+    private void quickUninstall(LaunchEntry app){
+        if(app.pkg.startsWith("embedded:")){
+            if("embedded:com.dedsec.archive".equals(app.pkg)){
+                new AlertDialog.Builder(this).setTitle(app.label)
+                    .setMessage(greek()?"Το Save DedSec Project προστατεύεται από την αφαίρεση.":"Save DedSec Project is protected from removal.")
+                    .setPositiveButton(android.R.string.ok,null).show();return;
+            }
+            new AlertDialog.Builder(this).setTitle((greek()?"Απεγκατάσταση ":"Uninstall ")+app.label+"?")
+                .setMessage(greek()?"Η ενσωματωμένη εφαρμογή θα αφαιρεθεί από τον Launcher, αλλά τα δεδομένα της θα διατηρηθούν. Μπορείς να την επαναφέρεις στις ρυθμίσεις.":"Remove this built-in app from the Launcher and keep its data. You can restore it in launcher settings.")
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(greek()?"Απεγκατάσταση":"Uninstall",(d,w)->{
+                    config.edit().putBoolean("removed_module_"+app.pkg.substring(9),true).apply();
+                    dirtyPackages.add(app.pkg);refreshApps();
+                }).show();return;
+        }
+        boolean systemApp=false;
+        try{
+            android.content.pm.ApplicationInfo info=getPackageManager().getApplicationInfo(app.pkg,0);
+            systemApp=(info.flags&(android.content.pm.ApplicationInfo.FLAG_SYSTEM|android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
+        }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+        if(systemApp){
+            String[] choices=greek()?new String[]{"Ρυθμίσεις Android","Αφαίρεση ή απενεργοποίηση με root"}:
+                new String[]{"Android App Info","Root uninstall / disable"};
+            new AlertDialog.Builder(this).setTitle(app.label).setItems(choices,(d,n)->{
+                if(n==0)quickAppInfo(app);
+                else com.dedsec.fileexplorer.RootEntry.managePackage(this,greek(),app.pkg);
+            }).setNegativeButton(android.R.string.cancel,null).show();return;
+        }
+        try{startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+app.pkg)));}
+        catch(Exception error){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}
     }
     // A long press is only a menu gesture. Moving requires explicit selection,
     // so Android cannot open the options dialog midway through a drag.
@@ -1310,14 +1371,21 @@ public final class HomeActivity extends Activity {
     }
 
     private void showDockHoldMenu(LaunchEntry app){
-        String[] choices=greek()?new String[]{"Μετακίνηση στο Dock","Όλες οι επιλογές","Αφαίρεση από Dock"}:
-            new String[]{"Move in Dock","All Options","Remove from Dock"};
+        boolean folder=app.pkg.startsWith("folder:");
+        String[] choices=folder?(greek()?new String[]{"Μετακίνηση στο Dock","Όλες οι επιλογές","Αφαίρεση από Dock"}:
+            new String[]{"Move in Dock","All Options","Remove from Dock"}):
+            (greek()?new String[]{"Μετακίνηση","Πληροφορίες εφαρμογής","Απεγκατάσταση","Όλες οι επιλογές","Αφαίρεση από Dock"}:
+            new String[]{"Move","App Info","Uninstall","All Options","Remove from Dock"});
         new AlertDialog.Builder(this).setTitle(app.label).setItems(choices,(d,index)->{
             if(index==0){
                 if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}
                 movingDockApp=app;dockOriginalPage=dockPage;
                 dockPlacementTouch=false;renderDock();
-            }else if(index==1)contextMenu(app);
+            }else if(folder){
+                if(index==1)contextMenu(app);else LauncherAdvanced.toggleDock(this,app,this::renderDock);
+            }else if(index==1)quickAppInfo(app);
+            else if(index==2)quickUninstall(app);
+            else if(index==3)contextMenu(app);
             else LauncherAdvanced.toggleDock(this,app,this::renderDock);
         }).setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -2387,9 +2455,7 @@ public final class HomeActivity extends Activity {
                 case 4:LauncherAdvanced.rename(this,e.pkg,e.label,this::refreshFolderLayout);break;
                 case 5:LauncherAdvanced.toggleDock(this,e,this::renderDock);break;
                 case 6:LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);break;
-                case 7:
-                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:"+e.pkg)));break;
+                case 7:quickAppInfo(e);break;
                 case 8:
                     Intent details=new Intent(this,MainActivity.class);
                     details.putExtra("searchPackage",e.pkg);
@@ -2403,7 +2469,7 @@ public final class HomeActivity extends Activity {
                 case 13:if(android.os.Build.VERSION.SDK_INT>=35&&DedSecCatalog.byPackage(e.pkg)!=null){
                     ArchiveStatusActivity.request(this,e.pkg);break;
                 }
-                try{startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+e.pkg)));}catch(Exception ex){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}break;
+                quickUninstall(e);break;
             }
         }).show();
     }
