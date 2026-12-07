@@ -21,6 +21,7 @@ for key in ("KEYCODE_HOME", "KEYCODE_BACK"):
     if key=="KEYCODE_HOME":
         node=qa["open_drawer"]()
         assert node.get("text")=="Phone Specs","HOME lost the drawer search after a module switch"
+        assert shell("logcat -d -s DedSecLayout:I")==render_log,"Reopening the retained drawer after HOME unnecessarily rendered its data"
         shell("input keyevent KEYCODE_BACK")
         qa["wait_home"]()
 qa["open_drawer"]()
