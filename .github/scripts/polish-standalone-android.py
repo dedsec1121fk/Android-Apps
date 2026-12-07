@@ -625,7 +625,7 @@ if app == "DevicesFinder":
      catch(Exception e){return 0;}
  }
  boolean pingHost(String ip){
-     Process process=null;
+     java.lang.Process process=null;
      try{
          process=new ProcessBuilder("/system/bin/ping","-c","1","-W","1",ip).redirectErrorStream(true).start();
          return process.waitFor(1500,TimeUnit.MILLISECONDS)&&process.exitValue()==0;
@@ -640,7 +640,7 @@ if app == "DevicesFinder":
              if(fields.length>=6&&range.contains(fields[0])&&"0x2".equals(fields[2])&&!fields[3].equals("00:00:00:00:00:00"))present.add(fields[0]);
          }
      }catch(Exception ignored){}
-     Process process=null;
+     java.lang.Process process=null;
      try{
          process=new ProcessBuilder("/system/bin/ip","-4","neigh","show").redirectErrorStream(true).start();
          if(process.waitFor(1200,TimeUnit.MILLISECONDS)&&process.exitValue()==0)
