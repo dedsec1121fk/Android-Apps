@@ -20,7 +20,7 @@ import java.util.Locale;
 final class LauncherStatusStrip extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int ink;
-    private String[] lines={"BATTERY --","NETWORK --","RAM --","STORAGE --","PROCESSOR --","CPU --","ANDROID --","UPTIME --","DISPLAY --","RADIOS --"};
+    private String[] lines={"BATTERY --","NETWORK --","RAM --","STORAGE --","ROOT --","UI --","PROCESSOR --","CPU --","ANDROID --","UPTIME --","DISPLAY --","RADIOS --"};
     private boolean measuring;
     private final Runnable tick=new Runnable(){public void run(){if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE){refresh();postDelayed(this,15000);}}};
     LauncherStatusStrip(Context c,int ink){super(c);this.ink=ink;paint.setTypeface(Typeface.MONOSPACE);}
@@ -30,7 +30,7 @@ final class LauncherStatusStrip extends View {
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);restart();}
     private void restart(){removeCallbacks(tick);if(isAttachedToWindow()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(tick,800);}
     private void refresh(){if(measuring)return;measuring=true;final Context context=getContext();new Thread(()->{String[] result=measure(context);post(()->{measuring=false;if(!isAttachedToWindow()||java.util.Arrays.equals(lines,result))return;
-        int visible=getHeight()/getResources().getDisplayMetrics().density>=190?result.length:Math.min(6,result.length);
+        int visible=visibleCount(getHeight()/getResources().getDisplayMetrics().density,result.length);
         boolean redraw=false;
         for(int i=0;i<visible;i++)if(!result[i].equals(lines[i])){redraw=true;break;}
         lines=result;setContentDescription(String.join(", ",lines));if(redraw)invalidate();});},"launcher-telemetry").start();}
@@ -52,12 +52,15 @@ final class LauncherStatusStrip extends View {
         android.util.DisplayMetrics dm=c.getResources().getDisplayMetrics();
         display=dm.widthPixels+" × "+dm.heightPixels+" • "+dm.densityDpi+"dpi";
         try{boolean flight=android.provider.Settings.Global.getInt(c.getContentResolver(),android.provider.Settings.Global.AIRPLANE_MODE_ON,0)!=0;radios=flight?"FLIGHT ON":"FLIGHT OFF";}catch(Exception ignored){}
-        return new String[]{"BATTERY "+battery,"NETWORK "+network+wifiSpeed,"RAM "+ram,"STORAGE "+disk,"PROCESSOR "+processor,"CPU "+cpu,"ANDROID "+Build.VERSION.RELEASE+" • API "+Build.VERSION.SDK_INT,"UPTIME "+uptime,"DISPLAY "+display,"RADIOS "+radios};
+        return new String[]{"BATTERY "+battery,"NETWORK "+network+wifiSpeed,"RAM "+ram,"STORAGE "+disk,"ROOT "+com.dedsec.fileexplorer.RootEntry.rootStatus(false),"UI "+SystemUiIdentity.measure(),"PROCESSOR "+processor,"CPU "+cpu,"ANDROID "+Build.VERSION.RELEASE+" • API "+Build.VERSION.SDK_INT,"UPTIME "+uptime,"DISPLAY "+display,"RADIOS "+radios};
+    }
+    private static int visibleCount(float height,int total){
+        return Math.min(total,height>=190?12:height>=125?8:6);
     }
     @Override protected void onDraw(Canvas c){
         float d=getResources().getDisplayMetrics().density,w=getWidth(),h=getHeight();
         if(w<=0||h<=0)return;
-        int count=h/d>=190?lines.length:Math.min(6,lines.length);int rows=(count+1)/2;
+        int count=visibleCount(h/d,lines.length);int rows=(count+1)/2;
         float gap=6*d,cellW=(w-gap)/2,cellH=(h-(rows-1)*gap)/rows;
         for(int i=0;i<count;i++){
             float left=(i%2)*(cellW+gap),top=(i/2)*(cellH+gap),right=left+cellW,bottom=top+cellH;
@@ -67,9 +70,9 @@ final class LauncherStatusStrip extends View {
             c.drawLine(right-6*d,bottom,right,bottom-6*d,paint);c.drawLine(right,bottom-6*d,right,top,paint);
             paint.setAlpha(255);paint.setTextAlign(Paint.Align.CENTER);
             int split=lines[i].indexOf(' ');String label=split<0?lines[i]:lines[i].substring(0,split),value=split<0?"--":lines[i].substring(split+1);
-            paint.setTextSize(9*d);c.drawText(label,left+cellW*.5f,top+12*d,paint);
+            paint.setTextSize(Math.min(9*d,cellH*.34f));c.drawText(label,left+cellW*.5f,top+cellH*.36f,paint);
             paint.setColor(0xffeeeeee);if(android.graphics.Color.red(ink)<110)paint.setColor(0xff222222);
-            paint.setTextSize(11*d);float width=paint.measureText(value);if(width>cellW-9*d)paint.setTextSize(11*d*(cellW-9*d)/width);
+            float valueSize=Math.min(11*d,cellH*.41f);paint.setTextSize(valueSize);float width=paint.measureText(value);if(width>cellW-9*d)paint.setTextSize(valueSize*Math.max(1,cellW-9*d)/width);
             c.drawText(value,left+cellW*.5f,top+cellH*.76f,paint);
         }
         paint.setTextAlign(Paint.Align.LEFT);
