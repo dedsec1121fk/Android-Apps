@@ -15,9 +15,9 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, 'root-catalog-388'))
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, 'quick-menu-389'))
     concurrency:
-      group: verify-launcher-3-3-88
+      group: verify-launcher-3-3-89
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.88-ARM64
+          name: DedSec-Launcher-3.3.89-ARM64
           run-id: ${{ github.event.workflow_run.id || inputs.build_run }}
           github-token: ${{ github.token }}
           path: /tmp/verify
@@ -47,8 +47,8 @@ jobs:
           echo "BUILD_SHA=$build_sha" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.87-ARM64
-          run-id: 47712909485
+          name: DedSec-Launcher-3.3.88-ARM64
+          run-id: 47716932293
           github-token: ${{ github.token }}
           path: /tmp/previous
       - name: Fetch and verify prior release
@@ -56,8 +56,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /tmp/verify
-          cp /tmp/previous/AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.87-previous.apk
-          echo '256db071b31446cc17e3603ee7006c8cd4191bd0bed77fea4c01c134257c8cca  DedSec-Launcher-3.3.87-previous.apk' | sha256sum -c -
+          cp /tmp/previous/AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.88-previous.apk
+          echo 'c7f69b4c209d6b4f104ceff612203598554763f197000c38f03fd7a638657128  DedSec-Launcher-3.3.88-previous.apk' | sha256sum -c -
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -70,7 +70,7 @@ jobs:
           disk-size: 8G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
-          script: PREVIOUS_LAUNCHER_VERSION=3.3.87 bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.87-previous.apk && python3 .github/scripts/test-drawer-return.py && python3 .github/scripts/check-release-tools.py --translated-arm64
+          script: PREVIOUS_LAUNCHER_VERSION=3.3.88 bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.88-previous.apk && python3 .github/scripts/test-drawer-return.py && python3 .github/scripts/check-release-tools.py --translated-arm64
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -84,7 +84,7 @@ jobs:
       - name: Retain tested APK and screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: Verified-Launcher-3.3.88
+          name: Verified-Launcher-3.3.89
           path: |
             /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk
             /tmp/verify/File-Explorer-debug.apk
@@ -98,15 +98,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /tmp/verify
-          cp AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.88-ARM64.apk
-          cp File-Explorer-debug.apk File-Explorer-1.10.apk
-          sha256sum DedSec-Launcher-3.3.88-ARM64.apk File-Explorer-1.10.apk > SHA256SUMS.txt
-          if gh release view apk-v3.3.88 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload apk-v3.3.88 DedSec-Launcher-3.3.88-ARM64.apk File-Explorer-1.10.apk SHA256SUMS.txt Explorer-*.png -R "$GITHUB_REPOSITORY" --clobber
+          cp AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.89-ARM64.apk
+          cp File-Explorer-debug.apk File-Explorer-1.11.apk
+          sha256sum DedSec-Launcher-3.3.89-ARM64.apk File-Explorer-1.11.apk > SHA256SUMS.txt
+          if gh release view apk-v3.3.89 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload apk-v3.3.89 DedSec-Launcher-3.3.89-ARM64.apk File-Explorer-1.11.apk SHA256SUMS.txt Explorer-*.png -R "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create apk-v3.3.88 DedSec-Launcher-3.3.88-ARM64.apk File-Explorer-1.10.apk SHA256SUMS.txt Explorer-*.png -R "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --latest=false --prerelease --title "DedSec Launcher 3.3.88 and File Explorer 1.10" --notes "Signed APKs tested on Android 11. Save DedSec Project includes the complete pinned main-project working tree, repository snapshots and standalone APKs. Embedded File Explorer and launcher-UID root request tested without the standalone app."
+            gh release create apk-v3.3.89 DedSec-Launcher-3.3.89-ARM64.apk File-Explorer-1.11.apk SHA256SUMS.txt Explorer-*.png -R "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --latest=false --prerelease --title "DedSec Launcher 3.3.89 and File Explorer 1.11" --notes "Signed APKs tested on Android 11. Save DedSec Project includes the complete pinned main-project working tree, repository snapshots and standalone APKs. Embedded File Explorer and launcher-UID root request tested without the standalone app."
           fi
           mkdir -p /tmp/release-roundtrip
-          gh release download apk-v3.3.88 -R "$GITHUB_REPOSITORY" -p DedSec-Launcher-3.3.88-ARM64.apk -p File-Explorer-1.10.apk -p SHA256SUMS.txt --dir /tmp/release-roundtrip
+          gh release download apk-v3.3.89 -R "$GITHUB_REPOSITORY" -p DedSec-Launcher-3.3.89-ARM64.apk -p File-Explorer-1.11.apk -p SHA256SUMS.txt --dir /tmp/release-roundtrip
           cmp SHA256SUMS.txt /tmp/release-roundtrip/SHA256SUMS.txt
           (cd /tmp/release-roundtrip && sha256sum -c SHA256SUMS.txt)
