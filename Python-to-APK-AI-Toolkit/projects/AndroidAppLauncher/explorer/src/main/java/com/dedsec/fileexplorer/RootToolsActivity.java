@@ -75,12 +75,17 @@ public final class RootToolsActivity extends Activity {
             .setPositiveButton(t("Ask Magisk","Αίτημα στο Magisk"),(d,w)->checkRoot()).show();
     }
     private void checkRoot(){
-        task(()->su("id -u").trim(),uid->status.setText(uid.equals("0")?
+        task(()->{
+            try{String uid=su("id -u").trim();RootEntry.recordRootCheck(uid.equals("0"));return uid;}
+            catch(Exception e){RootEntry.recordRootCheck(false);throw e;}
+        },uid->status.setText(uid.equals("0")?
             t("Root granted (UID 0)","Πρόσβαση root (UID 0)"):t("Root unavailable","Χωρίς root")));
     }
     static String quote(String value){return "'"+value.replace("'","'\"'\"'")+"'";}
     static String su(String command)throws Exception{
-        Process process=RootEntry.startSu("if [ \"$(id -u)\" != 0 ]; then echo \"Superuser UID 0 not granted\"; exit 126; fi; "+command);
+        Process process;
+        try{process=RootEntry.startSu("if [ \"$(id -u)\" != 0 ]; then echo \"Superuser UID 0 not granted\"; exit 126; fi; "+command);}
+        catch(IOException e){RootEntry.recordRootCheck(false);throw e;}
         try{
             process.getOutputStream().close();
             FutureTask<byte[]> read=new FutureTask<>(()->{
@@ -92,6 +97,7 @@ public final class RootToolsActivity extends Activity {
             Thread reader=new Thread(read,"root-response");reader.setDaemon(true);reader.start();
             if(!process.waitFor(90,TimeUnit.SECONDS))throw new IOException("Root request timed out");
             String result=new String(read.get(5,TimeUnit.SECONDS),StandardCharsets.UTF_8);
+            if(process.exitValue()!=0&&(process.exitValue()==126||result.trim().isEmpty()||result.toLowerCase(Locale.ROOT).contains("permission denied")||result.toLowerCase(Locale.ROOT).contains("root denied")))RootEntry.recordRootCheck(false);
             if(process.exitValue()!=0)throw new IOException((result.trim().isEmpty()?"Root denied or command unavailable":result.trim())+" (exit "+process.exitValue()+"). Check Magisk > Superuser for the current app.");
             return result;
         }finally{process.destroyForcibly();}
