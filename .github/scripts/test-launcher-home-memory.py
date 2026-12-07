@@ -249,9 +249,11 @@ def open_drawer():
 
 def open_built_in(name):
     search=open_drawer()
-    x,y=visible_center(search)
-    shell(f"input tap {x} {y}")
-    shell("input text "+name.replace(" ","%s"))
+    if search.get("text")!=name:
+        clear=wait_nodes(lambda ns:next((n for n in ns if n.get("content-desc")=="Clear search"),None),"Clear search")
+        x,y=visible_center(clear);shell(f"input tap {x} {y}")
+        x,y=visible_center(search);shell(f"input tap {x} {y}")
+        shell("input text "+name.replace(" ","%s"))
     # Use the explicit unique-result launch action, not a possibly obscured tile.
     result=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")==name),None),"Search did not yield unique result: "+name)
     expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity","Pet Friends":"OriginalScriptActivity","Offline Survival Project":"OfflineContentActivity"}[name]
