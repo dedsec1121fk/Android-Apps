@@ -20,10 +20,12 @@ GRAPHICAL=r"""import { V86 } from './libv86.mjs';
 import path from 'node:path';
 const base=process.cwd();
 const vm=new V86({wasm_path:path.join(base,'v86.wasm'),memory_size:192*1024*1024,vga_memory_size:4*1024*1024,bios:{url:path.join(base,'seabios.bin')},vga_bios:{url:path.join(base,'vgabios.bin')},cdrom:{url:path.join(base,'tinycore.iso'),async:false},boot_order:0x123,autostart:true,disable_speaker:true});
-let timer,dimensions;
-const timeout=setTimeout(()=>{console.error('Graphical boot did not reach expected video mode',dimensions);try{console.error('Guest text:',vm.screen_adapter.get_text_screen().join('\n'));}catch(_){}process.exit(1);},180000);
+let timer,dimensions,guestMarker='',desktopReady=false,videoReady=false,finished=false;
+function done(){if(!finished&&desktopReady&&videoReady){finished=true;clearTimeout(timeout);console.log('[PASS] DedSec desktop guest extension initialized and graphical video mode sustained',dimensions);vm.destroy().then(()=>process.exit(0));}}
+vm.add_listener('serial0-output-byte',byte=>{guestMarker=(guestMarker+String.fromCharCode(byte)).slice(-1024);if(guestMarker.includes('DEDSEC_DESKTOP_EXTENSION_READY')){desktopReady=true;done();}});
+const timeout=setTimeout(()=>{console.error('Graphical boot did not reach expected video mode and desktop marker',dimensions,guestMarker);try{console.error('Guest text:',vm.screen_adapter.get_text_screen().join('\n'));}catch(_){}process.exit(1);},180000);
 vm.add_listener('screen-set-size',size=>{dimensions=size;clearTimeout(timer);
-if(size[0]>=640&&size[1]>=480&&size[2]>=8)timer=setTimeout(()=>{clearTimeout(timeout);console.log('[PASS] Tiny Core Lite (192 MiB, optical boot) reached sustained graphical video mode',size);vm.destroy().then(()=>process.exit(0));},7000);});
+if(size[0]>=640&&size[1]>=480&&size[2]>=8)timer=setTimeout(()=>{videoReady=true;done();},7000);});
 """
 def fetch(url,path):
     with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"DedSec-Linux-VM/1.0"}),timeout=30) as response:
@@ -41,6 +43,7 @@ EXTRA_APPS={
     "flcalc.tcz":"cbda773202fc482f6d6d96532218aae6",
     "flviewer.tcz":"16a7ef2e1e67f599e2924df5918dc7b1",
     "nano.tcz":"1ac4842113e7661d8c475687a1acd687",
+    "xsetroot.tcz":"8136894006dd447d3e5c2559ec3bd55c",
 }
 def extension_bytes(name,limit,optional=False):
     import urllib.error
@@ -99,6 +102,77 @@ def test_extracted_permissions():
         assert dependency.read_text(encoding="ascii")=="updated\n"
     print("[PASS] Read-only ISO staging permissions normalized and tested")
 
+def add_dedsec_desktop(work, optional):
+    """Build a tiny original guest extension. All code runs inside Linux."""
+    import os
+    tree=work/"dedsec-desktop-extension"
+    bin_dir=tree/"usr/local/bin"
+    hooks=tree/"usr/local/tce.installed"
+    data=tree/"usr/local/share/dedsec-desktop"
+    for path in (bin_dir,hooks,data):path.mkdir(parents=True,exist_ok=True)
+    quest=ROOT/".github/linux-desktop/dedsec-quest.sh"
+    shutil.copyfile(quest,bin_dir/"dedsec-quest")
+    (bin_dir/"dedsec-quest").chmod(0o755)
+    assert subprocess.check_output(["sh",str(quest),"--self-test"],text=True,timeout=5).strip()=="DEDSEC_QUEST_OK"
+    # Test the actual save/load path without touching any real player's data.
+    with tempfile.TemporaryDirectory() as home:
+        env=dict(os.environ,HOME=home)
+        result=subprocess.run(["sh",str(quest)],input="5\n6\nn\n",text=True,capture_output=True,env=env,check=True,timeout=5)
+        assert "Quest saved." in result.stdout
+        result=subprocess.run(["sh",str(quest)],input="y\n6\nn\n",text=True,capture_output=True,env=env,check=True,timeout=5)
+        assert "Load saved quest?" in result.stdout and "Level 1" in result.stdout and "Save invalid" not in result.stdout
+    wrappers={
+        "terminal":"exec aterm -bg black -fg '#c99ef1' -title 'DedSec Terminal' \"$@\"\n",
+        "quest":"exec aterm -bg black -fg '#c99ef1' -title 'DedSec Quest' -e /usr/local/bin/dedsec-quest\n",
+        "files":"exec fluff\n",
+        "monitor":"exec aterm -bg black -fg '#c99ef1' -title 'System Monitor' -e htop\n",
+        "editor":"exec aterm -bg black -fg white -title 'Text Editor' -e nano\n",
+    }
+    for key,body in wrappers.items():
+        path=bin_dir/("dedsec-"+key+"-open")
+        path.write_text("#!/bin/sh\n"+body)
+        path.chmod(0o755)
+    (data/"theme.sh").write_text("""#!/bin/sh
+# Tiny Core runs ~/.X.d scripts after the default background is set.
+if command -v xsetroot >/dev/null 2>&1; then
+    xsetroot -solid '#060606'
+fi
+""")
+    (data/"theme.sh").chmod(0o755)
+    hook=hooks/"dedsec-desktop"
+    hook.write_text("""#!/bin/sh
+# The default Tiny Core graphical user is tc. The guest extension does not
+# access Android data or invoke any Android root permissions.
+home=/home/tc
+[ -d "$home" ] || exit 0
+mkdir -p "$home/.X.d" "$home/.wmx"
+cp /usr/local/share/dedsec-desktop/theme.sh "$home/.X.d/90-dedsec-theme"
+chown tc "$home/.X.d/90-dedsec-theme"
+chmod 755 "$home/.X.d/90-dedsec-theme"
+for item in terminal quest files monitor editor; do
+    dest="$home/.wmx/DedSec-$item"
+    printf '#!/bin/sh\\nexec /usr/local/bin/dedsec-%s-open\\n' "$item" > "$dest"
+    chmod 755 "$dest"
+    chown tc "$dest"
+done
+if /usr/local/bin/dedsec-quest --self-test >/dev/null; then
+    ( printf 'DEDSEC_DESKTOP_EXTENSION_READY\\n' > /dev/ttyS0 ) 2>/dev/null &
+fi
+""")
+    hook.chmod(0o755)
+    name="dedsec-desktop.tcz"
+    archive=optional/name
+    subprocess.run(["mksquashfs",str(tree),str(archive),"-noappend","-all-root","-processors","1","-no-progress"],check=True,timeout=45)
+    payload=archive.read_bytes()
+    if len(payload)>256*1024:raise ValueError("Original desktop extension exceeds budget")
+    checksum=hashlib.md5(payload).hexdigest()
+    (optional/(name+".md5.txt")).write_text(checksum+"  "+name+"\n",encoding="ascii")
+    (optional/(name+".dep")).write_text("xsetroot.tcz\n",encoding="ascii")
+    actual=subprocess.check_output(["unsquashfs","-cat",str(archive),"usr/local/bin/dedsec-quest"],timeout=20)
+    if actual!=quest.read_bytes():raise ValueError("Guest quest bytes differ")
+    print("[PASS] Original guest desktop extension packaged; quest startup/save/load verified; bytes="+str(len(payload)))
+    return name,{"bytes":len(payload),"sha256":hashlib.sha256(payload).hexdigest(),"source":".github/linux-desktop/dedsec-quest.sh","md5":checksum}
+
 def bundle_desktop_apps(work):
     import re
     base=work/"tinycore.iso"
@@ -136,8 +210,11 @@ def bundle_desktop_apps(work):
         info=extension_bytes(name+".info",32768,True)
         if info is not None:(optional/(name+".info")).write_bytes(info)
     for app in EXTRA_APPS:include(app)
+    custom_name,custom_info=add_dedsec_desktop(work,optional)
+    added[custom_name]=custom_info
     lines=onboot.read_text(encoding="ascii").splitlines()
     lines.extend(app for app in EXTRA_APPS if app not in lines)
+    lines.append(custom_name)
     onboot.write_text("\n".join(lines)+"\n",encoding="ascii")
     output=work/"tinycore-desktop.iso"
     subprocess.run(["xorriso","-indev",str(base),"-outdev",str(output),"-boot_image","any","replay","-map",str(cde),"/cde","-commit","-end"],check=True,timeout=90)
@@ -149,6 +226,8 @@ def bundle_desktop_apps(work):
     for name,checksum in EXTRA_APPS.items():
         payload=(verify/"optional"/name).read_bytes()
         if name not in installed or hashlib.md5(payload).hexdigest()!=checksum:raise ValueError("Desktop application missing from remastered ISO: "+name)
+    payload=(verify/"optional"/custom_name).read_bytes()
+    if custom_name not in installed or hashlib.sha256(payload).hexdigest()!=custom_info["sha256"]:raise ValueError("DedSec desktop extension missing")
     output.replace(base)
     return added
 
@@ -184,7 +263,7 @@ def main():
             blob=(DEST/name).read_bytes()
             manifest[name]={"source":url,"bytes":len(blob),"sha256":hashlib.sha256(blob).hexdigest()}
         manifest["tinycore.iso"]["extensions"]=extensions
-        manifest["tinycore.iso"]["preinstalled_apps"]=list(EXTRA_APPS)
+        manifest["tinycore.iso"]["preinstalled_apps"]=list(EXTRA_APPS)+["dedsec-desktop.tcz"]
         (DEST/"guest-manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
     print("[PASS] v86 assets bundled; actual guest boot tested; all firmware and guest assets bundled; no runtime downloads or Termux")
 if __name__=="__main__": main()
