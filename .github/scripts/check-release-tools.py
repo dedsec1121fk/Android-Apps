@@ -71,6 +71,44 @@ def settings():
     back()
     qa["wait_home"]()
 
+def root_locked():
+    home()
+    goto("--ez fk_launcher_settings true")
+    node=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("class")=="android.widget.EditText"),None),"settings search")
+    tap(node)
+    shell("input text root")
+    if "mInputShown=true" in shell("dumpsys input_method"):back()
+    tap(text_node("System & language"))
+    labels={"Root access and device tools","Uninstall system / preinstalled apps","Available Magisk modules","Boot animations"}
+    found=set()
+    for _ in range(10):
+        nodes=list(qa["layout"]().iter("node"))
+        for n in nodes:
+            if n.get("text") in labels:
+                assert n.get("enabled")=="false",n.get("text")+" must be locked before root grant"
+                found.add(n.get("text"))
+        if found==labels:break
+        import re
+        view=next(n for n in nodes if n.get("scrollable")=="true")
+        left,top,right,bottom=map(int,re.findall(r"\d+",view.get("bounds")))
+        shell(f"input swipe {(left+right)//2} {bottom-12} {(left+right)//2} {top+12} 350")
+    assert found==labels,"Missing locked controls: "+str(labels-found)
+    back()
+    back()
+    qa["wait_home"]()
+
+def specs_identity():
+    launch("com.dedsec.phonespecs","PhoneSpecsActivity")
+    text_node("Root status",True)
+    text_node("System UI",True)
+    back()
+
+def devices_finder():
+    launch("com.dedsec.devicesfinder","com.dedsec.devicesfinder.MainActivity")
+    qa["wait_nodes"](lambda ns:True if any("connected private" in n.get("text","").lower() for n in ns) else None,"Connected LAN discovery scope")
+    qa["wait_nodes"](lambda ns:True if any(n.get("text","").casefold()=="scan network" for n in ns) else None,"Devices Finder ready")
+    back()
+
 def external():
     home()
     drawer=qa["open_drawer"]()
@@ -207,11 +245,22 @@ if "--translated-arm64" in sys.argv:
 else:
     check("Offline Survival navigation and database search",qa["check_survival_navigation"])
 check("Icon shape selection, border switch, width and Settings Back",settings)
+check("Root settings locked without verified root",root_locked)
+check("Phone Specs root state and System UI",specs_identity)
+check("Devices Finder connected-LAN discovery screen",devices_finder)
 check("External Settings launch, hardware Back and unchanged drawer render log",external)
 check("Save DedSec Project per-item UI and Android save destination",archive)
 check("Root request result, package list, optional candidates, speed and Samsung animation choices",root_controls)
 for key,activity in [
     ("com.dedsec.phonespecs","PhoneSpecsActivity"),
+    ("com.dedsec.network","com.dedsec.network.MainActivity"),
+    ("com.dedsec.devicesfinder","com.dedsec.devicesfinder.MainActivity"),
+    ("com.dedsec.webcreator","com.dedsec.webcreator.MainActivity"),
+    ("com.dedsec.connections","com.dedsec.connections.MainActivity"),
+    ("com.dedsec.server","com.dedsec.server.MainActivity"),
+    ("com.dedsec.digitalfootprint","com.dedsec.digitalfootprint.MainActivity"),
+    ("com.dedsec.deadmansswitch","com.dedsec.deadmansswitch.MainActivity"),
+    ("com.dedsec.butsystem","com.dedsec.butsystem.MainActivity"),
     ("com.dedsec.monitor","AppMonitorActivity"),
     ("com.dedsec.fileexplorer","ExplorerActivity"),
     ("com.dedsec.projectwebsite","OfflineContentActivity"),
