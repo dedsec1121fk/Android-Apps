@@ -99,8 +99,18 @@ def root_locked():
 
 def specs_identity():
     launch("com.dedsec.phonespecs","PhoneSpecsActivity")
-    text_node("Root status",True)
-    text_node("System UI",True)
+    found=set()
+    for _ in range(10):
+        nodes=list(qa["layout"]().iter("node"))
+        for n in nodes:
+            for label in ("Root status","System UI"):
+                if n.get("text","").startswith(label):found.add(label)
+        if len(found)==2:break
+        import re
+        view=next(n for n in nodes if n.get("scrollable")=="true")
+        left,top,right,bottom=map(int,re.findall(r"\d+",view.get("bounds")))
+        shell(f"input swipe {(left+right)//2} {bottom-12} {(left+right)//2} {top+12} 350")
+    assert len(found)==2,"Missing system information fields"
     back()
 
 def devices_finder():
