@@ -173,6 +173,12 @@ public final class HomeActivity extends Activity {
         packageReceiverRegistered=true;
     }
     private int homeRenderVersion;
+    private final LinkedHashMap<String,View> homeTileCache=new LinkedHashMap<String,View>(32,.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<String,View> e){return size()>32;}
+    };
+    private final android.os.Handler geometryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable stableHomeGeometry=()->{if(fkWakeResumed&&!returningFromApp&&!isDestroyed())updateHomeGridSizing();};
+    private void scheduleHomeGeometry(){geometryHandler.removeCallbacks(stableHomeGeometry);if(fkWakeResumed&&!returningFromApp)geometryHandler.postDelayed(stableHomeGeometry,300);}
     private final HashMap<String,LaunchEntry> installedByPackage=new HashMap<>();
     private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283, BIND_WIDGET=9284;
@@ -579,6 +585,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void buildHome() {
+        homeTileCache.clear();geometryHandler.removeCallbacks(stableHomeGeometry);
         if(drawer!=null)drawer.dismiss();
         FrameLayout background=new FrameLayout(this);
         background.setBackgroundColor(config.getBoolean("hardware_show_logo",true)?wallpaperColor(wallpaper):backgroundColor);
@@ -769,8 +776,10 @@ public final class HomeActivity extends Activity {
                 LaunchEntry entry=visible.get(position);
                 String binding=homeRenderVersion+":"+position+":"+entry.artworkBinding();
                 if(old!=null&&binding.equals(old.getTag()))return old;
+                View cached=homeTileCache.get(binding);
+                if(cached!=null&&cached.getParent()==null)return cached;
                 View result=tile(entry,false,position);
-                result.setTag(binding);
+                result.setTag(binding);homeTileCache.put(binding,result);
                 return result;
             }
         };
@@ -793,7 +802,7 @@ public final class HomeActivity extends Activity {
             if(widgetsOnHome && (right-left!=oldRight-oldLeft ||
                 bottom-top!=oldBottom-oldTop))populateWidgets();
             if(right-left!=oldRight-oldLeft||bottom-top!=oldBottom-oldTop)
-                homeGrid.post(()->updateHomeGridSizing());
+                scheduleHomeGeometry();
         });
         homeWorkspaceFrame.setOnDragListener((target,event)->{
             if(!widgetsOnHome || !(event.getLocalState() instanceof Integer))
@@ -1739,7 +1748,7 @@ public final class HomeActivity extends Activity {
             homeGrid.setVerticalSpacing(dp(gridGap));
         }
         updateHomeGridSizing(false);
-        homeRenderVersion++;
+        homeRenderVersion++;homeTileCache.clear();
         gridAdapter.notifyDataSetChanged();
         // Search typing never changes the dock. Rebuilding all dock views on
         // every character caused avoidable relayout/jank on low-end phones.
@@ -1764,9 +1773,11 @@ public final class HomeActivity extends Activity {
         if(height<=0)return;
         int next=Math.max(dp(20),(height-homeGrid.getPaddingTop()-homeGrid.getPaddingBottom()-dp(gridGap)*(fitRows-1))/fitRows);
         homeGrid.setVerticalScrollBarEnabled(homeCanScroll());
-        if(next!=homeCellHeight){
+        // Insets, keyboard and task animation can briefly resize the HOME window.
+        // Do not invalidate icon bindings for sub-pixel or tiny height changes.
+        if(homeCellHeight==0||Math.abs(next-homeCellHeight)>dp(12)){
             homeCellHeight=next;
-            if(notify){homeRenderVersion++;gridAdapter.notifyDataSetChanged();}
+            if(notify){homeRenderVersion++;homeTileCache.clear();android.util.Log.i("DedSecLayout","Home geometry changed");gridAdapter.notifyDataSetChanged();}
         }
         if(!homeCanScroll()&&homeGrid.getFirstVisiblePosition()>0)homeGrid.setSelection(0);
     }
@@ -2699,7 +2710,7 @@ public final class HomeActivity extends Activity {
         final LinkedHashMap<String,View> viewCache=new LinkedHashMap<String,View>(
                 32,.75f,true){
             @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){
-                return size()>(memoryConstrained?8:12);
+                return size()>(memoryConstrained?24:36);
             }
         };
         BaseAdapter adapter=new BaseAdapter(){
@@ -2749,7 +2760,7 @@ public final class HomeActivity extends Activity {
         sectionList.setPadding(0,0,0,dp(24));
         final ArrayList<Object> sectionRows=new ArrayList<>();
         final LinkedHashMap<String,View> sectionCache=new LinkedHashMap<String,View>(8,.75f,true){
-            @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){return size()>(memoryConstrained?3:4);}
+            @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){return size()>(memoryConstrained?7:10);}
         };
         final BaseAdapter sectionAdapter=new BaseAdapter(){
             @Override public int getCount(){return sectionRows.size();}
@@ -4444,8 +4455,8 @@ public final class HomeActivity extends Activity {
             // Cache bitmaps can be reclaimed independently of visible/reusable
             // tile views. Do not destroy the drawer just because Android reports
             // transient low memory while switching its window.
-            if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)trimArtwork();
-            else if(originalIcons!=null)originalIcons.trimToSize(ORIGINAL_ICON_BUDGET/2);
+            if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE){trimArtwork();homeTileCache.clear();}
+            // Ordinary background trim callbacks must not evict visible icon artwork.
             if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!fkWakeResumed&&!returningFromApp&&drawer!=null&&!drawer.isShowing()){
                 android.util.Log.i("DedSecDrawer","Disposing hidden drawer while backgrounded at critical memory pressure");
                 drawer.dismiss();
@@ -4454,6 +4465,7 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
+        geometryHandler.removeCallbacksAndMessages(null);homeTileCache.clear();
         badgeHandler.removeCallbacksAndMessages(null);
         wallpaperHandler.removeCallbacksAndMessages(null);
         refreshGeneration++;
@@ -4693,6 +4705,7 @@ public final class HomeActivity extends Activity {
         android.util.Log.i("DedSecLifecycle","HOME resumed, return="+returningFromApp);
         returningFromApp=false;
         fkWakeResumed=true;
+        scheduleHomeGeometry();
         FKWakeSession.setHomeVisible(hasWindowFocus());
         refreshFkWakeButton();startPendingFkWake();
         getWindow().getDecorView().postDelayed(()->{if(!isDestroyed()&&!isFinishing())LauncherUpdateManager.bootstrap(this);},1800);
@@ -4780,6 +4793,7 @@ public final class HomeActivity extends Activity {
         else wallpaperHandler.removeCallbacks(automaticWallpaper);
     }
     @Override protected void onPause(){
+        geometryHandler.removeCallbacks(stableHomeGeometry);
         badgeHandler.removeCallbacks(ownBadgeTick);
         wallpaperHandler.removeCallbacks(automaticWallpaper);
         if(languageRequired){super.onPause();return;}
