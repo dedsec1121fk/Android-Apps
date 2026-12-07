@@ -4,3 +4,22 @@
 
 /* The v86 child remains at native scale; the outer screen alone is fitted. */
 #screen{margin:0;transform-origin:0 0;max-height:none}#screen>div{transform-origin:0 0;width:max-content;min-width:0}#screen>canvas{margin:0;max-width:none;max-height:none}#display{padding:0}body.expanded{width:100%;min-height:0}body.expanded>#vm-tools{flex-wrap:wrap}
+/* Desktop-first interface: preserve the guest framebuffer during toolbar changes. */
+body{background:#060606;color:#fff;padding:6px;min-height:100vh;display:flex;flex-direction:column}
+header{flex:none;padding:6px 9px;min-height:44px;background:#060606}
+header strong{font-size:13px;letter-spacing:1px}header button{padding:7px}
+button,input,.config select{background:#060606;color:#fff;border-color:#c99ef1}
+#setup{padding:4px 8px;border:1px solid #252525;margin:4px 0}
+#setup[hidden]{display:none}
+#backend{color:#c99ef1}
+body.desktop-active{height:100vh;height:100dvh;overflow:hidden}
+body.desktop-active>#display{height:auto;min-height:0;flex:1}
+body.desktop-active>#setup:not([hidden]){max-height:42vh;overflow:auto;flex:none}
+body.desktop-active>#terminal:not([hidden]){height:20vh;min-height:60px;flex:none}
+body.desktop-active>#note,body.desktop-active>details{display:none}
+body.desktop-active>.actions:not(#vm-tools):not(.keys){display:none}
+body.desktop-active>#input-form:not(.keyboard-open),body.desktop-active>.keys:not(.keyboard-open){display:none}
+body.desktop-active>#vm-tools{margin:4px 0;flex:none}
+body.expanded>#setup{display:none}
+#vm-tools button{padding:7px 8px}
+#display,#terminal{background:#060606}
