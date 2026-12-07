@@ -109,7 +109,6 @@ public final class HomeActivity extends Activity {
     private class DrawerDialog extends Dialog {
         Runnable releaseViews;
         DrawerDialog(){super(HomeActivity.this,android.R.style.Theme_Material_NoActionBar);}
-        void detachWindow(){super.dismiss();}
         @Override public void dismiss(){
             super.dismiss();
             if(releaseViews!=null){
@@ -897,6 +896,7 @@ public final class HomeActivity extends Activity {
     }
 
     private View tile(LaunchEntry entry,boolean isDrawer,int localSlot){
+        if(android.util.Log.isLoggable("DedSecIconBind",android.util.Log.DEBUG))android.util.Log.d("DedSecIconBind",(isDrawer?"Drawer ":"Home ")+entry.pkg);
         LinearLayout tile=new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
@@ -1828,10 +1828,10 @@ public final class HomeActivity extends Activity {
             }
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
                 Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            startActivity(launch);
             returningFromApp=true;
+            startActivity(launch);
             recordOpened(e.pkg);
-        }catch(Exception error){Toast.makeText(this,
+        }catch(Exception error){returningFromApp=false;Toast.makeText(this,
             getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
     }
     private void recordOpened(String key){
@@ -1852,8 +1852,8 @@ public final class HomeActivity extends Activity {
         // concurrent script activities which would overwrite its bridge.
         if(!component.getClassName().equals(OriginalScriptActivity.class.getName()))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
-        startActivity(intent);
         returningFromApp=true;
+        try{startActivity(intent);}catch(RuntimeException error){returningFromApp=false;throw error;}
     }
 
     private boolean moduleRemoved(String pkg){
@@ -2792,7 +2792,16 @@ public final class HomeActivity extends Activity {
         pageBar.addView(previousPage,new LinearLayout.LayoutParams(dp(70),dp(46)));
         pageBar.addView(drawerPageStatus,new LinearLayout.LayoutParams(0,dp(46),1));
         pageBar.addView(nextPage,new LinearLayout.LayoutParams(dp(70),dp(46)));
+        final String[] displayedSignature={null};
+        final int[] presentationRevision={0};
         final Runnable displayPage=()->{
+            StringBuilder signature=new StringBuilder();
+            signature.append(presentationRevision[0]).append(':').append(drawerTab[0]).append(':').append(drawerPage[0]).append(':').append(drawerScrollMode).append(':').append(find.getText());
+            for(LaunchEntry entry:allMatches)signature.append('|').append(entry.artworkBinding());
+            String nextSignature=signature.toString();
+            if(nextSignature.equals(displayedSignature[0]))return;
+            displayedSignature[0]=nextSignature;
+            android.util.Log.i("DedSecLayout","Drawer data render");
             matches.clear();
             int count=allMatches.size();
             boolean sections=drawerTab[0]==0 && drawerScrollMode!=1 &&
@@ -2988,7 +2997,7 @@ public final class HomeActivity extends Activity {
         });
         drawerShown=()->{if(drawerTab[0]==DRAWER_RECENTS)refreshFiltered.run();};
         drawerHomeState=drawerMembershipState();
-        drawerCatalogChanged=()->{android.util.Log.i("DedSecLayout","Drawer catalog render");drawerHomeState=drawerMembershipState();viewCache.clear();sectionCache.clear();refreshFiltered.run();};
+        drawerCatalogChanged=()->{android.util.Log.i("DedSecLayout","Drawer catalog render");drawerHomeState=drawerMembershipState();presentationRevision[0]++;viewCache.clear();sectionCache.clear();refreshFiltered.run();};
         drawerResetSearch=()->{if(find.length()>0){find.setText("");find.clearFocus();root.requestFocus();}};
         refreshFiltered.run();
         FrameLayout drawerBackground=new FrameLayout(this);
@@ -4411,7 +4420,8 @@ public final class HomeActivity extends Activity {
             // Cache bitmaps can be reclaimed independently of visible/reusable
             // tile views. Do not destroy the drawer just because Android reports
             // transient low memory while switching its window.
-            trimArtwork();
+            if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)trimArtwork();
+            else if(originalIcons!=null)originalIcons.trimToSize(ORIGINAL_ICON_BUDGET/2);
             if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!fkWakeResumed&&drawer!=null&&!drawer.isShowing()){
                 android.util.Log.i("DedSecDrawer","Disposing hidden drawer while backgrounded at critical memory pressure");
                 drawer.dismiss();
@@ -4742,7 +4752,6 @@ public final class HomeActivity extends Activity {
     @Override protected void onPause(){
         wallpaperHandler.removeCallbacks(automaticWallpaper);
         if(languageRequired){super.onPause();return;}
-        if(drawer!=null&&!drawer.isShowing())drawer.detachWindow();
         if(movingDockApp!=null)cancelDockPlacement();
         if(movingApp!=null)cancelPlacement();
         homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
@@ -4765,8 +4774,9 @@ public final class HomeActivity extends Activity {
         setIntent(intent);
         // A fresh system HOME request must not restore an obsolete drawer window.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
-            if(!returningFromApp)hideDrawer();
-            if(drawer!=null)drawer.detachWindow();
+            // A module return must keep the original drawer hierarchy, filter and scroll.
+            if(returningFromApp){if(drawer!=null&&drawer.isShowing())drawer.hide();}
+            else hideDrawer();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
         }
