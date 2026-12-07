@@ -6,17 +6,20 @@ qa = runpy.run_path(str(Path(__file__).with_name("test-launcher-home-memory.py")
 shell = qa["shell"]
 qa["wait_android_ready"]()
 qa["fixture"]()
+shell("setprop log.tag.DedSecIconBind DEBUG")
 shell("logcat -c")
 pid = shell("pidof com.dedsec.applauncher")
 for key in ("KEYCODE_HOME", "KEYCODE_BACK"):
     qa["open_built_in"]("Phone Specs")
     render_log=shell("logcat -d -s DedSecLayout:I")
+    icon_log=shell("logcat -d -s DedSecIconBind:D")
     shell("input keyevent " + key)
     if key=="KEYCODE_BACK":
         qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("class")=="android.widget.EditText" and n.get("text")=="Phone Specs"),None),"Back lost the original drawer search")
         shell("input keyevent KEYCODE_BACK")
     qa["wait_home"]()
     assert shell("logcat -d -s DedSecLayout:I")==render_log,("Launcher rebuilt the app catalog or drawer during module return\nBEFORE:\n"+render_log+"\nAFTER:\n"+shell("logcat -d -s DedSecLayout:I")+"\n"+shell("logcat -d -s DedSecLifecycle:I"))
+    assert shell("logcat -d -s DedSecIconBind:D")==icon_log,"Icon views recreated during module return"
     assert shell("pidof com.dedsec.applauncher") == pid, "HOME process restarted"
     if key=="KEYCODE_HOME":
         node=qa["open_drawer"]()
@@ -366,11 +369,13 @@ qa["wait_nodes"](wide_dashboard,"Landscape must fit at least four locations per 
 capture("Landscape")
 print("[PASS] Dashboard reflows in landscape")
 
-# Verify a cold launch with an existing all-files grant, then enter Root through
+# Verify a cold launch with an existing all-files grant still opens the dashboard, then enter Root through
 # the explorer's navigation. These checks require no superuser grant.
 shell("settings put system user_rotation 0")
 shell("am force-stop com.dedsec.fileexplorer")
 shell("am start -W -n com.dedsec.fileexplorer/.ExplorerActivity")
+qa["wait_nodes"](dashboard,"Cold standalone launch must start at dashboard even with all-files grant")
+tap("Main storage")
 find_control("Download")
 tap("Navigation","content-desc")
 # If the device is short the final drawer entry is below the fold.
@@ -385,4 +390,4 @@ tap("Root")
 find_control("Check root access")
 shell("input keyevent KEYCODE_BACK")
 find_control("Download")
-print("[PASS] Standalone direct volume startup, Root menu and hardware Back")
+print("[PASS] Standalone dashboard startup with existing grant, Root menu and hardware Back")
