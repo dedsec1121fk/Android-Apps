@@ -180,12 +180,12 @@ public final class HomeActivity extends Activity {
     private Runnable drawerShown;
     private String drawerSelection="tab:0";
     private static final int DRAWER_RECENTS=4, DRAWER_USER_START=5;
-    private boolean notificationDots, dotReceiverRegistered=false;
+    private boolean notificationDots, embeddedNotificationDots=true, dotReceiverRegistered=false;
     private final android.os.Handler badgeHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable ownBadgeTick=new Runnable(){public void run(){if(!fkWakeResumed||isDestroyed())return;refreshVisibleBadges();badgeHandler.postDelayed(this,5000);}};
     private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
-            if(!notificationDots)return;
+            if(!notificationDots&&!embeddedNotificationDots)return;
             refreshVisibleBadges();
         }
     };
@@ -397,6 +397,7 @@ public final class HomeActivity extends Activity {
         wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
         swipeDownAction=clamp(config.getInt("swipe_down_action",0),0,2);
         notificationDots=config.getBoolean("show_notification_dots",false);
+        embeddedNotificationDots=config.getBoolean("show_embedded_notification_dots",true);
         themeMode=clamp(config.getInt("theme_mode",0),0,LauncherPersonalization.themeCount()-1);
         lightTheme=LauncherPersonalization.isLight(this,config);
         if(!config.getBoolean("theme_wallpaper_default_v1",false))config.edit().putBoolean("theme_wallpaper_default_v1",true).putBoolean("wallpaper_follow_theme",true).putBoolean("hardware_show_logo",true).remove("wallpaper_applied_choice").apply();
@@ -1267,7 +1268,7 @@ public final class HomeActivity extends Activity {
             }
         }
         void refreshBadge(){
-            int number=notificationDots?LauncherNotificationDots.count(packageName):0;
+            int number=(packageName.startsWith("embedded:")?embeddedNotificationDots:notificationDots)?LauncherNotificationDots.count(packageName):0;
             if(badgeStyle!=1&&number>0)number=1;
             if(number==shownNumber)return;
             shownNumber=number;
@@ -1300,8 +1301,7 @@ public final class HomeActivity extends Activity {
         }
     }
     private void refreshVisibleBadges(){
-        if(!notificationDots)return;
-        LauncherNotificationDots.refreshOwn(this);
+        if(embeddedNotificationDots)LauncherNotificationDots.refreshOwn(this);
         refreshBadgeTree(homeGrid);refreshBadgeTree(dockContent);
         if(drawer!=null&&drawer.isShowing()&&drawer.getWindow()!=null)
             refreshBadgeTree(drawer.getWindow().getDecorView());
@@ -3451,8 +3451,16 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
             notificationDots=enabled;
             config.edit().putBoolean("show_notification_dots",enabled).apply();
-            showHomeApps();
+            refreshVisibleBadges();
         });
+        CheckBox embeddedBadges=new CheckBox(this);embeddedBadges.setText(greek()?"Ειδοποιήσεις στα ενσωματωμένα εικονίδια":"Built-in app notification badges");embeddedBadges.setChecked(embeddedNotificationDots);
+        embeddedBadges.setOnCheckedChangeListener((b,on)->{embeddedNotificationDots=on;config.edit().putBoolean("show_embedded_notification_dots",on).apply();refreshVisibleBadges();});body.addView(embeddedBadges);
+        Button moduleNotifications=button(greek()?"Ειδοποιήσεις ενσωματωμένων εφαρμογών":"Built-in app notifications");
+        moduleNotifications.setOnClickListener(v->{
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},6421);return;}
+            ModuleNotifications.ensureChannels(this);
+            try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception error){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
+        });body.addView(moduleNotifications);
         Button notificationAccess=button(getString(R.string.open_notification_access));
         notificationAccess.setOnClickListener(v->{
             try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
