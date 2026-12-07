@@ -135,7 +135,8 @@ def devices_finder():
 def external():
     home()
     drawer=qa["open_drawer"]()
-    tap(drawer)
+    clear=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("content-desc")=="Clear search"),None),"Clear search")
+    tap(clear);tap(drawer)
     shell("input text Settings")
     result=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("content-desc")=="Settings" and n.get("class") in ("android.widget.Button","android.widget.LinearLayout") and n.get("clickable")=="true"),None),"Settings app result")
     def hold_settings():
