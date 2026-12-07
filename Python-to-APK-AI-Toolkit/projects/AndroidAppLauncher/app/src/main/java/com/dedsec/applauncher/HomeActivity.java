@@ -181,6 +181,8 @@ public final class HomeActivity extends Activity {
     private String drawerSelection="tab:0";
     private static final int DRAWER_RECENTS=4, DRAWER_USER_START=5;
     private boolean notificationDots, dotReceiverRegistered=false;
+    private final android.os.Handler badgeHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable ownBadgeTick=new Runnable(){public void run(){if(!fkWakeResumed||isDestroyed())return;refreshVisibleBadges();badgeHandler.postDelayed(this,5000);}};
     private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
             if(!notificationDots)return;
@@ -356,6 +358,7 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        android.util.Log.i("DedSecLifecycle","HOME created; restored="+(saved!=null));
         config=getSharedPreferences(PREF, MODE_PRIVATE);
         android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
@@ -1264,7 +1267,7 @@ public final class HomeActivity extends Activity {
             }
         }
         void refreshBadge(){
-            int number=notificationDots&&!packageName.startsWith("embedded:")?LauncherNotificationDots.count(packageName):0;
+            int number=notificationDots?LauncherNotificationDots.count(packageName):0;
             if(badgeStyle!=1&&number>0)number=1;
             if(number==shownNumber)return;
             shownNumber=number;
@@ -1298,6 +1301,7 @@ public final class HomeActivity extends Activity {
     }
     private void refreshVisibleBadges(){
         if(!notificationDots)return;
+        LauncherNotificationDots.refreshOwn(this);
         refreshBadgeTree(homeGrid);refreshBadgeTree(dockContent);
         if(drawer!=null&&drawer.isShowing()&&drawer.getWindow()!=null)
             refreshBadgeTree(drawer.getWindow().getDecorView());
@@ -1940,7 +1944,7 @@ public final class HomeActivity extends Activity {
             startModule(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
             return;
         }
-        if("com.dedsec.fileexplorer".equals(packageName)){startModule(new Intent(this,com.dedsec.fileexplorer.ExplorerActivity.class).putExtra("launcher_language",greek()?"el":"en"));return;}
+        if("com.dedsec.fileexplorer".equals(packageName)){startModule(new Intent(this,com.dedsec.fileexplorer.ExplorerActivity.class).putExtra("launcher_language",greek()?"el":"en").putExtra("open_dashboard",true));return;}
         if("com.dedsec.monitor".equals(packageName)){startModule(new Intent(this,AppMonitorActivity.class));return;}
         if("com.dedsec.archive".equals(packageName)){startModule(new Intent(this,PreservationArchiveActivity.class));return;}
         if("com.dedsec.ghostmode".equals(packageName)){
@@ -2521,7 +2525,7 @@ public final class HomeActivity extends Activity {
     private void hideDrawer(){
         if(drawer!=null&&drawer.isShowing()){
             drawer.hide();
-            if(drawerResetSearch!=null)drawerResetSearch.run();
+            // Keep the filter and existing icon views until the user edits the search.
         }
     }
     private void disposeDrawerForTaskTransition(){
@@ -2628,8 +2632,12 @@ public final class HomeActivity extends Activity {
             }
             return false;
         });
-        root.addView(find,new LinearLayout.LayoutParams(-1,dp(55)));
-        find.setVisibility(config.getBoolean("drawer_show_search",true)?
+        LinearLayout searchRow=new LinearLayout(this);searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.addView(find,new LinearLayout.LayoutParams(0,dp(55),1));
+        Button clearSearch=button("×");clearSearch.setContentDescription(greek()?"Εκκαθάριση αναζήτησης":"Clear search");
+        clearSearch.setOnClickListener(v->{if(find.length()>0)find.setText("");});
+        searchRow.addView(clearSearch,new LinearLayout.LayoutParams(dp(44),dp(48)));root.addView(searchRow,new LinearLayout.LayoutParams(-1,dp(55)));
+        searchRow.setVisibility(config.getBoolean("drawer_show_search",true)?
             View.VISIBLE:View.GONE);
         // A direct native action stays reachable above the grid/keyboard when
         // a single result matches. AdapterView can swallow GridView tile taps
@@ -4429,7 +4437,7 @@ public final class HomeActivity extends Activity {
             // transient low memory while switching its window.
             if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)trimArtwork();
             else if(originalIcons!=null)originalIcons.trimToSize(ORIGINAL_ICON_BUDGET/2);
-            if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!fkWakeResumed&&drawer!=null&&!drawer.isShowing()){
+            if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!fkWakeResumed&&!returningFromApp&&drawer!=null&&!drawer.isShowing()){
                 android.util.Log.i("DedSecDrawer","Disposing hidden drawer while backgrounded at critical memory pressure");
                 drawer.dismiss();
             }
@@ -4437,6 +4445,7 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
+        badgeHandler.removeCallbacksAndMessages(null);
         wallpaperHandler.removeCallbacksAndMessages(null);
         refreshGeneration++;
         packageHandler.removeCallbacksAndMessages(null);
@@ -4672,6 +4681,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         if(languageRequired)return;
+        android.util.Log.i("DedSecLifecycle","HOME resumed, return="+returningFromApp);
         returningFromApp=false;
         fkWakeResumed=true;
         FKWakeSession.setHomeVisible(hasWindowFocus());
@@ -4695,7 +4705,7 @@ public final class HomeActivity extends Activity {
         refreshRootSettings();
         if(defaultHomeStatus!=null)defaultHomeStatus.setText(getString(
             defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
-        refreshVisibleBadges();
+        badgeHandler.removeCallbacks(ownBadgeTick);ownBadgeTick.run();
         syncSystemWallpaper(false);
     }
     private void refreshFkWakeButton(){
@@ -4757,6 +4767,7 @@ public final class HomeActivity extends Activity {
         else wallpaperHandler.removeCallbacks(automaticWallpaper);
     }
     @Override protected void onPause(){
+        badgeHandler.removeCallbacks(ownBadgeTick);
         wallpaperHandler.removeCallbacks(automaticWallpaper);
         if(languageRequired){super.onPause();return;}
         if(movingDockApp!=null)cancelDockPlacement();
@@ -4788,7 +4799,6 @@ public final class HomeActivity extends Activity {
             if(movingApp!=null)cancelPlacement();
         }
         if(search!=null&&!returningFromApp){
-            if(search.length()>0)search.setText("");
             search.clearFocus();
             android.view.inputmethod.InputMethodManager keyboard=
                 (android.view.inputmethod.InputMethodManager)getSystemService(
