@@ -48,6 +48,7 @@ public final class ModuleApplication extends Application implements Application.
         else if(a instanceof FKAssistantActivity)key="com.dedsec.fk";
         else if(a instanceof DedSecTransferActivity)key="com.dedsec.transfer";
         else if(a instanceof PreservationArchiveActivity)key="com.dedsec.archive";
+        else if(name.equals("com.dedsec.fileexplorer.ExplorerActivity"))key="com.dedsec.fileexplorer";
         else if(name.endsWith(".MainActivity"))key=name.substring(0,name.length()-13);
         return key!=null&&DedSecCatalog.byPackage(key)!=null?key:null;
     }
