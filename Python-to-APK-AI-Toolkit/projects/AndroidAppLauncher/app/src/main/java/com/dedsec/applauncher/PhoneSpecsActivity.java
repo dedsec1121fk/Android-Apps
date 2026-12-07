@@ -38,6 +38,7 @@ public final class PhoneSpecsActivity extends Activity {
     private LinearLayout details;
     private String lastReport="";
     private boolean greek;
+    private int refreshGeneration;
 
     @Override protected void attachBaseContext(Context base){
         String language=base.getSharedPreferences("ui",MODE_PRIVATE)
@@ -91,7 +92,6 @@ public final class PhoneSpecsActivity extends Activity {
         details.setOrientation(LinearLayout.VERTICAL);
         root.addView(details);
         setContentView(scroller);
-        refresh();
     }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private TextView text(String text,int sp,boolean bold){
@@ -140,7 +140,12 @@ public final class PhoneSpecsActivity extends Activity {
         details.addView(v);
         lastReport+=key+": "+value+"\n";
     }
+    @Override protected void onResume(){
+        super.onResume();
+        if(details!=null)refresh();
+    }
     private void refresh(){
+        final int generation=++refreshGeneration;
         lastReport="DedSec Phone Specs\n";
         details.removeAllViews();
         ActivityManager activity=(ActivityManager)getSystemService(ACTIVITY_SERVICE);
@@ -158,6 +163,19 @@ public final class PhoneSpecsActivity extends Activity {
         row(label(R.string.phone_specs_android_version),Build.VERSION.RELEASE);
         row(label(R.string.phone_specs_api),String.valueOf(Build.VERSION.SDK_INT));
         row(label(R.string.phone_specs_security_patch),Build.VERSION.SECURITY_PATCH);
+        row(greek?"Κατάσταση root":"Root status",com.dedsec.fileexplorer.RootEntry.rootStatus(greek));
+        String uiLabel=greek?"Περιβάλλον συστήματος":"System UI";
+        String initialUi=SystemUiIdentity.current();
+        row(uiLabel,initialUi);
+        final TextView uiRow=(TextView)details.getChildAt(details.getChildCount()-1);
+        new Thread(()->{
+            String detected=SystemUiIdentity.measure();
+            runOnUiThread(()->{
+                if(isDestroyed()||generation!=refreshGeneration)return;
+                uiRow.setText(uiLabel+"  "+detected);
+                lastReport=lastReport.replace(uiLabel+": "+initialUi+"\n",uiLabel+": "+detected+"\n");
+            });
+        },"phone-specs-ui").start();
         row(label(R.string.phone_specs_arch),TextUtils.join(", ",Build.SUPPORTED_ABIS));
         row(label(R.string.phone_specs_cpu_cores),
             String.valueOf(Runtime.getRuntime().availableProcessors()));
