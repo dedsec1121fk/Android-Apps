@@ -60,6 +60,19 @@ def settings():
     shell("input text borders")
     if "mInputShown=true" in shell("dumpsys input_method"):back()
     tap(text_node("Look & feel"))
+    # Select each app icon via the real settings UI. The HOME component stays
+    # unchanged and precisely one MAIN/LAUNCHER alias is enabled.
+    before=shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+    for title,alias in (("Black butterfly","LauncherIconButterflyBlack"),("White butterfly","LauncherIconButterflyWhite"),("Charon","LauncherIconCharon"),("Original","LauncherIconOriginal")):
+        tap(text_node("Launcher app icon ·",True))
+        tap(text_node(title,True))
+        text_node("Launcher app icon · "+title)
+        active=shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "+pkg)
+        entries=[line.strip() for line in active.splitlines() if pkg+"/" in line]
+        assert len(entries)==1 and alias in entries[0],active
+        after=shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+        assert before==after,"Default HOME resolution changed after selecting an app icon"
+    print("[PASS] All four launcher icon aliases switch without changing default HOME")
     tap(text_node("App icon shape",True))
     tap(text_node("Hexagon"))
     text_node("App icon shape · Hexagon")
