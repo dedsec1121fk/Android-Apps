@@ -367,8 +367,7 @@ public final class OriginalScriptActivity extends Activity {
             if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
             NotificationManager nm=getSystemService(NotificationManager.class);
             if(nm==null)return;
-            nm.createNotificationChannel(new NotificationChannel("dedsec_original_games","DedSec games",NotificationManager.IMPORTANCE_DEFAULT));
-            nm.notify(826,new Notification.Builder(this,"dedsec_original_games").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(message).setAutoCancel(true).build());
+            ModuleNotifications.post(this,"script."+key,title,message);
         });
     }
     public String getClipboard(){
