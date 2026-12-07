@@ -106,6 +106,7 @@ public final class PreservationArchiveActivity extends Activity {
                     }
                 }else try(InputStream input=getAssets().open(item.asset)){copy(input,uri,-1);}
                 message=t("Saved ","Αποθηκεύτηκε ")+item.name;
+                ModuleNotifications.post(this,"com.dedsec.archive","Save DedSec Project",message);
             }catch(Exception e){
                 try{android.provider.DocumentsContract.deleteDocument(getContentResolver(),uri);}catch(Exception ignored){}
                 message=t("Save failed. ","Αποτυχία αποθήκευσης. ")+e.getMessage();
