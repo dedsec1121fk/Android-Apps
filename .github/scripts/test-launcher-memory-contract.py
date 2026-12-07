@@ -16,7 +16,11 @@ assert "MAX_ICON_EDGE=192" in home and "compactIcon(entry,key)" in home
 assert "sampledLogo(" in home and "Math.min(192,dp(35)*2)" in home
 assert "LauncherIconOverrides.clearCache()" in home
 assert "2*1024*1024" in (java/"LauncherIconOverrides.java").read_text()
-assert "memoryConstrained?8:12" in home and "memoryConstrained?3:4" in home
+assert "memoryConstrained?24:36" in home and "memoryConstrained?7:10" in home
+assert "homeTileCache.put(binding,result)" in home and "size()>32" in home
+assert "geometryHandler.postDelayed(stableHomeGeometry,300)" in home
+assert "Math.abs(next-homeCellHeight)>dp(12)" in home
+assert "activityTransition=activityTransition.catch" in vm and "desktop-active" in vm
 assert "grid.setScrollingCacheEnabled(false)" in home
 assert "viewCache.clear()" in home and "grid.setAdapter(null)" in home
 assert "onTrimMemory(int level)" in home and "trimArtwork()" in home
