@@ -705,7 +705,7 @@ if app == "DevicesFinder":
         java=java.replace(old,new,1)
         java=java.replace('No devices with the scanned TCP services answered.','No devices responded to available discovery methods. Android or the Wi-Fi network may block discovery.')
         java=java.replace('Tap Scan network to check common TCP services on your private /24.','Tap Scan network to check presence and common TCP services on your private /24. Devices can block probes.')
-        java=java.replace('if(!me.matches(', 'if(!privateAddress(me)||!me.matches(',1)
+        java=java.replace('if(!me.matches("\\d+\\.\\d+\\.\\d+\\.\\d+"))','if(!me.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")||!privateAddress(me))',1)
         old="String prefix=me.substring(0,me.lastIndexOf('.')+1);"
         new='if(localPrefixLength<1||localPrefixLength>30){Toast.makeText(this,"Unsupported local subnet",Toast.LENGTH_LONG).show();return;} final ScanRange range=new ScanRange(me,localPrefixLength);progress.setMax((int)(range.last-range.first+1));info.setText("Scanning local IPv4 /"+range.prefix+(range.prefix!=localPrefixLength?" (bounded subset of /"+localPrefixLength+")":""));'
         if old not in java:raise ValueError("Devices Finder scope anchor missing")
