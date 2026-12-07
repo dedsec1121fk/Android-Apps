@@ -2570,6 +2570,7 @@ public final class HomeActivity extends Activity {
             // framework's logical isShowing() flag as proof of visibility.
             drawer.show();
             if(drawerShown!=null)drawerShown.run();
+            refreshVisibleBadges();
             android.util.Log.i("DedSecDrawer","Reused drawer views");
             return;
         }
@@ -4762,6 +4763,10 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(requestCode,permissions,grants);
+        if(requestCode==6421){
+            if(grants.length>0&&grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED){ModuleNotifications.ensureChannels(this);try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception ignored){}}
+            return;
+        }
         if(requestCode==FK_WAKE_MIC||requestCode==FK_WAKE_NOTIFY){
             if(grants.length>0 && grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)
                 enableFkWake(fkWakeLanguage);
