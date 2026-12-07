@@ -31,7 +31,10 @@ print("[PASS] Launcher RAM source regression contracts")
 assert 'if(!changed)return;' in home and 'if(appRefreshRunning||' in home
 assert 'installedByPackage.get(key)' in home and 'installedByPackage.get(pkg)' in home
 assert 'if(!searching&&refreshDock)renderDock();' in home
-assert 'if(!notificationDots)return;' in home
+assert 'LauncherNotificationDots.refreshOwn(this)' in home
+assert 'embeddedNotificationDots:notificationDots' in home
+assert 'drawerResetSearch.run()' not in home
+assert 'Clear search' in home
 mascot=(java/'ButterflyWidget.java').read_text()
 assert 'postDelayed(nextFrame,frameDelay)' in mascot and 'onDetachedFromWindow()' in mascot
 assert 'this.animate=true' in mascot and 'hasWindowFocus()' not in mascot
