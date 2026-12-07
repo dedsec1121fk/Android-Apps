@@ -594,6 +594,102 @@ if app == "DevicesFinder":
         "found.sort(Comparator.comparingInt(x->{try{return Integer.parseInt(x.ip.substring(x.ip.lastIndexOf('.')+1));}catch(Exception e){return 999;}}));",
         1,
     )
+    # A host is not absent merely because all tested TCP services are closed.
+    # Preserve the original script's independent presence evidence, restricted
+    # to the selected connected private LAN. Android can deny ICMP/ARP access.
+    if "DEDSEC_PRESENCE_V2" not in java:
+        old='boolean open(String ip,int port,int ms){try(Socket s=new Socket()){s.connect(new InetSocketAddress(ip,port),ms);return true;}catch(Exception e){return false;}}'
+        new=r'''/* DEDSEC_PRESENCE_V2 */
+ boolean privateAddress(String ip){
+     try{InetAddress a=InetAddress.getByName(ip);return a instanceof Inet4Address && a.isSiteLocalAddress();}
+     catch(Exception e){return false;}
+ }
+ int probe(String ip,int port,int ms){
+     try(Socket s=new Socket()){s.connect(new InetSocketAddress(ip,port),ms);return 1;}
+     catch(ConnectException e){String m=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);return m.contains("refused")?2:0;}
+     catch(Exception e){return 0;}
+ }
+ boolean pingHost(String ip){
+     Process process=null;
+     try{
+         process=new ProcessBuilder("/system/bin/ping","-c","1","-W","1",ip).redirectErrorStream(true).start();
+         return process.waitFor(1500,TimeUnit.MILLISECONDS)&&process.exitValue()==0;
+     }catch(Exception e){return false;}
+     finally{if(process!=null)process.destroyForcibly();}
+ }
+ Set<String> neighborHosts(String prefix){
+     Set<String> present=new HashSet<>();
+     try(BufferedReader in=new BufferedReader(new FileReader("/proc/net/arp"))){
+         String line;while((line=in.readLine())!=null){
+             String[] fields=line.trim().split("\\s+");
+             if(fields.length>=6&&fields[0].startsWith(prefix)&&"0x2".equals(fields[2])&&!fields[3].equals("00:00:00:00:00:00"))present.add(fields[0]);
+         }
+     }catch(Exception ignored){}
+     Process process=null;
+     try{
+         process=new ProcessBuilder("/system/bin/ip","-4","neigh","show").redirectErrorStream(true).start();
+         if(process.waitFor(1200,TimeUnit.MILLISECONDS)&&process.exitValue()==0)
+             try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream()))){
+                 String line;while((line=in.readLine())!=null){
+                     String[] fields=line.trim().split("\\s+");
+                     if(fields.length>=4&&fields[0].startsWith(prefix)&&line.contains("lladdr")&&!line.contains("FAILED")&&!line.contains("INCOMPLETE"))present.add(fields[0]);
+                 }
+             }
+     }catch(Exception ignored){}finally{if(process!=null)process.destroyForcibly();}
+     present.removeIf(ip->!privateAddress(ip)||!ip.matches("\\d+\\.\\d+\\.\\d+\\.\\d+"));
+     return present;
+ }'''
+        if old not in java:raise ValueError("Devices Finder probe anchor missing")
+        java=java.replace(old,new,1)
+        # Prefer actual Wi-Fi link properties rather than a random private VPN or cellular address.
+        old='String localIp(){try{Enumeration<NetworkInterface> ns=NetworkInterface.getNetworkInterfaces();while(ns.hasMoreElements()){NetworkInterface n=ns.nextElement();if(!n.isUp()||n.isLoopback())continue;Enumeration<InetAddress> as=n.getInetAddresses();while(as.hasMoreElements()){InetAddress a=as.nextElement();if(a instanceof Inet4Address&&a.isSiteLocalAddress())return a.getHostAddress();}}}catch(Exception e){}return "Unavailable";}'
+        new=r'''String localIp(){
+     try{
+         android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+         if(cm!=null)for(android.net.Network network:cm.getAllNetworks()){
+             android.net.NetworkCapabilities cap=cm.getNetworkCapabilities(network);
+             if(cap==null||!(cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)||cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)))continue;
+             android.net.LinkProperties lp=cm.getLinkProperties(network);
+             if(lp!=null)for(android.net.LinkAddress link:lp.getLinkAddresses()){
+                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress()&&link.getPrefixLength()<=24)return a.getHostAddress();
+             }
+         }
+         // Hotspot interfaces may not be exposed as an Android Network.
+         Enumeration<NetworkInterface> ns=NetworkInterface.getNetworkInterfaces();
+         while(ns.hasMoreElements()){
+             NetworkInterface n=ns.nextElement();String name=n.getName();
+             if(!n.isUp()||n.isLoopback()||!(name.startsWith("wlan")||name.startsWith("ap")||name.startsWith("swlan")||name.startsWith("eth")))continue;
+             for(InterfaceAddress link:n.getInterfaceAddresses()){
+                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress()&&link.getNetworkPrefixLength()<=24)return a.getHostAddress();
+             }
+         }
+     }catch(Exception ignored){}
+     return "Unavailable";
+ }'''
+        if old not in java:raise ValueError("Devices Finder address anchor missing")
+        java=java.replace(old,new,1)
+        old='List<Integer> op=new ArrayList<>();for(int p:ports){if(cancel.get())break;if(open(ip,p,120))op.add(p);}if(!op.isEmpty()){'
+        new='List<Integer> op=new ArrayList<>();boolean present=known.contains(ip)||pingHost(ip);for(int p:ports){if(cancel.get()||Thread.currentThread().isInterrupted())break;int answer=probe(ip,p,180);if(answer==1)op.add(p);if(answer!=0)present=true;}if(!cancel.get()&&(present||!op.isEmpty())){'
+        if old not in java:raise ValueError("Devices Finder discovery anchor missing")
+        java=java.replace(old,new,1)
+        java=java.replace('pool=Executors.newFixedThreadPool(32);AtomicInteger done=new AtomicInteger();','pool=Executors.newFixedThreadPool(24);AtomicInteger done=new AtomicInteger();final Set<String> known=Collections.synchronizedSet(new HashSet<>());',1)
+        # Neighbor-cache records after the scan can discover devices with no open TCP ports.
+        old='try{pool.awaitTermination(90,TimeUnit.SECONDS);}catch(Exception e){}runOnUiThread(()->finishScan());'
+        new=r'''try{
+            while(!pool.awaitTermination(1,TimeUnit.SECONDS)){if(cancel.get()){pool.shutdownNow();break;}}
+            if(!cancel.get()){
+                Set<String> seen=new HashSet<>();synchronized(found){for(Device d:found)seen.add(d.ip);}
+                for(String ip:neighborHosts(prefix))if(!ip.equals(me)&&seen.add(ip)){
+                    Device d=new Device(ip,"","Network device (neighbor cache)",Collections.emptyList());found.add(d);
+                    runOnUiThread(()->results.append("• "+d.ip+"\n  "+d.type+"\n\n"));
+                }
+            }
+        }catch(InterruptedException e){Thread.currentThread().interrupt();}runOnUiThread(()->{if(!isDestroyed())finishScan();});'''
+        if old not in java:raise ValueError("Devices Finder completion anchor missing")
+        java=java.replace(old,new,1)
+        java=java.replace('No devices with the scanned TCP services answered.','No devices responded to available discovery methods. Android or the Wi-Fi network may block discovery.')
+        java=java.replace('Tap Scan network to check common TCP services on your private /24.','Tap Scan network to check presence and common TCP services on your private /24. Devices can block probes.')
+        java=java.replace('if(!me.matches(', 'if(!privateAddress(me)||!me.matches(',1)
     activity.write_text(java, encoding="utf-8")
 
 if app == "DigitalFootprintFinder":
