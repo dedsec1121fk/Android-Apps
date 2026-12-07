@@ -98,11 +98,35 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+        </activity>
+        <activity-alias android:name=".LauncherIconOriginal" android:targetActivity=".HomeActivity"
+            android:enabled="true" android:exported="true" android:label="@string/app_name" android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name=".LauncherIconButterflyBlack" android:targetActivity=".HomeActivity"
+            android:enabled="false" android:exported="true" android:label="@string/app_name" android:icon="@mipmap/ic_launcher_butterfly_black">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherIconButterflyWhite" android:targetActivity=".HomeActivity"
+            android:enabled="false" android:exported="true" android:label="@string/app_name" android:icon="@mipmap/ic_launcher_butterfly_white">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherIconCharon" android:targetActivity=".HomeActivity"
+            android:enabled="false" android:exported="true" android:label="@string/app_name" android:icon="@mipmap/ic_launcher_charon">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity android:name=".ArchiveStatusActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name="com.dedsec.fileexplorer.RootToolsActivity" android:label="Root tools" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="false" />
         <activity android:name="com.dedsec.fileexplorer.ExplorerActivity" android:label="File Explorer" android:theme="@android:style/Theme.Material.NoActionBar" android:taskAffinity="${applicationId}.explorer" android:excludeFromRecents="false" android:noHistory="false" android:exported="false" android:documentLaunchMode="intoExisting" />
