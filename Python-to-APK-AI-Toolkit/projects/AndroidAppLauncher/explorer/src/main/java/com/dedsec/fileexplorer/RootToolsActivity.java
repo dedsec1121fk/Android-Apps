@@ -40,7 +40,8 @@ public final class RootToolsActivity extends Activity {
             if(getIntent().getBooleanExtra("request_root",false))requestRoot();
             else{
                 String page=getIntent().getStringExtra("root_page");
-                if("system_apps".equals(page))systemPackages();
+                if("package".equals(page))packageActions(getIntent().getStringExtra("root_package"));
+                else if("system_apps".equals(page))systemPackages();
                 else if("modules".equals(page))moduleCatalog();
                 else if("boot".equals(page))animation();
             }
@@ -227,12 +228,18 @@ public final class RootToolsActivity extends Activity {
                 public void afterTextChanged(android.text.Editable s){}
             });
             list.setOnItemClickListener((p,v,n,id)->{
-                String pkg=rows.get(adapter.getItem(n));if(pkg==null)return;dialog.dismiss();
-                new AlertDialog.Builder(this).setTitle(pkg).setItems(new String[]{
-                    t("Disable (reversible)","Απενεργοποίηση (αναστρέψιμη)"),t("Enable","Ενεργοποίηση"),
-                    t("Uninstall for this user","Απεγκατάσταση για αυτόν τον χρήστη")},(a,which)->confirm(Collections.singletonList(pkg),which)).show();
+                String pkg=rows.get(adapter.getItem(n));if(pkg==null)return;dialog.dismiss();packageActions(pkg);
             });dialog.show();
         });
+    }
+    private void packageActions(String pkg){
+        if(pkg==null||!pkg.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)*"))return;
+        try{getPackageManager().getApplicationInfo(pkg,PackageManager.MATCH_DISABLED_COMPONENTS);}
+        catch(PackageManager.NameNotFoundException e){status.setText(t("Package not installed.","Το πακέτο δεν είναι εγκατεστημένο."));return;}
+        new AlertDialog.Builder(this).setTitle(pkg).setItems(new String[]{
+            t("Disable (reversible)","Απενεργοποίηση (αναστρέψιμη)"),t("Enable","Ενεργοποίηση"),
+            t("Uninstall for this user","Απεγκατάσταση για αυτόν τον χρήστη")},(d,which)->confirm(Collections.singletonList(pkg),which))
+            .setNegativeButton(android.R.string.cancel,null).show();
     }
     private void moduleCatalog(){BundledRootCatalog.show(this,greek);}
     void installBundledModule(int choice){
