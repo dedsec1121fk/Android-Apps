@@ -23,6 +23,9 @@ public final class RootEntry {
         }
         throw new java.io.IOException("No accessible su executable. Check that Magisk is installed, root is active after boot, and DedSec Launcher is allowed in Superuser.",last);
     }
+    public static void managePackage(Activity activity,boolean greek,String pkg){
+        activity.startActivity(new Intent(activity,RootToolsActivity.class).putExtra("greek",greek).putExtra("root_page","package").putExtra("root_package",pkg));
+    }
     public static boolean suAvailable(){
         String path=System.getenv("PATH");
         if(path!=null)for(String dir:path.split(java.io.File.pathSeparator)){
