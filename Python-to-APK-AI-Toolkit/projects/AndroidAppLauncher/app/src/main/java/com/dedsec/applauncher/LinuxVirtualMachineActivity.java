@@ -58,7 +58,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(LauncherHardwareSkin.BLACK);body.setPadding(dp(8),dp(8),dp(8),dp(8));
         bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=new Button(this);back.setText(t("Back","Πίσω"));back.setOnClickListener(v->finish());bar.addView(back);
-        TextView heading=new TextView(this);heading.setText("DEDSEC / LINUX VM");heading.setGravity(Gravity.CENTER);heading.setTextColor(0xffc99ef1);heading.setTextSize(16);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));Button full=new Button(this);full.setText(t("Full screen","Πλήρης οθόνη"));full.setOnClickListener(v->setExpanded(true));bar.addView(full);body.addView(bar);
+        TextView heading=new TextView(this);heading.setText("DEDSEC / LINUX");heading.setGravity(Gravity.CENTER);heading.setTextColor(0xffc99ef1);heading.setTextSize(16);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));Button full=new Button(this);full.setText(t("Full screen","Πλήρης οθόνη"));full.setOnClickListener(v->setExpanded(true));bar.addView(full);body.addView(bar);
         importButton=new Button(this);importButton.setAllCaps(false);importButton.setText(t("Import x86 Linux ISO / IMG (max 128 MiB)","Εισαγωγή x86 Linux ISO / IMG (έως 128 MiB)"));importButton.setOnClickListener(v->confirmImport());body.addView(importButton,new LinearLayout.LayoutParams(-1,-2));
         LauncherSafeInsets.apply(body);setContentView(body);
         if(!hasHeadroom()){Toast.makeText(this,t("Not enough free RAM. Close other apps and reopen DedSec Linux.","Ανεπαρκής RAM. Κλείσε άλλες εφαρμογές και άνοιξε ξανά το DedSec Linux."),Toast.LENGTH_LONG).show();finish();return;}
@@ -67,6 +67,10 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private void setExpanded(boolean value){
         expanded=value;bar.setVisibility(value?android.view.View.GONE:android.view.View.VISIBLE);importButton.setVisibility(value?android.view.View.GONE:android.view.View.VISIBLE);
         body.setPadding(value?0:dp(8),value?0:dp(8),value?0:dp(8),value?0:dp(8));
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null){if(value){controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);controller.hide(android.view.WindowInsets.Type.systemBars());}else controller.show(android.view.WindowInsets.Type.systemBars());}
+        }else getWindow().getDecorView().setSystemUiVisibility(value?(android.view.View.SYSTEM_UI_FLAG_FULLSCREEN|android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY):0);
         if(web!=null)web.evaluateJavascript("window.setVmExpanded && window.setVmExpanded("+value+")",null);
     }
     @Override public void onBackPressed(){if(expanded){setExpanded(false);return;}super.onBackPressed();}
@@ -104,7 +108,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
     }
     private void confirmImport(){
         new android.app.AlertDialog.Builder(this).setTitle(t("Replace custom Linux image?","Αντικατάσταση εικόνας Linux;"))
-          .setMessage(t("Save and stop Linux first. Select a bootable 32-bit x86 BIOS ISO or raw disk image up to 128 MiB. One custom image is kept. Compatibility is not guaranteed; guest networking is disabled.","Αποθήκευσε και σταμάτησε πρώτα το Linux. Επίλεξε εικόνα x86 32-bit BIOS έως 128 MiB. Διατηρείται μία εικόνα. Χωρίς δίκτυο guest."))
+          .setMessage(t("Save and stop Linux first. Select a bootable 32-bit x86 BIOS ISO or raw disk image up to 128 MiB. One custom image is kept. Compatibility is not guaranteed. Networking remains optional.","Αποθήκευσε και σταμάτησε πρώτα το Linux. Επίλεξε εικόνα x86 32-bit BIOS έως 128 MiB. Διατηρείται μία εικόνα. Η δικτύωση είναι προαιρετική."))
           .setNegativeButton(android.R.string.cancel,null).setPositiveButton(t("Choose file","Επιλογή αρχείου"),(d,w)->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");try{startActivityForResult(i,PICK_IMAGE);}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
           }).show();
