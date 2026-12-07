@@ -210,6 +210,21 @@ public final class HomeActivity extends Activity {
     private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
     private View clockView, dateView;
     private TextView defaultHomeStatus;
+    private TextView rootSettingsStatus;
+    private final ArrayList<Button> rootSettingsButtons=new ArrayList<>();
+    private void refreshRootSettings(){
+        boolean allowed=com.dedsec.fileexplorer.RootEntry.rootVerified();
+        if(rootSettingsStatus!=null)rootSettingsStatus.setText(
+            com.dedsec.fileexplorer.RootEntry.rootStatus(greek())+"\n"+
+            (allowed?(greek()?"Εργαλεία root διαθέσιμα":"Root options unlocked"):
+                (greek()?"Κλειδωμένα · απαιτείται επιβεβαιωμένη πρόσβαση root":"Locked · verified root access required")));
+        for(Button control:rootSettingsButtons){
+            control.setEnabled(allowed);control.setAlpha(allowed?1f:.45f);
+        }
+    }
+    private void addRootSetting(LinearLayout body,Button control){
+        rootSettingsButtons.add(control);body.addView(control);
+    }
     private int refreshGeneration=0;
     private LauncherIconPacks iconPackManager;
     // The installed-app catalog holds metadata, not hundreds of decoded icons.
@@ -3341,21 +3356,26 @@ public final class HomeActivity extends Activity {
         permissionSetup.setOnClickListener(v->
             startActivity(new Intent(this,LauncherPermissionsActivity.class)));
         body.addView(permissionSetup,new LinearLayout.LayoutParams(-1,dp(48)));
+        rootSettingsButtons.clear();
+        rootSettingsStatus=text("",14,false);
+        rootSettingsStatus.setTextColor(hintTextColor);
+        body.addView(rootSettingsStatus);
         Button rootTools=button(greek()?"Πρόσβαση root και εργαλεία συσκευής":"Root access and device tools");
         rootTools.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.open(this,greek()));
-        body.addView(rootTools);
+        addRootSetting(body,rootTools);
         Button requestRoot=button(greek()?"Αίτημα πρόσβασης root":"Request root access");
         requestRoot.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.request(this,greek()));
         body.addView(requestRoot);
         Button systemUninstall=button(greek()?"Απεγκατάσταση εφαρμογών συστήματος":"Uninstall system / preinstalled apps");
         systemUninstall.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.openPage(this,greek(),"system_apps"));
-        body.addView(systemUninstall);
+        addRootSetting(body,systemUninstall);
         Button magiskModules=button(greek()?"Διαθέσιμες μονάδες Magisk":"Available Magisk modules");
         magiskModules.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.openPage(this,greek(),"modules"));
-        body.addView(magiskModules);
+        addRootSetting(body,magiskModules);
         Button bootAnimations=button(greek()?"Εικόνες εκκίνησης":"Boot animations");
         bootAnimations.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.openPage(this,greek(),"boot"));
-        body.addView(bootAnimations);
+        addRootSetting(body,bootAnimations);
+        refreshRootSettings();
         transferSettings(body,systemSection);
         addChoice(lookSection,R.string.app_icon_shape,
             greek()?new String[]{"Αρχικό","Κύκλος","Τετράγωνο","Στρογγυλεμένο","Ρόμβος","Εξάγωνο"}:
@@ -4007,6 +4027,7 @@ public final class HomeActivity extends Activity {
             if(settingsDialog==currentSettings){
                 settingsDialog=null;
                 automaticThemeIconsCheck=null;
+                rootSettingsButtons.clear();rootSettingsStatus=null;
             }
         });
         currentSettings.setOnKeyListener((dialog,key,event)->{
@@ -4654,6 +4675,7 @@ public final class HomeActivity extends Activity {
             dotReceiverRegistered=true;
         }
         refreshUpdateSettings();
+        refreshRootSettings();
         if(defaultHomeStatus!=null)defaultHomeStatus.setText(getString(
             defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
         refreshVisibleBadges();
