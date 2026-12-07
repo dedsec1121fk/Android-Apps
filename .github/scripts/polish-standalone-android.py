@@ -715,6 +715,8 @@ if app == "DevicesFinder":
         java=java.replace(old,"for(long x=range.first;x<=range.last;x++){String ip=addressText(x);",1)
         java=java.replace("Scans only your current private /24 network.","Scans your connected private IPv4 LAN (up to 1022 addresses).")
         java=java.replace("your private /24","your connected private LAN")
+        java=java.replace("found.sort(Comparator.comparingInt(x->{try{return Integer.parseInt(x.ip.substring(x.ip.lastIndexOf(\'.\')+1));}catch(Exception e){return 999;}}));","found.sort(Comparator.comparingLong(x->addressNumber(x.ip)));")
+        java=java.replace("new Device(ip,name,classify(op),op)","new Device(ip,name,op.isEmpty()?\"Network device (presence confirmed; no open scanned ports)\":classify(op),op)")
     activity.write_text(java, encoding="utf-8")
 
 if app == "DigitalFootprintFinder":
