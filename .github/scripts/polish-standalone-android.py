@@ -600,6 +600,21 @@ if app == "DevicesFinder":
     if "DEDSEC_PRESENCE_V2" not in java:
         old='boolean open(String ip,int port,int ms){try(Socket s=new Socket()){s.connect(new InetSocketAddress(ip,port),ms);return true;}catch(Exception e){return false;}}'
         new=r'''/* DEDSEC_PRESENCE_V2 */
+ static long addressNumber(String ip){
+     String[] parts=ip.split("\\.");if(parts.length!=4)throw new IllegalArgumentException("Invalid IPv4 address");
+     long number=0;for(String part:parts){int value=Integer.parseInt(part);if(value<0||value>255)throw new IllegalArgumentException("Invalid IPv4 octet");number=(number<<8)|value;}return number;
+ }
+ static String addressText(long ip){return ((ip>>>24)&255)+"."+((ip>>>16)&255)+"."+((ip>>>8)&255)+"."+(ip&255);}
+ static final class ScanRange{
+     final int prefix;final long first,last;
+     ScanRange(String ip,int linkPrefix){
+         if(linkPrefix<1||linkPrefix>30)throw new IllegalArgumentException("Unsupported LAN prefix");
+         prefix=Math.max(22,linkPrefix);
+         long mask=(0xffffffffL<<(32-prefix))&0xffffffffL;
+         long base=addressNumber(ip)&mask;first=base+1;last=base+(1L<<(32-prefix))-2;
+     }
+     boolean contains(String ip){try{long n=addressNumber(ip);return n>=first&&n<=last;}catch(Exception e){return false;}}
+ }
  boolean privateAddress(String ip){
      try{InetAddress a=InetAddress.getByName(ip);return a instanceof Inet4Address && a.isSiteLocalAddress();}
      catch(Exception e){return false;}
@@ -617,12 +632,12 @@ if app == "DevicesFinder":
      }catch(Exception e){return false;}
      finally{if(process!=null)process.destroyForcibly();}
  }
- Set<String> neighborHosts(String prefix){
+ Set<String> neighborHosts(ScanRange range){
      Set<String> present=new HashSet<>();
      try(BufferedReader in=new BufferedReader(new FileReader("/proc/net/arp"))){
          String line;while((line=in.readLine())!=null){
              String[] fields=line.trim().split("\\s+");
-             if(fields.length>=6&&fields[0].startsWith(prefix)&&"0x2".equals(fields[2])&&!fields[3].equals("00:00:00:00:00:00"))present.add(fields[0]);
+             if(fields.length>=6&&range.contains(fields[0])&&"0x2".equals(fields[2])&&!fields[3].equals("00:00:00:00:00:00"))present.add(fields[0]);
          }
      }catch(Exception ignored){}
      Process process=null;
@@ -632,7 +647,7 @@ if app == "DevicesFinder":
              try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream()))){
                  String line;while((line=in.readLine())!=null){
                      String[] fields=line.trim().split("\\s+");
-                     if(fields.length>=4&&fields[0].startsWith(prefix)&&line.contains("lladdr")&&!line.contains("FAILED")&&!line.contains("INCOMPLETE"))present.add(fields[0]);
+                     if(fields.length>=4&&range.contains(fields[0])&&line.contains("lladdr")&&!line.contains("FAILED")&&!line.contains("INCOMPLETE"))present.add(fields[0]);
                  }
              }
      }catch(Exception ignored){}finally{if(process!=null)process.destroyForcibly();}
@@ -643,7 +658,8 @@ if app == "DevicesFinder":
         java=java.replace(old,new,1)
         # Prefer actual Wi-Fi link properties rather than a random private VPN or cellular address.
         old='String localIp(){try{Enumeration<NetworkInterface> ns=NetworkInterface.getNetworkInterfaces();while(ns.hasMoreElements()){NetworkInterface n=ns.nextElement();if(!n.isUp()||n.isLoopback())continue;Enumeration<InetAddress> as=n.getInetAddresses();while(as.hasMoreElements()){InetAddress a=as.nextElement();if(a instanceof Inet4Address&&a.isSiteLocalAddress())return a.getHostAddress();}}}catch(Exception e){}return "Unavailable";}'
-        new=r'''String localIp(){
+        new=r'''int localPrefixLength=24;
+ String localIp(){
      try{
          android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
          if(cm!=null)for(android.net.Network network:cm.getAllNetworks()){
@@ -651,7 +667,7 @@ if app == "DevicesFinder":
              if(cap==null||!(cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)||cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)))continue;
              android.net.LinkProperties lp=cm.getLinkProperties(network);
              if(lp!=null)for(android.net.LinkAddress link:lp.getLinkAddresses()){
-                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress())return a.getHostAddress();
+                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress()){localPrefixLength=link.getPrefixLength();return a.getHostAddress();}
              }
          }
          // Hotspot interfaces may not be exposed as an Android Network.
@@ -660,7 +676,7 @@ if app == "DevicesFinder":
              NetworkInterface n=ns.nextElement();String name=n.getName();
              if(!n.isUp()||n.isLoopback()||!(name.startsWith("wlan")||name.startsWith("ap")||name.startsWith("swlan")||name.startsWith("eth")))continue;
              for(InterfaceAddress link:n.getInterfaceAddresses()){
-                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress())return a.getHostAddress();
+                 InetAddress a=link.getAddress();if(a instanceof Inet4Address&&a.isSiteLocalAddress()){localPrefixLength=link.getNetworkPrefixLength();return a.getHostAddress();}
              }
          }
      }catch(Exception ignored){}
@@ -679,7 +695,7 @@ if app == "DevicesFinder":
             while(!pool.awaitTermination(1,TimeUnit.SECONDS)){if(cancel.get())pool.shutdownNow();}
             if(!cancel.get()){
                 Set<String> seen=new HashSet<>();synchronized(found){for(Device d:found)seen.add(d.ip);}
-                for(String ip:neighborHosts(prefix))if(!ip.equals(me)&&seen.add(ip)){
+                for(String ip:neighborHosts(range))if(!ip.equals(me)&&seen.add(ip)){
                     Device d=new Device(ip,"","Network device (neighbor cache)",Collections.emptyList());found.add(d);
                     runOnUiThread(()->results.append("• "+d.ip+"\n  "+d.type+"\n\n"));
                 }
@@ -690,6 +706,15 @@ if app == "DevicesFinder":
         java=java.replace('No devices with the scanned TCP services answered.','No devices responded to available discovery methods. Android or the Wi-Fi network may block discovery.')
         java=java.replace('Tap Scan network to check common TCP services on your private /24.','Tap Scan network to check presence and common TCP services on your private /24. Devices can block probes.')
         java=java.replace('if(!me.matches(', 'if(!privateAddress(me)||!me.matches(',1)
+        old="String prefix=me.substring(0,me.lastIndexOf('.')+1);"
+        new='if(localPrefixLength<1||localPrefixLength>30){Toast.makeText(this,"Unsupported local subnet",Toast.LENGTH_LONG).show();return;} final ScanRange range=new ScanRange(me,localPrefixLength);progress.setMax((int)(range.last-range.first+1));info.setText("Scanning local IPv4 /"+range.prefix+(range.prefix!=localPrefixLength?" (bounded subset of /"+localPrefixLength+")":""));'
+        if old not in java:raise ValueError("Devices Finder scope anchor missing")
+        java=java.replace(old,new,1)
+        old="for(int x=1;x<255;x++){String ip=prefix+x;"
+        if old not in java:raise ValueError("Devices Finder address loop anchor missing")
+        java=java.replace(old,"for(long x=range.first;x<=range.last;x++){String ip=addressText(x);",1)
+        java=java.replace("Scans only your current private /24 network.","Scans your connected private IPv4 LAN (up to 1022 addresses).")
+        java=java.replace("your private /24","your connected private LAN")
     activity.write_text(java, encoding="utf-8")
 
 if app == "DigitalFootprintFinder":
