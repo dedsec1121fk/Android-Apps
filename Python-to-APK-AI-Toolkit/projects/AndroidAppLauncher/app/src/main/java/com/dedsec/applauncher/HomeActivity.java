@@ -3388,6 +3388,11 @@ public final class HomeActivity extends Activity {
         addRootSetting(body,bootAnimations);
         refreshRootSettings();
         transferSettings(body,systemSection);
+        String launcherIconTitle=greek()?"Εικονίδιο Launcher":"Launcher app icon";
+        Button launcherIcon=button(launcherIconTitle+" · "+LauncherIconChoice.label(LauncherIconChoice.current(this),greek()));
+        Runnable updateLauncherIconLabel=()->launcherIcon.setText(launcherIconTitle+" · "+LauncherIconChoice.label(LauncherIconChoice.current(this),greek()));
+        launcherIcon.setOnClickListener(v->LauncherIconChoice.show(this,greek(),updateLauncherIconLabel));
+        settingRow(lookSection,launcherIcon,()->LauncherIconChoice.apply(this,0,greek(),updateLauncherIconLabel));
         addChoice(lookSection,R.string.app_icon_shape,
             greek()?new String[]{"Αρχικό","Κύκλος","Τετράγωνο","Στρογγυλεμένο","Ρόμβος","Εξάγωνο"}:
                 new String[]{"Original","Circle","Square","Rounded square","Diamond","Hexagon"},
