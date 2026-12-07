@@ -16,7 +16,7 @@ for key in ("KEYCODE_HOME", "KEYCODE_BACK"):
         qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("class")=="android.widget.EditText" and n.get("text")=="Phone Specs"),None),"Back lost the original drawer search")
         shell("input keyevent KEYCODE_BACK")
     qa["wait_home"]()
-    assert shell("logcat -d -s DedSecLayout:I")==render_log,"Launcher rebuilt the app catalog or drawer during module return"
+    assert shell("logcat -d -s DedSecLayout:I")==render_log,("Launcher rebuilt the app catalog or drawer during module return\nBEFORE:\n"+render_log+"\nAFTER:\n"+shell("logcat -d -s DedSecLayout:I")+"\n"+shell("logcat -d -s DedSecLifecycle:I"))
     assert shell("pidof com.dedsec.applauncher") == pid, "HOME process restarted"
     if key=="KEYCODE_HOME":
         node=qa["open_drawer"]()
@@ -32,6 +32,8 @@ print("[PASS] Same drawer used after both HOME and Back")
 
 # Exercise the launcher entry before installing the standalone package.
 search=qa["drawer_search"](list(qa["layout"]().iter("node")))
+clear=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("content-desc")=="Clear search"),None),"Clear search")
+x,y=qa["visible_center"](clear);shell(f"input tap {x} {y}")
 x,y=qa["visible_center"](search)
 shell(f"input tap {x} {y}")
 shell("input text File%sExplorer")
@@ -67,6 +69,17 @@ x,y=qa["visible_center"](tile)
 shell(f"input tap {x} {y}")
 qa["wait_nodes"](lambda nodes: next((n for n in nodes if n.get("package")==qa["PKG"] and n.get("text")=="Download"),None),"Built-in root did not list shared directories")
 print("[PASS] Built-in explorer opened shared storage directly")
+# Relaunch from a real subfolder with the existing task retained.
+folder=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")=="Download" and n.get("package")==qa["PKG"]),None),"Downloads folder")
+x,y=qa["visible_center"](folder);shell(f"input tap {x} {y}")
+shell("input keyevent KEYCODE_HOME")
+qa["wait_home"]()
+shell(f"am start -n {qa['PKG']}/.HomeActivity --es fk_open_embedded com.dedsec.fileexplorer")
+qa["wait_nodes"](lambda ns:True if any(n.get("text")=="Main storage" for n in ns) and any(n.get("text")=="Images" for n in ns) else None,"Relaunch from subfolder must open dashboard")
+tile=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")=="Main storage"),None),"Main storage after relaunch")
+x,y=qa["visible_center"](tile);shell(f"input tap {x} {y}")
+qa["wait_nodes"](lambda ns:True if any(n.get("text")=="Download" for n in ns) else None,"Storage after dashboard relaunch")
+print("[PASS] Reopened File Explorer task starts on dashboard, not previous folder")
 
 # With no standalone File Explorer installed, enter the embedded Root screen.
 assert not shell("pm path com.dedsec.fileexplorer || true").strip(), "Standalone Explorer must not be installed for this check"
