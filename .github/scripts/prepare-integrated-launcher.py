@@ -273,7 +273,7 @@ NATIVE_LABELS={
     "Trusted LAN only — this file server uses HTTP. Do not expose the LAN link or port to the public internet.": "Μόνο έμπιστο LAN — ο διακομιστής χρησιμοποιεί HTTP. Μην εκθέτεις τον τοπικό σύνδεσμο ή τη θύρα στο διαδίκτυο.",
     "Cloudflare: local only — protected profile and strong administrator credential required": "Cloudflare: μόνο τοπικά — απαιτείται προστατευμένο προφίλ και ισχυρός κωδικός διαχειριστή",
     "Preparing local-network scanner…": "Προετοιμασία σάρωσης τοπικού δικτύου…",
-    "Scans your connected private IPv4 LAN (up to 1022 addresses). No root, Termux or nmap required.": "Σάρωση συνδεδεμένου ιδιωτικού δικτύου IPv4 (έως 1022 διευθύνσεις). Δεν απαιτούνται root, Termux ή nmap.",
+    "Scans your connected private IPv4 LAN (up to 1022 addresses).": "Σάρωση συνδεδεμένου ιδιωτικού δικτύου IPv4 (έως 1022 διευθύνσεις).",
     "Scanning local IPv4 /": "Σάρωση τοπικού IPv4 /",
     "No devices responded to available discovery methods. Android or the Wi-Fi network may block discovery.": "Δεν βρέθηκαν συσκευές με τις διαθέσιμες μεθόδους. Το Android ή το Wi-Fi μπορεί να περιορίζει την ανίχνευση.",
     "Unsupported local subnet": "Μη υποστηριζόμενο τοπικό υποδίκτυο",
@@ -501,6 +501,11 @@ def stage_all()->None:
                 else:
                     end=content.rindex("}")
                     content=content[:end]+"@Override protected void onDestroy(){share.stop();super.onDestroy();}"+content[end:]
+            if name=="DevicesFinder" and java.name=="MainActivity.java":
+                anchor='csv=c.toString();'
+                if anchor not in content:raise ValueError("Devices Finder completion anchor missing")
+                content=content.replace(anchor,anchor+'if(!cancel.get())com.dedsec.applauncher.ModuleNotifications.post(this,"com.dedsec.devicesfinder","Devices Finder",("el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage())?"Η σάρωση ολοκληρώθηκε. Συσκευές: ":"Scan complete. Devices: ")+found.size());',1)
+                content=content.replace(' No root, Termux or nmap required.','').replace(' No root, Termux or Nmap required.','')
             if java.name=="MainActivity.java" and name in ("Connections","DedSecsServer","DevicesFinder","DigitalFootprintFinder","SimpleWebsitesCreator","DeadMansSwitch"):
                 content=localize_native(content)
             if name=="ButSystem" and java.name=="ServerService.java":
@@ -596,13 +601,13 @@ def stage_all()->None:
                 if target.exists() and target.read_bytes()!=file.read_bytes():
                     raise ValueError("Conflicting source UI asset "+str(relative))
                 if name=="SimpleWebsitesCreator" and relative.as_posix()=="editor.html":
-                    editor=file.read_text(encoding="utf-8")
+                    editor=file.read_text(encoding="utf-8").replace(" — no Termux required.",".").replace("a standalone responsive HTML page","a responsive HTML page")
                     button='<button onclick="exportHtml()">'
                     if button not in editor: raise ValueError("Website export control missing")
                     editor=editor.replace(button,'<button onclick="Android.sharePage(html())">Cloudflare</button>'+button,1)
                     target.write_text(editor,encoding="utf-8")
                     translated=editor.replace("<html>","<html lang=\"el\">",1)
-                    for en,el in {"Create, preview and export a standalone responsive HTML page — no Termux required.":"Δημιούργησε, προεπισκόπησε και εξήγαγε αυτόνομη προσαρμοζόμενη σελίδα HTML — χωρίς Termux.","Website title":"Τίτλος ιστοτόπου","Navigation labels (comma separated)":"Στοιχεία πλοήγησης (με κόμμα)","Main heading":"Κύρια επικεφαλίδα","Content":"Περιεχόμενο","Background":"Φόντο","Accent":"Χρώμα έμφασης","Text color":"Χρώμα κειμένου","Font":"Γραμματοσειρά","Footer":"Υποσέλιδο","Preview":"Προεπισκόπηση","Save project":"Αποθήκευση έργου","Export HTML":"Εξαγωγή HTML","Saved projects":"Αποθηκευμένα έργα","New project":"Νέο έργο","Load project":"Φόρτωση έργου","Delete project":"Διαγραφή έργου","Cloudflare":"Cloudflare","Build something simple and beautiful.":"Δημιούργησε κάτι απλό και όμορφο."}.items():
+                    for en,el in {"Create, preview, save, reopen and export a responsive HTML page.":"Δημιούργησε, προεπισκόπησε, αποθήκευσε και εξήγαγε προσαρμοζόμενη σελίδα HTML.","Website title":"Τίτλος ιστοτόπου","Navigation labels (comma separated)":"Στοιχεία πλοήγησης (με κόμμα)","Main heading":"Κύρια επικεφαλίδα","Content":"Περιεχόμενο","Background":"Φόντο","Accent":"Χρώμα έμφασης","Text color":"Χρώμα κειμένου","Font":"Γραμματοσειρά","Footer":"Υποσέλιδο","Preview":"Προεπισκόπηση","Save project":"Αποθήκευση έργου","Export HTML":"Εξαγωγή HTML","Saved projects":"Αποθηκευμένα έργα","New project":"Νέο έργο","Load project":"Φόρτωση έργου","Delete project":"Διαγραφή έργου","Cloudflare":"Cloudflare","Build something simple and beautiful.":"Δημιούργησε κάτι απλό και όμορφο."}.items():
                         translated=translated.replace(">"+en+"<",">"+el+"<")
                     for en,el in (("My Website","Ο ιστότοπός μου"),("Home,About,Contact","Αρχική,Σχετικά,Επικοινωνία"),("Welcome","Καλώς ήρθες"),("Made with Simple Websites Creator","Δημιουργήθηκε με Simple Websites Creator")):
                         translated=translated.replace('value="'+en+'"','value="'+el+'"')
