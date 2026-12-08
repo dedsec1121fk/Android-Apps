@@ -236,8 +236,46 @@ public final class HomeActivity extends Activity {
     private LauncherIconPacks iconPackManager;
     // The installed-app catalog holds metadata, not hundreds of decoded icons.
     private android.util.LruCache<String,Bitmap> originalIcons;
-    private static final int ORIGINAL_ICON_BUDGET=3*1024*1024;
-    private static final int MAX_ICON_EDGE=192;
+    private static final int ORIGINAL_ICON_BUDGET=12*1024*1024;
+    private static final int MAX_ICON_EDGE=128;
+    private volatile int artworkEdge=96;
+    private volatile int artworkBudget=ORIGINAL_ICON_BUDGET;
+    private volatile int artworkRevision=0;
+    private String warmedArtworkSignature="";
+    private final java.util.concurrent.ExecutorService artworkWarmWorker=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"launcher-artwork-warm");t.setDaemon(true);return t;});
+    private volatile int artworkWarmRequest=0;
+    static int chooseArtworkEdge(int budget,int count,int preferred){
+        // Reserve headroom for replacements; keep normal installed inventories resident.
+        return Math.max(32,Math.min(preferred,(int)Math.sqrt((budget*7L/8)/(4L*Math.max(1,count)))));
+    }
+    private String artworkStyleSignature(){
+        return artworkRevision+":"+iconPackGeneration+":"+artworkEdge+":"+config.getString("icon_pack","")+":"+
+            config.getBoolean(LauncherThemeIconGenerator.ENABLED,false)+":"+config.getInt("theme_mode",0)+":"+
+            config.getInt("accent_preset",0)+":"+config.getInt("generated_icon_shape",-1)+":"+
+            config.getInt("icon_artwork_style",0)+":"+config.getBoolean("hardware_skin",true);
+    }
+    private String iconCacheKey(LaunchEntry entry,String style){
+        return entry.pkg+"/"+entry.launcherClass+":"+entry.artworkBinding()+":"+style+":"+LauncherAdvanced.customIcon(this,entry.pkg);
+    }
+    private void warmArtwork(java.util.List<LaunchEntry> entries,java.util.Set<String> affected,boolean all,String style){
+        for(LaunchEntry entry:entries){
+            if(isDestroyed()||Thread.currentThread().isInterrupted()||!style.equals(artworkStyleSignature()))return;
+            if(entry.launcherClass==null||(!all&&!affected.contains(entry.pkg)))continue;
+            try{compactIcon(entry,iconCacheKey(entry,style));}catch(RuntimeException ignored){}
+        }
+    }
+    private void warmChangedArtwork(){
+        if(firstLoad||isDestroyed()||originalIcons==null)return;
+        final String style=artworkStyleSignature();
+        if(style.equals(warmedArtworkSignature))return;
+        warmedArtworkSignature=style;
+        final ArrayList<LaunchEntry> entries=new ArrayList<>(installed);
+        final int request=++artworkWarmRequest;
+        artworkWarmWorker.execute(()->{
+            if(request!=artworkWarmRequest)return;
+            warmArtwork(entries,java.util.Collections.emptySet(),true,style);
+        });
+    }
     private boolean memoryConstrained;
     private final java.util.concurrent.ThreadPoolExecutor iconLoader=new java.util.concurrent.ThreadPoolExecutor(
         1,1,15,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(64),
@@ -249,7 +287,7 @@ public final class HomeActivity extends Activity {
     private void bindDefaultIcon(ImageView view,LaunchEntry entry){
         if(entry.icon!=null){view.setImageDrawable(entry.icon);return;}
         if(entry.launcherClass==null){view.setImageResource(android.R.drawable.sym_def_app_icon);return;}
-        String key=entry.pkg+"/"+entry.launcherClass;
+        String key=iconCacheKey(entry,artworkStyleSignature());
         Bitmap cached=originalIcons.get(key);
         if(cached!=null){view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),cached));return;}
         loadDefaultIcon(view,entry,key,0);
@@ -267,7 +305,7 @@ public final class HomeActivity extends Activity {
                 });
             });
         }catch(java.util.concurrent.RejectedExecutionException ignored){
-            if(attempt<2&&!isDestroyed())view.postDelayed(()->loadDefaultIcon(view,entry,key,attempt+1),120);
+            if(attempt<8&&!isDestroyed())view.postDelayed(()->{if(view.isAttachedToWindow())loadDefaultIcon(view,entry,key,attempt+1);},120);
         }
     }
 
@@ -281,12 +319,24 @@ public final class HomeActivity extends Activity {
     }
     // Default external icons retain their colors and aspect ratio. Keep only
     // display-sized bitmaps; do not retain arbitrary third-party bitmap resources.
-    private Bitmap compactIcon(LaunchEntry entry,String key){
+    private synchronized Bitmap compactIcon(LaunchEntry entry,String key){
         Bitmap cached=originalIcons.get(key);
         if(cached!=null)return cached;
-        Drawable raw=originalIcon(entry);
+        if(android.util.Log.isLoggable("DedSecIconDecode",android.util.Log.DEBUG))android.util.Log.d("DedSecIconDecode",entry.pkg);
+        Drawable raw=LauncherIconOverrides.load(this,entry.pkg);
+        if(raw==null){
+            Drawable original=originalIcon(entry);
+            if(!defaultArtwork()){
+                raw=LauncherBuiltInIconStyles.wrap(config.getString("icon_pack",""),entry.pkg,original);
+                LauncherIconPacks manager=iconPackManager;
+                if(raw==null&&manager!=null)raw=manager.get(this,entry.pkg,entry.launcherClass,original);
+                if(raw==null)raw=LauncherThemeIconGenerator.generate(this,config,entry.pkg,entry.label,original);
+            }
+            if(raw==null)raw=original;
+        }
+        if(raw==null)raw=getDrawable(android.R.drawable.sym_def_app_icon);
         if(raw==null)return null;
-        int edge=Math.min(MAX_ICON_EDGE,Math.max(96,dp(48)));
+        int edge=artworkEdge;
         int w=raw.getIntrinsicWidth(),h=raw.getIntrinsicHeight();
         if(w<=0||h<=0){w=edge;h=edge;}
         float scale=Math.min(edge/(float)w,edge/(float)h);
@@ -317,6 +367,7 @@ public final class HomeActivity extends Activity {
         return sized;
     }
     private void trimArtwork(){
+        warmedArtworkSignature="";
         if(originalIcons!=null)originalIcons.evictAll();
         if(iconPackManager!=null)iconPackManager.trimIcons();
         LauncherThemeIconGenerator.clearArtworkCache();
@@ -370,7 +421,8 @@ public final class HomeActivity extends Activity {
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(am!=null)am.getMemoryInfo(memory);
         memoryConstrained=am!=null&&(am.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024);
-        originalIcons=new android.util.LruCache<String,Bitmap>(ORIGINAL_ICON_BUDGET){
+        artworkBudget=memoryConstrained?ORIGINAL_ICON_BUDGET:24*1024*1024;
+        originalIcons=new android.util.LruCache<String,Bitmap>(artworkBudget){
             @Override protected int sizeOf(String key,Bitmap icon){return icon.getAllocationByteCount();}
         };
         iconLoader.allowCoreThreadTimeOut(true);
@@ -1356,6 +1408,14 @@ public final class HomeActivity extends Activity {
         DedSecCatalog.Item item=DedSecCatalog.byPackage(
             app.pkg.startsWith("embedded:")?app.pkg.substring(9):app.pkg);
         View content;
+        if(app.launcherClass!=null&&!app.pkg.startsWith("embedded:")){
+            ImageView icon=new ImageView(this);
+            bindDefaultIcon(icon,app);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int tint=LauncherAdvanced.iconColor(this,app.pkg,0);
+            if(tint!=0)icon.setColorFilter(new android.graphics.LightingColorFilter(tint,0));
+            return icon;
+        }
         Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
         if(app.pkg.startsWith("folder:")){
             content=LauncherFolders.icon(this,app.pkg.substring(7));
@@ -1597,13 +1657,13 @@ public final class HomeActivity extends Activity {
                 if(changed){
                     for(String key:originalIcons.snapshot().keySet())
                         for(String pkg:changedPackages)if(key.startsWith(pkg+"/")){originalIcons.remove(key);break;}
-                    // Warm only startup or newly changed artwork, never on a no-op event.
-                    int warmed=0;
-                    for(LaunchEntry entry:found){
-                        if(entry.launcherClass==null||(!initial&&!changedPackages.contains(entry.pkg)))continue;
-                        if(warmed>=12)break;
-                        try{compactIcon(entry,entry.pkg+"/"+entry.launcherClass);warmed++;}catch(RuntimeException ignored){}
-                    }
+                    int externalCount=0;
+                    for(LaunchEntry entry:found)if(entry.launcherClass!=null)externalCount++;
+                    int nextEdge=chooseArtworkEdge(artworkBudget,externalCount,MAX_ICON_EDGE);
+                    boolean resize=nextEdge!=artworkEdge;
+                    if(resize){artworkEdge=nextEdge;originalIcons.evictAll();}
+                    // Complete the warm pass on the existing discovery worker before publishing rows.
+                    warmArtwork(found,changedPackages,initial||resize,artworkStyleSignature());
                 }
                 runOnUiThread(()->{
                     appRefreshRunning=false;
@@ -1626,6 +1686,7 @@ public final class HomeActivity extends Activity {
                     if(!config.getBoolean("monitor_favorite_seeded",false)){pinned.add("embedded:com.dedsec.monitor");savePins();config.edit().putBoolean("monitor_favorite_seeded",true).apply();}
                     LauncherFolders.seedRepositoryFolders(this);
                     firstLoad=false;
+                    warmChangedArtwork();
                     if(drawerCatalogChanged!=null)drawerHomeState=drawerMembershipState();
                     showHomeApps();
                     if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
@@ -1676,6 +1737,7 @@ public final class HomeActivity extends Activity {
     }
     private void showHomeApps(boolean refreshDock){
         if(search==null || homeGrid==null)return;
+        warmChangedArtwork();
         android.util.Log.i("DedSecLayout","Home layout render");
         // A home layout refresh is not a drawer layout change. Preserve the
         // existing drawer hierarchy; update its data only for real membership changes.
@@ -3229,11 +3291,12 @@ public final class HomeActivity extends Activity {
             .setNegativeButton(android.R.string.cancel,null).show();
     }
 
-    private int iconPackGeneration=0;
+    private volatile int iconPackGeneration=0;
     private void loadIconPack(String packageName){
         final int generation=++iconPackGeneration;
         iconPackManager=new LauncherIconPacks(getApplicationContext(),packageName,()->{
             if(generation!=iconPackGeneration || isDestroyed() || isFinishing())return;
+            artworkRevision++;originalIcons.evictAll();
             showHomeApps();
             renderDock();
             if(drawer!=null && drawer.isShowing())drawer.dismiss();
@@ -4471,7 +4534,7 @@ public final class HomeActivity extends Activity {
         refreshGeneration++;
         packageHandler.removeCallbacksAndMessages(null);
         if(packageReceiverRegistered){unregisterReceiver(packageReceiver);packageReceiverRegistered=false;}
-        iconLoader.shutdownNow();
+        iconLoader.shutdownNow();artworkWarmWorker.shutdownNow();
         homeEditHandler.removeCallbacksAndMessages(null);
         searchRenderHandler.removeCallbacksAndMessages(null);
         if(drawer!=null)drawer.dismiss();
