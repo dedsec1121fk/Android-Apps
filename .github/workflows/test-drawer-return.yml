@@ -1,5 +1,8 @@
 name: Verify signed launcher upgrade and module return
 on:
+  push:
+    branches: [main]
+    paths: ['.github/verify-3.3.94-request.txt']
   workflow_dispatch:
     inputs:
       build_run:
@@ -15,7 +18,7 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, 'preloaded-scroll-artwork-394'))
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, 'preloaded-scroll-artwork-394'))
     concurrency:
       group: verify-launcher-3-3-94
       cancel-in-progress: false
@@ -28,19 +31,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: DedSec-Launcher-3.3.94-ARM64
-          run-id: ${{ github.event.workflow_run.id || inputs.build_run }}
+          run-id: ${{ github.event.workflow_run.id || inputs.build_run || '48102342178' }}
           github-token: ${{ github.token }}
           path: /tmp/verify
       - uses: actions/download-artifact@v4
         with:
           name: File-Explorer
-          run-id: ${{ github.event.workflow_run.id || inputs.build_run }}
+          run-id: ${{ github.event.workflow_run.id || inputs.build_run || '48102342178' }}
           github-token: ${{ github.token }}
           path: /tmp/verify
       - name: Identify the commit that built the APK
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN: ${{ github.event.workflow_run.id || inputs.build_run }}
+          BUILD_RUN: ${{ github.event.workflow_run.id || inputs.build_run || '48102342178' }}
         run: |
           build_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" --jq .head_sha)"
           [[ "$build_sha" =~ ^[0-9a-f]{40}$ ]]
