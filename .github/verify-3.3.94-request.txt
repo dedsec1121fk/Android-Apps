@@ -1,0 +1,1 @@
+Retry verification of the signed DedSec Launcher 3.3.94 ARM64 artifact from build 48102342178. APK SHA256 e86f04af0ccd9277131f3e0b896cbee1905d8a3c11eae8e0afa462a905d92fc3. Counted section selector corrected; require external app traversal, return to first section, no additional icon decode, and full previous install, upgrade, Explorer and root checks. No change to APK bytes.
