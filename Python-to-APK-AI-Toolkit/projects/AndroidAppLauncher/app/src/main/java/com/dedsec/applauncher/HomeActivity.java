@@ -233,7 +233,7 @@ public final class HomeActivity extends Activity {
         rootSettingsButtons.add(control);body.addView(control);
     }
     private int refreshGeneration=0;
-    private LauncherIconPacks iconPackManager;
+    private volatile LauncherIconPacks iconPackManager;
     // The installed-app catalog holds metadata, not hundreds of decoded icons.
     private android.util.LruCache<String,Bitmap> originalIcons;
     private static final int ORIGINAL_ICON_BUDGET=12*1024*1024;
@@ -299,7 +299,7 @@ public final class HomeActivity extends Activity {
                 try{loaded=compactIcon(entry,key);}catch(RuntimeException ignored){}
                 final Bitmap ready=loaded;
                 runOnUiThread(()->{
-                    if(isDestroyed())return;
+                    if(isDestroyed()||!key.equals(iconCacheKey(entry,artworkStyleSignature())))return;
                     if(ready!=null)view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),ready));
                     else view.setImageResource(android.R.drawable.sym_def_app_icon);
                 });
@@ -342,8 +342,12 @@ public final class HomeActivity extends Activity {
         float scale=Math.min(edge/(float)w,edge/(float)h);
         int width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
         Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
-        raw.setBounds(0,0,width,height);
-        raw.draw(new Canvas(image));
+        try{raw.setBounds(0,0,width,height);raw.draw(new Canvas(image));}
+        catch(RuntimeException badArtwork){
+            Drawable fallback=getDrawable(android.R.drawable.sym_def_app_icon);
+            if(fallback==null)return null;
+            fallback.setBounds(0,0,width,height);fallback.draw(new Canvas(image));
+        }
         originalIcons.put(key,image);
         return image;
     }
@@ -4768,6 +4772,7 @@ public final class HomeActivity extends Activity {
         android.util.Log.i("DedSecLifecycle","HOME resumed, return="+returningFromApp);
         returningFromApp=false;
         fkWakeResumed=true;
+        warmChangedArtwork();
         scheduleHomeGeometry();
         FKWakeSession.setHomeVisible(hasWindowFocus());
         refreshFkWakeButton();startPendingFkWake();
