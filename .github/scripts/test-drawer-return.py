@@ -48,7 +48,7 @@ def scroll_view():
     assert candidates,"Scrollable app list not found"
     return max(candidates)[1:]
 def visible_tiles():
-    return tuple(n.get("content-desc") for n in qa["layout"]().iter("node") if n.get("content-desc") and n.get("package")==qa["PKG"])
+    return tuple((n.get("text",""),n.get("content-desc","")) for n in qa["layout"]().iter("node") if n.get("package")==qa["PKG"] and (n.get("text") or n.get("content-desc")))
 def swipe_drawer(down):
     l,t,r,b=scroll_view()
     x=(l+r)//2
@@ -59,15 +59,20 @@ def swipe_drawer(down):
 clear_scroll=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("content-desc")=="Clear search"),None),"Clear search before scroll")
 x,y=qa["visible_center"](clear_scroll)
 shell(f"input tap {x} {y}")
-qa["wait_nodes"](lambda ns:True if any(n.get("text")=="Pre-Installed Apps" for n in ns) else None,"Unfiltered drawer before scroll")
+qa["wait_nodes"](lambda ns:True if any(n.get("text","").startswith("Pre-Installed Apps · ") for n in ns) and any(n.get("class")=="android.widget.EditText" and n.get("text") in ("","Search app or package") for n in ns) else None,"Unfiltered drawer with counted section header before scroll")
 # UIAutomator waits for idle; at least one viewport change must be observed.
 initial=visible_tiles()
 decode_log=shell("logcat -d -s DedSecIconDecode:D")
 visited={initial}
 for _ in range(10):visited.add(swipe_drawer(True))
+assert any(any(label.startswith("User Installed Apps · ") for label,desc in screen) for screen in visited),"Scroll never reached external app section"
+bottom=visible_tiles()
 for _ in range(10):visited.add(swipe_drawer(False))
-assert len(visited)>1,"Scroll test did not reach other icon rows"
-assert shell("logcat -d -s DedSecIconDecode:D")==decode_log,"Scrolling re-decoded previously preloaded artwork"
+assert len(visited)>1 and bottom!=initial,"Scroll test did not reach other icon rows"
+assert any(label.startswith("Pre-Installed Apps · ") for label,desc in visible_tiles()),"Reverse scroll did not return to first section"
+after_decode=shell("logcat -d -s DedSecIconDecode:D")
+assert after_decode==decode_log,"Scrolling re-decoded previously preloaded artwork:\nBEFORE:\n"+decode_log+"\nAFTER:\n"+after_decode
+qa["sample"]("drawer-after-scroll")
 print("[PASS] Full drawer scroll down/up traversed distinct rows without decoding icon artwork")
 
 
