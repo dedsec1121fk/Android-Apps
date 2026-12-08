@@ -11,8 +11,8 @@ vm=(main/"assets/linux-vm/vm.js").read_text()
 activity=(java/"LinuxVirtualMachineActivity.java").read_text()
 assert "pkg,null,result.activityInfo.name" in home
 assert "activity.loadIcon(pm)" not in home
-assert "ORIGINAL_ICON_BUDGET=3*1024*1024" in home and "icon.getAllocationByteCount()" in home
-assert "MAX_ICON_EDGE=192" in home and "compactIcon(entry,key)" in home
+assert "ORIGINAL_ICON_BUDGET=12*1024*1024" in home and "icon.getAllocationByteCount()" in home
+assert "MAX_ICON_EDGE=128" in home and "compactIcon(entry,key)" in home
 assert "sampledLogo(" in home and "Math.min(192,dp(35)*2)" in home
 assert "LauncherIconOverrides.clearCache()" in home
 assert "2*1024*1024" in (java/"LauncherIconOverrides.java").read_text()
@@ -301,7 +301,27 @@ discovery=home.split('private void refreshApps()',1)[1].split('private boolean h
 assert 'old.sameCatalogEntry(entry)' in discovery and 'metadata.lastUpdateTime' in discovery
 assert 'if(!changed)return;' in discovery and 'if(changed){' in discovery
 assert 'if(affected.contains(entry.pkg)){changed=true;break;}' not in discovery
-assert 'if(!initial&&!changedPackages.contains(entry.pkg))' in discovery or '(!initial&&!changedPackages.contains(entry.pkg))' in discovery
+assert 'warmArtwork(found,changedPackages,initial||resize,artworkStyleSignature())' in discovery
+assert 'warmed>=12' not in discovery
+assert 'iconCacheKey(entry,artworkStyleSignature())' in home
+assert 'if(style.equals(warmedArtworkSignature))return;' in home
+assert 'DedSecIconDecode' in home
+start=home.index("    static int chooseArtworkEdge(")
+end=home.index("    private String artworkStyleSignature()",start)
+with tempfile.TemporaryDirectory() as tmp:
+    source=Path(tmp)/"ArtworkBudgetTest.java"
+    source.write_text("class ArtworkBudgetTest {\n"+home[start:end]+"""
+    public static void main(String[] args) {
+        for(int budget:new int[]{12*1024*1024,24*1024*1024})
+            for(int count:new int[]{20,100,300,500,1000,2000}){
+                int edge=chooseArtworkEdge(budget,count,128);
+                if(edge<32||edge>128||4L*edge*edge*count>budget)
+                    throw new AssertionError("Artwork budget exceeded: "+count+" @ "+edge);
+            }
+    }
+}""")
+    subprocess.run(["java",str(source)],check=True,timeout=20)
+print("[PASS] Adaptive full-catalog icon budget for 20 to 2000 apps")
 assert 'entry.artworkBinding()' in home
 print('[PASS] Unchanged package metadata does not trigger home/drawer refresh or artwork decoding')
 
