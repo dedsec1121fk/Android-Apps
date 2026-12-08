@@ -5,6 +5,7 @@ from pathlib import Path
 qa = runpy.run_path(str(Path(__file__).with_name("test-launcher-home-memory.py")))
 shell = qa["shell"]
 qa["wait_android_ready"]()
+shell("setprop log.tag.DedSecIconDecode DEBUG")
 qa["fixture"]()
 shell("setprop log.tag.DedSecIconBind DEBUG")
 shell("logcat -c")
@@ -32,6 +33,43 @@ log = shell("logcat -d -s DedSecDrawer:I")
 assert log.count("Created drawer views") == 1, log
 assert log.count("Reused drawer views") >= 2, log
 print("[PASS] Same drawer used after both HOME and Back")
+
+# Test actual row recycling, not just unchanged HOME/Back render counters.
+import re
+def scroll_view():
+    nodes=list(qa["layout"]().iter("node"))
+    candidates=[]
+    for n in nodes:
+        if n.get("scrollable")!="true" or n.get("package")!=qa["PKG"]:continue
+        bounds=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+        if len(bounds)!=4:continue
+        l,t,r,b=bounds
+        if b-t>150 and r-l>150:candidates.append(((r-l)*(b-t),l,t,r,b))
+    assert candidates,"Scrollable app list not found"
+    return max(candidates)[1:]
+def visible_tiles():
+    return tuple(n.get("content-desc") for n in qa["layout"]().iter("node") if n.get("content-desc") and n.get("package")==qa["PKG"])
+def swipe_drawer(down):
+    l,t,r,b=scroll_view()
+    x=(l+r)//2
+    a,z=t+25,b-25
+    if down:a,z=z,a
+    shell(f"input swipe {x} {a} {x} {z} 420")
+    return visible_tiles()
+clear_scroll=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("content-desc")=="Clear search"),None),"Clear search before scroll")
+x,y=qa["visible_center"](clear_scroll)
+shell(f"input tap {x} {y}")
+qa["wait_nodes"](lambda ns:True if any(n.get("text")=="Pre-Installed Apps" for n in ns) else None,"Unfiltered drawer before scroll")
+# UIAutomator waits for idle; at least one viewport change must be observed.
+initial=visible_tiles()
+decode_log=shell("logcat -d -s DedSecIconDecode:D")
+visited={initial}
+for _ in range(10):visited.add(swipe_drawer(True))
+for _ in range(10):visited.add(swipe_drawer(False))
+assert len(visited)>1,"Scroll test did not reach other icon rows"
+assert shell("logcat -d -s DedSecIconDecode:D")==decode_log,"Scrolling re-decoded previously preloaded artwork"
+print("[PASS] Full drawer scroll down/up traversed distinct rows without decoding icon artwork")
+
 
 # Exercise the launcher entry before installing the standalone package.
 search=qa["drawer_search"](list(qa["layout"]().iter("node")))
