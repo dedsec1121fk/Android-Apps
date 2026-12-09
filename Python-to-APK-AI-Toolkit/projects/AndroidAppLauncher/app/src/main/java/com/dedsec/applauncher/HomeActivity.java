@@ -1300,8 +1300,8 @@ public final class HomeActivity extends Activity {
             borderPath=!pkg.startsWith("folder:")&&config.getBoolean("hardware_tile_frames",true)
                 ?(shapePath==null?iconMask(3,size):shapePath):null;
             shapePaint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            int artworkSize=shapePath!=null&&!(icon instanceof DedSecIconView)?Math.round(size*.76f):size;
-            addView(icon,new FrameLayout.LayoutParams(artworkSize,artworkSize,Gravity.CENTER));
+            // The mask clips the original full-size artwork; transparent gaps use the plate fill.
+            addView(icon,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
             refreshBadge();
         }
         @Override protected boolean drawChild(android.graphics.Canvas canvas,View child,long time){
@@ -1333,7 +1333,7 @@ public final class HomeActivity extends Activity {
             }
         }
         void refreshBadge(){
-            int number=(packageName.startsWith("embedded:")?embeddedNotificationDots:notificationDots)?LauncherNotificationDots.count(packageName):0;
+            int number=!packageName.isEmpty()&&(packageName.startsWith("embedded:")?embeddedNotificationDots:notificationDots)?LauncherNotificationDots.count(packageName):0;
             if(badgeStyle!=1&&number>0)number=1;
             if(number==shownNumber)return;
             shownNumber=number;
@@ -1592,25 +1592,38 @@ public final class HomeActivity extends Activity {
                     slot.setOnClickListener(v->commitDockPlacement(index));
                     dockTargets.put(index,slot);
                 }
-                panel.addView(slot,new LinearLayout.LayoutParams(0,dp(54),1));
+                panel.addView(slot,new LinearLayout.LayoutParams(0,dp(56),1));
             }
             dockContent.addView(panel,new LinearLayout.LayoutParams(0,dp(56),1));
             if(side==0 && drawerButtonVisible){
                 Button drawerButton=button(dockDrawerGlyph());
-                drawerButton.setTextSize(27);
+                drawerButton.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,dockIconSize*.55f);
+                drawerButton.setMinWidth(0);drawerButton.setMinHeight(0);
+                drawerButton.setMinimumWidth(0);drawerButton.setMinimumHeight(0);
+                drawerButton.setPadding(0,0,0,0);drawerButton.setIncludeFontPadding(false);
+                drawerButton.setGravity(Gravity.CENTER);drawerButton.setBackgroundTintList(null);
+                drawerButton.setTextColor(LauncherHardwareSkin.LAVENDER);
                 drawerButton.setContentDescription(movingDockApp!=null?(greek()?"Ακύρωση μετακίνησης":"Cancel dock move"):getString(R.string.open_drawer));
                 if(movingDockApp!=null)drawerButton.setText("×");
                 drawerButton.setOnClickListener(v->{android.util.Log.i("DedSecDrawer","Dock drawer button clicked");if(movingDockApp!=null)cancelDockPlacement();else showDrawer();});
                 drawerButton.setOnLongClickListener(v->{
                     showHomeEditMenu();return true;});
-                GradientDrawable icon=new GradientDrawable();
-                icon.setColor(accentColor);icon.setCornerRadius(dp(26));
-                icon.setStroke(dp(2),0xFFCDA5FF);
-                if(hardware()){
-                    drawerButton.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.LAVENDER,LauncherHardwareSkin.line(lightTheme),false));
-                    drawerButton.setTextColor(Color.BLACK);
-                }else drawerButton.setBackground(icon);
-                dockContent.addView(drawerButton,new LinearLayout.LayoutParams(dp(60),dp(54)));
+                // Use the same icon extent, mask, dark plate and border as dock apps.
+                // With Original selected, native adaptive icon masks follow the phone.
+                if(config.getInt("app_icon_shape",0)==0){
+                    if(hardware()){
+                        drawerButton.setBackground(LauncherHardwareSkin.plate(Color.BLACK,LauncherHardwareSkin.line(lightTheme),false));
+                    }else{
+                        drawerButton.setBackground(new android.graphics.drawable.AdaptiveIconDrawable(
+                            new android.graphics.drawable.ColorDrawable(Color.BLACK),
+                            new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)));
+                    }
+                }else drawerButton.setBackground(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+                int centerSize=dp(dockIconSize);
+                FrameLayout centerSlot=new FrameLayout(this);
+                centerSlot.addView(iconWithBadge(drawerButton,"",centerSize),
+                    new FrameLayout.LayoutParams(centerSize,centerSize,Gravity.CENTER));
+                dockContent.addView(centerSlot,new LinearLayout.LayoutParams(dp(60),dp(56)));
             }
         }
         Button right=button("›");
