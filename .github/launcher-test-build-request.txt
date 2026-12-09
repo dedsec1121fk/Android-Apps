@@ -5,3 +5,5 @@ Retry after workspace preservation source-contract mismatch; include 12 center d
 Retry after catalog count regression: add original Android Savior glyph, full-size clipping and plate fill for selected app icon shapes, center dock icon matches app size and shape (native adaptive mask in Original mode when hardware skin is off); validate ZIP persistence. Retain all signed upgrade and runtime verification gates.
 
 Retry after Savior activity lifecycle regression: explicit retained activity, direct offline Tiny Core graphical boot and separate terminal choice, browser route/viewport test, actual guest boot check, standalone Android Savior debug APK artifact plus Termux file round-trip and checksum. Retain all launcher gates.
+
+Retry after javac duplicate local variable in LauncherPortableBackup.read: rename ZIP header bytes, preserve all validation and signed upgrade checks.
