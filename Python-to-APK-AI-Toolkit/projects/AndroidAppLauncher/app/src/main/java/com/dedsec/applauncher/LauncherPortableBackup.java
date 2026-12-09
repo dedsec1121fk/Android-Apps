@@ -104,7 +104,11 @@ final class LauncherPortableBackup {
     private static void write(Activity a,Uri target)throws Exception{
         SharedPreferences p=a.getSharedPreferences("launcher",0);
         Map<String,?> snapshot=p.getAll();JSONObject prefs=new JSONObject(),icons=new JSONObject();JSONArray widgets=new JSONArray();
-        for(Map.Entry<String,?> e:snapshot.entrySet())if(allowed(e.getKey(),e.getValue()))prefs.put(e.getKey(),e.getValue());
+        for(Map.Entry<String,?> e:snapshot.entrySet()){
+            if(!knownKey(e.getKey()))continue;
+            if(!allowed(e.getKey(),e.getValue()))throw new IOException("Cannot export setting "+e.getKey());
+            prefs.put(e.getKey(),e.getValue());
+        }
         AppWidgetManager manager=AppWidgetManager.getInstance(a);
         for(String token:p.getString("widget_ids","").split(",")){
             if(token.isEmpty())continue;int id=Integer.parseInt(token);
@@ -202,6 +206,7 @@ final class LauncherPortableBackup {
                 for(Iterator<String> it=prefs.keys();it.hasNext();){String key=it.next();put(editor,key,prefs.get(key));}
                 for(Iterator<String> it=icons.keys();it.hasNext();){String key=it.next();editor.putString(key,Uri.fromFile(images.get(icons.getString(key))).toString());}
                 for(String seed:SEEDS)editor.putBoolean(seed,true);
+                editor.putBoolean("layout_preserve_missing",true);
                 editor.remove("wallpaper_applied_choice").remove("wallpaper_system_id").remove("wallpaper_lock_id");
                 // Widget IDs belong to the current host. Reuse matching current
                 // bindings, otherwise request only bindings already permitted by Android.
