@@ -19,7 +19,9 @@ import java.nio.charset.StandardCharsets;
  */
 final class LauncherLayoutTransfer {
     static final int EXPORT=6018, IMPORT=6019;
-    private static final int MAX_BACKUP=64000;
+    private static final int MAX_BACKUP=8*1024*1024;
+    private static final int MAX_ICON=512*1024;
+    private static final int MAX_ICONS=400;
     private LauncherLayoutTransfer(){}
 
     static void export(Activity a){
@@ -44,7 +46,7 @@ final class LauncherLayoutTransfer {
                 SharedPreferences p=a.getSharedPreferences("launcher",Activity.MODE_PRIVATE);
                 JSONObject j=new JSONObject();
                 j.put("format","dedsec-launcher-layout");
-                j.put("schema",1);
+                j.put("schema",2);
                 j.put("columns",bounded(p.getInt("columns",4),3,7,"columns"));
                 j.put("rows",bounded(p.getInt("rows",5),3,8,"rows"));
                 j.put("text",bounded(p.getInt("text",12),10,20,"text"));
@@ -127,6 +129,8 @@ final class LauncherLayoutTransfer {
                 String locale=a.getSharedPreferences("ui",Activity.MODE_PRIVATE)
                     .getString("language","");
                 j.put("language",language(locale));
+                j.put("appearance",exportAppearance(p));
+                j.put("icon_images",exportIcons(a,p));
                 byte[] data=(j.toString(2)+"\n").getBytes(StandardCharsets.UTF_8);
                 if(data.length>MAX_BACKUP)throw new IllegalArgumentException("Backup too large");
                 try(OutputStream output=a.getContentResolver().openOutputStream(selected,"w")){
@@ -148,7 +152,7 @@ final class LauncherLayoutTransfer {
                 }
                 JSONObject j=new JSONObject(new String(output.toByteArray(),StandardCharsets.UTF_8));
                 if(!"dedsec-launcher-layout".equals(j.getString("format"))
-                    || j.getInt("schema")!=1)
+                    || (j.getInt("schema")!=1 && j.getInt("schema")!=2))
                     throw new IllegalArgumentException("Not a DedSec launcher layout backup");
                 // Validate the COMPLETE backup before writing any preferences.
                 int columns=bounded(j.getInt("columns"),3,7,"columns");
@@ -226,6 +230,9 @@ final class LauncherLayoutTransfer {
                 boolean search=j.optBoolean("show_search",true);
                 String hidden=safePinned(j.optString("hidden",""));
                 String locale=language(j.getString("language"));
+                JSONObject appearance=j.getInt("schema")==2?validateAppearance(j.getJSONObject("appearance")):null;
+                int appIconShape=bounded(j.optInt("app_icon_shape",0),0,5,"app icon shape");
+                java.util.Map<String,String> restoredIcons=j.getInt("schema")==2?restoreIconFiles(a,j.getJSONObject("icon_images")):null;
                 a.getSharedPreferences("launcher",Activity.MODE_PRIVATE).edit()
                     .putInt("columns",columns).putInt("rows",rows)
                     .putInt("text",size).putInt("wallpaper",wall)
@@ -276,7 +283,8 @@ final class LauncherLayoutTransfer {
                     .remove("wallpaper_applied_choice").remove("wallpaper_system_id").remove("wallpaper_lock_id")
                     .putInt("folder_icon_color",folderColor)
                     .putInt("folder_icon_shape",folderShape)
-                    .putInt("app_icon_shape",bounded(j.optInt("app_icon_shape",0),0,5,"app icon shape"))
+                    .putInt("app_icon_shape",appIconShape)
+                    .putBoolean("layout_preserve_missing",true)
                     .putInt("generated_icon_shape",generatedShape)
                     .putInt("home_label_lines",homeLabelLines)
                     .putInt("drawer_label_lines",drawerLabelLines)
@@ -313,6 +321,20 @@ final class LauncherLayoutTransfer {
                     String key=keys.next();
                     extra.putInt("icon_color_"+key,iconColors.getInt(key));
                 }
+                if(appearance!=null){
+                    for(String key:EXTRA_BOOL)extra.remove(key);
+                    for(String key:EXTRA_INT.keySet())extra.remove(key);
+                    for(java.util.Iterator<String> keys=appearance.keys();keys.hasNext();){
+                        String key=keys.next();Object value=appearance.get(key);
+                        if(value instanceof Boolean)extra.putBoolean(key,(Boolean)value);
+                        else extra.putInt(key,((Number)value).intValue());
+                    }
+                }
+                if(restoredIcons!=null){
+                    for(String key:settings.getAll().keySet())if(key.startsWith("custom_icon_"))extra.remove(key);
+                    for(java.util.Map.Entry<String,String> icon:restoredIcons.entrySet())extra.putString("custom_icon_"+icon.getKey(),icon.getValue());
+                    LauncherIconOverrides.clearCache();
+                }
                 extra.apply();
                 a.getSharedPreferences("ui",Activity.MODE_PRIVATE)
                     .edit().putString("language",locale).apply();
@@ -325,6 +347,101 @@ final class LauncherLayoutTransfer {
         }
         return true;
     }
+
+    // Explicit cosmetic keys: never export security credentials or device-bound IDs.
+    private static final String[] EXTRA_BOOL={"drawer_sections","drawer_wallpaper","wallpaper_follow_theme",
+        "wallpaper_match_contrast","hardware_skin","hardware_tile_frames","hardware_show_logo",
+        "dashboard_butterfly","dashboard_extended","dashboard_status","show_dock_apps",
+        "show_embedded_notification_dots","show_fk_bar"};
+    private static final java.util.Map<String,int[]> EXTRA_INT=new java.util.LinkedHashMap<>();
+    static {
+        EXTRA_INT.put("butterfly_height",new int[]{32,120});
+        EXTRA_INT.put("dashboard_opacity",new int[]{30,100});
+        EXTRA_INT.put("dashboard_style",new int[]{0,3});
+        EXTRA_INT.put("dashboard_telemetry_height",new int[]{84,240});
+        EXTRA_INT.put("dashboard_width_percent",new int[]{60,100});
+        EXTRA_INT.put("home_outer_margin",new int[]{0,28});
+        EXTRA_INT.put("home_vertical_margin",new int[]{0,28});
+        EXTRA_INT.put("icon_artwork_style",new int[]{0,4});
+        EXTRA_INT.put("icon_border_width",new int[]{1,4});
+        EXTRA_INT.put("icon_label_gap",new int[]{0,12});
+        EXTRA_INT.put("wallpaper_scale",new int[]{0,2});
+        EXTRA_INT.put("wallpaper_scope",new int[]{1,2});
+        EXTRA_INT.put("gesture_left",new int[]{0,LauncherPersonalization.COUNT-1});
+        EXTRA_INT.put("gesture_right",new int[]{0,LauncherPersonalization.COUNT-1});
+        EXTRA_INT.put("dock_page",new int[]{0,32});
+    }
+    private static JSONObject exportAppearance(SharedPreferences p)throws Exception{
+        JSONObject out=new JSONObject();
+        for(String key:EXTRA_BOOL)if(p.contains(key))out.put(key,p.getBoolean(key,false));
+        for(String key:EXTRA_INT.keySet())if(p.contains(key))out.put(key,p.getInt(key,0));
+        return validateAppearance(out);
+    }
+    private static JSONObject validateAppearance(JSONObject object)throws Exception{
+        for(java.util.Iterator<String> keys=object.keys();keys.hasNext();){
+            String key=keys.next();Object value=object.get(key);
+            if(java.util.Arrays.asList(EXTRA_BOOL).contains(key)){
+                if(!(value instanceof Boolean))throw new IllegalArgumentException("Invalid "+key);
+            }else if(EXTRA_INT.containsKey(key)){
+                int[] range=EXTRA_INT.get(key);
+                if(!(value instanceof Integer))throw new IllegalArgumentException("Invalid "+key);
+                bounded((Integer)value,range[0],range[1],key);
+            }else throw new IllegalArgumentException("Unknown appearance key");
+        }
+        return object;
+    }
+    private static JSONObject exportIcons(Activity a,SharedPreferences p)throws Exception{
+        JSONObject out=new JSONObject();
+        long total=0;
+        for(String key:p.getAll().keySet()){
+            if(!key.startsWith("custom_icon_"))continue;
+            String id=key.substring("custom_icon_".length());
+            if(!LauncherWorkspace.validLayoutKey(id)||out.length()>=MAX_ICONS)
+                throw new IllegalArgumentException("Invalid custom icon "+id);
+            if(p.getString(key,"").isEmpty())continue;
+            android.graphics.drawable.Drawable drawable=LauncherIconOverrides.load(a,id);
+            if(!(drawable instanceof android.graphics.drawable.BitmapDrawable))
+                throw new IllegalStateException("Cannot read custom icon: "+id);
+            ByteArrayOutputStream data=new ByteArrayOutputStream();
+            if(!((android.graphics.drawable.BitmapDrawable)drawable).getBitmap().compress(
+                    android.graphics.Bitmap.CompressFormat.PNG,100,data)||data.size()>MAX_ICON)
+                throw new IllegalArgumentException("Custom icon too large: "+id);
+            total+=data.size();
+            if(total>5*1024*1024)throw new IllegalArgumentException("Custom icon backup too large");
+            out.put(id,android.util.Base64.encodeToString(data.toByteArray(),android.util.Base64.NO_WRAP));
+        }
+        return out;
+    }
+    private static java.util.Map<String,String> restoreIconFiles(Activity a,JSONObject object)throws Exception{
+        if(object.length()>MAX_ICONS)throw new IllegalArgumentException("Too many custom icons");
+        java.io.File root=new java.io.File(a.getFilesDir(),"layout-icons");
+        if(!root.isDirectory()&&!root.mkdirs())throw new java.io.IOException("Cannot create icon folder");
+        java.util.Map<String,String> result=new java.util.LinkedHashMap<>();
+        java.util.ArrayList<java.io.File> created=new java.util.ArrayList<>();
+        long total=0;
+        try{
+            for(java.util.Iterator<String> keys=object.keys();keys.hasNext();){
+                String id=keys.next();
+                if(!LauncherWorkspace.validLayoutKey(id))throw new IllegalArgumentException("Invalid custom icon ID");
+                String encoded=object.getString(id);
+                if(encoded.length()>MAX_ICON*2)throw new IllegalArgumentException("Custom icon too large");
+                byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);
+                total+=bytes.length;
+                if(bytes.length>MAX_ICON||total>5*1024*1024)throw new IllegalArgumentException("Custom icon backup too large");
+                android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
+                if(bounds.outWidth<=0||bounds.outHeight<=0||bounds.outWidth>384||bounds.outHeight>384
+                    ||!"image/png".equals(bounds.outMimeType))throw new IllegalArgumentException("Invalid icon image");
+                java.io.File file=java.io.File.createTempFile("icon-",".png",root);
+                created.add(file);
+                try(java.io.FileOutputStream stream=new java.io.FileOutputStream(file)){stream.write(bytes);}
+                result.put(id,Uri.fromFile(file).toString());
+            }
+            return result;
+        }catch(Exception e){for(java.io.File file:created)file.delete();throw e;}
+    }
+
     private static int bounded(int value,int min,int max,String label){
         if(value<min || value>max)throw new IllegalArgumentException("Invalid "+label);
         return value;
