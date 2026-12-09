@@ -370,6 +370,7 @@ final class LauncherLayoutTransfer {
         EXTRA_INT.put("gesture_left",new int[]{0,LauncherPersonalization.COUNT-1});
         EXTRA_INT.put("gesture_right",new int[]{0,LauncherPersonalization.COUNT-1});
         EXTRA_INT.put("dock_page",new int[]{0,32});
+        EXTRA_INT.put("dock_drawer_icon",new int[]{0,11});
     }
     private static JSONObject exportAppearance(SharedPreferences p)throws Exception{
         JSONObject out=new JSONObject();
