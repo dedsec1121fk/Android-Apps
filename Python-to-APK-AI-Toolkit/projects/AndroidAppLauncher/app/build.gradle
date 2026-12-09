@@ -24,6 +24,7 @@ android {
         main {
             java.srcDirs += ["generated-embedded/java"]
             java.srcDir("../explorer/src/main/java")
+            java.srcDir("../savior/src/main/java")
             res.srcDirs += ["generated-embedded/res", "$buildDir/generated/original-icon/res"]
             assets.srcDirs += ["generated-embedded/assets", "../explorer/src/main/assets"]
             jniLibs.srcDirs += ["generated-embedded/jniLibs"]
