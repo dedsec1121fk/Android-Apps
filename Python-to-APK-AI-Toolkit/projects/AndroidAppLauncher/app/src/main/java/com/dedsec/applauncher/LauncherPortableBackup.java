@@ -30,11 +30,18 @@ final class LauncherPortableBackup {
     private static String t(Activity a,String en,String el){return "el".equals(a.getSharedPreferences("ui",0).getString("language",""))?el:en;}
     private static boolean contains(String[] values,String key){return Arrays.asList(values).contains(key);}
     private static boolean dynamic(String key,String prefix){return key.startsWith(prefix)&&LauncherWorkspace.validLayoutKey(key.substring(prefix.length()));}
+    private static boolean knownKey(String key){
+        return contains(BOOLEANS,key)||contains(INTS,key)||contains(STRINGS,key)
+            ||dynamic(key,"removed_module_")||dynamic(key,"icon_color_")||dynamic(key,"label_")
+            ||dynamic(key,"swipe_")||dynamic(key,"swipedown_");
+    }
     private static boolean allowed(String key,Object value){
         if(contains(BOOLEANS,key)||dynamic(key,"removed_module_"))return value instanceof Boolean;
-        if(contains(INTS,key)||dynamic(key,"icon_color_"))return value instanceof Integer;
-        if(contains(STRINGS,key)||dynamic(key,"label_")||dynamic(key,"swipe_")||dynamic(key,"swipedown_"))
-            return value instanceof String&&((String)value).length()<=100000;
+        if(contains(INTS,key))return value instanceof Integer&&((Integer)value)>=-1&&((Integer)value)<=10000;
+        if(dynamic(key,"icon_color_"))return value instanceof Integer;
+        if(contains(STRINGS,key))return value instanceof String&&((String)value).length()<=100000;
+        if(dynamic(key,"label_"))return value instanceof String&&((String)value).length()<=44;
+        if(dynamic(key,"swipe_")||dynamic(key,"swipedown_"))return value instanceof String&&(((String)value).isEmpty()||"@info".equals(value)||"@drawer".equals(value)||LauncherWorkspace.validLayoutKey((String)value));
         return false;
     }
     private static void writeEntry(ZipOutputStream zip,String name,InputStream in,long limit)throws IOException{
@@ -85,13 +92,13 @@ final class LauncherPortableBackup {
         progress.setMessage(t(a,"Processing launcher backup…","Επεξεργασία αντιγράφου…"));progress.setCancelable(false);progress.show();
         new Thread(()->{
             try{String report=job.run();a.runOnUiThread(()->{
-                if(a.isFinishing()||a.isDestroyed())return;progress.dismiss();
+                progress.dismiss();if(a.isFinishing()||a.isDestroyed())return;
                 if(report==null)Toast.makeText(a,t(a,"Complete launcher layout exported.","Η διάταξη εξήχθη."),Toast.LENGTH_LONG).show();
                 else if(!"LEGACY".equals(report)){
                     new AlertDialog.Builder(a).setTitle(t(a,"Layout restored","Η διάταξη επανήλθε")).setMessage(report)
                     .setPositiveButton(android.R.string.ok,(d,w)->a.recreate()).setCancelable(false).show();
                 }
-            });}catch(Exception e){a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed()){progress.dismiss();new AlertDialog.Builder(a).setTitle(t(a,"Backup operation failed","Αποτυχία αντιγράφου")).setMessage(String.valueOf(e.getMessage())).setPositiveButton(android.R.string.ok,null).show();}});}
+            });}catch(Exception e){a.runOnUiThread(()->{progress.dismiss();if(!a.isFinishing()&&!a.isDestroyed()){new AlertDialog.Builder(a).setTitle(t(a,"Backup operation failed","Αποτυχία αντιγράφου")).setMessage(String.valueOf(e.getMessage())).setPositiveButton(android.R.string.ok,null).show();}});}
         },"DedSecLayoutBackup").start();
     }
     private static void write(Activity a,Uri target)throws Exception{
@@ -170,11 +177,16 @@ final class LauncherPortableBackup {
                 JSONObject prefs=manifest.getJSONObject("preferences"),icons=manifest.getJSONObject("icons");
                 JSONArray widgets=manifest.getJSONArray("widgets");String language=manifest.getString("language");
                 int alias=manifest.getInt("launcher_icon");
-                if(!Arrays.asList("en","el").contains(language)||alias<0||alias>3||prefs.length()>4000||widgets.length()>6||icons.length()!=images.size())throw new IOException("Invalid manifest");
+                if(!Arrays.asList("en","el","").contains(language)||alias<0||alias>3||prefs.length()>4000||widgets.length()>6||icons.length()!=images.size())throw new IOException("Invalid manifest");
                 for(Iterator<String> it=prefs.keys();it.hasNext();){String key=it.next();if(!allowed(key,prefs.get(key)))throw new IOException("Invalid preference: "+key);}
                 // Validate compound layout records before touching existing preferences.
                 if(prefs.has("workspace_slots"))LauncherWorkspace.safeBackup(prefs.getString("workspace_slots"));
-                for(String key:new String[]{"folders","drawer_groups","dock_slots"})if(prefs.has(key))new JSONObject(prefs.getString(key));
+                if(prefs.has("folders"))LauncherLayoutTransfer.safeFolders(prefs.getString("folders"));
+                if(prefs.has("drawer_groups"))LauncherLayoutTransfer.safeGroups(prefs.getString("drawer_groups"));
+                if(prefs.has("dock_apps"))LauncherLayoutTransfer.safeDock(prefs.getString("dock_apps"));
+                if(prefs.has("dock_slots"))LauncherLayoutTransfer.safeDockSlots(prefs.getString("dock_slots"),prefs.optString("dock_apps",""));
+                for(String key:new String[]{"pinned","hidden"})if(prefs.has(key))LauncherLayoutTransfer.safePinned(prefs.getString(key));
+                if(prefs.has("icon_pack"))LauncherLayoutTransfer.safeIconPack(prefs.getString("icon_pack"));
                 HashSet<String> refs=new HashSet<>();
                 for(Iterator<String> it=icons.keys();it.hasNext();){
                     String key=it.next(),name=icons.getString(key);
@@ -186,7 +198,7 @@ final class LauncherPortableBackup {
                 }
                 SharedPreferences p=a.getSharedPreferences("launcher",0);
                 SharedPreferences.Editor editor=p.edit();
-                for(Map.Entry<String,?> e:p.getAll().entrySet())if(allowed(e.getKey(),e.getValue())||dynamic(e.getKey(),"custom_icon_"))editor.remove(e.getKey());
+                for(Map.Entry<String,?> e:p.getAll().entrySet())if(knownKey(e.getKey())||dynamic(e.getKey(),"custom_icon_"))editor.remove(e.getKey());
                 for(Iterator<String> it=prefs.keys();it.hasNext();){String key=it.next();put(editor,key,prefs.get(key));}
                 for(Iterator<String> it=icons.keys();it.hasNext();){String key=it.next();editor.putString(key,Uri.fromFile(images.get(icons.getString(key))).toString());}
                 for(String seed:SEEDS)editor.putBoolean(seed,true);
