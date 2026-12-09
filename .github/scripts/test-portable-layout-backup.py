@@ -11,9 +11,9 @@ assert shell("getprop ro.kernel.qemu")=="1"
 name="DedSecLauncher-Layout.zip"
 shell("rm -f /sdcard/Download/"+name)
 shell("am force-stop "+pkg)
-# A real 1x1 PNG in the private restored-icons directory. Using a private
+# A real 24x24 PNG in the private restored-icons directory. Using a private
 # file also verifies that a backup can be exported a second time after restore.
-image=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")
+image=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAKElEQVR4nGOcGPPhPwMNARMtDR+1YNSCUQtGLRi1YNSCUQtGLaAeAADdaQMMY04hIQAAAABJRU5ErkJggg==")
 root="/data/user/0/"+pkg+"/files/layout-icons/fixture"
 shell("run-as "+pkg+" mkdir -p "+root)
 shell("run-as "+pkg+" sh -c 'echo "+base64.b64encode(image).decode()+" | base64 -d > "+root+"/custom.img'")
