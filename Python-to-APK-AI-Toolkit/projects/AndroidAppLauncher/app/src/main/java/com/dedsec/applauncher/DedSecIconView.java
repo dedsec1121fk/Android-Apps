@@ -29,7 +29,7 @@ final class DedSecIconView extends View {
             "Dead Man's Switch","DedSec's Server","Devices Finder",
             "Digital Footprint Finder","Simple Websites Creator",
             "DedSec Project Website","Offline Survival Project","Ghost-Mode",
-            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes","File Converter","Pet Friends","Terminal Arcade","Loading Screen"};
+            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes","File Converter","Pet Friends","Terminal Arcade","Loading Screen","App Monitor","File Explorer","Android Savior"};
         setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
     }
 
@@ -234,6 +234,11 @@ final class DedSecIconView extends View {
                 canvas.drawRoundRect(new RectF(12,19,88,74),5,5,p);
                 Path trace=new Path();trace.moveTo(19,49);trace.lineTo(32,49);trace.lineTo(40,33);trace.lineTo(50,62);trace.lineTo(60,45);trace.lineTo(79,45);canvas.drawPath(trace,p);
                 canvas.drawLine(38,84,62,84,p);canvas.drawLine(50,74,50,84,p);break;
+            case 33: // Android Savior: backup archive with upward transfer arrow
+                canvas.drawRoundRect(new RectF(15,48,85,83),5,5,p);
+                canvas.drawLine(15,61,85,61,p);canvas.drawLine(39,73,61,73,p);
+                canvas.drawLine(50,48,50,16,p);
+                canvas.drawLine(35,31,50,16,p);canvas.drawLine(50,16,65,31,p);break;
             default: canvas.drawCircle(50,50,25,p);
         }
         canvas.restoreToCount(save);
