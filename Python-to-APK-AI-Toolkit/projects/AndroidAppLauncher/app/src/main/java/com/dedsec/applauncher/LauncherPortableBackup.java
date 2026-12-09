@@ -151,8 +151,8 @@ final class LauncherPortableBackup {
     }
     private static String read(Activity a,Uri uri,android.content.Intent data)throws Exception{
         try(InputStream raw=a.getContentResolver().openInputStream(uri);BufferedInputStream in=new BufferedInputStream(raw)){
-            in.mark(4);int p=in.read(),k=in.read();in.reset();
-            if(p!='P'||k!='K'){
+            in.mark(4);int firstByte=in.read(),secondByte=in.read();in.reset();
+            if(firstByte!='P'||secondByte!='K'){
                 // Keep the existing validated schema-1 reader for old JSON files.
                 a.runOnUiThread(()->LauncherLayoutTransfer.onResult(a,LauncherLayoutTransfer.IMPORT,Activity.RESULT_OK,data));
                 return "LEGACY";
