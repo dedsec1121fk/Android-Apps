@@ -160,6 +160,53 @@ def restore(archive, destination):
         raise
     print("Restored to",dest,"; APKs are extracted, not automatically installed.")
 
+def vault(source, destination, decrypt=False):
+    """Encrypt or decrypt an explicitly user-selected export, never read account databases."""
+    import getpass
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.exceptions import InvalidTag
+    except ImportError as e:
+        raise RuntimeError("Install the cryptography Python package to use the vault") from e
+    src = Path(source).expanduser().resolve(strict=True)
+    dst = Path(destination).expanduser().resolve()
+    if dst.exists(): raise FileExistsError(dst)
+    max_size = 8 * 1024**2
+    if src.stat().st_size > max_size + (48 if decrypt else 0):
+        raise ValueError("Vault supports files up to 8 MiB")
+    password = getpass.getpass("Vault passphrase (16–128 printable ASCII characters): ")
+    if not 16 <= len(password) <= 128 or not all(32 <= ord(c) <= 126 for c in password):
+        raise ValueError("Use 16–128 printable ASCII characters")
+    if not decrypt and password != getpass.getpass("Confirm passphrase: "):
+        raise ValueError("Passphrases do not match")
+    with src.open("rb") as f: data = f.read(max_size + 49)
+    if decrypt:
+        if len(data) < 48 or len(data)>max_size+48 or data[:4] != b"ASV1":
+            raise ValueError("Invalid Android Savior vault")
+        header, payload = data[:32], data[32:]
+        salt, nonce = header[4:20], header[20:32]
+    else:
+        if len(data)>max_size: raise ValueError("File too large")
+        salt, nonce = os.urandom(16), os.urandom(12)
+        header = b"ASV1" + salt + nonce
+    key = hashlib.pbkdf2_hmac("sha256",password.encode("ascii"),salt,600000,32)
+    try:
+        result = AESGCM(key).decrypt(nonce,payload,header) if decrypt else header + AESGCM(key).encrypt(nonce,data,header)
+    except InvalidTag as e:
+        raise ValueError("Wrong passphrase or damaged vault") from e
+    dst.parent.mkdir(parents=True,exist_ok=True)
+    created = False
+    try:
+        with dst.open("xb") as f:
+            created = True
+            f.write(result)
+            f.flush()
+            os.fsync(f.fileno())
+    except Exception:
+        if created: dst.unlink(missing_ok=True)
+        raise
+    print("Vault decrypted — output is plaintext; import it and remove the plaintext copy." if decrypt else "Encrypted vault saved.")
+
 def accounts():
     print("""Account migration (no root required):
 1. Google Password Manager: https://passwords.google.com/
@@ -168,7 +215,7 @@ def accounts():
 4. Account recovery and security: https://myaccount.google.com/security
 Use the official authenticated transfer. Do not select password CSVs, recovery codes,
 tokens or private keys for the ordinary unencrypted backup. Keep credentials in an
-encrypted password-manager vault. Reauthorize apps on the target device.
+encrypted password-manager vault, or encrypt a file you exported yourself with vault-encrypt. Reauthorize apps on the target device.
 For private app data, use the app's supported export or a trusted root backup tool
 such as Neo Backup, separately, after checking ROM compatibility.""")
     if shutil.which("termux-open-url"):
@@ -181,6 +228,8 @@ def main():
     v=sub.add_parser("verify"); v.add_argument("archive")
     r=sub.add_parser("restore"); r.add_argument("archive"); r.add_argument("destination")
     sub.add_parser("accounts")
+    for action in ("vault-encrypt","vault-decrypt"):
+        q=sub.add_parser(action); q.add_argument("source"); q.add_argument("destination")
     a=parser.parse_args()
     if a.action=="backup":
         print("Local unencrypted ZIP. Select only ordinary files; do not include credentials.")
@@ -188,6 +237,7 @@ def main():
     elif a.action=="verify":
         m=verify(a.archive); print("Verified",len(m["entries"]),"entries;",m.get("mode"))
     elif a.action=="restore": restore(a.archive,a.destination)
+    elif a.action in ("vault-encrypt","vault-decrypt"): vault(a.source,a.destination,a.action=="vault-decrypt")
     else: accounts()
 
 if __name__=="__main__":
