@@ -2074,7 +2074,7 @@ public final class HomeActivity extends Activity {
             return;
         }
         if("com.dedsec.linuxenvironment".equals(packageName)){
-            startModule(new Intent(this,LinuxVirtualMachineActivity.class));return;
+            startModule(new Intent(this,LinuxVirtualMachineActivity.class).putExtra("auto_desktop",true));return;
         }
         if("com.dedsec.androidsavior".equals(packageName)){
             startModule(new Intent(this,com.dedsec.androidsavior.SaviorActivity.class));return;
