@@ -11,7 +11,7 @@ const fake=`
 window.V86=class {
  constructor(options){
   this.listeners={};this.screen=options.screen_container;
-  window.fixture=this;
+  window.fixture=this;window.fixtureOptions=options;
   this.text(80,25);
   setTimeout(()=>this.emit("emulator-ready"),50);
  }
@@ -75,5 +75,21 @@ try{
  if(!messages.includes("DEDSEC_VM_ROTATE"))throw Error("Native rotate action not emitted");
  await page.locator("#expand").click();await verify("landscape normal display");
  await page.setViewportSize({width:390,height:800});await verify("portrait restored");
+ const desktop=await browser.newPage({viewport:{width:390,height:800}});
+ desktop.on("pageerror",e=>errors.push(String(e)));
+ await desktop.goto("http://127.0.0.1:"+server.address().port+"/?low=1&desktop=1");
+ await desktop.waitForFunction(()=>window.fixtureOptions?.cdrom?.url==="tinycore.iso"&&!document.getElementById("pause").disabled);
+ if(await desktop.locator("#terminal").isVisible())throw Error("Graphical entry opened serial console");
+ await desktop.evaluate(()=>window.fixture.graphics(640,480));
+ await desktop.waitForFunction(()=>document.getElementById("status").textContent.includes("Graphical display active"));
+ await desktop.close();
+ const terminal=await browser.newPage({viewport:{width:390,height:800}});
+ terminal.on("pageerror",e=>errors.push(String(e)));
+ await terminal.goto("http://127.0.0.1:"+server.address().port+"/?low=1&desktop=0");
+ await terminal.locator("#boot-terminal").click();
+ await terminal.waitForFunction(()=>window.fixtureOptions?.bzimage?.url==="buildroot.bin"&&!document.getElementById("pause").disabled);
+ if(!(await terminal.locator("#terminal").isVisible()))throw Error("Terminal profile hidden");
+ await terminal.close();
+ console.log("[PASS] Native graphical default and explicit terminal profile");
  if(errors.length)throw Error(errors.join("\n"));
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
