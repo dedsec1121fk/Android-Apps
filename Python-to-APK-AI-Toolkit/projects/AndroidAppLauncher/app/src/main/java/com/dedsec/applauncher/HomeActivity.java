@@ -4013,10 +4013,10 @@ public final class HomeActivity extends Activity {
         backupNote.setTextColor(hintTextColor);
         body.addView(backupNote);
         Button exportLayout=button(getString(R.string.layout_export));
-        exportLayout.setOnClickListener(v->LauncherLayoutTransfer.export(this));
+        exportLayout.setOnClickListener(v->LauncherPortableBackup.export(this));
         body.addView(exportLayout,new LinearLayout.LayoutParams(-1,dp(48)));
         Button importLayout=button(getString(R.string.layout_import));
-        importLayout.setOnClickListener(v->LauncherLayoutTransfer.importBackup(this));
+        importLayout.setOnClickListener(v->LauncherPortableBackup.importBackup(this));
         body.addView(importLayout,new LinearLayout.LayoutParams(-1,dp(48)));
         addUpdateSettings(body);
         transferSettings(body,backupSection);
@@ -4492,6 +4492,7 @@ public final class HomeActivity extends Activity {
             else acceptWidget(id);
             return;
         }
+        if(LauncherPortableBackup.onResult(this,requestCode,resultCode,data))return;
         if(LauncherLayoutTransfer.onResult(this,requestCode,resultCode,data))return;
         super.onActivityResult(requestCode,resultCode,data);
     }
