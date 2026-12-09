@@ -38,6 +38,7 @@ expected={
     "folders":json.dumps({"My test folder":["embedded:com.dedsec.network"]},separators=(",",":")),
     "workspace_slots":json.dumps({spec:7,explorer:22,folder:13},separators=(",",":")),
     "dock_apps":spec,"dock_slots":json.dumps({spec:3},separators=(",",":")),
+    "dock_drawer_icon":8,
     "drawer_groups":json.dumps({"Custom tab":[spec]},separators=(",",":")),
     "label_"+spec:"Custom Specs",
     "show_search":False,"show_clock":False,"performance_mode":True,
