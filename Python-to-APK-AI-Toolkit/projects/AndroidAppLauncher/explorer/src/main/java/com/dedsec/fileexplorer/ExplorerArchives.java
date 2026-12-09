@@ -37,6 +37,38 @@ final class ExplorerArchives {
             copy(in,out,Long.MAX_VALUE);out.closeEntry();
         }catch(Exception e){rollback(resolver,zip,e);throw e;}
     }
+    static void compressBatch(ContentResolver resolver,Uri tree,Uri parent,String name,List<Uri> sources,List<String> names,List<String> types)throws Exception{
+        if(sources.isEmpty()||sources.size()!=names.size()||sources.size()!=types.size())throw new IOException("Invalid selection");
+        Uri archive=create(resolver,parent,"application/zip",name);
+        try(OutputStream raw=resolver.openOutputStream(archive);ZipOutputStream zip=new ZipOutputStream(raw)){
+            int[] count={0};long[] bytes={0};Set<String> paths=new HashSet<>();
+            for(int i=0;i<sources.size();i++)zipTree(resolver,tree,archive,sources.get(i),names.get(i),types.get(i),zip,paths,new HashSet<>(),count,bytes,0);
+        }catch(Exception e){rollback(resolver,archive,e);throw e;}
+    }
+    private static void zipTree(ContentResolver resolver,Uri tree,Uri archive,Uri source,String path,String type,ZipOutputStream zip,Set<String> paths,Set<String> ancestors,int[] count,long[] bytes,int depth)throws Exception{
+        if(depth>64||++count[0]>MAX_ENTRIES||!paths.add(path))throw new IOException("Duplicate or too many archive entries");
+        String id=DocumentsContract.getDocumentId(source);
+        if(id.equals(DocumentsContract.getDocumentId(archive)))return;
+        if(!ancestors.add(id))throw new IOException("Circular folder");
+        boolean directory=Document.MIME_TYPE_DIR.equals(type);
+        zip.putNextEntry(new ZipEntry(path+(directory?"/":"")));
+        if(!directory){
+            try(InputStream in=resolver.openInputStream(source)){if(in==null)throw new FileNotFoundException(path);bytes[0]+=copy(in,zip,MAX_OUTPUT-bytes[0]);}
+        }
+        zip.closeEntry();
+        if(directory){
+            Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
+            try(android.database.Cursor c=resolver.query(children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE},null,null,null)){
+                if(c==null)throw new IOException("Folder unavailable");
+                while(c.moveToNext()){
+                    String child=c.getString(1);
+                    if(child==null||child.isEmpty()||child.equals(".")||child.equals("..")||child.indexOf('/')>=0||child.indexOf('\\')>=0)throw new IOException("Unsafe filename");
+                    zipTree(resolver,tree,archive,DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0)),path+"/"+child,c.getString(2),zip,paths,ancestors,count,bytes,depth+1);
+                }
+            }
+        }
+        ancestors.remove(id);
+    }
     static boolean supported(String name){return name.toLowerCase(Locale.ROOT).matches(".*\\.(zip|gz|xz|tgz|txz|tar)$");}
     static void extractOther(ContentResolver resolver,Uri source,Uri parent,String name)throws Exception{
         String lower=name.toLowerCase(Locale.ROOT);
