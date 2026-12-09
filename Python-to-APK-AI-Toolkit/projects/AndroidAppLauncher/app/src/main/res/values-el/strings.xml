@@ -82,9 +82,9 @@
 <string name="updates_last">Κατάσταση ενημέρωσης</string>
 <string name="updates_source">Πηγή: δημόσιο αποθετήριο DedSec Project (GitHub)</string>
   <string name="layout_backup">Φορητό αντίγραφο διάταξης launcher</string>
-  <string name="layout_backup_note">Αποθήκευσε μόνο τη διάταξη, τα αγαπημένα, τη γλώσσα και την επιλογή ταπετσαρίας. Δεν περιλαμβάνονται κωδικοί, δεδομένα εφαρμογών ή στοιχεία έκτακτης ανάγκης. Κάνε εξαγωγή πριν απεγκαταστήσεις τη debug έκδοση και εισαγωγή μετά την εγκατάσταση της stable.</string>
-  <string name="layout_export">Εξαγωγή διάταξης (JSON)</string>
-  <string name="layout_import">Εισαγωγή διάταξης (JSON)</string>
+  <string name="layout_backup_note">Αποθήκευση θέσεων αρχικής οθόνης, dock, φακέλων, κατηγοριών, εικόνων εικονιδίων, θεμάτων, ταπετσαρίας, μεγέθους widgets και εμφάνισης. Δεν περιλαμβάνονται άδειες Android, εφαρμογές ή δεδομένα τους. Εξωτερικά widgets ίσως απαιτούν άδεια ή εκ νέου προσθήκη. Υποστηρίζονται και παλαιά αντίγραφα JSON.</string>
+  <string name="layout_export">Εξαγωγή πλήρους διάταξης (ZIP)</string>
+  <string name="layout_import">Επαναφορά διάταξης (ZIP ή JSON)</string>
   <string name="layout_exported">Η διάταξη του launcher αποθηκεύτηκε.</string>
   <string name="layout_imported">Η διάταξη του launcher επαναφέρθηκε.</string>
   <string name="built_in_marker">Ενσωματωμένο</string>
