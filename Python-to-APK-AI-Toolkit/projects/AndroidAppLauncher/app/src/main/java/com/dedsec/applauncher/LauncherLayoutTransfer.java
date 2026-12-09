@@ -270,6 +270,10 @@ final class LauncherLayoutTransfer {
                     .putBoolean(LauncherThemeIconGenerator.ENABLED,autoThemeIcons)
                     .putString("folders",folders)
                     .putBoolean("repository_folders_v1",true)
+                    .putBoolean("home_refresh_v334",true).putBoolean("theme_wallpaper_default_v1",true)
+                    .putBoolean("explorer_visible_v386",true).putBoolean("explorer_favorite_v386",true)
+                    .putBoolean("embedded_favorites_v334",true).putBoolean("preservation_favorite_seeded",true).putBoolean("monitor_favorite_seeded",true)
+                    .remove("wallpaper_applied_choice").remove("wallpaper_system_id").remove("wallpaper_lock_id")
                     .putInt("folder_icon_color",folderColor)
                     .putInt("folder_icon_shape",folderShape)
                     .putInt("app_icon_shape",bounded(j.optInt("app_icon_shape",0),0,5,"app icon shape"))
@@ -330,14 +334,14 @@ final class LauncherLayoutTransfer {
             return locale;
         throw new IllegalArgumentException("Invalid language");
     }
-    private static String safeIconPack(String pkg){
+    static String safeIconPack(String pkg){
         if(pkg==null || pkg.length()>160 ||
             (!pkg.isEmpty() && !pkg.matches("[a-zA-Z0-9._]{1,160}") &&
               LauncherBuiltInIconStyles.style(pkg)==0))
             throw new IllegalArgumentException("Invalid icon-pack package");
         return pkg;
     }
-    private static String safeFolders(String text){
+    static String safeFolders(String text){
         if(text==null || text.length()>24000)
             throw new IllegalArgumentException("Invalid folder backup");
         try{
@@ -400,7 +404,7 @@ final class LauncherLayoutTransfer {
         }
         return values;
     }
-    private static String safeDockSlots(String raw,String apps){
+    static String safeDockSlots(String raw,String apps){
         if(raw==null||raw.length()>6500)throw new IllegalArgumentException("Invalid dock positions");
         try{
             JSONObject positions=new JSONObject(raw);
@@ -415,7 +419,7 @@ final class LauncherLayoutTransfer {
             return positions.toString();
         }catch(org.json.JSONException error){throw new IllegalArgumentException("Invalid dock positions",error);}
     }
-    private static String safeDock(String text){
+    static String safeDock(String text){
         if(text==null||text.length()>6500)return "";
         StringBuilder out=new StringBuilder();
         java.util.LinkedHashSet<String> seen=new java.util.LinkedHashSet<>();
@@ -431,7 +435,7 @@ final class LauncherLayoutTransfer {
         }
         return out.toString();
     }
-    private static String safeGroups(String text){
+    static String safeGroups(String text){
         if(text==null||text.length()>36000)
             throw new IllegalArgumentException("Invalid drawer groups");
         try{
@@ -455,7 +459,7 @@ final class LauncherLayoutTransfer {
         return text;
     }
 
-    private static String safePinned(String items){
+    static String safePinned(String items){
         if(items==null || items.length()>4096)
             throw new IllegalArgumentException("Invalid favorites");
         if(items.isEmpty())return "";
@@ -463,7 +467,7 @@ final class LauncherLayoutTransfer {
         if(tokens.length>80)throw new IllegalArgumentException("Too many favorites");
         StringBuilder validated=new StringBuilder();
         for(String token:tokens){
-            if(!token.matches("[a-zA-Z0-9._:-]{1,160}"))
+            if(!LauncherWorkspace.validLayoutKey(token))
                 throw new IllegalArgumentException("Invalid favorite package");
             if(validated.length()>0)validated.append("|");
             validated.append(token);
