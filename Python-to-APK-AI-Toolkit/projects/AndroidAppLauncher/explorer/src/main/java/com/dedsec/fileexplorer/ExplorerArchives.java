@@ -42,7 +42,11 @@ final class ExplorerArchives {
         Uri archive=create(resolver,parent,"application/zip",name);
         try(OutputStream raw=resolver.openOutputStream(archive);ZipOutputStream zip=new ZipOutputStream(raw)){
             int[] count={0};long[] bytes={0};Set<String> paths=new HashSet<>();
-            for(int i=0;i<sources.size();i++)zipTree(resolver,tree,archive,sources.get(i),names.get(i),types.get(i),zip,paths,new HashSet<>(),count,bytes,0);
+            for(int i=0;i<sources.size();i++){
+                String entry=names.get(i);
+                if(entry==null||entry.isEmpty()||entry.equals(".")||entry.equals("..")||entry.indexOf('/')>=0||entry.indexOf('\\')>=0)throw new IOException("Unsafe filename");
+                zipTree(resolver,tree,archive,sources.get(i),entry,types.get(i),zip,paths,new HashSet<>(),count,bytes,0);
+            }
         }catch(Exception e){rollback(resolver,archive,e);throw e;}
     }
     private static void zipTree(ContentResolver resolver,Uri tree,Uri archive,Uri source,String path,String type,ZipOutputStream zip,Set<String> paths,Set<String> ancestors,int[] count,long[] bytes,int depth)throws Exception{
