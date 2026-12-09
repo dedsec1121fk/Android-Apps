@@ -33,7 +33,7 @@ final class LauncherIconChoice {
         for(int i=0;i<ALIASES.length;i++)if(enabled(a,i))return i;
         return 0;
     }
-    private static void set(Activity a,int index){
+    static void set(Activity a,int index){
         if(index<0||index>=ALIASES.length)throw new IllegalArgumentException("Invalid launcher icon");
         PackageManager pm=a.getPackageManager();
         if(Build.VERSION.SDK_INT>=33){
