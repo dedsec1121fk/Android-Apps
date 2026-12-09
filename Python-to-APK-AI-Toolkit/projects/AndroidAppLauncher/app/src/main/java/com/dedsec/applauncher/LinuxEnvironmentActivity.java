@@ -47,7 +47,8 @@ public final class LinuxEnvironmentActivity extends Activity {
     private void render(){
         body.removeAllViews();text("DEDSEC / LINUX",26);
         text(t("Android shell · Android kernel and system tools.","Κέλυφος Android · πυρήνας και εργαλεία συστήματος Android."),14);
-        button(t("Open independent Linux VM","Άνοιγμα ανεξάρτητης Linux VM"),()->startActivity(new Intent(this,LinuxVirtualMachineActivity.class)));
+        button(t("Open graphical Linux desktop","Άνοιγμα γραφικού Linux"),()->startActivity(new Intent(this,LinuxVirtualMachineActivity.class).putExtra("auto_desktop",true)));
+        button(t("Linux VM settings / terminal profiles","Ρυθμίσεις VM / προφίλ τερματικού"),()->startActivity(new Intent(this,LinuxVirtualMachineActivity.class).putExtra("auto_desktop",false)));
         button(t("Open built-in terminal","Άνοιγμα ενσωματωμένου τερματικού"),()->startActivity(new Intent(this,LocalTerminalActivity.class)));
         text(t("Real rootless Linux via Termux. Use the same F-Droid source for all Termux components. Android confirms each installation. Existing apps are never removed automatically.","Linux χωρίς root μέσω Termux. Χρησιμοποίησε την ίδια πηγή F-Droid για τα πρόσθετα. Κάθε εγκατάσταση απαιτεί έγκριση Android."),15);
         companion("F-Droid",STORE);companion("Termux",TERMUX);companion("Termux:API",API);companion("Termux:Styling",STYLE);
