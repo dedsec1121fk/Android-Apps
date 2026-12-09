@@ -2039,6 +2039,9 @@ public final class HomeActivity extends Activity {
         if("com.dedsec.linuxenvironment".equals(packageName)){
             startModule(new Intent(this,LinuxVirtualMachineActivity.class));return;
         }
+        if("com.dedsec.androidsavior".equals(packageName)){
+            startModule(new Intent(this,com.dedsec.androidsavior.SaviorActivity.class));return;
+        }
         if("com.dedsec.transfer".equals(packageName)){
             startModule(new Intent(this,DedSecTransferActivity.class));
             return;
