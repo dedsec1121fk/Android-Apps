@@ -24,6 +24,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private static final Set<String> ASSETS=new HashSet<>(Arrays.asList(
         "index.html","vm.js","vm.css","libv86.js","v86.wasm","v86-fallback.wasm",
         "seabios.bin","vgabios.bin","buildroot.bin","tinycore.iso","LICENSE.txt","SOURCES.txt","guest-manifest.json"));
+    private boolean autoDesktop;
     private LinearLayout body,bar;private boolean expanded;private WebView web;private Button importButton;private File customImage;
     private static final int PICK_IMAGE=7621;private static final long MAX_IMAGE=128L*1024*1024;
     private volatile boolean disposed;private boolean greek;private boolean foreground;
@@ -54,7 +55,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private String t(String en,String el){return greek?el:en;}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);customImage=new File(getFilesDir(),"linux-vm-custom.img");greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        super.onCreate(state);autoDesktop=getIntent().getBooleanExtra("auto_desktop",true);customImage=new File(getFilesDir(),"linux-vm-custom.img");greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(LauncherHardwareSkin.BLACK);body.setPadding(dp(8),dp(8),dp(8),dp(8));
         bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=new Button(this);back.setText(t("Back","Πίσω"));back.setOnClickListener(v->finish());bar.addView(back);
@@ -104,7 +105,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 }catch(Exception e){return denied();}
             }
         });
-        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&low="+(constrainedDevice()?"1":"0")+"&custom="+(customImage.isFile()?getPreferences(MODE_PRIVATE).getString("custom_sha",""):""));
+        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&low="+(constrainedDevice()?"1":"0")+"&custom="+(customImage.isFile()?getPreferences(MODE_PRIVATE).getString("custom_sha",""):"")+"&desktop="+(autoDesktop?"1":"0"));
     }
     private void confirmImport(){
         new android.app.AlertDialog.Builder(this).setTitle(t("Replace custom Linux image?","Αντικατάσταση εικόνας Linux;"))
@@ -135,7 +136,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
                 if(!temp.renameTo(customImage))throw new IOException("Could not replace image");
                 getPreferences(MODE_PRIVATE).edit().putString("custom_sha",hash.toString()).apply();
-                runOnUiThread(()->{if(disposed)return;if(web!=null){body.removeView(web);web.destroy();web=null;}openVm();importButton.setEnabled(true);Toast.makeText(this,t("Custom Linux imported","Η εικόνα Linux εισήχθη"),Toast.LENGTH_SHORT).show();});
+                runOnUiThread(()->{if(disposed)return;autoDesktop=false;if(web!=null){body.removeView(web);web.destroy();web=null;}openVm();importButton.setEnabled(true);Toast.makeText(this,t("Custom Linux imported","Η εικόνα Linux εισήχθη"),Toast.LENGTH_SHORT).show();});
             }catch(Exception e){runOnUiThread(()->{if(!disposed){importButton.setEnabled(true);Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}});}
             finally{temp.delete();}
         },"dedsec-linux-import").start();
