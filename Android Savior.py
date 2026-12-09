@@ -94,7 +94,21 @@ def backup(out, sources, apks=False, root=False):
             z.writestr("manifest.json", json.dumps(manifest,ensure_ascii=False,indent=2))
         verify(tmp)
         # Never overwrite an existing backup.
-        os.link(tmp,out)
+        # Android shared storage often does not support hard links.
+        try:
+            os.link(tmp,out)
+        except FileExistsError:
+            raise
+        except OSError:
+            created = False
+            try:
+                with out.open("xb") as dst, tmp.open("rb") as src:
+                    created = True
+                    shutil.copyfileobj(src,dst,CHUNK)
+                verify(out)
+            except Exception:
+                if created: out.unlink(missing_ok=True)
+                raise
         tmp.unlink()
     except Exception:
         # Only clean up a file we created, not an earlier partial file.
