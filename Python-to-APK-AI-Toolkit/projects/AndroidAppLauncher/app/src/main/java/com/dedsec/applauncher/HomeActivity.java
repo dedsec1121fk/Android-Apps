@@ -1525,6 +1525,30 @@ public final class HomeActivity extends Activity {
         return -1;
     }
 
+    // Stable indexes are part of the portable layout format; append new options only.
+    private static final String[] DOCK_DRAWER_GLYPHS={"☷","▦","⠿","▤","▲","◆","●","■","✦","＋","≡","⌘"};
+    private String dockDrawerGlyph(){
+        return DOCK_DRAWER_GLYPHS[clamp(config.getInt("dock_drawer_icon",0),0,DOCK_DRAWER_GLYPHS.length-1)];
+    }
+    private void addDockDrawerIconSetting(LinearLayout body){
+        String title=greek()?"Εικονίδιο μενού dock":"Dock drawer icon";
+        String[] names=greek()?new String[]{"Κλασικό","Πλέγμα","Κουκκίδες","Λίστα","Τρίγωνο","Ρόμβος","Κύκλος","Τετράγωνο","Αστέρι","Συν","Μενού","Σύμβολο"}:
+            new String[]{"Classic","Grid","Dots","List","Triangle","Diamond","Circle","Square","Star","Plus","Menu","Command"};
+        String[] options=new String[DOCK_DRAWER_GLYPHS.length];
+        for(int i=0;i<options.length;i++)options[i]=DOCK_DRAWER_GLYPHS[i]+"   "+names[i];
+        Button choose=button(title+": "+dockDrawerGlyph());
+        choose.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(title)
+            .setSingleChoiceItems(options,clamp(config.getInt("dock_drawer_icon",0),0,options.length-1),(dialog,which)->{
+                config.edit().putInt("dock_drawer_icon",which).apply();
+                choose.setText(title+": "+dockDrawerGlyph());
+                renderDock();dialog.dismiss();
+            }).setNegativeButton(android.R.string.cancel,null).show());
+        settingRow(body,choose,()->{
+            config.edit().putInt("dock_drawer_icon",0).apply();
+            choose.setText(title+": "+dockDrawerGlyph());renderDock();
+        });
+    }
+
     private void renderDock(){
         if(dockContent==null || config==null)return;
         dockContent.removeAllViews();dockTargets.clear();
@@ -1572,7 +1596,7 @@ public final class HomeActivity extends Activity {
             }
             dockContent.addView(panel,new LinearLayout.LayoutParams(0,dp(56),1));
             if(side==0 && drawerButtonVisible){
-                Button drawerButton=button("☷");
+                Button drawerButton=button(dockDrawerGlyph());
                 drawerButton.setTextSize(27);
                 drawerButton.setContentDescription(movingDockApp!=null?(greek()?"Ακύρωση μετακίνησης":"Cancel dock move"):getString(R.string.open_drawer));
                 if(movingDockApp!=null)drawerButton.setText("×");
@@ -3694,6 +3718,7 @@ public final class HomeActivity extends Activity {
             config.edit().putInt("dock_icon_size",v).apply();
             renderDock();
         });
+        addDockDrawerIconSetting(body);
         Button dockApps=button(getString(R.string.manage_dock));
         dockApps.setOnClickListener(v->LauncherAdvanced.manageDock(this,installed,this::renderDock));
         body.addView(dockApps,new LinearLayout.LayoutParams(-1,dp(48)));
