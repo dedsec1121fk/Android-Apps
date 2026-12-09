@@ -29,13 +29,22 @@ final class LauncherWorkspace {
         HashSet<Integer> occupied=new HashSet<>();
         String raw=preferences.getString(KEY,"{}");
         JSONObject record=null;
-        try{if(raw!=null && raw.length()<20000)record=new JSONObject(raw);}
+        try{if(raw!=null && raw.length()<=100000)record=new JSONObject(raw);}
         catch(Exception ignored){}
         for(HomeActivity.LaunchEntry item:favorites){
             String pkg=item.pkg;
             int slot=record==null?-1:record.optInt(pkg,-1);
             if(slot>=0 && slot<MAX_SLOTS && occupied.add(slot)){
                 result.put(pkg,slot);
+            }
+        }
+        // Restored but not yet installed apps keep their reserved slots.
+        boolean preserve=preferences.getBoolean("layout_preserve_missing",false);
+        if(preserve&&record!=null){
+            java.util.Iterator<String> keys=record.keys();
+            while(keys.hasNext()){
+                String key=keys.next();int slot=record.optInt(key,-1);
+                if(!result.containsKey(key)&&validLayoutKey(key)&&slot>=0&&slot<MAX_SLOTS&&occupied.add(slot))result.put(key,slot);
             }
         }
         int next=0;
@@ -54,7 +63,7 @@ final class LauncherWorkspace {
             java.util.Iterator<String> keys=record.keys();
             while(keys.hasNext())if(!result.containsKey(keys.next())){removed=true;break;}
         }
-        if(removed)result=compact(result);
+        if(removed&&!preserve)result=compact(result);
         boolean changed=record==null||record.length()!=result.size();
         if(!changed)for(Map.Entry<String,Integer> item:result.entrySet())
             if(record.optInt(item.getKey(),-1)!=item.getValue()){changed=true;break;}
@@ -121,11 +130,11 @@ final class LauncherWorkspace {
         save(p,positions);
     }
     static String safeBackup(String raw){
-        if(raw==null || raw.length()>20000)
+        if(raw==null || raw.length()>100000)
             throw new IllegalArgumentException("Invalid workspace data");
         try{
             JSONObject record=new JSONObject(raw);
-            if(record.length()>110)throw new IllegalArgumentException("Too many positions");
+            if(record.length()>MAX_SLOTS)throw new IllegalArgumentException("Too many positions");
             java.util.Iterator<String> names=record.keys();
             HashSet<Integer> slots=new HashSet<>();
             while(names.hasNext()){
