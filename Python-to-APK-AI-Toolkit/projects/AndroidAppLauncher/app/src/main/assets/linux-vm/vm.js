@@ -28,6 +28,11 @@ const ramProfiles=new Set([128,192,256]);
 if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Γραφικά (λιγότερη RAM)","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
 function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||(lowRam&&o.value==="256");if(graphical)$("ram").value="192";else if(lowRam&&$("ram").value==="256")$("ram").value="128";}
 $("distro").addEventListener("change",selectProfile);selectProfile();
+$("boot-desktop").textContent=t("Start graphical desktop","Εκκίνηση γραφικού περιβάλλοντος");
+$("boot-terminal").textContent=t("Start terminal only","Εκκίνηση μόνο τερματικού");
+function bootChoice(distro){if(vm||busy)return;$("distro").value=distro;selectProfile();if(distro==="buildroot")$("ram").value="128";return start(false);}
+$("boot-desktop").onclick=()=>bootChoice("tinycore");
+$("boot-terminal").onclick=()=>bootChoice("buildroot");
 function status(message){$("status").textContent=message;}
 function keyForSelection(){const p=$("distro").value;return (p==="tinycore"?"v5:":"v2:")+p+":"+$("ram").value+(p.startsWith("custom")?":"+custom:"");}
 // v86 scales text about its own center and can double small VGA modes.
@@ -68,7 +73,7 @@ function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(b
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("dedsec-linux-vm-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("sessions");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function getState(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(sessionKey);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();});}
 async function putState(state){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,sessionKey);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
-function controls(){$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
+function controls(){$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
 async function start(saved){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
@@ -95,8 +100,8 @@ async function start(saved){
       setupNetwork=false;vm.serial0_send("ip link set eth0 up && udhcpc -n -q -i eth0\n");
     }
   });
-  vm.add_listener("screen-set-size",size=>{screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);screenHeight=size[2]?size[1]:Math.max(200,size[1]*16);setTimeout(scheduleFit,100);});
-  vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot){try{await vm.restore_state(snapshot);}finally{snapshot=null;}}if(token!==generation)return;ready=true;document.body.classList.add("desktop-active");setSetup(false);if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));}controls();scheduleFit();}catch(e){status(String(e));}});
+  vm.add_listener("screen-set-size",size=>{if(token!==generation)return;screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);screenHeight=size[2]?size[1]:Math.max(200,size[1]*16);if(size[2]&&activeDistro==="tinycore"&&ready&&running)status(t("Graphical display active","Γραφική οθόνη ενεργή"));setTimeout(scheduleFit,100);});
+  vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot){try{await vm.restore_state(snapshot);}finally{snapshot=null;}}if(token!==generation)return;ready=true;document.body.classList.add("desktop-active");setSetup(false);if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(activeDistro==="tinycore"?t("Starting graphical desktop · please allow guest boot","Εκκίνηση γραφικού περιβάλλοντος"):t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));}controls();scheduleFit();}catch(e){status(String(e));}});
   vm.add_listener("download-error",e=>status(t("Boot asset error","Σφάλμα εικόνας")+": "+String(e)));
  }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}busy=false;controls();}
 }
@@ -134,3 +139,6 @@ window.dedsecPause=()=>{activityHidden=true;return reconcileActivity();};
 window.dedsecResume=()=>{activityHidden=false;scheduleFit();return reconcileActivity();};
 window.dedsecMemoryWarning=()=>{if(activityHidden){window.dedsecPause();return;}status(t("Android memory pressure · save your session when safe","Χαμηλή μνήμη Android · αποθήκευσε τη συνεδρία όταν είναι ασφαλές"));};
 window.addEventListener("error",e=>status(t("VM error: ","Σφάλμα VM: ")+e.message));controls();
+// Native Linux entry opens the offline graphical guest, never the terminal profile.
+// A manual/configuration entry (including imported images) keeps the choices visible.
+if(params.get("desktop")==="1"){relay.value="";bootChoice("tinycore");}
