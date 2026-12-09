@@ -110,7 +110,9 @@ dots=(java/'LauncherNotificationDots.java').read_text()
 assert 'if(changedExternal||!previousOwn.equals(own))notifyLauncher();' in dots
 assert 'getActiveNotifications()' in dots and 'embeddedKey(n.getChannelId())' in dots
 workspace=(java/'LauncherWorkspace.java').read_text()
-assert 'if(removed)result=compact(result);' in workspace
+assert 'if(removed&&!preserve)result=compact(result);' in workspace
+assert 'if(preserve&&record!=null)' in workspace
+assert 'occupied.add(slot)' in workspace
 assert 'if(changed)save(preferences,result);' in workspace
 assert 'ordered.sort(Map.Entry.comparingByValue());' in workspace
 # Execute the actual pure Java compaction method from production code.
