@@ -180,6 +180,38 @@ jobs:
           )
           for package in "$assets"/*.apk; do "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$package"; done
 
+      - name: Build and verify standalone Android Savior
+        if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
+        shell: bash
+        run: |
+          set -euo pipefail
+          launcher="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
+          python3 -m py_compile "Android Savior.py"
+          fixture="$(mktemp -d)"
+          printf 'Android Savior test fixture\n' > "$fixture/sample.txt"
+          python3 "Android Savior.py" backup "$fixture/backup.zip" "$fixture/sample.txt"
+          python3 "Android Savior.py" verify "$fixture/backup.zip"
+          python3 "Android Savior.py" restore "$fixture/backup.zip" "$fixture/restored"
+          cmp "$fixture/sample.txt" "$fixture/restored/files/0/sample.txt"
+          gradle -p "$launcher" --no-daemon --max-workers=2 :savior:assembleDebug
+          apk="$launcher/savior/build/outputs/apk/debug/savior-debug.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.dedsec.androidsavior'"
+          mkdir -p "$RUNNER_TEMP/savior-artifacts"
+          cp "$apk" "$RUNNER_TEMP/savior-artifacts/Android-Savior-debug.apk"
+          cp "Android Savior.py" "$RUNNER_TEMP/savior-artifacts/Android Savior.py"
+          (cd "$RUNNER_TEMP/savior-artifacts" && sha256sum Android-Savior-debug.apk "Android Savior.py" > SHA256SUMS.txt)
+
+      - name: Upload Android Savior standalone test package
+        if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-Savior-0.1-TEST
+          path: ${{ runner.temp }}/savior-artifacts/
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Build only selected independent APKs
         id: build_apks
         shell: bash
