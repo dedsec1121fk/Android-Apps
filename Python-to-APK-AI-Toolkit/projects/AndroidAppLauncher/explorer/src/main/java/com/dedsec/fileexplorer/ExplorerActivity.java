@@ -15,6 +15,8 @@ import java.util.concurrent.*;
 
 public final class ExplorerActivity extends Activity {
     private static final int PICK_FOLDER=1, PICK_DESTINATION=2, PICK_CLOUD=5;
+    private static final int EXPORT_APP=75;
+    private String pendingExportPackage;
     private Uri pendingItem,pendingParent;
     private String pendingName,pendingType;
     private boolean pendingMove;
@@ -425,7 +427,7 @@ public final class ExplorerActivity extends Activity {
             public void onTextChanged(CharSequence s,int start,int before,int count){if(adapter!=null)adapter.getFilter().filter(s);}
             public void afterTextChanged(android.text.Editable s){}
         });
-        if(state!=null){activeTile=state.getInt("tile",-1);pendingItem=state.getParcelable("item");pendingParent=state.getParcelable("parent");pendingName=state.getString("name");pendingType=state.getString("type");pendingMove=state.getBoolean("move");}
+        if(state!=null){activeTile=state.getInt("tile",-1);pendingItem=state.getParcelable("item");pendingParent=state.getParcelable("parent");pendingName=state.getString("name");pendingType=state.getString("type");pendingMove=state.getBoolean("move");pendingExportPackage=state.getString("export_package");}
         status=new TextView(this);status.setTextColor(Color.WHITE);browser.addView(status);
         fileArea=new LinearLayout(this);browser.addView(fileArea,new LinearLayout.LayoutParams(-1,0,1));commands=new LinearLayout(this);commands.setBackgroundColor(0xff302738);commands.setVisibility(View.GONE);root.addView(commands,-1,dp(52));setContentView(root);
         if(state!=null){ArrayList<Bundle> savedClip=state.getParcelableArrayList("clipboard");if(savedClip!=null)clipboard.addAll(savedClip);cutting=state.getBoolean("cutting");}
@@ -453,9 +455,13 @@ public final class ExplorerActivity extends Activity {
         if(Intent.ACTION_MAIN.equals(intent.getAction())||intent.getBooleanExtra("open_dashboard",false)){activeTile=-1;search.setText("");home();}
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);if(!pasting)b.putParcelableArrayList("clipboard",clipboard);b.putBoolean("cutting",cutting);b.putBoolean("home",atHome);b.putInt("tile",activeTile);b.putString("album",album);b.putParcelable("item",pendingItem);b.putParcelable("parent",pendingParent);
-        b.putString("name",pendingName);b.putString("type",pendingType);b.putBoolean("move",pendingMove);if(tree!=null){b.putString("tree",tree.toString());b.putStringArrayList("path",new ArrayList<>(folders));}}
+        b.putString("export_package",pendingExportPackage);b.putString("name",pendingName);b.putString("type",pendingType);b.putBoolean("move",pendingMove);if(tree!=null){b.putString("tree",tree.toString());b.putStringArrayList("path",new ArrayList<>(folders));}}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==EXPORT_APP){
+            String pkg=pendingExportPackage;pendingExportPackage=null;
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null&&pkg!=null)exportApp(pkg,data.getData());return;
+        }
         if(request==RemoteFtpBrowser.SAVE_FILE){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&remoteFtp!=null)remoteFtp.save(data.getData());return;}
         if(request==71){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&dav!=null)dav.upload(data.getData());return;}
         if(request==ALL_STORAGE){if(SharedStorageProvider.allowed(this))openStorage();else limitedStorage();return;}
@@ -771,14 +777,41 @@ public final class ExplorerActivity extends Activity {
                 appSearch.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void afterTextChanged(android.text.Editable e){}public void onTextChanged(CharSequence s,int a,int b,int c){String q=s.toString().toLowerCase(Locale.ROOT);appAdapter.clear();for(android.content.pm.ApplicationInfo app:rows)if(app.packageName.toLowerCase(Locale.ROOT).contains(q)||app.loadLabel(pm).toString().toLowerCase(Locale.ROOT).contains(q))appAdapter.add(app);}});
                 installed.setOnItemClickListener((parent,v,pos,id)->{
                     android.content.pm.ApplicationInfo app=appAdapter.getItem(pos);String pkg=app.packageName;
-                    Intent launch=pm.getLaunchIntentForPackage(pkg);String[] options=launch==null?new String[]{tr("App info","Πληροφορίες εφαρμογής")}:new String[]{tr("Open","Άνοιγμα"),tr("App info","Πληροφορίες εφαρμογής")};
-                    new AlertDialog.Builder(this).setTitle(app.loadLabel(pm)).setItems(options,(dialog,n)->{
-                        Intent intent=n==0&&launch!=null?launch:new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg));
-                        if(intent!=null)try{startActivity(intent);}catch(RuntimeException e){error(e);}
-                    }).show();
+                    Intent launch=pm.getLaunchIntentForPackage(pkg);
+                    ArrayList<String> choices=new ArrayList<>();ArrayList<Runnable> handlers=new ArrayList<>();
+                    if(launch!=null){choices.add(tr("Open","Άνοιγμα"));handlers.add(()->startActivity(launch));}
+                    choices.add(tr("App info","Πληροφορίες εφαρμογής"));handlers.add(()->startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg))));
+                    choices.add(tr("Export APK / split APKs","Εξαγωγή APK / split APK"));handlers.add(()->{
+                        pendingExportPackage=pkg;boolean splits=app.splitSourceDirs!=null&&app.splitSourceDirs.length>0;
+                        Intent pick=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType(splits?"application/zip":"application/vnd.android.package-archive").putExtra(Intent.EXTRA_TITLE,pkg+(splits?".zip":".apk"));
+                        startActivityForResult(pick,EXPORT_APP);
+                    });
+                    choices.add(tr("Uninstall","Απεγκατάσταση"));handlers.add(()->startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+pkg))));
+                    new AlertDialog.Builder(this).setTitle(app.loadLabel(pm)).setItems(choices.toArray(new String[0]),(dialog,n)->{try{handlers.get(n).run();}catch(RuntimeException ex){error(ex);}}).show();
                 });
             });
         });
+    }
+    private void exportApp(String pkg,Uri output){
+        worker.execute(()->{
+            try{
+                android.content.pm.ApplicationInfo app=getPackageManager().getApplicationInfo(pkg,0);
+                boolean splits=app.splitSourceDirs!=null&&app.splitSourceDirs.length>0;
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(output,"wt")){
+                    if(out==null)throw new java.io.IOException("Cannot open output");
+                    if(!splits)copyApk(app.sourceDir,out);
+                    else try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(out)){
+                        zip.putNextEntry(new java.util.zip.ZipEntry("base.apk"));copyApk(app.sourceDir,zip);zip.closeEntry();
+                        for(int i=0;i<app.splitSourceDirs.length;i++){zip.putNextEntry(new java.util.zip.ZipEntry("split-"+i+".apk"));copyApk(app.splitSourceDirs[i],zip);zip.closeEntry();}
+                    }
+                }
+                runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,tr("APK export complete","Η εξαγωγή APK ολοκληρώθηκε"),Toast.LENGTH_LONG).show();});
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e);});}
+        });
+    }
+    private static void copyApk(String path,java.io.OutputStream out)throws java.io.IOException{
+        try(java.io.InputStream in=new java.io.FileInputStream(path)){byte[] buffer=new byte[65536];int n;while((n=in.read(buffer))!=-1){if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException();out.write(buffer,0,n);}}
     }
     private void locations(){
         ArrayList<Uri> uris=new ArrayList<>();
