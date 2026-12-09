@@ -82,9 +82,9 @@
 <string name="updates_last">Update status</string>
 <string name="updates_source">Source: public DedSec Project repository (GitHub)</string>
   <string name="layout_backup">Portable launcher layout backup</string>
-  <string name="layout_backup_note">Export only your home layout, favorites, language and wallpaper choice. This file does not include passwords, app data or emergency information. Save it before uninstalling a debug APK, then import it after installing the stable release.</string>
-  <string name="layout_export">Export layout backup (JSON)</string>
-  <string name="layout_import">Import layout backup (JSON)</string>
+  <string name="layout_backup_note">Back up home positions, dock, folders, drawer categories, icon images, themes, wallpaper options, widget sizes and launcher appearance. Android permissions, installed apps and their data are not included. External widgets may require consent or re-adding. Older JSON backups can still be imported.</string>
+  <string name="layout_export">Export complete layout (ZIP)</string>
+  <string name="layout_import">Restore layout (ZIP or JSON)</string>
   <string name="layout_exported">Launcher layout exported successfully.</string>
   <string name="layout_imported">Launcher layout restored.</string>
   <string name="built_in_marker">Built in</string>
