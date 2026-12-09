@@ -48,7 +48,6 @@ final class DedSecIconView extends View {
             p.setShader(null);p.setColor(0xFF000000);
             canvas.drawRoundRect(new RectF(3,3,97,97),21,21,p);p.setShader(null);
         }
-        if(!plateVisible){canvas.translate(12,12);canvas.scale(.76f,.76f);}
         p.setColor(accent);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(5);
