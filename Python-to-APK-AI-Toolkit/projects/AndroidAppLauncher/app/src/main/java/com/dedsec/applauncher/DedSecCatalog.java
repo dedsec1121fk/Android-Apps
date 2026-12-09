@@ -72,6 +72,7 @@ final class DedSecCatalog {
             "Consent-based phone file transfer and app inventory",
             "Μεταφορά αρχείων κινητού και λίστας εφαρμογών με συναίνεση",
             "MOVE", 0xFFC99EF1, 13),
+        new Item("Android Savior", "com.dedsec.androidsavior", "Portable file and APK backups; account migration guide", "Φορητά αντίγραφα αρχείων και APK· οδηγός μεταφοράς λογαριασμών", "SAVE", 0xFFC99EF1, 33),
         new Item("File Explorer", "com.dedsec.fileexplorer", "Browse, open and manage documents", "Περιήγηση και διαχείριση αρχείων", "FILES", 0xFFC99EF1, 32),
         new Item("App Monitor", "com.dedsec.monitor", "View and stop active built-in modules", "Προβολή και διακοπή ενεργών ενσωματωμένων εφαρμογών", "MON", 0xFFC99EF1, 31),
         new Item("Linux Environment", "com.dedsec.linuxenvironment", "Standalone offline Linux virtual machine", "Ανεξάρτητη εικονική μηχανή Linux", "LINUX", 0xFFC99EF1, 15),
