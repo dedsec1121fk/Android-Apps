@@ -78,7 +78,7 @@ public final class ExplorerActivity extends Activity {
             commands.setVisibility(View.VISIBLE);
             command(tr("Copy","Αντιγραφή"),()->stage(false));
             if(selected.values().stream().allMatch(e->(e.flags&Document.FLAG_SUPPORTS_MOVE)!=0))command(tr("Cut","Αποκοπή"),()->stage(true));
-            if(selected.size()==1)command(tr("More","Περισσότερα"),()->actions(selected.values().iterator().next()));
+            command(tr("More","Περισσότερα"),()->{if(selected.size()==1)actions(selected.values().iterator().next());else batchActions(new ArrayList<>(selected.values()));});
             command(tr("All","Όλα"),()->{for(int i=0;i<adapter.getCount();i++){Entry e=adapter.getItem(i);if(e.albumLabel==null)selected.put(e.id,e);}adapter.notifyDataSetChanged();updateCommands();});
             command("×",this::clearSelection);
         }else{
@@ -747,7 +747,9 @@ public final class ExplorerActivity extends Activity {
         atHome=false;int ticket=++generation;dashboard.setVisibility(View.GONE);browser.setVisibility(View.VISIBLE);
         heading.setText(label(7));search.setVisibility(View.GONE);searchAction.setVisibility(View.GONE);
         ((View)crumbs.getParent().getParent()).setVisibility(View.GONE);fileArea.removeAllViews();
-        ListView installed=new ListView(this);fileArea.addView(installed,-1,-1);status.setVisibility(View.VISIBLE);status.setText(tr("Loading…","Φόρτωση…"));
+        LinearLayout appPage=new LinearLayout(this);appPage.setOrientation(1);fileArea.addView(appPage,-1,-1);
+        EditText appSearch=new EditText(this);appSearch.setSingleLine(true);appSearch.setHint(tr("Search apps or package names","Αναζήτηση εφαρμογών ή πακέτων"));appPage.addView(appSearch,-1,-2);
+        ListView installed=new ListView(this);appPage.addView(installed,new LinearLayout.LayoutParams(-1,0,1));status.setVisibility(View.VISIBLE);status.setText(tr("Loading…","Φόρτωση…"));
         android.content.pm.PackageManager pm=getPackageManager();
         worker.execute(()->{
             ArrayList<android.content.pm.ApplicationInfo> rows=new ArrayList<>(pm.getInstalledApplications(0));
@@ -756,7 +758,7 @@ public final class ExplorerActivity extends Activity {
             runOnUiThread(()->{
                 if(ticket!=generation||isDestroyed())return;status.setVisibility(View.GONE);
                 counters[7].setText("("+rows.size()+")");
-                installed.setAdapter(new ArrayAdapter<android.content.pm.ApplicationInfo>(this,android.R.layout.simple_list_item_1,rows){
+                installed.setAdapter(new ArrayAdapter<android.content.pm.ApplicationInfo>(this,android.R.layout.simple_list_item_1,new ArrayList<>(rows)){
                     public View getView(int pos,View recycled,ViewGroup parent){
                         android.content.pm.ApplicationInfo app=getItem(pos);LinearLayout row=new LinearLayout(ExplorerActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(7),dp(12),dp(7));
                         ImageView icon=new ImageView(ExplorerActivity.this);icon.setImageDrawable(app.loadIcon(pm));row.addView(icon,dp(44),dp(44));
@@ -765,8 +767,10 @@ public final class ExplorerActivity extends Activity {
                         TextView pkg=caption(app.packageName,12,0xffc7b8d5);pkg.setGravity(Gravity.START);words.addView(pkg);return row;
                     }
                 });
+                @SuppressWarnings("unchecked") ArrayAdapter<android.content.pm.ApplicationInfo> appAdapter=(ArrayAdapter<android.content.pm.ApplicationInfo>)installed.getAdapter();
+                appSearch.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void afterTextChanged(android.text.Editable e){}public void onTextChanged(CharSequence s,int a,int b,int c){String q=s.toString().toLowerCase(Locale.ROOT);appAdapter.clear();for(android.content.pm.ApplicationInfo app:rows)if(app.packageName.toLowerCase(Locale.ROOT).contains(q)||app.loadLabel(pm).toString().toLowerCase(Locale.ROOT).contains(q))appAdapter.add(app);}});
                 installed.setOnItemClickListener((parent,v,pos,id)->{
-                    android.content.pm.ApplicationInfo app=rows.get(pos);String pkg=app.packageName;
+                    android.content.pm.ApplicationInfo app=appAdapter.getItem(pos);String pkg=app.packageName;
                     Intent launch=pm.getLaunchIntentForPackage(pkg);String[] options=launch==null?new String[]{tr("App info","Πληροφορίες εφαρμογής")}:new String[]{tr("Open","Άνοιγμα"),tr("App info","Πληροφορίες εφαρμογής")};
                     new AlertDialog.Builder(this).setTitle(app.loadLabel(pm)).setItems(options,(dialog,n)->{
                         Intent intent=n==0&&launch!=null?launch:new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg));
@@ -869,6 +873,57 @@ public final class ExplorerActivity extends Activity {
                 edit(()->{Uri result=e==null?DocumentsContract.createDocument(getContentResolver(),item,Document.MIME_TYPE_DIR,name):DocumentsContract.renameDocument(getContentResolver(),item,name);if(result==null)throw new java.io.IOException(tr("Change failed","Η αλλαγή απέτυχε"));});
             }).show();
     }
+    private void batchActions(ArrayList<Entry> batch){
+        ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> handlers=new ArrayList<>();
+        if(batch.stream().allMatch(e->(e.flags&Document.FLAG_SUPPORTS_DELETE)!=0)){
+            labels.add(tr("Delete selected","Διαγραφή επιλεγμένων"));handlers.add(()->{
+                ArrayList<Uri> items=new ArrayList<>();for(Entry e:batch)items.add(document(e.id));
+                new AlertDialog.Builder(this).setTitle(tr("Delete permanently?","Οριστική διαγραφή;")).setMessage(batch.size()+tr(" items"," αντικείμενα"))
+                    .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->edit(()->{
+                        for(Uri item:items)if(!DocumentsContract.deleteDocument(getContentResolver(),item))throw new java.io.IOException(tr("Deletion stopped; some items may already be deleted","Η διαγραφή σταμάτησε· ορισμένα αρχεία ίσως διαγράφηκαν"));
+                    })).show();
+            });
+        }
+        if(batch.stream().noneMatch(Entry::directory)){
+            labels.add(tr("Share selected","Κοινοποίηση επιλεγμένων"));handlers.add(()->{
+                ArrayList<Uri> items=new ArrayList<>();for(Entry e:batch)items.add(document(e.id));
+                Intent send=new Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM,items).addFlags(READ);
+                ClipData clip=ClipData.newRawUri("Files",items.get(0));for(int i=1;i<items.size();i++)clip.addItem(new ClipData.Item(items.get(i)));send.setClipData(clip);
+                startActivity(Intent.createChooser(send,tr("Share","Κοινοποίηση")));
+            });
+        }
+        if(batch.stream().allMatch(e->Objects.equals(e.parentId,batch.get(0).parentId))){
+            labels.add(tr("Compress selected to ZIP","Συμπίεση επιλεγμένων σε ZIP"));handlers.add(()->compressSelection(batch));
+        }
+        new AlertDialog.Builder(this).setTitle(batch.size()+tr(" selected"," επιλεγμένα")).setItems(labels.toArray(new String[0]),(d,n)->handlers.get(n).run()).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void compressSelection(ArrayList<Entry> batch){
+        Uri scope=tree,parent=document(batch.get(0).parentId);ArrayList<Uri> items=new ArrayList<>();ArrayList<String> names=new ArrayList<>(),types=new ArrayList<>();
+        for(Entry e:batch){items.add(document(e.id));names.add(e.name);types.add(e.type);}
+        EditText name=new EditText(this);name.setSingleLine(true);name.setText(batch.size()==1?batch.get(0).name+".zip":"Archive.zip");name.selectAll();
+        new AlertDialog.Builder(this).setTitle(tr("Compress to ZIP","Συμπίεση σε ZIP")).setView(name).setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok,(d,w)->{
+                String value=name.getText().toString().trim();if(value.isEmpty()||value.contains("/")||value.contains("\\"))return;
+                String output=value.toLowerCase(Locale.ROOT).endsWith(".zip")?value:value+".zip";
+                edit(()->ExplorerArchives.compressBatch(getContentResolver(),scope,parent,output,items,names,types));
+            }).show();
+    }
+    private void properties(Entry e){
+        Uri uri=document(e.id);
+        String modified=e.modified>0?java.text.DateFormat.getDateTimeInstance().format(new Date(e.modified)):"—";
+        String details=tr("Name: ","Όνομα: ")+e.name+"\n"+tr("Location: ","Τοποθεσία: ")+e.parentId+"\n"+
+            tr("Type: ","Τύπος: ")+e.type+"\n"+tr("Size: ","Μέγεθος: ")+(e.directory()?tr("Folder","Φάκελος"):sizeText(e.size)+" ("+e.size+" B)")+"\n"+tr("Modified: ","Τροποποίηση: ")+modified;
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(tr("Properties","Ιδιότητες")).setMessage(details).setPositiveButton(android.R.string.ok,null);
+        if(!e.directory())dialog.setNeutralButton("SHA-256",(d,w)->worker.execute(()->{
+            try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                if(in==null)throw new java.io.IOException(e.name);
+                java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");byte[] buffer=new byte[65536];int n;while((n=in.read(buffer))!=-1){if(Thread.currentThread().isInterrupted())return;digest.update(buffer,0,n);}
+                StringBuilder hex=new StringBuilder();for(byte b:digest.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));
+                runOnUiThread(()->{if(!isDestroyed())new AlertDialog.Builder(this).setTitle("SHA-256").setMessage(hex.toString()).setPositiveButton(android.R.string.ok,null).setNeutralButton(tr("Copy","Αντιγραφή"),(x,y)->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("SHA-256",hex.toString()))).show();});
+            }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed())error(ex);});}
+        }));
+        dialog.show();
+    }
     private void confirmDelete(Entry entry){
         Uri item=document(entry.id);
         new AlertDialog.Builder(this).setTitle(tr("Delete permanently?","Οριστική διαγραφή;")).setMessage(entry.name)
@@ -882,9 +937,10 @@ public final class ExplorerActivity extends Activity {
         Uri item=document(entry.id);
         {names.add(tr("Copy to…","Αντιγραφή σε…"));handlers.add(()->destination(entry,false));}
         if((entry.flags&Document.FLAG_SUPPORTS_MOVE)!=0){names.add(tr("Move to…","Μετακίνηση σε…"));handlers.add(()->destination(entry,true));}
+        names.add(tr("Properties","Ιδιότητες"));handlers.add(()->properties(entry));
+        names.add(tr("Compress to ZIP","Συμπίεση σε ZIP"));handlers.add(()->compressSelection(new ArrayList<>(Collections.singletonList(entry))));
         if(!entry.directory()){
             Uri parent=document(entry.parentId);
-            names.add(tr("Compress to ZIP","Συμπίεση σε ZIP"));handlers.add(()->edit(()->ExplorerArchives.compress(getContentResolver(),item,parent,entry.name)));
             if(ExplorerArchives.supported(entry.name)){
                 names.add(tr("Extract here","Εξαγωγή εδώ"));handlers.add(()->edit(()->ExplorerArchives.extract(getContentResolver(),item,parent,entry.name)));
             }
