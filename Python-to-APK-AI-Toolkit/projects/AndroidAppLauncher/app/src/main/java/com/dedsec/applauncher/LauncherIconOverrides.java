@@ -18,7 +18,14 @@ final class LauncherIconOverrides {
 
     static Drawable load(Context context,String pkg) {
         String uri=LauncherAdvanced.customIcon(context,pkg);
-        if(uri==null||uri.isEmpty() || !uri.startsWith("content://"))return null;
+        if(uri==null||uri.isEmpty())return null;
+        if(!uri.startsWith("content://")){
+            try{
+                java.io.File file=new java.io.File(Uri.parse(uri).getPath()).getCanonicalFile();
+                java.io.File root=new java.io.File(context.getFilesDir(),"layout-icons").getCanonicalFile();
+                if(!"file".equals(Uri.parse(uri).getScheme())||!file.getPath().startsWith(root.getPath()+java.io.File.separator))return null;
+            }catch(Exception e){return null;}
+        }
         try{
             Bitmap cached=icons.get(uri);
             if(cached!=null && !cached.isRecycled())
