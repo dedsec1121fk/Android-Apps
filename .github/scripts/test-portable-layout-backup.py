@@ -1,0 +1,130 @@
+"""Round-trip the actual settings backup through Android's document picker.
+Run only against a disposable emulator with the signed launcher installed."""
+import base64, json, os, re, runpy, tempfile, time, zipfile, xml.etree.ElementTree as ET
+from pathlib import Path
+qa=runpy.run_path(str(Path(__file__).with_name("test-launcher-home-memory.py")))
+shell=qa["shell"]
+pkg=qa["PKG"]
+qa["wait_android_ready"]()
+qa["fixture"]()
+assert shell("getprop ro.kernel.qemu")=="1"
+name="DedSecLauncher-Layout.zip"
+shell("rm -f /sdcard/Download/"+name)
+shell("am force-stop "+pkg)
+# A real 1x1 PNG in the private restored-icons directory. Using a private
+# file also verifies that a backup can be exported a second time after restore.
+image=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")
+root="/data/user/0/"+pkg+"/files/layout-icons/fixture"
+shell("run-as "+pkg+" mkdir -p "+root)
+shell("run-as "+pkg+" sh -c 'echo "+base64.b64encode(image).decode()+" | base64 -d > "+root+"/custom.img'")
+spec="embedded:com.dedsec.phonespecs"
+explorer="embedded:com.dedsec.fileexplorer"
+folder="folder:My test folder"
+expected={
+    "columns":5,"rows":4,"text":14,"icon_size":64,"drawer_columns":5,
+    "drawer_icon_size":52,"drawer_label_size":14,"drawer_sections":True,
+    "theme_mode":8,"accent_preset":3,"hardware_tile_frames":False,
+    "icon_border_width":3,"app_icon_shape":4,"icon_artwork_style":2,
+    "wallpaper":2,"wallpaper_follow_theme":False,"wallpaper_dim":34,
+    "wallpaper_scale":1,"wallpaper_scope":1,"wallpaper_match_contrast":False,
+    "drawer_wallpaper":False,"hardware_show_logo":True,
+    "dashboard_butterfly":True,"dashboard_width_percent":77,
+    "dashboard_telemetry_height":180,"dashboard_extended":True,
+    "butterfly_height":73,"dashboard_opacity":72,"dashboard_status":True,
+    "show_dock_apps":True,"show_fk_bar":False,"show_embedded_notification_dots":False,
+    "home_outer_margin":20,"home_vertical_margin":8,"icon_label_gap":7,
+    "drawer":True,"free_layout":True,"workspace_pages":2,
+    "pinned":spec+"|"+explorer,
+    "folders":json.dumps({"My test folder":["embedded:com.dedsec.network"]},separators=(",",":")),
+    "workspace_slots":json.dumps({spec:7,explorer:22,folder:13},separators=(",",":")),
+    "dock_apps":spec,"dock_slots":json.dumps({spec:3},separators=(",",":")),
+    "drawer_groups":json.dumps({"Custom tab":[spec]},separators=(",",":")),
+    "label_"+spec:"Custom Specs",
+    "show_search":False,"show_clock":False,"performance_mode":True,
+    "theme_icons_enabled":False,"icon_pack":"","widget_ids":"",
+    "custom_icon_"+spec:"file://"+root+"/custom.img",
+    "repository_folders_v1":True,"home_refresh_v334":True,
+    "theme_wallpaper_default_v1":True,"explorer_visible_v386":True,
+    "explorer_favorite_v386":True,"embedded_favorites_v334":True,
+    "preservation_favorite_seeded":True,"monitor_favorite_seeded":True,
+    "root_review_v386":True,
+    "layout_preserve_missing":True,
+}
+def seed(values):
+    tree=ET.Element("map")
+    for key,value in values.items():
+        if isinstance(value,bool):ET.SubElement(tree,"boolean",name=key,value=str(value).lower())
+        elif isinstance(value,int):ET.SubElement(tree,"int",name=key,value=str(value))
+        else:ET.SubElement(tree,"string",name=key).text=value
+    shell("run-as "+pkg+" sh -c 'cat > shared_prefs/launcher.xml'",data=ET.tostring(tree,encoding="unicode"))
+def stored():
+    result={}
+    for entry in ET.fromstring(shell("run-as "+pkg+" cat shared_prefs/launcher.xml")):
+        val=entry.get("value")
+        result[entry.get("name")]=val=="true" if entry.tag=="boolean" else int(val) if entry.tag=="int" else entry.text or ""
+    return result
+def node(text):
+    return qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")==text),None),text,timeout=30)
+def tap(n):
+    x,y=qa["visible_center"](n);shell(f"input tap {x} {y}")
+def launch_home():
+    shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {pkg}/.HomeActivity")
+    qa["wait_home"]()
+def backup_page(action):
+    shell(f"am start -n {pkg}/.HomeActivity --ez fk_launcher_settings true")
+    search=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("class")=="android.widget.EditText"),None),"Settings search")
+    tap(search);shell("input text backup")
+    if "mInputShown=true" in shell("dumpsys input_method"):shell("input keyevent KEYCODE_BACK")
+    tap(node("Backup & updates"))
+    tap(node(action))
+def downloads():
+    qa["wait_nodes"](lambda ns:True if any("documentsui" in n.get("package","") for n in ns) else None,"Android file picker")
+    # Open the picker roots and explicitly select Downloads instead of relying
+    # on the last location used by another app.
+    nav=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("content-desc") in ("Show roots","Show navigation drawer","Open navigation drawer")),None),"File picker locations")
+    tap(nav);tap(node("Downloads"))
+seed(expected)
+launch_home()
+# Snapshot the effective persisted layout after startup has settled.
+time.sleep(2)
+before=stored()
+backup_page("Export complete layout (ZIP)")
+downloads()
+tap(node("Save"))
+qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")=="Export complete layout (ZIP)"),None),"Return from export")
+for _ in range(30):
+    if shell("test -s /sdcard/Download/"+name+" && echo ready || true")=="ready":
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                local=Path(d)/name
+                qa["adb"]("pull","/sdcard/Download/"+name,str(local))
+                with zipfile.ZipFile(local) as z:
+                    manifest=json.loads(z.read("layout.json"))
+                    assert manifest["schema"]==2
+                    assert z.read(manifest["icons"]["custom_icon_"+spec])==image
+                break
+        except (OSError,zipfile.BadZipFile):pass
+    time.sleep(1)
+else:raise AssertionError("Export archive not completed")
+for key,value in expected.items():
+    if key.endswith("_v334") or key.endswith("_v386") or key.endswith("_seeded") or key in ("repository_folders_v1","theme_wallpaper_default_v1","layout_preserve_missing","widget_ids","custom_icon_"+spec):continue
+    assert manifest["preferences"].get(key)==before.get(key),(key,manifest["preferences"].get(key),before.get(key))
+assert json.loads(manifest["preferences"]["workspace_slots"])[spec]==7
+# Simulate a fresh configuration without uninstalling the signed APK.
+shell("am force-stop "+pkg)
+seed({"home_refresh_v334":True,"theme_wallpaper_default_v1":True,"columns":3,"rows":6,"theme_mode":0,"wallpaper":0,"wallpaper_follow_theme":True,"root_review_v386":True,"performance_mode":True})
+shell("run-as "+pkg+" rm -rf "+root)
+launch_home()
+backup_page("Restore layout (ZIP or JSON)")
+downloads();tap(node(name))
+tap(node("OK"))
+tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")=="OK"),None) if any(n.get("text")=="Layout restored" for n in ns) else None,"Restore completion",timeout=60))
+qa["wait_home"]()
+time.sleep(2)
+after=stored()
+for key,value in manifest["preferences"].items():
+    assert after.get(key)==value,(key,value,after.get(key))
+path=after["custom_icon_"+spec]
+assert path.startswith("file://") and path!="file://"+root+"/custom.img"
+assert base64.b64decode(shell("run-as "+pkg+" base64 "+path[7:]))==image
+print("[PASS] Actual ZIP export, fresh-layout restore, custom image bytes, theme, wallpaper, icon borders, folders, dock, and exact home slots")
