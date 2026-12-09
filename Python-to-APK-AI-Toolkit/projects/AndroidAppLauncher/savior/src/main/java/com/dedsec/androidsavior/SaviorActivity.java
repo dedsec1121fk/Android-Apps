@@ -22,6 +22,8 @@ public final class SaviorActivity extends Activity {
     private final ArrayList<Uri> sources=new ArrayList<>();
     private TextView status; private CheckBox apps,root;
     private Uri restoreUri; private volatile boolean busy;
+    private static final int VAULT_IN=105,VAULT_OUT=106;
+    private Uri vaultSource; private boolean vaultDecrypt;
     private boolean el;
     private String t(String en,String gr){return el?gr:en;}
     @Override public void onCreate(Bundle b){
@@ -39,6 +41,8 @@ public final class SaviorActivity extends Activity {
             i.putExtra(Intent.EXTRA_TITLE,"AndroidSavior-"+System.currentTimeMillis()+".zip");startActivityForResult(i,SAVE);
         });
         button(l,t("Verify or restore backup","Έλεγχος ή επαναφορά αντιγράφου"),()->pick(OPEN,"*/*",false));
+        button(l,t("Encrypt a password-manager export","Κρυπτογράφηση εξαγωγής κωδικών"),()->{vaultDecrypt=false;pick(VAULT_IN,"*/*",false);});
+        button(l,t("Decrypt a saved vault","Αποκρυπτογράφηση αποθηκευμένου θησαυροφυλακίου"),()->{vaultDecrypt=true;pick(VAULT_IN,"*/*",false);});
         button(l,t("Google Password Manager","Διαχείριση κωδικών Google"),()->link("https://passwords.google.com/"));
         button(l,t("Official password/passkey transfer","Επίσημη μεταφορά κωδικών/passkeys"),()->link("https://support.google.com/chrome/answer/13068232"));
         button(l,"Google Takeout",()->link("https://takeout.google.com/"));
@@ -51,6 +55,8 @@ public final class SaviorActivity extends Activity {
     private void pick(int code,String type,boolean multi){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multi);startActivityForResult(i,code);}
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);if(result!=RESULT_OK||data==null)return;
+        if(code==VAULT_IN&&data.getData()!=null){vaultSource=data.getData();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,vaultDecrypt?"restored-export":"AndroidSavior.asv");startActivityForResult(i,VAULT_OUT);return;}
+        if(code==VAULT_OUT&&data.getData()!=null&&vaultSource!=null){askVault(vaultSource,data.getData(),vaultDecrypt);vaultSource=null;return;}
         if(code==PICK){sources.clear();if(data.getClipData()!=null){for(int n=0;n<data.getClipData().getItemCount();n++)sources.add(data.getClipData().getItemAt(n).getUri());}else if(data.getData()!=null)sources.add(data.getData());say(t("Selected files: ","Επιλεγμένα αρχεία: ")+sources.size());}
         else if(code==SAVE&&data.getData()!=null){Uri out=data.getData();boolean a=apps.isChecked(),r=root.isChecked();ArrayList<Uri> selected=new ArrayList<>(sources);work(()->backup(out,selected,a,r));}
         else if(code==OPEN&&data.getData()!=null){restoreUri=data.getData();new android.app.AlertDialog.Builder(this).setTitle(t("Backup action","Ενέργεια αντιγράφου"))
@@ -60,6 +66,56 @@ public final class SaviorActivity extends Activity {
             }).show();}
         else if(code==DEST&&data.getData()!=null&&restoreUri!=null){Uri u=restoreUri, dest=data.getData();work(()->readArchive(u,dest));}
     }
+
+    private void askVault(Uri src,Uri dst,boolean decrypt){
+        if(src.equals(dst)){say("Choose a different destination");return;}
+        LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(24,12,24,12);
+        TextView info=new TextView(this);info.setText(decrypt?t("The restored export will be plaintext. Import it into your password manager and remove the plaintext copy.","Η εξαγωγή θα είναι μη κρυπτογραφημένη. Εισαγωγή στον διαχειριστή κωδικών και διαγραφή του αντιγράφου."):t("Choose a separate passphrase, 16–128 printable ASCII characters. No recovery if forgotten. Export your own file using your password manager first.","Επίλεξε ξεχωριστή συνθηματική φράση 16–128 χαρακτήρων ASCII. Δεν ανακτάται αν ξεχαστεί."));l.addView(info);
+        EditText first=new EditText(this);first.setInputType(129);first.setHint("Passphrase");l.addView(first);
+        EditText second=new EditText(this);second.setInputType(129);second.setHint("Confirm");if(!decrypt)l.addView(second);
+        new android.app.AlertDialog.Builder(this).setTitle("Android Savior Vault").setView(l).setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok,(d,w)->{
+                char[] pw=new char[first.length()];first.getText().getChars(0,pw.length,pw,0);
+                boolean valid=pw.length>=16&&pw.length<=128;for(char c:pw)if(c<32||c>126)valid=false;
+                if(!decrypt){if(second.length()!=pw.length)valid=false;else for(int n=0;n<pw.length;n++)if(second.getText().charAt(n)!=pw[n])valid=false;}
+                first.setText("");second.setText("");
+                if(!valid){Arrays.fill(pw,'\0');say(t("Invalid passphrase or confirmation","Μη έγκυρη συνθηματική φράση"));return;}
+                work(()->{try{vault(src,dst,decrypt,pw);}finally{Arrays.fill(pw,'\0');}});
+            }).show();
+    }
+    private void vault(Uri source,Uri destination,boolean decrypt,char[] password)throws Exception{
+        final int max=8*1024*1024;byte[] data=null,key=null,result=null;
+        javax.crypto.spec.PBEKeySpec spec=null;
+        try{
+            ByteArrayOutputStream buf=new ByteArrayOutputStream();
+            try(InputStream in=input(source)){copy(in,buf,max+(decrypt?48:0));}
+            data=buf.toByteArray();buf.reset();
+            byte[] salt=new byte[16],nonce=new byte[12],header=new byte[32];
+            if(decrypt){
+                if(data.length<48||data[0]!='A'||data[1]!='S'||data[2]!='V'||data[3]!='1')throw new IOException("Invalid vault");
+                System.arraycopy(data,0,header,0,32);System.arraycopy(data,4,salt,0,16);System.arraycopy(data,20,nonce,0,12);
+            }else{
+                java.security.SecureRandom rng=new java.security.SecureRandom();rng.nextBytes(salt);rng.nextBytes(nonce);
+                header[0]='A';header[1]='S';header[2]='V';header[3]='1';
+                System.arraycopy(salt,0,header,4,16);System.arraycopy(nonce,0,header,20,12);
+            }
+            spec=new javax.crypto.spec.PBEKeySpec(password,salt,600000,256);
+            key=javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(decrypt?javax.crypto.Cipher.DECRYPT_MODE:javax.crypto.Cipher.ENCRYPT_MODE,
+                new javax.crypto.spec.SecretKeySpec(key,"AES"),new javax.crypto.spec.GCMParameterSpec(128,nonce));
+            cipher.updateAAD(header);
+            try{result=decrypt?cipher.doFinal(data,32,data.length-32):cipher.doFinal(data);}
+            catch(javax.crypto.AEADBadTagException e){throw new IOException("Wrong passphrase or damaged vault");}
+            try(OutputStream out=getContentResolver().openOutputStream(destination,"wt")){
+                if(out==null)throw new IOException("No destination");if(!decrypt)out.write(header);out.write(result);
+            }
+            say(decrypt?t("Export decrypted. Import it and remove the plaintext copy.","Η εξαγωγή αποκρυπτογραφήθηκε. Εισαγωγή και διαγραφή του αντιγράφου."):t("Encrypted vault saved.","Το κρυπτογραφημένο αρχείο αποθηκεύτηκε."));
+        }finally{
+            if(spec!=null)spec.clearPassword();if(key!=null)Arrays.fill(key,(byte)0);if(data!=null)Arrays.fill(data,(byte)0);if(result!=null)Arrays.fill(result,(byte)0);
+        }
+    }
+
     private interface Task{void run()throws Exception;}
     private void work(Task task){if(busy)return;busy=true;say(t("Working — keep this screen open.","Εργασία — κράτησε ανοιχτή την οθόνη."));
         new Thread(()->{try{task.run();}catch(Exception e){say(t("Failed: ","Αποτυχία: ")+e.getMessage());}finally{busy=false;}},"AndroidSavior").start();}
