@@ -7,3 +7,5 @@ Retry after catalog count regression: add original Android Savior glyph, full-si
 Retry after Savior activity lifecycle regression: explicit retained activity, direct offline Tiny Core graphical boot and separate terminal choice, browser route/viewport test, actual guest boot check, standalone Android Savior debug APK artifact plus Termux file round-trip and checksum. Retain all launcher gates.
 
 Retry after javac duplicate local variable in LauncherPortableBackup.read: rename ZIP header bytes, preserve all validation and signed upgrade checks.
+
+File Explorer 1.14: multi-file sharing/deletion, folder and batch ZIP creation, properties and SHA-256, searchable apps, native uninstall and base/split APK export. Build standalone and shared built-in source; preserve launcher checks and signing.
