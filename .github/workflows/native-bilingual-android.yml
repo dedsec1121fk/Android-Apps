@@ -1,6 +1,20 @@
 name: Build DedSec Launcher and standalone Network (requested, main only)
 
 on:
+  workflow_call:
+    secrets:
+      DEDSEC_TEST_SIGNING_BUNDLE:
+        required: true
+    inputs:
+      application:
+        required: true
+        type: string
+      launcher_abi:
+        required: true
+        type: string
+      validate_ghost:
+        default: false
+        type: boolean
   # A deliberate marker update requests one ARM64 test build without running all ABIs.
   push:
     branches: [main]
