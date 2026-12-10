@@ -81,6 +81,11 @@ final class GhostQuickPrivacy {
         KeyguardManager km=service.getSystemService(KeyguardManager.class);
         return km!=null&&!km.isDeviceLocked()&&!km.isKeyguardLocked();
     }
+    private boolean hasBluetoothHardware(){
+        android.content.pm.PackageManager pm=service.getPackageManager();
+        return pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)
+            ||pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH_LE);
+    }
     void start(){
         if(!unlocked()){finish("LOCKED");return;}
         expires=SystemClock.elapsedRealtime()+105000;
@@ -95,7 +100,7 @@ final class GhostQuickPrivacy {
             // explicitly selected, leave their ON behavior to Android.
             if(wanted.containsKey("airplane")){
                 if(!wanted.containsKey("wifi"))wanted.put("wifi",null);
-                if(!wanted.containsKey("bluetooth"))wanted.put("bluetooth",null);
+                if(!wanted.containsKey("bluetooth")&&hasBluetoothHardware())wanted.put("bluetooth",null);
             }
         }else{
             for(String key:OFF_ORDER)if(original.containsKey(key))wanted.put(key,original.get(key));
@@ -126,7 +131,7 @@ final class GhostQuickPrivacy {
             // affected by it. Other selected controls can still proceed.
             if(wanted.containsKey("airplane")&&!Objects.equals(wanted.get("airplane"),states.get("airplane"))
                     &&((!states.containsKey("wifi")&&!original.containsKey("wifi"))
-                    ||(!states.containsKey("bluetooth")&&!original.containsKey("bluetooth")))){
+                    ||(hasBluetoothHardware()&&!states.containsKey("bluetooth")&&!original.containsKey("bluetooth")))){
                 unavailable.add("airplane");
             }
             SharedPreferences.Editor editor=saved.edit();
