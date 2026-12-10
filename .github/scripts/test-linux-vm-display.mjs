@@ -83,6 +83,18 @@ try{
  await desktop.evaluate(()=>window.fixture.graphics(640,480));
  await desktop.waitForFunction(()=>document.getElementById("status").textContent.includes("Graphical display active"));
  await desktop.close();
+ const profiles=await browser.newPage();
+ await profiles.addInitScript(()=>localStorage.setItem("guest-relay","wss://example.test/"));
+ await profiles.goto("http://127.0.0.1:"+server.address().port+"/?desktop=1");
+ await profiles.waitForFunction(()=>window.fixtureOptions?.cdrom);
+ if(await profiles.evaluate(()=>window.fixtureOptions.network_relay_url || localStorage.getItem("guest-relay")!=="wss://example.test/"))throw Error("Offline launch changed the saved relay or connected to it");
+ await profiles.goto("http://127.0.0.1:"+server.address().port+"/?desktop=0");
+ await profiles.locator("#ram").selectOption("256");
+ await profiles.locator("#boot-desktop").click();
+ await profiles.waitForFunction(()=>window.fixtureOptions?.cdrom);
+ if(await profiles.evaluate(()=>window.fixtureOptions.memory_size!==256*1024*1024))throw Error("Graphical boot ignored the selected RAM");
+ await profiles.close();
+ console.log("[PASS] Offline graphical boot preserves relay and manual boot respects guest RAM");
  const terminal=await browser.newPage({viewport:{width:390,height:800}});
  terminal.on("pageerror",e=>errors.push(String(e)));
  await terminal.goto("http://127.0.0.1:"+server.address().port+"/?low=1&desktop=0");
