@@ -45,6 +45,41 @@ final class LauncherPortableBackup {
         if(dynamic(key,"swipe_")||dynamic(key,"swipedown_"))return value instanceof String&&(((String)value).isEmpty()||"@info".equals(value)||"@drawer".equals(value)||LauncherWorkspace.validLayoutKey((String)value));
         return false;
     }
+    private static final String[] GRID_FIELDS={"page","x","y","w","h"};
+    static JSONObject exportWidgetGrid(Map<String,?> snapshot,int widgetId)throws Exception{
+        JSONObject grid=new JSONObject();
+        for(String field:GRID_FIELDS){
+            Object value=snapshot.get("widget_grid_"+widgetId+"_"+field);
+            if(value!=null)grid.put(field,value);
+        }
+        validateWidgetGrid(grid);
+        return grid;
+    }
+    static void validateWidgetGrid(JSONObject grid)throws Exception{
+        for(Iterator<String> keys=grid.keys();keys.hasNext();){
+            String key=keys.next();
+            Object value=grid.get(key);
+            if(!(value instanceof Integer))throw new IOException("Invalid widget grid value");
+            int n=(Integer)value;
+            boolean valid;
+            switch(key){
+                case "page":valid=n>=0&&n<LauncherWorkspace.MAX_PAGES;break;
+                case "x":valid=n>=0&&n<14;break;
+                case "y":valid=n>=0&&n<16;break;
+                case "w":valid=n>=1&&n<=14;break;
+                case "h":valid=n>=1&&n<=16;break;
+                default:valid=false;
+            }
+            if(!valid)throw new IOException("Invalid widget grid field: "+key);
+        }
+    }
+    static void restoreWidgetGrid(SharedPreferences.Editor editor,int widgetId,JSONObject grid)throws JSONException{
+        for(String field:GRID_FIELDS){
+            String key="widget_grid_"+widgetId+"_"+field;
+            if(grid!=null&&grid.has(field))editor.putInt(key,grid.getInt(field));
+            else editor.remove(key);
+        }
+    }
     private static void writeEntry(ZipOutputStream zip,String name,InputStream in,long limit)throws IOException{
         zip.putNextEntry(new ZipEntry(name));copy(in,zip,limit);zip.closeEntry();
     }
@@ -122,7 +157,7 @@ final class LauncherPortableBackup {
                 unavailableWidgets++;
                 continue;
             }
-            widgets.put(new JSONObject().put("provider",info.provider.flattenToString()).put("width",p.getInt("widget_width_"+id,250)).put("height",p.getInt("widget_height_"+id,135)));
+            widgets.put(new JSONObject().put("provider",info.provider.flattenToString()).put("grid",exportWidgetGrid(snapshot,id)).put("width",p.getInt("widget_width_"+id,250)).put("height",p.getInt("widget_height_"+id,135)));
         }
         // Build a complete local archive before touching the destination.
         File archive=File.createTempFile("layout-",".zip",a.getCacheDir());
@@ -208,6 +243,7 @@ final class LauncherPortableBackup {
                 }
                 for(int i=0;i<widgets.length();i++){
                     JSONObject w=widgets.getJSONObject(i);
+                    if(w.has("grid"))validateWidgetGrid(w.getJSONObject("grid"));
                     if(ComponentName.unflattenFromString(w.getString("provider"))==null||w.getInt("width")<180||w.getInt("width")>320||w.getInt("height")<110||w.getInt("height")>220)throw new IOException("Invalid widget descriptor");
                 }
                 SharedPreferences p=a.getSharedPreferences("launcher",0);
@@ -234,9 +270,13 @@ final class LauncherPortableBackup {
                         catch(RuntimeException e){host.deleteAppWidgetId(fresh);}
                     }
                     if(id<0){missing.add(provider.getPackageName());continue;}
+                    if(w.has("grid"))restoreWidgetGrid(editor,id,w.getJSONObject("grid"));
                     selected.add(id);editor.putInt("widget_width_"+id,w.getInt("width")).putInt("widget_height_"+id,w.getInt("height"));
                 }
-                for(int id:old)if(!selected.contains(id))editor.remove("widget_width_"+id).remove("widget_height_"+id);
+                for(int id:old)if(!selected.contains(id)){
+                    editor.remove("widget_width_"+id).remove("widget_height_"+id);
+                    restoreWidgetGrid(editor,id,null);
+                }
                 editor.putString("widget_ids",android.text.TextUtils.join(",",selected));
                 if(!editor.commit()){for(int id:allocated)host.deleteAppWidgetId(id);throw new IOException("Could not save layout settings");}
                 committed=true;
