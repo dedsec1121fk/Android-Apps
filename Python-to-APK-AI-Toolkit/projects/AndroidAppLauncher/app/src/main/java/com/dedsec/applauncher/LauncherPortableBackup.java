@@ -80,29 +80,32 @@ final class LauncherPortableBackup {
         if(request!=EXPORT&&request!=IMPORT)return false;
         if(result!=Activity.RESULT_OK||data==null||data.getData()==null)return true;
         Uri uri=data.getData();
-        if(request==EXPORT)run(a,()->{write(a,uri);return null;});
+        if(request==EXPORT)run(a,true,()->write(a,uri));
         else new AlertDialog.Builder(a).setTitle(t(a,"Restore launcher layout?","Επαναφορά διάταξης;"))
             .setMessage(t(a,"This replaces launcher appearance and layout settings. Installed apps, their data and permission grants are not changed.","Αντικαθιστά τη διάταξη και την εμφάνιση. Οι εφαρμογές, τα δεδομένα και οι άδειες δεν αλλάζουν."))
-            .setPositiveButton(android.R.string.ok,(d,w)->run(a,()->read(a,uri,data)))
+            .setPositiveButton(android.R.string.ok,(d,w)->run(a,false,()->read(a,uri,data)))
             .setNegativeButton(android.R.string.cancel,null).show();
         return true;
     }
     interface Job{String run()throws Exception;}
-    private static void run(Activity a,Job job){
+    private static void run(Activity a,boolean exporting,Job job){
         android.app.ProgressDialog progress=new android.app.ProgressDialog(a);
         progress.setMessage(t(a,"Processing launcher backup…","Επεξεργασία αντιγράφου…"));progress.setCancelable(false);progress.show();
         new Thread(()->{
             try{String report=job.run();a.runOnUiThread(()->{
                 progress.dismiss();if(a.isFinishing()||a.isDestroyed())return;
                 if(report==null)Toast.makeText(a,t(a,"Complete launcher layout exported.","Η διάταξη εξήχθη."),Toast.LENGTH_LONG).show();
-                else if(!"LEGACY".equals(report)){
+                else if(exporting){
+                    new AlertDialog.Builder(a).setTitle(t(a,"Layout exported","Η διάταξη εξήχθη")).setMessage(report)
+                        .setPositiveButton(android.R.string.ok,null).show();
+                }else if(!"LEGACY".equals(report)){
                     new AlertDialog.Builder(a).setTitle(t(a,"Layout restored","Η διάταξη επανήλθε")).setMessage(report)
                     .setPositiveButton(android.R.string.ok,(d,w)->a.recreate()).setCancelable(false).show();
                 }
             });}catch(Exception e){a.runOnUiThread(()->{progress.dismiss();if(!a.isFinishing()&&!a.isDestroyed()){new AlertDialog.Builder(a).setTitle(t(a,"Backup operation failed","Αποτυχία αντιγράφου")).setMessage(String.valueOf(e.getMessage())).setPositiveButton(android.R.string.ok,null).show();}});}
         },"DedSecLayoutBackup").start();
     }
-    private static void write(Activity a,Uri target)throws Exception{
+    private static String write(Activity a,Uri target)throws Exception{
         SharedPreferences p=a.getSharedPreferences("launcher",0);
         Map<String,?> snapshot=p.getAll();JSONObject prefs=new JSONObject(),icons=new JSONObject();JSONArray widgets=new JSONArray();
         for(Map.Entry<String,?> e:snapshot.entrySet()){
@@ -110,11 +113,15 @@ final class LauncherPortableBackup {
             if(!allowed(e.getKey(),e.getValue()))throw new IOException("Cannot export setting "+e.getKey());
             prefs.put(e.getKey(),e.getValue());
         }
+        int unavailableWidgets=0;
         AppWidgetManager manager=AppWidgetManager.getInstance(a);
         for(String token:p.getString("widget_ids","").split(",")){
             if(token.isEmpty())continue;int id=Integer.parseInt(token);
             AppWidgetProviderInfo info=manager.getAppWidgetInfo(id);
-            if(info==null)throw new IOException("A configured widget is unavailable; remove or reconnect it before exporting.");
+            if(info==null){
+                unavailableWidgets++;
+                continue;
+            }
             widgets.put(new JSONObject().put("provider",info.provider.flattenToString()).put("width",p.getInt("widget_width_"+id,250)).put("height",p.getInt("widget_height_"+id,135)));
         }
         // Build a complete local archive before touching the destination.
@@ -148,6 +155,8 @@ final class LauncherPortableBackup {
                 if(out==null)throw new IOException("Cannot open destination");copy(in,out,TOTAL_MAX+MANIFEST_MAX+1024*1024);out.flush();
             }
         }finally{archive.delete();}
+        if(unavailableWidgets==0)return null;
+        return t(a,"Your layout was saved. Unavailable widgets omitted: ","Η διάταξή σου αποθηκεύτηκε. Παραλείφθηκαν μη διαθέσιμα widget: ")+unavailableWidgets;
     }
     private static String read(Activity a,Uri uri,android.content.Intent data)throws Exception{
         try(InputStream raw=a.getContentResolver().openInputStream(uri);BufferedInputStream in=new BufferedInputStream(raw)){
