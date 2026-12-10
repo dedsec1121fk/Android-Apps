@@ -26,11 +26,11 @@ internetButton.onclick=()=>{relay.value="wss://relay.widgetry.org/";};
 offlineButton.onclick=()=>{relay.value="";localStorage.removeItem("guest-relay");};
 const ramProfiles=new Set([128,192,256]);
 if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Γραφικά (λιγότερη RAM)","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
-function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||(lowRam&&o.value==="256");if(graphical)$("ram").value="192";else if(lowRam&&$("ram").value==="256")$("ram").value="128";}
+function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||(lowRam&&o.value==="256");if(graphical&&($("ram").value==="128"||lowRam))$("ram").value="192";else if(lowRam&&$("ram").value==="256")$("ram").value="128";}
 $("distro").addEventListener("change",selectProfile);selectProfile();
 $("boot-desktop").textContent=t("Start graphical desktop","Εκκίνηση γραφικού περιβάλλοντος");
 $("boot-terminal").textContent=t("Start terminal only","Εκκίνηση μόνο τερματικού");
-function bootChoice(distro){if(vm||busy)return;$("distro").value=distro;selectProfile();if(distro==="buildroot")$("ram").value="128";return start(false);}
+function bootChoice(distro,offlineOnce=false){if(vm||busy)return;$("distro").value=distro;selectProfile();if(distro==="buildroot")$("ram").value="128";return start(false,offlineOnce);}
 $("boot-desktop").onclick=()=>bootChoice("tinycore");
 $("boot-terminal").onclick=()=>bootChoice("buildroot");
 function status(message){$("status").textContent=message;}
@@ -74,20 +74,20 @@ function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("deds
 async function getState(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(sessionKey);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();});}
 async function putState(state){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,sessionKey);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
 function controls(){$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
-async function start(saved){
+async function start(saved,offlineOnce=false){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
   let snapshot=saved?await getState():null;
   if(saved&&!snapshot){status(t("No saved session for this profile. Older guest snapshots are retained but may be incompatible.","Δεν υπάρχει αποθήκευση για αυτό το προφίλ. Οι παλιές συνεδρίες διατηρούνται αλλά ίσως δεν είναι συμβατές."));busy=false;controls();return;}
   const ram=Number($("ram").value);if(!ramProfiles.has(ram)||(lowRam&&ram>192)||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
   const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram===192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
-  const address=relay.value.trim();
+  const address=offlineOnce?"":relay.value.trim();
   if(address){
     const url=new URL(address);
     if(url.protocol!=="wss:"||url.username||url.password||url.hash)throw new Error(t("Enter a wss:// v86 Ethernet relay URL","Εισάγετε διεύθυνση wss:// relay Ethernet v86"));
     options.network_relay_url=url.href;
   }
-  localStorage.setItem("guest-relay",address);
+  if(!offlineOnce)localStorage.setItem("guest-relay",address);
   if(activeDistro==="buildroot"){options.bzimage={url:"buildroot.bin",async:false};options.filesystem={};options.cmdline="tsc=reliable random.trust_cpu=on";$("terminal").hidden=false;}
   else if(activeDistro==="tinycore"){options.cdrom={url:"tinycore.iso",async:false};options.boot_order=0x123;$("terminal").hidden=true;}
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}
@@ -141,4 +141,4 @@ window.dedsecMemoryWarning=()=>{if(activityHidden){window.dedsecPause();return;}
 window.addEventListener("error",e=>status(t("VM error: ","Σφάλμα VM: ")+e.message));controls();
 // Native Linux entry opens the offline graphical guest, never the terminal profile.
 // A manual/configuration entry (including imported images) keeps the choices visible.
-if(params.get("desktop")==="1"){relay.value="";bootChoice("tinycore");}
+if(params.get("desktop")==="1")bootChoice("tinycore",true);
