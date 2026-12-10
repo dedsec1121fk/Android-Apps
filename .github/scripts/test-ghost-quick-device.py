@@ -254,7 +254,13 @@ public static void main(String[] a)throws Exception{
             assert on_result=="ON_READBACK","Ghost ON did not verify via actual tiles: "+on_result
             assert sensor(2) and sensor(1) and not location() and airplane(),"Independent system readback disagrees with app"
             print("[PASS] production ADB-free accessibility path blocked both sensors and location and enabled airplane mode")
-            assert press("OFF",wait_for_handback=True)=="OFF_READBACK","Ghost OFF did not verify restoration"
+            off_result=press("OFF",wait_for_handback=True)
+            if off_result!="OFF_READBACK":
+                print("OFF diagnostics: Bluetooth before/after",baseline_bt,bluetooth(),flush=True)
+                print("Bluetooth features:",[f for f in adb("shell","pm","list","features").splitlines() if "bluetooth" in f],flush=True)
+                print(adb("shell","dumpsys","bluetooth_manager")[:1800],flush=True)
+                print(adb("shell","run-as",pkg,"ls","shared_prefs"),flush=True)
+            assert off_result=="OFF_READBACK","Ghost OFF did not verify restoration: "+off_result
             assert not sensor(2) and not sensor(1) and location() and not airplane() and not wifi(),"Original states not restored"
             assert bluetooth()==baseline_bt,"Original Bluetooth state not restored"
             print("[PASS] production accessibility path restored previous states")
