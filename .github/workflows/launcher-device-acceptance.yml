@@ -1,0 +1,75 @@
+name: Launcher device acceptance
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launcher-device-acceptance-main
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/native-bilingual-android.yml
+    permissions:
+      contents: write
+    with:
+      application: AndroidAppLauncher
+      launcher_abi: arm64-and-emulator
+      validate_ghost: true
+    secrets:
+      DEDSEC_TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
+
+  device:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 33]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dedsec-android-main-debug
+          path: /tmp/verify
+      - name: Verify the exact artifacts and enable emulator acceleration
+        working-directory: /tmp/verify
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Fetch the signed launcher currently available to users
+        if: matrix.api == 30
+        working-directory: /tmp/verify
+        run: |
+          curl --fail --location --retry 3 'https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.95-test-48351321723/DedSec-Launcher-3.3.95-ARM64-test.apk' -o previous.apk
+          echo '9d9f3f9c743c09893cec3ce956456e8187b30197006e4fbfd7571c7b9646631c  previous.apk' | sha256sum -c -
+      - name: Exercise launcher on Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: bash .github/scripts/launcher-device-acceptance.sh ${{ matrix.api }}
+      - name: Retain diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-device-results-api-${{ matrix.api }}
+          path: |
+            /tmp/verify/*.png
+            /tmp/native-android-feature-qa/
+            ${{ runner.temp }}/launcher-*.json
+            ${{ runner.temp }}/launcher-arm64-install-proof.txt
+          if-no-files-found: warn
+          retention-days: 7
