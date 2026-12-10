@@ -17,9 +17,41 @@ jobs:
     with:
       application: AndroidAppLauncher
       launcher_abi: arm64-and-emulator
-      validate_ghost: true
     secrets:
       DEDSEC_TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
+
+  ghost:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Prepare Ghost controls fixture and emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          python3 .github/scripts/test-ghost-quick-device.py --prepare
+      - name: Verify Quick Settings restoration and mock GPS
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 2G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
+          script: python3 .github/scripts/test-ghost-sensor-device.py && python3 .github/scripts/test-ghost-quick-device.py --device
 
   device:
     needs: build
