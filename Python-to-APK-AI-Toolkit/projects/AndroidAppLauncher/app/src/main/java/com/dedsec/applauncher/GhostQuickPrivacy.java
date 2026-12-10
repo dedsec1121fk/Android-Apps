@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 final class GhostQuickPrivacy {
     private static final String PKG="com.android.systemui", PREF="ghost_qs_original_v1";
     private static final String[] ON_ORDER={"camera","mic","location","airplane","wifi","bluetooth"};
-    private static final String[] OFF_ORDER={"airplane","wifi","bluetooth","location","mic","camera"};
+    private static final String[] OFF_ORDER={"airplane","wifi","location","mic","camera","bluetooth"};
     private static final Set<String> PANELS=new HashSet<>(Arrays.asList(
         "quick_settings_panel","quick_qs_panel","quick_settings_container","qs_panel",
         "qs_tile_layout","tile_layout","qs_paged_tile_layout","sec_qs_panel","quick_panel",
@@ -64,7 +64,9 @@ final class GhostQuickPrivacy {
     private final Set<String> unavailable=new LinkedHashSet<>();
     private final boolean on;
     private final Callback callback;
-    private long expires,stepDeadline,stepStarted;
+    private long expires,stepDeadline,stepStarted,bluetoothAutoRestoreUntil;
+    // The adapter service can restart after Android exits airplane mode.
+    private static final long BLUETOOTH_RESTART_GRACE_MS=20000;
     private int index,pageMoves;
     private boolean finished,clicked,forward,internetOpened,hasNavigated,reopened,openedShade;
     private int shadeWindow=-1;
@@ -154,7 +156,9 @@ final class GhostQuickPrivacy {
         if(!active())return;
         if(index>=order.size()){beginScan(8500);verifyFinal();return;}
         current=order.get(index);clicked=false;internetOpened=false;reopened=false;
-        beginScan(8000);
+        long graceRemaining="bluetooth".equals(current)
+            ?Math.max(0,bluetoothAutoRestoreUntil-SystemClock.elapsedRealtime()):0;
+        beginScan(8000+graceRemaining);
         tick();
     }
     private void tick(){
@@ -180,10 +184,16 @@ final class GhostQuickPrivacy {
             // state. A tile can reflect its previous page or animation briefly.
             if(Boolean.valueOf(desired).equals(independent==null?actual:independent)){
                 closeInternet();
+                if(!on&&clicked&&"airplane".equals(current)&&!desired)
+                    bluetoothAutoRestoreUntil=SystemClock.elapsedRealtime()+BLUETOOTH_RESTART_GRACE_MS;
                 index++;
                 // Android may still be reinstating Wi-Fi/Bluetooth policy after
                 // airplane mode itself has already reported the new state.
                 handler.postDelayed(this::next,"airplane".equals(current)&&clicked?1400:250);
+                return;
+            }
+            if("bluetooth".equals(current)&&SystemClock.elapsedRealtime()<bluetoothAutoRestoreUntil){
+                handler.postDelayed(this::tick,300);
                 return;
             }
             if(actual==null&&"bluetooth".equals(current))actual=independent;
@@ -224,6 +234,10 @@ final class GhostQuickPrivacy {
             if(!target.getValue().equals(observed.get(target.getKey())))unconfirmed.add(target.getKey());
         if(!unconfirmed.isEmpty()&&SystemClock.elapsedRealtime()<stepDeadline){
             handler.postDelayed(this::verifyFinal,turnPage()?650:250);return;
+        }
+        if(unconfirmed.contains("bluetooth")&&android.util.Log.isLoggable("GhostQuickRadio",android.util.Log.DEBUG)){
+            android.util.Log.d("GhostQuickRadio","Bluetooth target="+wanted.get("bluetooth")
+                +" API="+publicState("bluetooth")+" tile="+read("bluetooth"));
         }
         unavailable.addAll(unconfirmed);
         if(!on){
