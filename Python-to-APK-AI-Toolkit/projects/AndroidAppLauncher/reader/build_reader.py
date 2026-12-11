@@ -2,6 +2,8 @@
 import argparse
 import ast
 import hashlib
+from collections import defaultdict, deque
+from itertools import islice
 import html
 import json
 from pathlib import Path
@@ -13,6 +15,28 @@ STYLE = """<meta charset=utf-8><meta name=viewport content="width=device-width, 
 a,summary{color:#d8b8ff}summary{cursor:pointer;padding:.6rem 0}pre{overflow:auto;background:#211b2a;padding:1rem}
 li{margin:.5rem 0}h1{line-height:1.2}</style>"""
 esc = html.escape
+
+def section_notes(node):
+    """Describe control flow at its own scope, without walking nested functions."""
+    children = deque(ast.iter_child_nodes(node))
+    while children:
+        child = children.popleft()
+        if isinstance(child, ast.If):
+            yield ("Branch / Συνθήκη: " + ast.unparse(child.test))[:240]
+        elif isinstance(child, (ast.For, ast.AsyncFor)):
+            expression = f"{ast.unparse(child.target)} ← {ast.unparse(child.iter)}"
+            yield ("Iteration / Επανάληψη: " + expression)[:240]
+        elif isinstance(child, ast.While):
+            yield ("Loop condition / Συνθήκη βρόχου: " + ast.unparse(child.test))[:240]
+        elif isinstance(child, ast.ExceptHandler):
+            handled = ast.unparse(child.type) if child.type else "all exceptions"
+            yield ("Handles / Χειρίζεται: " + handled)[:240]
+        elif isinstance(child, ast.With):
+            contexts = ", ".join(ast.unparse(item.context_expr) for item in child.items)
+            yield ("Managed resources / Πόροι: " + contexts)[:240]
+        if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            children.extend(ast.iter_child_nodes(child))
+
 
 def describe(node):
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -29,6 +53,7 @@ def describe(node):
             returns = [ast.unparse(n.value) for n in ast.walk(node) if isinstance(n, ast.Return) and n.value]
             if returns:
                 parts.append("Return values / Επιστρεφόμενες τιμές: " + ", ".join(returns)[:460])
+            parts.extend(islice(dict.fromkeys(islice(section_notes(node), 25)), 8))
         return node.name, parts
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         return "Imports / Εισαγωγές", ["Dependencies / Εξαρτήσεις: " + ast.unparse(node)]
@@ -43,12 +68,17 @@ def script_page(raw, name):
     lines = raw.splitlines()
     nodes = ast.parse(raw).body
     parts = [STYLE, "<a href='index.html'>‹ Scripts / Σενάρια</a><h1>" + esc(name) + "</h1>"]
+    definitions = [(i, node.name) for i, node in enumerate(nodes)
+                   if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+    if definitions:
+        links = "".join(f'<li><a href="#section-{i}">{esc(label)}</a></li>' for i, label in definitions)
+        parts.append("<details><summary>Functions and classes / Συναρτήσεις και κλάσεις</summary><ul>" + links + "</ul></details>")
     start = 0
     for i, node in enumerate(nodes):
         end = len(lines) if i == len(nodes)-1 else node.end_lineno
         title, notes = describe(node)
         content = "\n".join(lines[start:end])
-        parts.append(f"<details><summary>{start+1}–{end} · {esc(title)}</summary>")
+        parts.append(f'<a id="section-{i}"></a><details><summary>{start+1}–{end} · {esc(title)}</summary>')
         parts.extend("<p>" + esc(note) + "</p>" for note in notes)
         parts.append("<pre><code>" + esc(content) + "</code></pre></details>")
         start = end
@@ -58,9 +88,12 @@ def build(destination, checkout=None):
     catalog = json.loads(Path(__file__).with_name("catalog.json").read_text())
     folder = destination / "reader"
     folder.mkdir(parents=True, exist_ok=True)
-    links = []
+    groups = defaultdict(list)
     for i, record in enumerate(catalog["scripts"]):
         name = record["path"]
+        path = Path(name)
+        group = str(path.parent.relative_to("Scripts"))
+        links = groups[group]
         if record.get("blob"):
             if checkout:
                 data = (checkout / name).read_bytes()
@@ -72,10 +105,14 @@ def build(destination, checkout=None):
                 raise ValueError("Source revision mismatch: " + name)
             page = f"s{i}.html"
             (folder/page).write_text(script_page(data.decode("utf-8-sig"), name), encoding="utf-8")
-            links.append(f'<li><a href="{page}">{esc(name)}</a></li>')
+            links.append(f'<li><a href="{page}">{esc(path.name)}</a></li>')
         else:
-            links.append("<li>" + esc(name) + " · Catalog only / Μόνο κατάλογος</li>")
-    (folder/"index.html").write_text(STYLE+"<h1>DedSec Scripts Reader</h1><ul>"+"".join(links)+"</ul>", encoding="utf-8")
+            links.append("<li>" + esc(path.name) + " · Catalog only / Μόνο κατάλογος</li>")
+    sections = []
+    for group, links in groups.items():
+        heading = "Project scripts / Σενάρια έργου" if group == "." else esc(group)
+        sections.append(f"<details><summary>{heading}</summary><ul>{''.join(links)}</ul></details>")
+    (folder/"index.html").write_text(STYLE+"<h1>DedSec Scripts Reader</h1>"+"".join(sections), encoding="utf-8")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

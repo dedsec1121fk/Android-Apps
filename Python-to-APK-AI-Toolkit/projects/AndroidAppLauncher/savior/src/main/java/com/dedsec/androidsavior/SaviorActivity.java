@@ -21,15 +21,17 @@ public final class SaviorActivity extends Activity {
     private static final long LIMIT=16L*1024*1024*1024;
     private final ArrayList<Uri> sources=new ArrayList<>();
     private TextView status; private CheckBox apps,root;
-    private static final int SOURCE_TREE=107, SET_DEST=108, EXPORT_CLI=109;
+    private static final int SOURCE_TREE=107, SET_DEST=108, EXPORT_CLI=109, EXPORT_JOB=110;
     private final ArrayList<Uri> sourceTrees=new ArrayList<>();
     private Uri restoreUri; private volatile boolean busy;
     private static final int VAULT_IN=105,VAULT_OUT=106;
     private Uri vaultSource; private boolean vaultDecrypt;
     private boolean el;
+    private String pendingJob;
     private String t(String en,String gr){return el?gr:en;}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        if(b!=null)pendingJob=b.getString("pendingJob");
         el="el".equals(getSharedPreferences("ui",MODE_PRIVATE).getString("language",Locale.getDefault().getLanguage()));
         LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(24,28,24,24);l.setBackgroundColor(0xff14111d);
         ScrollView scroll=new ScrollView(this);scroll.addView(l);setContentView(scroll);
@@ -54,12 +56,86 @@ public final class SaviorActivity extends Activity {
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/x-python").addCategory(Intent.CATEGORY_OPENABLE);
                 i.putExtra(Intent.EXTRA_TITLE,"Android Savior.py");startActivityForResult(i,EXPORT_CLI);
             }).setNegativeButton(android.R.string.cancel,null).show());
+        button(l,t("Create backup workflow","Δημιουργία εργασίας αντιγράφων"),this::chooseWorkflowProvider);
         button(l,t("Google Password Manager","Διαχείριση κωδικών Google"),()->link("https://passwords.google.com/"));
         button(l,t("Official password/passkey transfer","Επίσημη μεταφορά κωδικών/passkeys"),()->link("https://support.google.com/chrome/answer/13068232"));
         button(l,"Google Takeout",()->link("https://takeout.google.com/"));
         button(l,t("Google account recovery and security","Ανάκτηση και ασφάλεια λογαριασμού Google"),()->link("https://myaccount.google.com/security"));
         button(l,t("Private app data: Neo Backup (root)","Ιδιωτικά δεδομένα: Neo Backup (root)"),()->link("https://github.com/NeoApplications/Neo-Backup"));
     }
+    private void chooseWorkflowProvider(){
+        String[] providers={"Google Drive","Cloudflare R2","GitHub","GitLab"};
+        new android.app.AlertDialog.Builder(this).setTitle(t("Backup destination","Προορισμός αντιγράφου"))
+            .setItems(providers,(dialog,index)->editWorkflow(providers[index],index))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private EditText workflowField(LinearLayout fields,String hint,boolean multiple){
+        EditText text=new EditText(this);
+        text.setSingleLine(!multiple);
+        text.setHint(hint);
+        fields.addView(text,new LinearLayout.LayoutParams(-1,-2));
+        return text;
+    }
+
+    private void editWorkflow(String name,int destination){
+        boolean git=destination>=2;
+        String provider=git?(destination==2?"github":"gitlab"):"rclone";
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout fields=new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        int padding=(int)(20*getResources().getDisplayMetrics().density);
+        fields.setPadding(padding,0,padding,0);
+        scroll.addView(fields);
+        TextView instructions=new TextView(this);
+        instructions.setText(git
+            ?t("Connect in Termux with git-connect. Enter a private repository and the public age recipient.","Συνδέσου στο Termux με git-connect. Βάλε ιδιωτικό αποθετήριο και τον δημόσιο παραλήπτη age.")
+            :t("Connect in Termux with cloud-connect. Use the name of the encrypted rclone remote.","Συνδέσου στο Termux με cloud-connect. Βάλε το όνομα του κρυπτογραφημένου απομακρυσμένου προορισμού rclone."));
+        fields.addView(instructions);
+        EditText paths=workflowField(fields,t("Termux source paths, one per line","Διαδρομές πηγής Termux, μία ανά γραμμή"),true);
+        EditText directory=workflowField(fields,t("Local backup folder, e.g. ~/backups","Τοπικός φάκελος, π.χ. ~/backups"),false);
+        EditText remote=workflowField(fields,git?"owner/private-repository":"encrypted:phone",false);
+        EditText recipient=git?workflowField(fields,t("Public age recipient","Δημόσιος παραλήπτης age"),false):null;
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(name).setView(scroll)
+            .setPositiveButton(t("Export job JSON","Εξαγωγή εργασίας JSON"),null)
+            .setNegativeButton(android.R.string.cancel,null).create();
+        dialog.setOnShowListener(ignored->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            JSONArray selected=new JSONArray();
+            for(String line:paths.getText().toString().split("\r?\n")){
+                String path=line.trim();
+                if(!path.isEmpty())selected.put(path);
+            }
+            if(selected.length()==0){paths.setError(t("Enter at least one path","Βάλε τουλάχιστον μία διαδρομή"));return;}
+            String output=directory.getText().toString().trim();
+            if(output.isEmpty()){directory.setError(t("Enter a folder path","Βάλε διαδρομή φακέλου"));return;}
+            String target=remote.getText().toString().trim();
+            String pattern=git?"[a-zA-Z0-9_][a-zA-Z0-9_.-]*(/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)+"
+                :"[a-zA-Z0-9_][a-zA-Z0-9 _-]*:[a-zA-Z0-9_/-]*";
+            if(!target.matches(pattern)){remote.setError(t("Check the destination format","Έλεγξε τη μορφή του προορισμού"));return;}
+            String age=git?recipient.getText().toString().trim():"";
+            if(git&&!age.matches("age1[0-9a-z]{58}")){
+                recipient.setError(t("Enter the public age recipient","Βάλε τον δημόσιο παραλήπτη age"));return;
+            }
+            try{
+                JSONObject job=new JSONObject().put("provider",provider).put("sources",selected).put("directory",output)
+                    .put("apks",apps.isChecked()).put("root",root.isChecked());
+                if(git)job.put("repository",target).put("age_recipient",age);
+                else job.put("remote",target);
+                pendingJob=job.toString(2);
+                Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"AndroidSavior-job.json");
+                startActivityForResult(save,EXPORT_JOB);
+                dialog.dismiss();
+            }catch(JSONException error){say(error.getMessage());}
+        }));
+        dialog.show();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state){
+        state.putString("pendingJob",pendingJob);
+        super.onSaveInstanceState(state);
+    }
+
     private void button(LinearLayout l,String text,Runnable action){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setOnClickListener(v->{if(!busy)action.run();});l.addView(b);}
     private void link(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){say(url);}}
     private void say(String s){runOnUiThread(()->status.setText(s));}
@@ -70,6 +146,17 @@ public final class SaviorActivity extends Activity {
         if(code==SOURCE_TREE&&uri!=null){
             if(!sourceTrees.contains(uri))sourceTrees.add(uri);
             say(t("Folders selected: ","Επιλεγμένοι φάκελοι: ")+sourceTrees.size());return;
+        }
+        if(code==EXPORT_JOB&&uri!=null&&pendingJob!=null){
+            byte[] job=pendingJob.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            pendingJob=null;
+            work(()->{
+                try(OutputStream output=getContentResolver().openOutputStream(uri,"wt")){
+                    if(output==null)throw new IOException("Cannot write workflow");
+                    output.write(job);
+                }
+                say(t("Run the exported job with Android Savior.py workflow","Εκτέλεσε την εργασία με Android Savior.py workflow"));
+            });return;
         }
         if(code==EXPORT_CLI&&uri!=null){
             work(()->{try(InputStream src=getAssets().open("Android Savior.py");OutputStream dst=getContentResolver().openOutputStream(uri,"wt")){
