@@ -5037,10 +5037,10 @@ public final class HomeActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         setIntent(intent);
-        // A fresh system HOME request must not restore an obsolete drawer window.
+        // A system Home press closes the drawer while preserving its search and scroll.
+        // Back from an activity resumes this instance without sending a Home intent.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
-            // A module return must keep the original drawer hierarchy, filter and scroll.
-            if(!returningFromApp)hideDrawer();
+            hideDrawer();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
         }
