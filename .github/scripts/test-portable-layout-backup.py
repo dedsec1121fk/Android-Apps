@@ -84,6 +84,25 @@ def downloads():
     # on the last location used by another app.
     nav=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("content-desc") in ("Show roots","Show navigation drawer","Open navigation drawer")),None),"File picker locations")
     tap(nav);tap(node("Downloads"))
+def pick_restore_archive():
+    for _ in range(3):
+        file=qa["wait_nodes"](
+            lambda ns:next((n for n in ns if "documentsui" in n.get("package","") and n.get("text")==name),None),
+            "Layout ZIP in Android file picker",
+        )
+        tap(file)
+        try:
+            return qa["wait_nodes"](
+                lambda ns:next((n for n in ns if n.get("text","").casefold()=="ok"),None)
+                if any(n.get("text")=="Restore launcher layout?" for n in ns) else None,
+                "Launcher restore confirmation",
+                timeout=8,
+            )
+        except AssertionError:
+            # Android may switch folders or finish a picker transition during the first tap.
+            if not any("documentsui" in n.get("package","") for n in qa["layout"]().iter("node")):
+                raise
+    raise AssertionError("Android file picker did not return the layout ZIP")
 seed(expected)
 launch_home()
 # Snapshot the effective persisted layout after startup has settled.
@@ -117,9 +136,12 @@ seed({"home_refresh_v334":True,"theme_wallpaper_default_v1":True,"columns":3,"ro
 shell("run-as "+pkg+" rm -rf "+root)
 launch_home()
 backup_page("Restore layout (ZIP or JSON)")
-downloads();tap(node(name))
-tap(node("OK"))
-tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")=="OK"),None) if any(n.get("text")=="Layout restored" for n in ns) else None,"Restore completion",timeout=60))
+qa["wait_nodes"](lambda ns:any("documentsui" in n.get("package","") for n in ns),"Android restore picker")
+# The exported ZIP is available in Recent. Keep that folder if the file is already on screen.
+if not any(n.get("text")==name for n in qa["layout"]().iter("node")):
+    downloads()
+tap(pick_restore_archive())
+tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").casefold()=="ok"),None) if any(n.get("text")=="Layout restored" for n in ns) else None,"Restore completion",timeout=60))
 qa["wait_home"]()
 time.sleep(2)
 after=stored()
