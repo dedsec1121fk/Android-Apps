@@ -10,8 +10,8 @@ import package_linux_deb as pkg
 
 class LinuxPackagingTests(unittest.TestCase):
     def test_all_unique_apps(self):
-        self.assertEqual(len(pkg.APPS), 13)
-        self.assertEqual(len({pkg.package_name(a[0]) for a in pkg.APPS}), 13)
+        self.assertEqual(len(pkg.APPS), 15)
+        self.assertEqual(len({pkg.package_name(a[0]) for a in pkg.APPS}), 15)
         with tempfile.TemporaryDirectory() as tmp:
             for key, en, el, _ in pkg.APPS:
                 root = Path(tmp)/key
@@ -39,8 +39,8 @@ class LinuxPackagingTests(unittest.TestCase):
             binary.chmod(0o755)
             out = base/"release"
             files = pkg.build(binary.parent, out)
-            self.assertEqual(len(files), 14)
-            self.assertEqual(len((out/"DEB-SHA256SUMS.txt").read_text().splitlines()), 14)
+            self.assertEqual(len(files), 16)
+            self.assertEqual(len((out/"DEB-SHA256SUMS.txt").read_text().splitlines()), 16)
             for item in files:
                 name = subprocess.check_output(["dpkg-deb","-f",str(item),"Package"],text=True).strip()
                 if name == pkg.RUNTIME:

@@ -682,7 +682,7 @@ def stage_all()->None:
     print("[EMBED] Android resources have no conflicting IDs",flush=True)
     # Materialize only explicitly supported original editions from the verified revision.
     subprocess.run([sys.executable,str(REPO/".github/scripts/prepare-script-apps.py")],check=True)
-    for spec in ("qrcode==8.2","Pillow","rich","ExifRead","colorama","zxcvbn","cryptography"):
+    for spec in ("qrcode==8.2","Pillow","rich","ExifRead","colorama","zxcvbn","cryptography","PyJWT==2.10.1"):
         base=re.split(r'(?=[<>=!~])',spec)[0].strip().lower().replace("_","-")
         pip_specs.setdefault(base,spec)
     # Extras: these packaged resources are used by directly embedded Java WebViews.

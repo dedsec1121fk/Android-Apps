@@ -11,3 +11,5 @@ Retry after javac duplicate local variable in LauncherPortableBackup.read: renam
 File Explorer 1.14: multi-file sharing/deletion, folder and batch ZIP creation, properties and SHA-256, searchable apps, native uninstall and base/split APK export. Build standalone and shared built-in source; preserve launcher checks and signing.
 
 Verify the 3.3.96 launcher changes, bundled Termux family, widgets, portable/root Savior archives, and offline Scripts Reader.
+
+Verify the browser sign-in flow, the on-device FK plan client, and all six companion installer hashes.

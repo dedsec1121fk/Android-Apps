@@ -142,7 +142,13 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if not args.check:
+        import shutil
+        import subprocess
+        import sys
         staged = stage()
+        shutil.copyfile(ROOT / "Android Savior.py", DEST / "Android Savior.py")
+        reader = PROJECTS / "AndroidAppLauncher" / "reader" / "build_reader.py"
+        subprocess.run([sys.executable, str(reader), str(DEST)], check=True)
         print("Staged", len(staged), "original Python engines")
     problems = verify(root=ROOT)
     if problems:

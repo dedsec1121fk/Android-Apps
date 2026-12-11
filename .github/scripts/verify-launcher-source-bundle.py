@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify compiled modules and the exact offline restore installer inventory."""
+import hashlib
 import json
 import io
 import sys
@@ -22,7 +23,15 @@ with zipfile.ZipFile(apk) as z:
     names=z.namelist()
     nested=[p for p in names if p.lower().endswith(".apk")]
     restore_names = expected | {"FileExplorer", "PhoneSpecs"}
-    assert set(nested)=={f"assets/restore/{n}.apk" for n in restore_names}, nested
+    project = Path(__file__).resolve().parents[2] / "Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
+    companions = json.loads((project / "companion-apks.json").read_text())
+    expected_apks = {f"assets/restore/{n}.apk" for n in restore_names}
+    for name, metadata in companions.items():
+        path = f"assets/companions/{name}.apk"
+        expected_apks.add(path)
+        with z.open(path) as stream:
+            assert hashlib.file_digest(stream, "sha256").hexdigest() == metadata["sha256"], path
+    assert len(nested) == len(expected_apks) and set(nested) == expected_apks, nested
     for name in nested:
         with zipfile.ZipFile(io.BytesIO(z.read(name))) as installer:
             assert "AndroidManifest.xml" in installer.namelist() and "classes.dex" in installer.namelist(), name

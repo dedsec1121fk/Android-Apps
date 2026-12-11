@@ -147,6 +147,7 @@
         <activity android:name=".PreservationArchiveActivity" android:taskAffinity="${applicationId}.module5" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />
         <service android:name=".FKBackgroundWakeService" android:exported="false" android:foregroundServiceType="microphone" />
         <activity android:name=".LauncherPermissionsActivity" android:exported="false" />
+        <activity android:name=".FKPlanActivity" android:label="FK · ChatGPT" android:process=":fkplan" android:exported="false" />
         <activity android:name="com.dedsec.scriptsreader.ReaderActivity" android:label="DedSec Scripts Reader" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:taskAffinity="${applicationId}.reader" android:documentLaunchMode="intoExisting"/>
         <activity android:name="com.dedsec.androidsavior.SaviorActivity" android:label="Android Savior" android:taskAffinity="${applicationId}.savior" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />
         <activity android:name=".DedSecTransferActivity" android:taskAffinity="${applicationId}.module6" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />

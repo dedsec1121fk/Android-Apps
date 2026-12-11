@@ -157,6 +157,8 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                 showAISetup();
             }
         });
+        button(root,t("Chat with your ChatGPT plan","Συνομιλία με τη συνδρομή ChatGPT"),()->startActivity(new Intent(this,FKPlanActivity.class)
+            .putExtra("language",greek?"el":"en").putExtra("prompt",command.getText().toString())));
         button(root,t("Continue in ChatGPT","Συνέχεια στο ChatGPT"),this::continueInChatGPT);
         configureAI=button(root,t("Configure private AI key / privacy",
             "Ρύθμιση ιδιωτικού κλειδιού AI / απόρρητο"),this::showAISetup);
@@ -282,7 +284,16 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                     android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("FK",modes[index]+"\n"+prompt));
                 }
-                try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://chatgpt.com/")));}
+                try{
+                    Intent page=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://chatgpt.com/"));
+                    android.os.Bundle extras=new android.os.Bundle();
+                    extras.putBinder("android.support.customtabs.extra.SESSION",null);
+                    page.putExtras(extras);
+                    Intent probe=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://example.com/"));
+                    android.content.ComponentName browser=probe.resolveActivity(getPackageManager());
+                    if(browser!=null&&!"android".equals(browser.getPackageName()))page.setPackage(browser.getPackageName());
+                    startActivity(page);
+                }
                 catch(android.content.ActivityNotFoundException missing){say(t("Install a browser to open ChatGPT","Χρειάζεται πρόγραμμα περιήγησης για το ChatGPT"));}
             }).setNegativeButton(android.R.string.cancel,null).show();
     }

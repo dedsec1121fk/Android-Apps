@@ -48,6 +48,8 @@ APP_LIST = [
     ("phonespecs", "Phone / PC Specs", "Στοιχεία υπολογιστή", "native"),
     ("fk", "FK — Personal Assistant", "FK — Προσωπικός βοηθός", "native"),
     ("transfer", "DedSec Transfer", "Μεταφορά DedSec", "native"),
+    ("reader", "DedSec Scripts Reader", "Αναγνώστης σεναρίων DedSec", "offline"),
+    ("savior", "Android Savior", "Android Savior", "portable"),
     ("survival", "Offline Survival Project", "Offline Survival Project", "original-local-web"),
 ]
 APP_NAMES = {key: (en, el, kind) for key, en, el, kind in APP_LIST}
@@ -567,6 +569,12 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
                 self.fk_panel()
             elif key == "transfer":
                 self.transfer_panel()
+            elif key == "reader":
+                index = generated_dir() / "reader" / "index.html"
+                self.button("Open offline script catalog", "Άνοιγμα τοπικού καταλόγου σεναρίων",
+                            lambda: webbrowser.open(index.as_uri()) if index.exists() else self.log("Run the desktop asset preparation first."))
+            elif key == "savior":
+                self.savior_panel()
             elif key == "survival":
                 self.survival_panel()
 
@@ -679,6 +687,50 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
                 webbrowser.open(f"http://127.0.0.1:{self.survival_port}/"+suffix)
             else:
                 self.log(self.t("Start the local server first","Εκκίνησε πρώτα τον τοπικό διακομιστή"))
+
+        def savior_panel(self):
+            import tempfile
+            script = generated_dir() / "Android Savior.py"
+            if not script.is_file():
+                script = Path(__file__).resolve().parents[1] / "Android Savior.py"
+            api = runpy.run_path(str(script))
+            def execute(operation):
+                def work():
+                    try:
+                        result = operation()
+                        self.log(str(result))
+                    except Exception as error:
+                        self.log(f"Android Savior: {error}")
+                threading.Thread(target=work, daemon=False).start()
+            def backup():
+                source = filedialog.askdirectory(title=self.t("Choose source folder", "Επίλεξε φάκελο πηγής"))
+                if not source:
+                    return
+                target = filedialog.askdirectory(title=self.t("Choose backup destination", "Επίλεξε προορισμό αντιγράφου"))
+                if target:
+                    execute(lambda: api["backup_set"](target, [source], False, False))
+            def restore():
+                archive = filedialog.askopenfilename(filetypes=[("Android Savior", "*.zip")])
+                if not archive:
+                    return
+                parent = filedialog.askdirectory(title=self.t("Extract into a new subfolder", "Εξαγωγή σε νέο υποφάκελο"))
+                if parent:
+                    def extract():
+                        with tempfile.NamedTemporaryFile(dir=parent, prefix="Savior-", delete=True) as temp:
+                            target = Path(temp.name).with_suffix(".restored")
+                        api["restore"](archive, target)
+                        return target
+                    execute(extract)
+            def workflow():
+                job = filedialog.askopenfilename(filetypes=[("Savior JSON", "*.json")])
+                if job:
+                    def run():
+                        api["cloud_workflow"](job)
+                        return self.t("Cloud backup verified", "Το αντίγραφο cloud επαληθεύτηκε")
+                    execute(run)
+            self.button("Back up a folder", "Αντίγραφο φακέλου", backup)
+            self.button("Verify and restore a ZIP", "Έλεγχος και επαναφορά ZIP", restore)
+            self.button("Run saved cloud workflow", "Εκτέλεση εργασίας cloud", workflow)
 
         def original_panel(self, key):
             self.label(
