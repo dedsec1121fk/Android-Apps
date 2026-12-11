@@ -29,6 +29,19 @@ migration flow for passwords and passkeys. Check the manifest warnings.
 Magisk. Η επαναφορά εξάγει σε νέο φάκελο. Για ιδιωτικά δεδομένα χρησιμοποίησε
 την εξαγωγή της εφαρμογής και για passkeys τη μεταφορά του παρόχου.
 
+## Create a job in Android / Δημιουργία εργασίας στο Android
+
+In Android Savior, choose **Create backup workflow** and pick a destination.
+Enter paths that Termux can read and choose **Export job JSON**. The app copies
+the APK and root checkbox choices into the job. Connect the chosen provider
+in Termux using the command below, then run the saved job with
+`python "Android Savior.py" workflow AndroidSavior-job.json`.
+
+Στο Android Savior πάτησε **Δημιουργία εργασίας αντιγράφων** και επίλεξε
+προορισμό. Βάλε διαδρομές που διαβάζει το Termux και πάτησε
+**Εξαγωγή εργασίας JSON**. Οι επιλογές APK και root αντιγράφονται στην εργασία.
+Σύνδεσε τον πάροχο στο Termux και εκτέλεσε την αποθηκευμένη εργασία.
+
 ## Google Drive / Cloudflare R2
 
 Install rclone. Run cloud-connect to set up a Drive or R2 (S3) remote, then a
