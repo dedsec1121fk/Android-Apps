@@ -78,19 +78,54 @@ def backup_page(action):
     if "mInputShown=true" in shell("dumpsys input_method"):shell("input keyevent KEYCODE_BACK")
     tap(node("Backup & updates"))
     tap(node(action))
+def documents_ui(n):
+    return "documentsui" in n.get("package", "")
+
+def in_downloads(nodes):
+    return any(documents_ui(n) and n.get("text", "").casefold()=="files in downloads" for n in nodes)
+
 def downloads():
-    qa["wait_nodes"](lambda ns:True if any("documentsui" in n.get("package","") for n in ns) else None,"Android file picker")
-    # Open the picker roots and explicitly select Downloads instead of relying
-    # on the last location used by another app.
-    nav=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("content-desc") in ("Show roots","Show navigation drawer","Open navigation drawer")),None),"File picker locations")
-    tap(nav);tap(node("Downloads"))
+    nodes=list(qa["layout"]().iter("node"))
+    if in_downloads(nodes):
+        return
+    nav=qa["wait_nodes"](
+        lambda ns:next((n for n in ns if documents_ui(n) and n.get("content-desc") in
+                        ("Show roots","Show navigation drawer","Open navigation drawer")),None),
+        "File picker locations",
+    )
+    tap(nav)
+    tap(node("Downloads"))
+    qa["wait_nodes"](in_downloads,"Downloads folder opened")
+
+def save_archive():
+    for _ in range(3):
+        save=qa["wait_nodes"](
+            lambda ns:next((n for n in ns if documents_ui(n) and n.get("text","").casefold()=="save"
+                            and n.get("enabled")=="true"),None),
+            "Android picker Save button",
+        )
+        tap(save)
+        try:
+            qa["wait_nodes"](
+                lambda ns:any(n.get("text")=="Export complete layout (ZIP)" for n in ns),
+                "Return from export",
+                timeout=8,
+            )
+            return
+        except AssertionError:
+            if not any(documents_ui(n) for n in qa["layout"]().iter("node")):
+                raise
+    raise AssertionError("Android file picker stayed open after Save")
+
 def pick_restore_archive():
     for _ in range(3):
         file=qa["wait_nodes"](
             lambda ns:next((n for n in ns if "documentsui" in n.get("package","") and n.get("text")==name),None),
             "Layout ZIP in Android file picker",
         )
-        tap(file)
+        # Select the name on the left, away from the adjacent preview control.
+        left,top,right,bottom=map(int,re.findall(r"\d+",file.get("bounds","")))
+        shell(f"input tap {left+max(2,(right-left)//5)} {(top+bottom)//2}")
         try:
             return qa["wait_nodes"](
                 lambda ns:next((n for n in ns if n.get("text","").casefold()=="ok"),None)
@@ -110,8 +145,7 @@ time.sleep(2)
 before=stored()
 backup_page("Export complete layout (ZIP)")
 downloads()
-tap(node("Save"))
-qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")=="Export complete layout (ZIP)"),None),"Return from export")
+save_archive()
 for _ in range(30):
     if shell("test -s /sdcard/Download/"+name+" && echo ready || true")=="ready":
         try:
