@@ -84,8 +84,13 @@ public final class SaviorActivity extends Activity {
                 Uri parent=DocumentsContract.buildDocumentUriUsingTree(uri,DocumentsContract.getTreeDocumentId(uri));
                 Uri folder=child(parent,DocumentsContract.Document.MIME_TYPE_DIR,"AndroidSavior-"+System.currentTimeMillis());
                 writePart(folder,"portable.zip",selected,trees,includeApps,false);
-                writePart(folder,"root-assisted.zip",Collections.emptyList(),Collections.emptyList(),true,true);
-                say(t("Both backup parts saved","Αποθηκεύτηκαν και τα δύο αντίγραφα"));
+                try{
+                    writePart(folder,"root-assisted.zip",Collections.emptyList(),Collections.emptyList(),true,true);
+                    say(t("Both backup parts saved","Αποθηκεύτηκαν και τα δύο αντίγραφα"));
+                }catch(Exception rootFailure){
+                    say(t("Portable ZIP verified and saved. Root-assisted backup failed: ",
+                          "Το φορητό ZIP ελέγχθηκε και αποθηκεύτηκε. Αποτυχία αντιγράφου root: ")+rootFailure.getMessage());
+                }
             });return;
         }
         if(code==VAULT_IN&&data.getData()!=null){vaultSource=data.getData();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,vaultDecrypt?"restored-export":"AndroidSavior.asv");startActivityForResult(i,VAULT_OUT);return;}
@@ -181,7 +186,11 @@ public final class SaviorActivity extends Activity {
     private void writePart(Uri parent,String name,List<Uri> selected,List<Uri> trees,boolean apps,boolean root)throws Exception{
         Uri output=child(parent,"application/zip",name);
         try{backup(output,selected,trees,apps,root);}
-        catch(Exception failure){DocumentsContract.deleteDocument(getContentResolver(),output);throw failure;}
+        catch(Exception failure){
+            try{DocumentsContract.deleteDocument(getContentResolver(),output);}
+            catch(Exception cleanup){failure.addSuppressed(cleanup);}
+            throw failure;
+        }
     }
     private void addTree(ZipOutputStream zip,JSONArray entries,Uri tree,String prefix,String docId,Set<String> seen,long[] total,Uri output)throws Exception{
         if(!seen.add(docId))throw new IOException("Repeated directory");

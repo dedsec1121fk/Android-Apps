@@ -1097,18 +1097,23 @@ public final class HomeActivity extends Activity {
                 (greek()?"Ενσωματωμένη εφαρμογή · χρησιμοποιεί το πακέτο και τις άδειες του Launcher.":"Built-in app · shares the Launcher package and permissions.");
             new AlertDialog.Builder(this).setTitle(app.label).setMessage(detail)
                 .setPositiveButton(android.R.string.ok,null)
-                .setNeutralButton(greek()?"Πληροφορίες Launcher":"Launcher App Info",(d,w)->{
-                    try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
-                    catch(Exception error){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}
-                }).show();
+                .setNeutralButton(greek()?"Πληροφορίες Launcher":"Launcher App Info",
+                    (dialog,which)->openSystemAppInfo(getPackageName())).show();
             return;
         }
-        try{
-            returningFromApp=true;
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+app.pkg)));
-        }
-        catch(Exception error){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}
+        openSystemAppInfo(app.pkg);
     }
+
+    private void openSystemAppInfo(String packageName){
+        returningFromApp=true;
+        try{
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",packageName,null)));
+        }catch(RuntimeException error){
+            returningFromApp=false;
+            Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void quickUninstall(LaunchEntry app){
         if(app.pkg.startsWith("embedded:")){
             if("embedded:com.dedsec.archive".equals(app.pkg)){
@@ -2490,8 +2495,7 @@ public final class HomeActivity extends Activity {
             .setItems(titles,(dialog,index)->{
                 hidden.remove(hiddenEntries.get(index).pkg);
                 saveHidden();
-                showHomeApps();
-                if(drawer!=null && drawer.isShowing())drawer.dismiss();
+                refreshFolderLayout();
             })
             .setNegativeButton(R.string.close,null).show();
     }
@@ -2528,7 +2532,6 @@ public final class HomeActivity extends Activity {
                             config.getInt("workspace_pages",1))).apply();
                         // Refresh favorites before changing the selected slot.
                         if(!app.pkg.startsWith("folder:"))LauncherFolders.detach(this,app.pkg);
-                        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
                         showHomeApps();
                         LauncherWorkspace.move(config,allHome,app.pkg,
                             page*perPage+index);
@@ -3013,6 +3016,7 @@ public final class HomeActivity extends Activity {
         pageBar.addView(drawerPageStatus,new LinearLayout.LayoutParams(0,dp(46),1));
         pageBar.addView(nextPage,new LinearLayout.LayoutParams(dp(70),dp(46)));
         final String[] displayedSignature={null};
+        final boolean[] preserveDrawerPosition={false};
         final Runnable displayPage=()->{
             StringBuilder signature=new StringBuilder();
             signature.append(presentationRevision[0]).append(':').append(drawerTab[0]).append(':').append(drawerPage[0]).append(':').append(drawerScrollMode).append(':').append(find.getText());
@@ -3021,6 +3025,10 @@ public final class HomeActivity extends Activity {
             if(nextSignature.equals(displayedSignature[0]))return;
             displayedSignature[0]=nextSignature;
             android.util.Log.i("DedSecLayout","Drawer data render");
+            int gridPosition=preserveDrawerPosition[0]?grid.getFirstVisiblePosition():0;
+            int sectionPosition=preserveDrawerPosition[0]?sectionList.getFirstVisiblePosition():0;
+            View firstSection=sectionList.getChildAt(0);
+            int sectionOffset=preserveDrawerPosition[0]&&firstSection!=null?firstSection.getTop():0;
             matches.clear();
             int count=allMatches.size();
             boolean sections=drawerTab[0]==0 && drawerScrollMode!=1 &&
@@ -3033,7 +3041,8 @@ public final class HomeActivity extends Activity {
                 for(LaunchEntry entry:allMatches)(preInstalled(entry)?pre:user).add(entry);
                 addDrawerSection(sectionRows,greek()?"Προεγκατεστημένες εφαρμογές":"Pre-Installed Apps",pre);
                 addDrawerSection(sectionRows,greek()?"Εφαρμογές χρήστη":"User Installed Apps",user);
-                sectionAdapter.notifyDataSetChanged();sectionList.setSelection(0);
+                sectionAdapter.notifyDataSetChanged();
+                sectionList.setSelectionFromTop(Math.max(0,Math.min(sectionPosition,sectionRows.size()-1)),sectionOffset);
             }
             if(drawerScrollMode==1){
                 int perPage=Math.max(drawerColumns*3,drawerColumns*4);
@@ -3050,7 +3059,7 @@ public final class HomeActivity extends Activity {
                 pageBar.setVisibility(View.GONE);
             }
             adapter.notifyDataSetChanged();
-            grid.setSelection(0);
+            grid.setSelection(Math.max(0,Math.min(gridPosition,matches.size()-1)));
         };
         previousPage.setOnClickListener(v->{
             if(drawerPage[0]>0){drawerPage[0]--;displayPage.run();}
@@ -3139,7 +3148,7 @@ public final class HomeActivity extends Activity {
                 if(micro!=null)allMatches.add(0,new LaunchEntry(micro,"result:"+micro,
                     getDrawable(android.R.drawable.ic_menu_info_details)));
             }
-            drawerPage[0]=0;
+            if(!preserveDrawerPosition[0])drawerPage[0]=0;
             displayPage.run();
         };
         sortButton.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(greek()?"Ταξινόμηση":"Sort Apps")
@@ -3218,7 +3227,15 @@ public final class HomeActivity extends Activity {
         });
         drawerShown=()->{if(drawerTab[0]==DRAWER_RECENTS)refreshFiltered.run();};
         drawerHomeState=drawerMembershipState();
-        drawerCatalogChanged=()->{android.util.Log.i("DedSecLayout","Drawer catalog render");drawerHomeState=drawerMembershipState();presentationRevision[0]++;viewCache.clear();sectionCache.clear();refreshFiltered.run();};
+        drawerCatalogChanged=()->{
+            android.util.Log.i("DedSecLayout","Drawer catalog render");
+            drawerHomeState=drawerMembershipState();
+            presentationRevision[0]++;
+            viewCache.clear();
+            sectionCache.clear();
+            preserveDrawerPosition[0]=true;
+            try{refreshFiltered.run();}finally{preserveDrawerPosition[0]=false;}
+        };
         drawerResetSearch=()->{if(find.length()>0){find.setText("");find.clearFocus();root.requestFocus();}};
         refreshFiltered.run();
         FrameLayout drawerBackground=new FrameLayout(this);
