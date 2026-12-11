@@ -940,6 +940,58 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
                     self.log(str(error))
             self.button("Build offline archive page", "Δημιουργία τοπικής σελίδας", generate)
 
+        def plan_controls(self, command):
+            model=tk.StringVar()
+            mode=tk.StringVar(value="everyday")
+            picker=ttk.Combobox(self.content,textvariable=model,state="readonly")
+            picker.pack(fill="x")
+            ttk.Combobox(self.content,textvariable=mode,state="readonly",
+                         values=("everyday","work","script","image")).pack(fill="x")
+            directory=Path.home()/".config"/"dedsec-fk"
+            def client():
+                if not hasattr(self,"plan_client"):
+                    path=generated_dir()/"fk_chatgpt.py"
+                    if not path.is_file():
+                        path=Path(__file__).resolve().parents[1]/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/python/fk_chatgpt.py"
+                    self.plan_client=runpy.run_path(str(path))
+                return self.plan_client
+            def thread(operation):
+                def work():
+                    try: operation()
+                    except Exception as error: self.log("FK: "+str(error))
+                threading.Thread(target=work,daemon=True).start()
+            def connect():
+                def work():
+                    api=client()
+                    account=api["sign_in"](directory,webbrowser.open)
+                    options=api["models"]()
+                    self.log("FK · "+account)
+                    def populate():
+                        if picker.winfo_exists():
+                            picker.configure(values=options)
+                            model.set(options[0] if options else "")
+                    self.after(0,populate)
+                thread(work)
+            def submit():
+                selected,request,task=model.get(),command.get().strip(),mode.get()
+                if not selected or not request:
+                    self.log(self.t("Connect, choose a model and enter your request.","Συνδέσου, επίλεξε μοντέλο και γράψε το αίτημά σου."))
+                    return
+                target=None
+                if task=="image":
+                    target=filedialog.asksaveasfilename(defaultextension=".png",filetypes=[("PNG","*.png")])
+                    if not target:return
+                thread(lambda:self.log(client()["ask"](selected,request,task,target)))
+            def disconnect():
+                def work():
+                    client()["disconnect"](directory)
+                    self.log(self.t("Disconnected","Αποσυνδέθηκε"))
+                    self.after(0,lambda:model.set(""))
+                thread(work)
+            self.button("Continue with ChatGPT","Συνέχεια με ChatGPT",connect)
+            self.button("Send to selected model","Αποστολή στο επιλεγμένο μοντέλο",submit)
+            self.button("Disconnect account","Αποσύνδεση λογαριασμού",disconnect)
+
         def fk_panel(self):
             self.label(
                 "FK runs local text commands. Voice replies use optional Linux espeak when installed. No microphone is activated.",
@@ -971,6 +1023,9 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
                         "FK TTS: "+("OK" if fk_assistant.speak(message)
                                     else "Speech unavailable (install espeak on Linux)")),
                         daemon=True).start()
+            self.button("Open ChatGPT in browser","Άνοιγμα ChatGPT στον περιηγητή",
+                        lambda:webbrowser.open("https://chatgpt.com/"))
+            self.plan_controls(command)
             self.button("Run FK command","Εκτέλεση εντολής FK",execute)
             field.bind("<Return>",lambda event:execute())
             self.button("List supported commands","Υποστηριζόμενες εντολές",

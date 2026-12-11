@@ -38,6 +38,7 @@ jobs:
           set -euo pipefail
           python -m pip install --disable-pip-version-check "pyinstaller>=6.13,<7" -r Desktop/requirements-desktop.txt
           python -m unittest discover -s Desktop/tests -p 'test_*.py' -v
+          python .github/scripts/test-fk-plan.py
           python Desktop/prepare_desktop.py
           python Desktop/prepare_desktop.py --check
           python Desktop/prepare_survival.py
@@ -58,7 +59,7 @@ jobs:
             --collect-all werkzeug --collect-all socketio \
             --collect-submodules wsgiref \
             --collect-all engineio --collect-all cryptography \
-            --collect-all qrcode --collect-all requests \
+            --collect-all qrcode --collect-all requests --collect-all jwt \
             --hidden-import sqlite3 --hidden-import csv \
             --hidden-import getpass --hidden-import difflib \
             --hidden-import mimetypes --hidden-import urllib.robotparser \
@@ -74,7 +75,7 @@ jobs:
           # Smoke every independent window without starting external services.
           xvfb-run -a ./dist/DedSecDesktop/DedSecDesktop --gui-interaction-smoke
           xvfb-run -a ./dist/DedSecDesktop/DedSecDesktop --gui-smoke
-          for app in network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer survival; do
+          for app in network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer survival reader savior; do
             xvfb-run -a timeout 30 ./dist/DedSecDesktop/DedSecDesktop --app "$app" --gui-interaction-smoke
             xvfb-run -a timeout 30 ./dist/DedSecDesktop/DedSecDesktop --app "$app" --gui-smoke
           done
@@ -84,7 +85,7 @@ jobs:
           (cd dist/release && sha256sum -c DEB-SHA256SUMS.txt)
           sudo apt-get install -y ./dist/release/*.deb
           python Desktop/test_survival_binary.py /opt/dedsec-desktop/DedSecDesktop
-          for app in desktop network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer survival; do
+          for app in desktop network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer survival reader savior; do
             xvfb-run -a timeout 30 "dedsec-$app" --gui-interaction-smoke
             xvfb-run -a timeout 30 "dedsec-$app" --gui-smoke
           done
@@ -101,7 +102,7 @@ jobs:
               apt-get update -qq
               apt-get install -y -qq xvfb xauth /packages/*.deb
               useradd -m -s /bin/bash dedsectest
-              for app in desktop network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer survival; do
+              for app in desktop network butsystem connections deadmansswitch server devices footprint webcreator phonespecs fk transfer survival reader savior; do
                 runuser -u dedsectest -- xvfb-run -a timeout 30 "dedsec-$app" --gui-smoke
               done
             '
@@ -113,7 +114,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Publish verified Linux TEST packages
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !contains(github.event.head_commit.message, 'verify-pc-suite')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

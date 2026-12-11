@@ -147,6 +147,7 @@ if __name__ == "__main__":
         import sys
         staged = stage()
         shutil.copyfile(ROOT / "Android Savior.py", DEST / "Android Savior.py")
+        shutil.copyfile(PROJECTS / "AndroidAppLauncher/app/src/main/python/fk_chatgpt.py", DEST / "fk_chatgpt.py")
         reader = PROJECTS / "AndroidAppLauncher" / "reader" / "build_reader.py"
         subprocess.run([sys.executable, str(reader), str(DEST)], check=True)
         print("Staged", len(staged), "original Python engines")

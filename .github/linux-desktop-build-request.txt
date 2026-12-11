@@ -13,3 +13,5 @@ Retry after run 46308978487: original Survival server returned HTTP 200, but Nod
 
 
 Retry 46311001637: browser readiness fixed; Search button blocked by navigation overlays. Apply shared responsive fix to Linux web snapshot, preserve original database and server hashes, test real visible navigation clicks and bilingual record opening. Resolve immutable source SHA via git ref advertisement. Keep every packaging and compatibility gate.
+
+Build and verify Linux FK browser sign-in, Savior workflows and offline Scripts Reader.
