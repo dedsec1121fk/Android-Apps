@@ -108,7 +108,8 @@ final class LauncherPortableBackup {
     static void importBackup(Activity a){
         android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(android.content.Intent.CATEGORY_OPENABLE);i.setType("*/*");
-        i.putExtra(android.content.Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/json","application/octet-stream"});
+        // Document providers can assign different MIME types to the same backup.
+        // The archive reader validates the format before applying any preferences.
         a.startActivityForResult(i,IMPORT);
     }
     static boolean onResult(Activity a,int request,int result,android.content.Intent data){
