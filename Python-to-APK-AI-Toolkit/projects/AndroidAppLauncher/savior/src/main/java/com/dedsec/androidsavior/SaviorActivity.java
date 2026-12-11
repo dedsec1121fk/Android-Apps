@@ -21,6 +21,8 @@ public final class SaviorActivity extends Activity {
     private static final long LIMIT=16L*1024*1024*1024;
     private final ArrayList<Uri> sources=new ArrayList<>();
     private TextView status; private CheckBox apps,root;
+    private static final int SOURCE_TREE=107, SET_DEST=108, EXPORT_CLI=109;
+    private final ArrayList<Uri> sourceTrees=new ArrayList<>();
     private Uri restoreUri; private volatile boolean busy;
     private static final int VAULT_IN=105,VAULT_OUT=106;
     private Uri vaultSource; private boolean vaultDecrypt;
@@ -34,15 +36,24 @@ public final class SaviorActivity extends Activity {
         TextView title=new TextView(this);title.setText("Android Savior");title.setTextColor(0xffc99ef1);title.setTextSize(26);l.addView(title);
         status=new TextView(this);status.setTextColor(-1);status.setText(t("Portable file and APK backup. Archives are not encrypted; never include password exports, keys or tokens.","Φορητά αντίγραφα αρχείων και APK. Τα ZIP δεν είναι κρυπτογραφημένα· μην προσθέτεις κωδικούς, κλειδιά ή διακριτικά."));l.addView(status);
         button(l,t("Select files","Επιλογή αρχείων"),()->pick(PICK,"*/*",true));
+        button(l,t("Add a source folder","Προσθήκη φακέλου πηγής"),()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),SOURCE_TREE));
+        button(l,t("Clear selected sources","Εκκαθάριση επιλογής"),()->{sources.clear();sourceTrees.clear();say(t("Selection cleared","Η επιλογή καθαρίστηκε"));});
         apps=new CheckBox(this);apps.setTextColor(-1);apps.setText(t("Include visible user-installed APKs (including splits)","Συμπερίληψη ορατών APK χρήστη (και split)"));l.addView(apps);
-        root=new CheckBox(this);root.setTextColor(-1);root.setText(t("Root-assisted mode: Magisk module names only","Λειτουργία root: μόνο ονόματα μονάδων Magisk"));l.addView(root);
+        root=new CheckBox(this);root.setTextColor(-1);root.setText(t("Create an additional root-assisted ZIP (APKs, game expansions and module inventory)","Πρόσθετο ZIP με root (APK, επεκτάσεις παιχνιδιών και κατάλογος μονάδων)"));l.addView(root);
         button(l,t("Create backup ZIP","Δημιουργία αντιγράφου ZIP"),()->{
+            if(root.isChecked()){startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),SET_DEST);return;}
             Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);
             i.putExtra(Intent.EXTRA_TITLE,"AndroidSavior-"+System.currentTimeMillis()+".zip");startActivityForResult(i,SAVE);
         });
         button(l,t("Verify or restore backup","Έλεγχος ή επαναφορά αντιγράφου"),()->pick(OPEN,"*/*",false));
         button(l,t("Encrypt a password-manager export","Κρυπτογράφηση εξαγωγής κωδικών"),()->{vaultDecrypt=false;pick(VAULT_IN,"*/*",false);});
         button(l,t("Decrypt a saved vault","Αποκρυπτογράφηση αποθηκευμένου θησαυροφυλακίου"),()->{vaultDecrypt=true;pick(VAULT_IN,"*/*",false);});
+        button(l,t("Cloud accounts and backup workflows","Λογαριασμοί cloud και ροές αντιγράφων"),()->new android.app.AlertDialog.Builder(this)
+            .setMessage(t("For a single Drive backup choose Drive in Android’s Save dialog. For encrypted repeatable jobs export the Termux script. Run cloud-connect for Drive or Cloudflare R2, or git-connect github / git-connect gitlab for a private repository. Run workflow with your job JSON.","Για αντίγραφο στο Drive επίλεξε Drive στην αποθήκευση Android. Για επαναλαμβανόμενα κρυπτογραφημένα αντίγραφα εξήγαγε το σενάριο Termux. Εκτέλεσε cloud-connect για Drive ή Cloudflare R2, ή git-connect github / git-connect gitlab για ιδιωτικό αποθετήριο. Εκτέλεσε workflow με το JSON της εργασίας."))
+            .setPositiveButton(t("Export Termux script","Εξαγωγή σεναρίου Termux"),(d,w)->{
+                Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/x-python").addCategory(Intent.CATEGORY_OPENABLE);
+                i.putExtra(Intent.EXTRA_TITLE,"Android Savior.py");startActivityForResult(i,EXPORT_CLI);
+            }).setNegativeButton(android.R.string.cancel,null).show());
         button(l,t("Google Password Manager","Διαχείριση κωδικών Google"),()->link("https://passwords.google.com/"));
         button(l,t("Official password/passkey transfer","Επίσημη μεταφορά κωδικών/passkeys"),()->link("https://support.google.com/chrome/answer/13068232"));
         button(l,"Google Takeout",()->link("https://takeout.google.com/"));
@@ -55,10 +66,32 @@ public final class SaviorActivity extends Activity {
     private void pick(int code,String type,boolean multi){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multi);startActivityForResult(i,code);}
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);if(result!=RESULT_OK||data==null)return;
+        Uri uri=data.getData();
+        if(code==SOURCE_TREE&&uri!=null){
+            if(!sourceTrees.contains(uri))sourceTrees.add(uri);
+            say(t("Folders selected: ","Επιλεγμένοι φάκελοι: ")+sourceTrees.size());return;
+        }
+        if(code==EXPORT_CLI&&uri!=null){
+            work(()->{try(InputStream src=getAssets().open("Android Savior.py");OutputStream dst=getContentResolver().openOutputStream(uri,"wt")){
+                if(dst==null)throw new IOException("Cannot write script");copy(src,dst,LIMIT);
+            }say(t("Script exported","Το σενάριο εξήχθη"));});return;
+        }
+        if(code==SET_DEST&&uri!=null){
+            boolean includeApps=apps.isChecked();
+            ArrayList<Uri> selected=new ArrayList<>(sources),trees=new ArrayList<>(sourceTrees);
+            work(()->{
+                if(trees.contains(uri))throw new IOException("Select a destination outside the source folders");
+                Uri parent=DocumentsContract.buildDocumentUriUsingTree(uri,DocumentsContract.getTreeDocumentId(uri));
+                Uri folder=child(parent,DocumentsContract.Document.MIME_TYPE_DIR,"AndroidSavior-"+System.currentTimeMillis());
+                writePart(folder,"portable.zip",selected,trees,includeApps,false);
+                writePart(folder,"root-assisted.zip",Collections.emptyList(),Collections.emptyList(),true,true);
+                say(t("Both backup parts saved","Αποθηκεύτηκαν και τα δύο αντίγραφα"));
+            });return;
+        }
         if(code==VAULT_IN&&data.getData()!=null){vaultSource=data.getData();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,vaultDecrypt?"restored-export":"AndroidSavior.asv");startActivityForResult(i,VAULT_OUT);return;}
         if(code==VAULT_OUT&&data.getData()!=null&&vaultSource!=null){askVault(vaultSource,data.getData(),vaultDecrypt);vaultSource=null;return;}
         if(code==PICK){sources.clear();if(data.getClipData()!=null){for(int n=0;n<data.getClipData().getItemCount();n++)sources.add(data.getClipData().getItemAt(n).getUri());}else if(data.getData()!=null)sources.add(data.getData());say(t("Selected files: ","Επιλεγμένα αρχεία: ")+sources.size());}
-        else if(code==SAVE&&data.getData()!=null){Uri out=data.getData();boolean a=apps.isChecked(),r=root.isChecked();ArrayList<Uri> selected=new ArrayList<>(sources);work(()->backup(out,selected,a,r));}
+        else if(code==SAVE&&data.getData()!=null){Uri out=data.getData();boolean a=apps.isChecked(),r=root.isChecked();ArrayList<Uri> selected=new ArrayList<>(sources);ArrayList<Uri> trees=new ArrayList<>(sourceTrees);work(()->backup(out,selected,trees,a,r));}
         else if(code==OPEN&&data.getData()!=null){restoreUri=data.getData();new android.app.AlertDialog.Builder(this).setTitle(t("Backup action","Ενέργεια αντιγράφου"))
             .setItems(new String[]{t("Verify only","Μόνο έλεγχος"),t("Verify and extract to new folder","Έλεγχος και εξαγωγή σε νέο φάκελο")},(d,n)->{
                 if(n==0){Uri u=restoreUri;work(()->readArchive(u,null));}
@@ -126,7 +159,48 @@ public final class SaviorActivity extends Activity {
     private static void add(ZipOutputStream z,JSONArray entries,String name,InputStream in,long[] total)throws Exception{
         try(InputStream src=in){MessageDigest h=MessageDigest.getInstance("SHA-256");z.putNextEntry(new ZipEntry(name));byte[] buf=new byte[65536];int n;long size=0;while((n=src.read(buf))!=-1){total[0]+=n;size+=n;if(total[0]>LIMIT)throw new IOException("16 GiB limit");h.update(buf,0,n);z.write(buf,0,n);}z.closeEntry();entries.put(new JSONObject().put("path",name).put("size",size).put("sha256",hex(h.digest())));}
     }
-    private void backup(Uri out,List<Uri> selected,boolean includeApps,boolean useRoot)throws Exception{
+    private void addExpansionFiles(ZipOutputStream zip,JSONArray entries,JSONArray warnings,long[] total)throws Exception{
+        String base="/storage/emulated/0/Android/obb/";
+        Process list=new ProcessBuilder("su","-c","find "+base+" -type f -name '*.obb'").start();
+        try(BufferedReader lines=new BufferedReader(new InputStreamReader(list.getInputStream()))){
+            String path;
+            while((path=lines.readLine())!=null){
+                if(!path.startsWith(base))continue;
+                String[] parts=path.substring(base.length()).split("/",-1);
+                if(parts.length!=2||!parts[0].matches("[A-Za-z0-9_]+(?:[.][A-Za-z0-9_]+)+"))continue;
+                if(!parts[1].matches("(main|patch)[.][0-9]+[.]"+java.util.regex.Pattern.quote(parts[0])+"[.]obb"))continue;
+                Process read=new ProcessBuilder("su","-c","cat '"+path+"'").start();
+                try{
+                    add(zip,entries,"files/root/Android/obb/"+parts[0]+"/"+parts[1],read.getInputStream(),total);
+                    if(read.waitFor()!=0)throw new IOException("Cannot read "+parts[1]);
+                }finally{read.destroy();}
+            }
+            if(list.waitFor()!=0)warnings.put("Android OBB directory unavailable");
+        }finally{list.destroy();}
+    }
+    private void writePart(Uri parent,String name,List<Uri> selected,List<Uri> trees,boolean apps,boolean root)throws Exception{
+        Uri output=child(parent,"application/zip",name);
+        try{backup(output,selected,trees,apps,root);}
+        catch(Exception failure){DocumentsContract.deleteDocument(getContentResolver(),output);throw failure;}
+    }
+    private void addTree(ZipOutputStream zip,JSONArray entries,Uri tree,String prefix,String docId,Set<String> seen,long[] total,Uri output)throws Exception{
+        if(!seen.add(docId))throw new IOException("Repeated directory");
+        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,docId);
+        String[] columns={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE};
+        try(Cursor cursor=getContentResolver().query(children,columns,null,null,null)){
+            if(cursor==null)throw new IOException("Cannot enumerate folder");
+            while(cursor.moveToNext()){
+                String id=cursor.getString(0);
+                if(tree.getAuthority().equals(output.getAuthority())&&id.equals(DocumentsContract.getDocumentId(output)))
+                    throw new IOException("Choose a destination outside selected folders");
+                String name=prefix+"/"+safePart(cursor.getString(1));
+                if(DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2)))
+                    addTree(zip,entries,tree,name,id,seen,total,output);
+                else add(zip,entries,name,input(DocumentsContract.buildDocumentUriUsingTree(tree,id)),total);
+            }
+        }
+    }
+    private void backup(Uri out,List<Uri> selected,List<Uri> trees,boolean includeApps,boolean useRoot)throws Exception{
         File temp=File.createTempFile("savior-",".zip",getCacheDir());
         try{
             JSONArray entries=new JSONArray(),packages=new JSONArray(),warnings=new JSONArray();long[] total={0};
@@ -137,10 +211,24 @@ public final class SaviorActivity extends Activity {
             try(ZipOutputStream z=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(temp)))){
                 z.setLevel(3);
                 for(int n=0;n<selected.size();n++)add(z,entries,"files/"+n+"/"+display(selected.get(n)),input(selected.get(n)),total);
+                for(int i=0;i<trees.size();i++){
+                    Uri tree=trees.get(i);
+                    addTree(z,entries,tree,"files/folder-"+i,DocumentsContract.getTreeDocumentId(tree),new HashSet<>(),total,out);
+                }
+                if(useRoot)addExpansionFiles(z,entries,warnings,total);
+                if(useRoot)add(z,entries,"files/root/device-inventory.json",new ByteArrayInputStream(manifest.getJSONArray("magisk_module_names").toString().getBytes("UTF-8")),total);
                 if(includeApps)for(ApplicationInfo a:getPackageManager().getInstalledApplications(0)){
                     if((a.flags&ApplicationInfo.FLAG_SYSTEM)!=0)continue;
                     packages.put(a.packageName);ArrayList<String> paths=new ArrayList<>();paths.add(a.sourceDir);if(a.splitSourceDirs!=null)Collections.addAll(paths,a.splitSourceDirs);
-                    for(int i=0;i<paths.size();i++){File f=new File(paths.get(i));if(!f.canRead()){warnings.put("Unreadable APK: "+a.packageName);continue;}
+                    for(int i=0;i<paths.size();i++){File f=new File(paths.get(i));if(useRoot&&!f.canRead()&&f.getAbsolutePath().startsWith("/data/app/")){
+                            String path=f.getAbsolutePath().replace("'","'\"'\"'");
+                            Process reader=new ProcessBuilder("su","-c","cat '"+path+"'").start();
+                            try{add(z,entries,"apks/"+a.packageName+"/"+i+"-"+safePart(f.getName()),reader.getInputStream(),total);
+                                if(reader.waitFor()!=0)throw new IOException("APK read failed: "+a.packageName);
+                            }finally{reader.destroy();}
+                            continue;
+                        }
+                        if(!f.canRead()){warnings.put("Unreadable APK: "+a.packageName);continue;}
                         add(z,entries,"apks/"+a.packageName+"/"+i+"-"+safePart(f.getName()),new FileInputStream(f),total);}
                 }
                 if(entries.length()==0)throw new IOException("No accessible files");

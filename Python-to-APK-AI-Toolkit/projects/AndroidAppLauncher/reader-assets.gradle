@@ -1,0 +1,8 @@
+def readerAssets = layout.buildDirectory.dir("generated/reader-assets")
+android.sourceSets.main.assets.srcDir(readerAssets)
+tasks.register("prepareScriptReader", Exec) {
+    inputs.files("../reader/build_reader.py", "../reader/catalog.json")
+    outputs.dir(readerAssets)
+    commandLine("python3", "../reader/build_reader.py", readerAssets.get().asFile)
+}
+tasks.named("preBuild").configure { dependsOn("prepareScriptReader") }

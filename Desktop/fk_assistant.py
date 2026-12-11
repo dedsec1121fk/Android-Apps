@@ -59,6 +59,8 @@ def respond(message: str, greek: bool = False) -> tuple[str, tuple[str, str] | N
         except (OSError,KeyError,ValueError):return ("RAM data unavailable",None)
     if normalized in {"downloads","open downloads","ληψεις","ανοιξε ληψεις"}:
         return ("Άνοιγμα λήψεων" if greek else "Opening Downloads",("folder",str(Path.home()/"Downloads")))
+    if normalized in {"chatgpt","open chatgpt","ανοιξε chatgpt"}:
+        return ("ChatGPT", ("url", "https://chatgpt.com/"))
     if normalized in {"website","open website","ιστοσελιδα"}:
         return ("DedSec Project",("url","https://ded-sec.space/"))
     if normalized in {"offline","do you need internet","χρειαζεσαι ιντερνετ"}:
@@ -72,7 +74,7 @@ def respond(message: str, greek: bool = False) -> tuple[str, tuple[str, str] | N
     if v in {"help", "βοήθεια", "commands"}:
         return (("Ώρα, ημερομηνία, υπολόγισε, μνήμη, πληροφορίες συστήματος, λήψεις, άνοιξε αρχεία, μεταφορά, αναζήτησε θέμα."
                  if greek else
-                 "Time, date, calculate EXPRESSION, system info, RAM, disk space, downloads, website, open files, open transfer, search QUERY."), None)
+                 "Time, date, calculate EXPRESSION, system info, RAM, disk space, downloads, open ChatGPT, website, open files, open transfer, search QUERY."), None)
     if v in {"transfer", "μεταφορά", "άνοιξε μεταφορά"}:
         return (("Άνοιγμα DedSec Transfer" if greek else "Opening DedSec Transfer",
                  ("transfer", "")))

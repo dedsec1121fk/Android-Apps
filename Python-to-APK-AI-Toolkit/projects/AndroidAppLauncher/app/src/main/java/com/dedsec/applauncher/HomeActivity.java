@@ -122,7 +122,8 @@ public final class HomeActivity extends Activity {
     private boolean placementTouch, placementWasFree;
     private int placementOriginalPage;
     private LinearLayout placementBar;
-    private TextView placementTitle,movingGhost;
+    private TextView placementTitle;
+    private View movingGhost;
     private long lastDragPageChange;
     private AlertDialog settingsDialog;
     private TextView updateSummary, updateNotes;
@@ -454,7 +455,7 @@ public final class HomeActivity extends Activity {
         compactHome=config.getBoolean("compact_home",false);
         freeLayout=config.getBoolean("free_layout",false);
         layoutLocked=config.getBoolean("lock_layout",false);
-        drawerSort=clamp(config.getInt("drawer_sort",0),0,6);
+        drawerSort=clamp(config.getInt("drawer_sort",0),0,7);
         labelTint=clamp(config.getInt("label_tint",0),0,3);
         wallpaperDim=clamp(config.getInt("wallpaper_dim",52),0,85);
         swipeDownAction=clamp(config.getInt("swipe_down_action",0),0,2);
@@ -584,12 +585,21 @@ public final class HomeActivity extends Activity {
         }
     }
     private String[] drawerSortOptions(){
-        return greek()?new String[]{"Α–Ω","Ω–Α","Αγαπημένα πρώτα","Συχνότερη χρήση","Νεότερες","Παλαιότερες","Τελευταία χρήση (Launcher)"}:
-            new String[]{"A–Z","Z–A","Favorites First","Most Used","Newest Installed","Oldest Installed","Last Used (Launcher)"};
+        return greek()?new String[]{"Α–Ω","Ω–Α","Αγαπημένα πρώτα","Συχνότερη χρήση","Νεότερες","Παλαιότερες","Τελευταία χρήση (Launcher)","Χειροκίνητη σειρά"}:
+            new String[]{"A–Z","Z–A","Favorites First","Most Used","Newest Installed","Oldest Installed","Last Used (Launcher)","Manual order"};
     }
     private void sortDrawer(ArrayList<LaunchEntry> entries){
         Collator collator=Collator.getInstance();
+        java.util.Map<String,Integer> ranks=new java.util.HashMap<>();
+        if(drawerSort==7){
+            for(String key:config.getString("drawer_manual_order","").split("\\|"))
+                ranks.put(key,ranks.size());
+        }
         Collections.sort(entries,(a,b)->{
+            if(drawerSort==7){
+                int order=Integer.compare(ranks.getOrDefault(a.pkg,Integer.MAX_VALUE),ranks.getOrDefault(b.pkg,Integer.MAX_VALUE));
+                if(order!=0)return order;
+            }
             if(drawerSort==2){
                 boolean x=pinned.contains(a.pkg),y=pinned.contains(b.pkg);
                 if(x!=y)return x?-1:1;
@@ -1093,7 +1103,10 @@ public final class HomeActivity extends Activity {
                 }).show();
             return;
         }
-        try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+app.pkg)));}
+        try{
+            returningFromApp=true;
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+app.pkg)));
+        }
         catch(Exception error){Toast.makeText(this,greek()?"Μη διαθέσιμο":"Unavailable",Toast.LENGTH_SHORT).show();}
     }
     private void quickUninstall(LaunchEntry app){
@@ -1157,10 +1170,52 @@ public final class HomeActivity extends Activity {
             }
         });
     }
+    private void chooseDrawerPosition(LaunchEntry source){
+        ArrayList<LaunchEntry> order=visibleFolderApps();
+        for(String name:LauncherFolders.read(this).keySet())
+            order.add(new LaunchEntry(name,"folder:"+name,null));
+        sortDrawer(order);
+        ArrayList<LaunchEntry> targets=new ArrayList<>(order);
+        java.util.Set<String> grouped=LauncherFolders.grouped(this);
+        targets.removeIf(e->e.pkg.equals(source.pkg)||grouped.contains(e.pkg)
+            ||(config.getBoolean("drawer_sections",true)&&preInstalled(source)!=preInstalled(e)));
+        if(targets.isEmpty()){
+            Toast.makeText(this,greek()?"Δεν υπάρχει άλλη θέση":"No other position available",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.widget.ArrayAdapter<LaunchEntry> adapter=new android.widget.ArrayAdapter<LaunchEntry>(this,android.R.layout.simple_list_item_1,targets){
+            @Override public View getView(int position,View old,ViewGroup parent){
+                LaunchEntry entry=getItem(position);
+                LinearLayout row=new LinearLayout(HomeActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(12),dp(4),dp(12),dp(4));
+                row.addView(folderMemberArtwork(entry),new LinearLayout.LayoutParams(dp(42),dp(42)));
+                TextView name=new TextView(HomeActivity.this);
+                name.setPadding(dp(12),0,0,0);
+                name.setText(LauncherAdvanced.customLabel(HomeActivity.this,entry.pkg,entry.label));
+                row.addView(name);
+                return row;
+            }
+        };
+        new AlertDialog.Builder(this).setTitle(greek()?"Μετακίνηση πριν από":"Move before")
+            .setAdapter(adapter,(d,i)->moveInDrawer(order,source,targets.get(i)))
+            .setNeutralButton(greek()?"Στο τέλος":"Move to end",(d,i)->moveInDrawer(order,source,null))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private void moveInDrawer(ArrayList<LaunchEntry> order,LaunchEntry source,LaunchEntry before){
+        order.removeIf(e->e.pkg.equals(source.pkg));
+        order.add(before==null?order.size():order.indexOf(before),source);
+        ArrayList<String> keys=new ArrayList<>();
+        for(LaunchEntry entry:order)keys.add(entry.pkg);
+        drawerSort=7;
+        config.edit().putString("drawer_manual_order",TextUtils.join("|",keys)).putInt("drawer_sort",7).apply();
+        if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
+    }
     private void startPlacement(LaunchEntry app){
         if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}
         if(movingApp!=null)return;
-        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
+        if(drawer!=null&&drawer.isShowing()){chooseDrawerPosition(app);return;}
         placementOriginalPage=homePage;placementWasFree=freeLayout;
         movingApp=app;placementTouch=false;
         if(search!=null){searchRenderHandler.removeCallbacks(renderSearchResults);if(search.length()>0)search.setText("");search.clearFocus();searchRenderHandler.removeCallbacks(renderSearchResults);}
@@ -1218,17 +1273,17 @@ public final class HomeActivity extends Activity {
             placementTouch=true;lastDragPageChange=android.os.SystemClock.uptimeMillis();
             View decor=getWindow().getDecorView();
             if(decor instanceof FrameLayout){
-                movingGhost=text(movingApp.label,12,true);movingGhost.setGravity(Gravity.CENTER);
-                movingGhost.setTextColor(foregroundColor);movingGhost.setMaxLines(2);
+                movingGhost=folderMemberArtwork(movingApp);
+                movingGhost.setContentDescription(movingApp.label);
                 movingGhost.setBackground(LauncherHardwareSkin.plate(LauncherHardwareSkin.panel(lightTheme),LauncherHardwareSkin.line(lightTheme),true));
-                ((FrameLayout)decor).addView(movingGhost,new FrameLayout.LayoutParams(dp(94),dp(58),Gravity.TOP|Gravity.LEFT));
+                ((FrameLayout)decor).addView(movingGhost,new FrameLayout.LayoutParams(dp(58),dp(58),Gravity.TOP|Gravity.LEFT));
             }
         }
         if(!placementTouch)return false;
         if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_MOVE){
             if(movingGhost!=null){
                 int[] origin=new int[2];((View)movingGhost.getParent()).getLocationOnScreen(origin);
-                movingGhost.setTranslationX(event.getRawX()-origin[0]-dp(47));
+                movingGhost.setTranslationX(event.getRawX()-origin[0]-dp(29));
                 movingGhost.setTranslationY(event.getRawY()-origin[1]-dp(29));
             }
             if(action==MotionEvent.ACTION_MOVE&&insideHomeGrid(event)){
@@ -1914,7 +1969,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(LaunchEntry e){
-        if(e.pkg.startsWith("folder:")||e.pkg.startsWith("result:"))hideDrawer();
+        if(e.pkg.startsWith("result:"))hideDrawer();
         if(e.pkg.startsWith("result:")){
             android.content.ClipboardManager clipboard=
                 (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -1983,13 +2038,17 @@ public final class HomeActivity extends Activity {
             if(files==null||files.length==0)return;
             java.util.Arrays.sort(files);
             new AlertDialog.Builder(this).setTitle(greek()?"Εγκατάσταση εφαρμογής":"Install standalone app")
-                .setItems(files,(d,index)->new Thread(()->{
-                    String name=files[index];
+                .setItems(files,(d,index)->installBundledApk("restore",files[index])).show();
+        }catch(java.io.IOException error){Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
+    }
+
+    private void installBundledApk(String area,String name){
+        new Thread(()->{
                     try{
                         java.io.File dir=new java.io.File(getCacheDir(),"restore");dir.mkdirs();
                         java.io.File tmp=java.io.File.createTempFile("install",".tmp",dir);
                         try{
-                            try(java.io.InputStream in=getAssets().open("restore/"+name);java.io.OutputStream out=new java.io.FileOutputStream(tmp)){
+                            try(java.io.InputStream in=getAssets().open(area+"/"+name);java.io.OutputStream out=new java.io.FileOutputStream(tmp)){
                                 byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
                             }
                             java.nio.file.Files.move(tmp.toPath(),new java.io.File(dir,name).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -2000,8 +2059,26 @@ public final class HomeActivity extends Activity {
                             catch(Exception error){Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
                         });
                     }catch(Exception error){runOnUiThread(()->Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show());}
-                },"RestoreInstaller").start()).show();
-        }catch(java.io.IOException error){Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
+        },"BundledApkInstaller").start();
+    }
+
+    private void openCompanion(String pkg){
+        Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
+        if(launch!=null){startActivity(launch);return;}
+        try{
+            getPackageManager().getApplicationInfo(pkg,0);
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));
+            return;
+        }catch(android.content.pm.PackageManager.NameNotFoundException missing){
+            switch(pkg){
+                case "com.termux":installBundledApk("companions","Termux.apk");break;
+                case "com.termux.api":installBundledApk("companions","TermuxAPI.apk");break;
+                case "com.termux.styling":installBundledApk("companions","TermuxStyling.apk");break;
+                case "com.termux.widget":installBundledApk("companions","TermuxWidget.apk");break;
+                case "com.termux.window":installBundledApk("companions","TermuxFloat.apk");break;
+                case "org.fdroid.fdroid":installBundledApk("companions","FDroid.apk");break;
+            }
+        }
     }
     private void manageModules(){
         java.util.List<DedSecCatalog.Item> items=new ArrayList<>(DedSecCatalog.APPS);
@@ -2054,6 +2131,8 @@ public final class HomeActivity extends Activity {
             startModule(content);
             return;
         }
+        if("com.dedsec.scriptsreader".equals(packageName)){startModule(new Intent(this,com.dedsec.scriptsreader.ReaderActivity.class));return;}
+        if(packageName.startsWith("bundle.")){openCompanion(packageName.substring(7));return;}
         if(packageName.startsWith("script.")){
             startModule(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
             return;
@@ -2168,12 +2247,26 @@ public final class HomeActivity extends Activity {
         if(providers.isEmpty()){
             Toast.makeText(this,greek()?"Δεν υπάρχουν διαθέσιμα widgets":"No available widgets",Toast.LENGTH_LONG).show();return;
         }
-        String[] labels=new String[providers.size()];
-        for(int i=0;i<labels.length;i++){
-            AppWidgetProviderInfo info=providers.get(i);
-            labels[i]=String.valueOf(info.loadLabel(getPackageManager()))+" · "+info.provider.getPackageName();
-        }
-        new AlertDialog.Builder(this).setTitle(R.string.add_widget).setItems(labels,(dialog,index)->bindSelectedWidget(providers.get(index)))
+        android.widget.ArrayAdapter<AppWidgetProviderInfo> adapter=new android.widget.ArrayAdapter<AppWidgetProviderInfo>(this,android.R.layout.simple_list_item_1,providers){
+            @Override public View getView(int position,View old,ViewGroup parent){
+                AppWidgetProviderInfo info=getItem(position);
+                LinearLayout row=new LinearLayout(HomeActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(12),dp(4),dp(12),dp(4));
+                ImageView preview=new ImageView(HomeActivity.this);
+                preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                int density=getResources().getDisplayMetrics().densityDpi;
+                Drawable image=info.loadPreviewImage(HomeActivity.this,density);
+                preview.setImageDrawable(image==null?info.loadIcon(HomeActivity.this,density):image);
+                row.addView(preview,new LinearLayout.LayoutParams(dp(96),dp(64)));
+                TextView label=new TextView(HomeActivity.this);
+                label.setPadding(dp(12),0,0,0);
+                label.setText(info.loadLabel(getPackageManager())+"\n"+info.provider.getPackageName());
+                row.addView(label);
+                return row;
+            }
+        };
+        new AlertDialog.Builder(this).setTitle(R.string.add_widget).setAdapter(adapter,(dialog,index)->bindSelectedWidget(providers.get(index)))
             .setNegativeButton(android.R.string.cancel,null).show();
     }
     private void bindSelectedWidget(AppWidgetProviderInfo info){
@@ -2378,8 +2471,8 @@ public final class HomeActivity extends Activity {
     private void hideApp(LaunchEntry e){
         hidden.add(e.pkg);
         saveHidden();
-        showHomeApps();
-        if(drawer!=null && drawer.isShowing())drawer.dismiss();
+        refreshFolderLayout();
+        Toast.makeText(this,(greek()?"Αποκρύφτηκε: ":"Hidden: ")+e.label,Toast.LENGTH_SHORT).show();
     }
 
     private void manageHiddenApps(){
@@ -4930,8 +5023,7 @@ public final class HomeActivity extends Activity {
         // A fresh system HOME request must not restore an obsolete drawer window.
         if(intent!=null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)){
             // A module return must keep the original drawer hierarchy, filter and scroll.
-            if(returningFromApp){if(drawer!=null&&drawer.isShowing())drawer.hide();}
-            else hideDrawer();
+            if(!returningFromApp)hideDrawer();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
         }

@@ -1,0 +1,7 @@
+def saviorAssets = layout.buildDirectory.dir("generated/savior-assets")
+android.sourceSets.main.assets.srcDir(saviorAssets)
+tasks.register("stageSaviorScript", Copy) {
+    from(rootProject.file("../../../Android Savior.py"))
+    into(saviorAssets)
+}
+tasks.named("preBuild").configure { dependsOn("stageSaviorScript") }

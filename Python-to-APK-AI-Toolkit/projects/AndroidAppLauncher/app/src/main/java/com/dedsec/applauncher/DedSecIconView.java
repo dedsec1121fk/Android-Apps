@@ -234,6 +234,14 @@ final class DedSecIconView extends View {
                 canvas.drawRoundRect(new RectF(12,19,88,74),5,5,p);
                 Path trace=new Path();trace.moveTo(19,49);trace.lineTo(32,49);trace.lineTo(40,33);trace.lineTo(50,62);trace.lineTo(60,45);trace.lineTo(79,45);canvas.drawPath(trace,p);
                 canvas.drawLine(38,84,62,84,p);canvas.drawLine(50,74,50,84,p);break;
+            case 34: case 35: case 36: case 37: case 38: case 39: case 40:
+                String[] marks={">_", "API", "Aa", "W", "[]", "FD", "{ }"};
+                canvas.drawRoundRect(new RectF(10,18,90,82),7,7,p);
+                p.setStyle(Paint.Style.FILL);
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextAlign(Paint.Align.CENTER);p.setTextSize(28);
+                canvas.drawText(marks[iconId-34],50,60,p);
+                break;
             case 33: // Android Savior: backup archive with upward transfer arrow
                 canvas.drawRoundRect(new RectF(15,48,85,83),5,5,p);
                 canvas.drawLine(15,61,85,61,p);canvas.drawLine(39,73,61,73,p);

@@ -157,6 +157,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
                 showAISetup();
             }
         });
+        button(root,t("Continue in ChatGPT","Συνέχεια στο ChatGPT"),this::continueInChatGPT);
         configureAI=button(root,t("Configure private AI key / privacy",
             "Ρύθμιση ιδιωτικού κλειδιού AI / απόρρητο"),this::showAISetup);
         button(root,t("Choose AI intelligence / cost","Επιλογή AI: ευφυΐα / κόστος"),
@@ -270,6 +271,20 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             if(best!=null)speech.setVoice(best);
             speech.setPitch(0.82f);speech.setSpeechRate(0.96f);
         }
+    }
+
+    private void continueInChatGPT(){
+        String[] modes={t("Everyday question","Καθημερινή ερώτηση"),t("Work through a problem","Ανάλυση προβλήματος"),t("Create an image","Δημιουργία εικόνας"),t("Write a script","Δημιουργία σεναρίου")};
+        new AlertDialog.Builder(this).setTitle(t("Copy prompt and open ChatGPT","Αντιγραφή ερωτήματος και άνοιγμα ChatGPT"))
+            .setItems(modes,(dialog,index)->{
+                String prompt=command.getText().toString().trim();
+                if(!prompt.isEmpty()){
+                    android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("FK",modes[index]+"\n"+prompt));
+                }
+                try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://chatgpt.com/")));}
+                catch(android.content.ActivityNotFoundException missing){say(t("Install a browser to open ChatGPT","Χρειάζεται πρόγραμμα περιήγησης για το ChatGPT"));}
+            }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
     private void showModelChooser(){

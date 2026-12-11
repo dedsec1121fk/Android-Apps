@@ -10,8 +10,8 @@ android {
         applicationId "com.dedsec.applauncher"
         minSdk 26
         targetSdk 36
-        versionCode 115
-        versionName "3.3.95"
+        versionCode 116
+        versionName "3.3.96"
         ndk {
             // Build universal by default; TEST distribution builds small phone-specific APKs.
             def targetAbis = (project.findProperty("dedsecAbis") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
@@ -179,3 +179,16 @@ dependencies {
     implementation "org.apache.commons:commons-compress:1.28.0"
     implementation "org.tukaani:xz:1.10"
 }
+
+def companions = layout.buildDirectory.dir("generated/companion-assets")
+android.sourceSets.main.assets.srcDir(companions)
+tasks.register("prepareCompanionApks", Exec) {
+    inputs.files("../companion-apks.json", "../prepare_companions.py")
+    outputs.dir(companions)
+    commandLine("python3", "../prepare_companions.py", companions.get().asFile)
+}
+tasks.named("preBuild").configure { dependsOn("prepareCompanionApks") }
+android.sourceSets.main.java.srcDir("../reader/src/main/java")
+apply from: "../reader-assets.gradle"
+
+apply from: "../savior-assets.gradle"

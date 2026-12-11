@@ -43,6 +43,10 @@ public final class ExplorerActivity extends Activity {
     private boolean greek;
     private String category="";
     private boolean atHome;
+    private int palette;
+    private int surface(int purple,int light,int oled){
+        return palette==1?light:palette==2?oled:purple;
+    }
     private LinearLayout browser,root;
     private ScrollView dashboard;
     private TextView heading;
@@ -54,7 +58,7 @@ public final class ExplorerActivity extends Activity {
     private String label(int i){return (greek?hellenic:english)[i];}
     private int dp(int px){return Math.round(getResources().getDisplayMetrics().density*px);}
     private TextView caption(String text,int size,int color){
-        TextView view=new TextView(this);view.setText(text);view.setTextSize(size);view.setTextColor(color);view.setGravity(Gravity.CENTER);return view;
+        TextView view=new TextView(this);view.setText(text);view.setTextSize(size);view.setTextColor(palette==1?0xff32273c:color);view.setGravity(Gravity.CENTER);return view;
     }
     private void selectable(View v){
         android.util.TypedValue value=new android.util.TypedValue();getTheme().resolveAttribute(android.R.attr.selectableItemBackground,value,true);v.setBackgroundResource(value.resourceId);
@@ -241,6 +245,12 @@ public final class ExplorerActivity extends Activity {
     private static String[] columns(){return new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_FLAGS,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};}
     private void toolbarMenu(View anchor){
         PopupMenu menu=new PopupMenu(this,anchor);
+        menu.getMenu().add(tr("Theme","Θέμα")).setOnMenuItemClickListener(item->{
+            String[] options={tr("DedSec purple","Μωβ DedSec"),tr("Light","Φωτεινό"),"OLED"};
+            new AlertDialog.Builder(this).setTitle(tr("Theme","Θέμα")).setSingleChoiceItems(options,palette,(d,index)->{
+                getPreferences(0).edit().putInt("palette",index).apply();d.dismiss();recreate();
+            }).show();return true;
+        });
         menu.getMenu().add(tr("Start in main storage","Εκκίνηση στον κύριο χώρο")).setCheckable(true)
             .setChecked(getPreferences(0).getBoolean("start_in_storage",false))
             .setOnMenuItemClickListener(i->{getPreferences(0).edit().putBoolean("start_in_storage",!i.isChecked()).apply();return true;});
@@ -397,16 +407,18 @@ public final class ExplorerActivity extends Activity {
     }
     private String tr(String en,String el){return greek?el:en;}
     private Button button(LinearLayout row,String title,Runnable action){
-        Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(0xffdfc5ff);
+        Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(surface(0xffdfc5ff,0xff50256f,Color.WHITE));
         b.setOnClickListener(v->action.run());row.addView(b,new LinearLayout.LayoutParams(0,-2,1));return b;
     }
     @Override public void onCreate(Bundle state){
+        palette=getPreferences(0).getInt("palette",0);
+        if(palette==1)setTheme(android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
         String lang=getIntent().getStringExtra("launcher_language");
         greek="el".equals(lang==null?Locale.getDefault().getLanguage():lang);
-        root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff100c14);
+        root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(surface(0xff100c14,0xfffcf8ff,Color.BLACK));
         root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
-        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setBackgroundColor(0xff211c27);root.addView(bar,new LinearLayout.LayoutParams(-1,dp(56)));
+        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setBackgroundColor(surface(0xff211c27,0xffe9e1ef,0xff111111));root.addView(bar,new LinearLayout.LayoutParams(-1,dp(56)));
         TextView nav=caption("☰",22,0xffeee4f8);nav.setContentDescription(tr("Navigation","Πλοήγηση"));selectable(nav);bar.addView(nav,new LinearLayout.LayoutParams(dp(52),-1));
         nav.setOnClickListener(v->navigate());
         heading=caption("File Explorer",20,0xfffaf5ff);heading.setGravity(Gravity.CENTER_VERTICAL);bar.addView(heading,new LinearLayout.LayoutParams(0,-1,1));
@@ -416,7 +428,7 @@ public final class ExplorerActivity extends Activity {
         menu.setOnClickListener(this::toolbarMenu);
         makeDashboard();
         browser=new LinearLayout(this);browser.setOrientation(1);root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setBackgroundColor(0xff211c27);browser.addView(row,new LinearLayout.LayoutParams(-1,dp(46)));
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setBackgroundColor(surface(0xff211c27,0xffe9e1ef,0xff111111));browser.addView(row,new LinearLayout.LayoutParams(-1,dp(46)));
         HorizontalScrollView trail=new HorizontalScrollView(this);trail.setHorizontalScrollBarEnabled(false);row.addView(trail,new LinearLayout.LayoutParams(0,-1,1));
         crumbs=new LinearLayout(this);crumbs.setGravity(Gravity.CENTER_VERTICAL);trail.addView(crumbs,new HorizontalScrollView.LayoutParams(-2,-1));
         usageBadge=caption("",12,0xffe9dff2);usageBadge.setPadding(dp(8),0,dp(8),0);row.addView(usageBadge);
@@ -428,8 +440,8 @@ public final class ExplorerActivity extends Activity {
             public void afterTextChanged(android.text.Editable s){}
         });
         if(state!=null){activeTile=state.getInt("tile",-1);pendingItem=state.getParcelable("item");pendingParent=state.getParcelable("parent");pendingName=state.getString("name");pendingType=state.getString("type");pendingMove=state.getBoolean("move");pendingExportPackage=state.getString("export_package");}
-        status=new TextView(this);status.setTextColor(Color.WHITE);browser.addView(status);
-        fileArea=new LinearLayout(this);browser.addView(fileArea,new LinearLayout.LayoutParams(-1,0,1));commands=new LinearLayout(this);commands.setBackgroundColor(0xff302738);commands.setVisibility(View.GONE);root.addView(commands,-1,dp(52));setContentView(root);
+        status=new TextView(this);status.setTextColor(surface(Color.WHITE,0xff32273c,Color.WHITE));browser.addView(status);
+        fileArea=new LinearLayout(this);browser.addView(fileArea,new LinearLayout.LayoutParams(-1,0,1));commands=new LinearLayout(this);commands.setBackgroundColor(surface(0xff302738,0xffe0d4e8,0xff212121));commands.setVisibility(View.GONE);root.addView(commands,-1,dp(52));setContentView(root);
         if(state!=null){ArrayList<Bundle> savedClip=state.getParcelableArrayList("clipboard");if(savedClip!=null)clipboard.addAll(savedClip);cutting=state.getBoolean("cutting");}
         gridMode=getPreferences(0).getBoolean("grid",false);
         if(!getPreferences(0).getBoolean("dashboard_default_v2",false))getPreferences(0).edit().putBoolean("start_in_storage",false).putBoolean("dashboard_default_v2",true).apply();
@@ -517,7 +529,7 @@ public final class ExplorerActivity extends Activity {
                 Entry entry=getItem(pos);
                 boolean grid=parent instanceof GridView;
                 LinearLayout row=recycled instanceof LinearLayout?(LinearLayout)recycled:new LinearLayout(ExplorerActivity.this);
-                row.removeAllViews();row.setBackgroundColor(selected.containsKey(entry.id)?0xff514060:Color.TRANSPARENT);row.setOrientation(grid?1:0);row.setGravity(grid?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER_VERTICAL);
+                row.removeAllViews();row.setBackgroundColor(selected.containsKey(entry.id)?surface(0xff514060,0xffdac7ec,0xff454545):Color.TRANSPARENT);row.setOrientation(grid?1:0);row.setGravity(grid?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(grid?2:6),dp(3),dp(grid?2:8),dp(3));
                 int kind=entry.directory()?13:entry.type==null?6:entry.type.startsWith("image/")?3:entry.type.startsWith("audio/")?4:entry.type.startsWith("video/")?5:6;
                 int icon=grid?(activeTile==3?98:56):42;
@@ -555,7 +567,7 @@ public final class ExplorerActivity extends Activity {
     }
     private void navigate(){
         Dialog drawer=new Dialog(this);
-        ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setBackgroundColor(0xff211c27);scroll.addView(panel);
+        ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setBackgroundColor(surface(0xff211c27,0xffe9e1ef,0xff111111));scroll.addView(panel);
         for(int i=-1;i<english.length;i++){
             int tile=i;LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);selectable(line);line.setPadding(dp(16),0,dp(8),0);
             panel.addView(line,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -827,7 +839,7 @@ public final class ExplorerActivity extends Activity {
         TextView line=caption(value,size,0xffeee6f8);line.setGravity(Gravity.START);line.setPadding(0,dp(4),0,dp(4));card.addView(line);return line;
     }
     private LinearLayout analysisCard(LinearLayout page){
-        LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(16),dp(12),dp(16),dp(12));card.setBackgroundColor(0xff211c27);
+        LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(16),dp(12),dp(16),dp(12));card.setBackgroundColor(surface(0xff211c27,0xffe9e1ef,0xff111111));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(dp(8),dp(8),dp(8),0);page.addView(card,lp);return card;
     }
     private String sizeText(long bytes){return android.text.format.Formatter.formatShortFileSize(this,bytes);}

@@ -35,6 +35,17 @@ final class LauncherFolders {
     // Group the supported catalog, not unported repository scripts.
     static void seedRepositoryFolders(Context c){
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+        if(!p.getBoolean("termux_family_v1",false)){
+            LinkedHashMap<String,LinkedHashSet<String>> existing=read(c);
+            if(existing.containsKey("Termux Family")||existing.size()<MAX_FOLDERS){
+                LinkedHashSet<String> family=existing.computeIfAbsent("Termux Family",k->new LinkedHashSet<>());
+                for(DedSecCatalog.Item app:DedSecCatalog.APPS)
+                    if(app.packageName.startsWith("bundle.com.termux")&&family.size()<MAX_MEMBERS)
+                        family.add("embedded:"+app.packageName);
+                save(c,existing);
+                p.edit().putBoolean("termux_family_v1",true).apply();
+            }
+        }
         if(p.getBoolean("repository_folders_v1",false))return;
         LinkedHashMap<String,LinkedHashSet<String>> folders=read(c);
         LinkedHashSet<String> assigned=new LinkedHashSet<>();

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Android Savior v0.1: local portable backups; no account/token extraction."""
+"""Android Savior v0.2: local portable backups; no account/token extraction."""
+import io
 import argparse, datetime, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, tempfile, zipfile
 from pathlib import Path, PurePosixPath
 
@@ -90,6 +91,30 @@ def backup(out, sources, apks=False, root=False):
                 try:
                     manifest["magisk_module_names"] = [x for x in run(["ls","-1","/data/adb/modules"], True).splitlines() if re.fullmatch(r"[A-Za-z0-9_.-]+",x)]
                 except (OSError,subprocess.SubprocessError): manifest["warnings"].append("Module inventory unavailable")
+            if root:
+                # Expansion assets live outside private app data. Keep each package's
+                # standard OBB filename so games can recognize it after migration.
+                obb_root = "/storage/emulated/0/Android/obb"
+                try:
+                    paths = run(["find", obb_root, "-type", "f", "-name", "*.obb"], True).splitlines()
+                except (OSError, subprocess.SubprocessError):
+                    paths = []
+                    manifest["warnings"].append("Android OBB directory unavailable")
+                for path in sorted(paths):
+                    parts = Path(path).parts
+                    if str(Path(path).parent.parent) != obb_root or not PKG.fullmatch(parts[-2]):
+                        continue
+                    if not re.fullmatch(r"(?:main|patch)\.[0-9]+\." + re.escape(parts[-2]) + r"\.obb", parts[-1]):
+                        continue
+                    with subprocess.Popen(command(["cat", path], True), stdout=subprocess.PIPE) as proc:
+                        with proc.stdout as data:
+                            add(z, "files/root/Android/obb/" + "/".join(parts[-2:]), data)
+                        if proc.wait() != 0:
+                            raise OSError("Expansion file read failed: " + path)
+                report = json.dumps({"magisk_module_names": manifest.get("magisk_module_names", []),
+                                     "packages": manifest.get("packages", []),
+                                     "warnings": manifest["warnings"]}, indent=2).encode()
+                add(z, "files/root/device-inventory.json", io.BytesIO(report))
             if not manifest["entries"]: raise ValueError("No accessible files were selected")
             z.writestr("manifest.json", json.dumps(manifest,ensure_ascii=False,indent=2))
         verify(tmp)
@@ -221,12 +246,114 @@ such as Neo Backup, separately, after checking ROM compatibility.""")
     if shutil.which("termux-open-url"):
         subprocess.run(["termux-open-url","https://support.google.com/chrome/answer/13068232"],check=False)
 
+def backup_set(directory, sources, apks, with_root):
+    """Keep the portable copy usable even when su fails or is unavailable."""
+    directory = Path(directory).expanduser().resolve()
+    for source in sources:
+        if directory.is_relative_to(Path(source).expanduser().resolve()):
+            raise ValueError("Choose a backup directory outside the selected sources")
+    directory.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix=datetime.datetime.now().strftime("%Y%m%d-%H%M%S-"), dir=directory))
+    backup(folder / "portable.zip", sources, apks=apks)
+    if with_root:
+        backup(folder / "root-assisted.zip", [], apks=True, root=True)
+    return folder
+
+
+def git_workflow(job, sources):
+    """Encrypt snapshots to an age recipient and push chunks to a private repo."""
+    provider = job["provider"]
+    repo = job["repository"]
+    if not re.fullmatch(r"[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)+", repo) or any(
+        p.startswith((".", "-")) for p in repo.split("/")
+    ):
+        raise ValueError("Invalid repository path")
+    host = "github.com" if provider == "github" else "gitlab.com"
+    if provider == "github":
+        private = json.loads(run(["gh", "repo", "view", host + "/" + repo, "--json", "visibility"]))["visibility"]
+    else:
+        from urllib.parse import quote
+        private = json.loads(run(["glab", "api", "--hostname", host, "projects/" + quote(repo, safe="")]))["visibility"]
+    if private.lower() != "private":
+        raise ValueError("Choose a private destination repository")
+    recipient = job["age_recipient"]
+    if not re.fullmatch(r"age1[0-9a-z]{58}", recipient):
+        raise ValueError("Enter the public age recipient and keep its recovery key separately")
+    folder = backup_set(job["directory"], sources, job.get("apks", False), job.get("root", False))
+    url = "https://" + host + "/" + repo + ".git"
+    with tempfile.TemporaryDirectory() as temporary:
+        work = Path(temporary)
+        def git(*args):
+            subprocess.run(["git", "-C", str(work), *args], check=True)
+        git("init", "--quiet")
+        git("remote", "add", "origin", url)
+        for archive in sorted(folder.glob("*.zip")):
+            encrypted = folder / (archive.name + ".age")
+            subprocess.run(["age", "-r", recipient, "-o", str(encrypted), str(archive)], check=True)
+            with encrypted.open("rb") as stream:
+                index = 0
+                while chunk := stream.read(32 * 1024**2):
+                    (work / f"{encrypted.name}.{index:05}").write_bytes(chunk)
+                    index += 1
+        git("add", "--all")
+        git("-c", "user.name=Android Savior", "-c", "user.email=savior@localhost", "commit", "-qm", "Encrypted Android Savior snapshot")
+        ref = "refs/heads/savior/" + folder.name
+        git("push", "origin", "HEAD:" + ref)
+        if run(["git", "ls-remote", url, ref]).split()[0] != run(["git", "-C", str(work), "rev-parse", "HEAD"]).strip():
+            raise RuntimeError("Remote backup revision could not be verified")
+        print("Verified encrypted snapshot:", url, ref)
+
+
+def cloud_workflow(config):
+    """Run a repeatable backup and verify each transfer by downloading it."""
+    with Path(config).expanduser().open() as stream:
+        job = json.load(stream)
+    sources = job["sources"]
+    if not isinstance(sources, list) or not all(isinstance(s, str) for s in sources):
+        raise ValueError("sources must be a list of paths")
+    if job.get("provider") in ("github", "gitlab"):
+        return git_workflow(job, sources)
+    remote = job["remote"]
+    if not isinstance(remote, str) or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9 _-]*:[a-zA-Z0-9_/-]*", remote):
+        raise ValueError("Choose a named rclone crypt destination")
+    name = remote.split(":", 1)[0]
+    # listremotes --long reports backend types without printing remote secrets.
+    remotes = run(["rclone", "listremotes", "--long"]).splitlines()
+    if not any(line.split(":", 1)[0] == name and line.split(":", 1)[1].strip() == "crypt" for line in remotes if ":" in line):
+        raise ValueError("Use rclone config to create a crypt remote wrapping Google Drive or Cloudflare R2")
+    folder = backup_set(job["directory"], sources, job.get("apks", False), job.get("root", False))
+    target = remote.rstrip("/") + ("" if remote.endswith(":") else "/") + folder.name
+    subprocess.run(["rclone", "copy", "--immutable", str(folder), target], check=True)
+    subprocess.run(["rclone", "check", "--download", str(folder), target], check=True)
+    print("Cloud backup verified:", target)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
-    b=sub.add_parser("backup"); b.add_argument("archive"); b.add_argument("sources",nargs="*"); b.add_argument("--apks",action="store_true"); b.add_argument("--root",action="store_true",help="Root-assisted APK export and module inventory only")
+    b=sub.add_parser("backup"); b.add_argument("archive"); b.add_argument("sources",nargs="*"); b.add_argument("--apks",action="store_true"); b.add_argument("--root",action="store_true",help="Root-assisted APK and OBB export plus module inventory")
     v=sub.add_parser("verify"); v.add_argument("archive")
     r=sub.add_parser("restore"); r.add_argument("archive"); r.add_argument("destination")
+    save = sub.add_parser("create-workflow", help="Save a reusable device backup job")
+    save.add_argument("config")
+    save.add_argument("directory")
+    save.add_argument("sources", nargs="+")
+    save.add_argument("--provider", required=True, choices=["rclone", "github", "gitlab"])
+    save.add_argument("--remote", help="Named encrypted rclone remote")
+    save.add_argument("--repository", help="Private owner/repository")
+    save.add_argument("--age-recipient", help="Public age encryption recipient")
+    save.add_argument("--root", action="store_true")
+    save.add_argument("--apks", action="store_true")
+    group = sub.add_parser("backup-set", help="Create portable.zip and optionally root-assisted.zip")
+    group.add_argument("directory")
+    group.add_argument("sources", nargs="+")
+    group.add_argument("--apks", action="store_true")
+    group.add_argument("--root", action="store_true")
+    sub.add_parser("cloud-connect", help="Configure Google Drive or Cloudflare R2 and a crypt remote using rclone")
+    connect = sub.add_parser("git-connect", help="Sign in and configure Git HTTPS credentials with the provider CLI")
+    connect.add_argument("provider", choices=["github", "gitlab"])
+    workflow = sub.add_parser("workflow", help="Run a JSON backup job (directory, sources, apks, root, remote)")
+    workflow.add_argument("config")
     sub.add_parser("accounts")
     for action in ("vault-encrypt","vault-decrypt"):
         q=sub.add_parser(action); q.add_argument("source"); q.add_argument("destination")
@@ -234,6 +361,29 @@ def main():
     if a.action=="backup":
         print("Local unencrypted ZIP. Select only ordinary files; do not include credentials.")
         backup(a.archive,a.sources,a.apks,a.root)
+    elif a.action=="create-workflow":
+        if a.provider == "rclone" and not a.remote:
+            parser.error("--remote is required for rclone")
+        if a.provider != "rclone" and not (a.repository and a.age_recipient):
+            parser.error("Git destinations require --repository and --age-recipient")
+        job = {key: value for key, value in vars(a).items() if key not in ("action", "config") and value is not None}
+        job["sources"] = [str(Path(p).expanduser().resolve(strict=True)) for p in job["sources"]]
+        job["directory"] = str(Path(job["directory"]).expanduser().resolve())
+        with Path(a.config).expanduser().open("x") as stream:
+            json.dump(job, stream, indent=2)
+        print("Saved workflow:", a.config)
+    elif a.action=="backup-set":
+        backup_set(a.directory, a.sources, a.apks, a.root)
+    elif a.action=="cloud-connect":
+        subprocess.run(["rclone", "config"], check=True)
+    elif a.action=="git-connect":
+        if a.provider=="github":
+            subprocess.run(["gh","auth","login","--hostname","github.com","--git-protocol","https"],check=True)
+            subprocess.run(["gh","auth","setup-git","--hostname","github.com"],check=True)
+        else:
+            subprocess.run(["glab","auth","login","--hostname","gitlab.com","--git-protocol","https"],check=True)
+    elif a.action=="workflow":
+        cloud_workflow(a.config)
     elif a.action=="verify":
         m=verify(a.archive); print("Verified",len(m["entries"]),"entries;",m.get("mode"))
     elif a.action=="restore": restore(a.archive,a.destination)

@@ -8,3 +8,4 @@ include(":app")
 include(":explorer")
 
 include(":savior")
+include(":reader")

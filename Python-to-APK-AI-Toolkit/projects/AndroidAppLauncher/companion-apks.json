@@ -1,0 +1,38 @@
+{
+  "Termux": {
+    "name": "/com.termux_1002.apk",
+    "sha256": "e6265a57eb5ca363808488e3b01955958bed93bc0c8a0d281849b363b11027ec",
+    "size": 113880067,
+    "ipfsCIDv1": "bafybeifur7rnp76b4qffms2nw5klne7a5sf3xmlyczr7hmhl753hdu4wwu"
+  },
+  "TermuxAPI": {
+    "name": "/com.termux.api_1003.apk",
+    "sha256": "c86d5f165a7f3d0145a7543b2e68f565874767b4ac02230a023eaa74ec690cca",
+    "size": 3960292,
+    "ipfsCIDv1": "bafybeiaaefxkarev6slhu6ezd2udjj2ma3mbarukbwjyjalmvi227qis3e"
+  },
+  "TermuxStyling": {
+    "name": "/com.termux.styling_1000.apk",
+    "sha256": "799a53f096c28e2aafae918f5ab91de500526bc5461030dbceea4e89bf56b68f",
+    "size": 32930486,
+    "ipfsCIDv1": "bafybeiepnowb7gfr6nbj2ec2bpk4pnmbuyvdfqrek4thnl3zwdm3wpp4ia"
+  },
+  "TermuxWidget": {
+    "name": "/com.termux.widget_1001.apk",
+    "sha256": "45fb3f56a7248cb8e14b24b478357e340c63d6cfabb87ff5be94b667ad1688d6",
+    "size": 5873060,
+    "ipfsCIDv1": "bafybeic35sj4pekwei5f75qqymsai6kgzcbwrm2mqmqqmp3gjo5u7moszy"
+  },
+  "TermuxFloat": {
+    "name": "/com.termux.window_1001.apk",
+    "sha256": "380f0dbb35d3142931b8918b976bac05ff59a717e8b396b9c82f72b894b8e220",
+    "size": 1945141,
+    "ipfsCIDv1": "bafybeidttyf7v2r5qaf3g5yiwql7xigg3b3syiziozusrowkxr2wcpeh6a"
+  },
+  "FDroid": {
+    "name": "/org.fdroid.fdroid_2000053.apk",
+    "sha256": "dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959",
+    "size": 12774751,
+    "ipfsCIDv1": "bafybeihc6n3zoc6x4cnmyf3tlcetwspyt75wywl2hqvpc3phzvhryair4u"
+  }
+}
