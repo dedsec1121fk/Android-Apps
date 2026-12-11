@@ -27,7 +27,7 @@ def stage():
         source.adapt_survival_layout(staged)
         adapted={name:hashlib.sha256((staged/name).read_bytes()).hexdigest() for name in names}
         for name in names:
-            if name not in {"web/app.js","web/styles.css"} and adapted[name]!=hashes[name]:
+            if name not in {"web/index.html","web/app.js","web/styles.css"} and adapted[name]!=hashes[name]:
                 raise RuntimeError("Unexpected original source modification: "+name)
         (staged/".dedsec-source.json").write_text(json.dumps({"revision":rev,"original_sha256":hashes,"sha256":adapted,"adaptation":"responsive navigation and scroll containment"},indent=2))
         DEST.parent.mkdir(parents=True,exist_ok=True)
