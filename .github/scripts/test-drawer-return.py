@@ -91,8 +91,18 @@ def hold_explorer():
     choices=["Move","App Info","Uninstall","All Options"]
     qa["wait_nodes"](lambda ns:[n.get("text") for n in ns if n.get("text") in choices]==choices or None,"Four ordered quick actions")
 def choose_quick(value):
-    node=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")==value),None),"Quick action "+value)
+    node=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").casefold()==value.casefold()),None),"Quick action "+value)
     x,y=qa["visible_center"](node);shell(f"input tap {x} {y}")
+hold_explorer()
+choose_quick("Move")
+qa["wait_nodes"](lambda nodes: any(n.get("text")=="Move before" for n in nodes), "Drawer position picker did not open")
+qa["wait_nodes"](lambda nodes: any(n.get("text","").casefold()=="move to end" for n in nodes), "Move to end is unavailable")
+choose_quick("Move to end")
+qa["wait_nodes"](
+    lambda nodes: next((n for n in nodes if n.get("class")=="android.widget.EditText" and n.get("text")=="File Explorer"),None),
+    "Moving the app lost the current drawer filter",
+)
+print("[PASS] Drawer move keeps the original drawer and search open",flush=True)
 hold_explorer()
 choose_quick("App Info")
 qa["wait_nodes"](lambda ns:True if any("shares the Launcher package and permissions" in n.get("text","") for n in ns) else None,"Built-in info")
