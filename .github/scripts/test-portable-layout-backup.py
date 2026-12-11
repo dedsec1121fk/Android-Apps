@@ -65,7 +65,7 @@ def stored():
         result[entry.get("name")]=val=="true" if entry.tag=="boolean" else int(val) if entry.tag=="int" else entry.text or ""
     return result
 def node(text):
-    return qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")==text),None),text,timeout=30)
+    return qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").casefold()==text.casefold()),None),text,timeout=30)
 def tap(n):
     x,y=qa["visible_center"](n);shell(f"input tap {x} {y}")
 def launch_home():

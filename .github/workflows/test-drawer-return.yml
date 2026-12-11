@@ -6,6 +6,11 @@ on:
         description: Run containing the signed ARM64 and File Explorer APKs
         required: true
         type: string
+      layout_only:
+        description: Check only layout export and restore after the signed upgrade check
+        required: false
+        default: false
+        type: boolean
       publish_test:
         description: Publish a test release only after all emulator checks pass
         required: false
@@ -69,7 +74,10 @@ jobs:
           disk-size: 8G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
-          script: EXPECTED_LAUNCHER_VERSION=3.3.98 EXPECTED_LAUNCHER_CODE=118 PREVIOUS_LAUNCHER_VERSION=3.3.97 bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.97-previous.apk && python3 .github/scripts/test-drawer-return.py && python3 .github/scripts/check-release-tools.py --translated-arm64 && python3 .github/scripts/test-portable-layout-backup.py
+          script: >-
+            EXPECTED_LAUNCHER_VERSION=3.3.98 EXPECTED_LAUNCHER_CODE=118 PREVIOUS_LAUNCHER_VERSION=3.3.97 bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.97-previous.apk &&
+            { [ "${{ inputs.layout_only }}" = true ] || { python3 .github/scripts/test-drawer-return.py && python3 .github/scripts/check-release-tools.py --translated-arm64; }; } &&
+            python3 .github/scripts/test-portable-layout-backup.py
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -92,7 +100,7 @@ jobs:
           compression-level: 0
           retention-days: 7
       - name: Publish tested APK files
-        if: success() && inputs.publish_test
+        if: success() && inputs.publish_test && !inputs.layout_only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
