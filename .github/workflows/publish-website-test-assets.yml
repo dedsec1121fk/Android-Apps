@@ -3,7 +3,7 @@ on: workflow_dispatch
 
 permissions:
   actions: read
-  contents: read
+  contents: write
 
 concurrency:
   group: website-test-downloads
@@ -16,7 +16,7 @@ jobs:
     env:
       ANDROID_RUN: '48944024349'
       LINUX_RUN: '48944179769'
-      DESTINATION: dedsec1121fk/DedSec
+      DESTINATION: dedsec1121fk/Android-Apps
       TAG: website-test-apps-3.3.100-linux-0.2.5
     steps:
       - name: Fetch exact successful build artifacts
@@ -57,11 +57,11 @@ jobs:
           (cd public && sha256sum -- * > SHA256SUMS.txt)
       - name: Publish preview assets with checksum verification
         env:
-          GH_TOKEN: ${{ secrets.DEDSEC_PUBLIC_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN"
-          test "$(gh api "repos/$DESTINATION" --jq '.private')" = false
+          test "$DESTINATION" = "$GITHUB_REPOSITORY"
           if ! gh release view "$TAG" -R "$DESTINATION" >/dev/null 2>&1; then
             gh release create "$TAG" -R "$DESTINATION" --draft --prerelease --latest=false \
               --title "Website TEST downloads · Launcher 3.3.100 / Linux 0.2.5" \
@@ -83,4 +83,4 @@ jobs:
               assert asset['size'] == path.stat().st_size and asset['digest'] == 'sha256:' + digest, path.name
           PY
           gh release edit "$TAG" -R "$DESTINATION" --draft=false --prerelease --latest=false
-          curl -fsSL "https://github.com/$DESTINATION/releases/download/$TAG/SHA256SUMS.txt" | cmp public/SHA256SUMS.txt -
+          gh release download "$TAG" -R "$DESTINATION" -p SHA256SUMS.txt -O - | cmp public/SHA256SUMS.txt -
