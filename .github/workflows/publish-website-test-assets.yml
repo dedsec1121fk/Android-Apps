@@ -1,0 +1,86 @@
+name: Publish pinned TEST website downloads
+on: workflow_dispatch
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: website-test-downloads
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANDROID_RUN: '48944024349'
+      LINUX_RUN: '48944179769'
+      DESTINATION: dedsec1121fk/DedSec
+      TAG: website-test-apps-3.3.100-linux-0.2.5
+    steps:
+      - name: Fetch exact successful build artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for run in "$ANDROID_RUN" "$LINUX_RUN"; do
+            test "$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_branch + "/" + .conclusion')" = main/success
+          done
+          gh run download "$ANDROID_RUN" -R "$GITHUB_REPOSITORY" -n DedSec-Launcher-3.3.100-ARM64 -D staged/launcher
+          gh run download "$ANDROID_RUN" -R "$GITHUB_REPOSITORY" -n File-Explorer -D staged/explorer
+          gh run download "$ANDROID_RUN" -R "$GITHUB_REPOSITORY" -n Android-Savior-0.4-TEST -D staged/savior
+          gh run download "$LINUX_RUN" -R "$GITHUB_REPOSITORY" -n DedSecDesktop-Linux-TEST -D staged/linux
+      - name: Check signatures, versions and published filenames
+        run: |
+          set -euo pipefail
+          mkdir public
+          (cd staged/savior && sha256sum -c SHA256SUMS.txt)
+          (cd staged/linux && sha256sum -c DEB-SHA256SUMS.txt && sha256sum -c DedSecDesktop-Linux.tar.gz.sha256)
+          cp staged/launcher/AndroidAppLauncher-arm64-v8a-debug.apk public/DedSec-Launcher-3.3.100-ARM64-test.apk
+          cp staged/explorer/File-Explorer-debug.apk public/File-Explorer-1.16.apk
+          cp staged/savior/Android-Savior-debug.apk public/Android-Savior-0.4.apk
+          cp staged/savior/DedSec-Scripts-Reader.apk public/DedSec-Scripts-Reader-1.2.apk
+          cp "staged/savior/Android Savior.py" public/Android-Savior.py
+          cp staged/linux/*.deb staged/linux/DedSecDesktop-Linux.tar.gz public/
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          for apk in public/*.apk; do
+            "$tools/apksigner" verify "$apk"
+            version="${apk%.apk}"; version="${version##*-}"
+            case "$apk" in
+              *Launcher*) version=3.3.100 ;;
+            esac
+            "$tools/aapt" dump badging "$apk" | awk -v version="$version" '/^package: / && index($0, "versionName=" sprintf("%c",39) version sprintf("%c",39)) {matched=1} END{exit !matched}'
+          done
+          test "$(find public -name '*.deb' | wc -l)" -eq 16
+          for deb in public/*.deb; do test "$(dpkg-deb -f "$deb" Version)" = 0.2.5; done
+          (cd public && sha256sum -- * > SHA256SUMS.txt)
+      - name: Publish preview assets with checksum verification
+        env:
+          GH_TOKEN: ${{ secrets.DEDSEC_PUBLIC_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          test "$(gh api "repos/$DESTINATION" --jq '.private')" = false
+          if ! gh release view "$TAG" -R "$DESTINATION" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$DESTINATION" --draft --prerelease --latest=false \
+              --title "Website TEST downloads · Launcher 3.3.100 / Linux 0.2.5" \
+              --notes "Exact packages from successful Android run $ANDROID_RUN and Linux run $LINUX_RUN. Android fresh install and upgrade passed. Layout restore and physical-device verification remain open."
+          fi
+          if test "$(gh release view "$TAG" -R "$DESTINATION" --json isDraft --jq .isDraft)" = true; then
+            gh release upload "$TAG" -R "$DESTINATION" public/* --clobber
+          fi
+          release_id="$(gh api "repos/$DESTINATION/releases?per_page=100" --jq ".[] | select(.tag_name==\"$TAG\") | .id")"
+          gh api "repos/$DESTINATION/releases/$release_id/assets?per_page=100" > assets.json
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          assets = {asset['name']: asset for asset in json.loads(Path('assets.json').read_text())}
+          for path in Path('public').iterdir():
+              with path.open('rb') as binary:
+                  digest = hashlib.file_digest(binary, 'sha256').hexdigest()
+              asset = assets[path.name]
+              assert asset['size'] == path.stat().st_size and asset['digest'] == 'sha256:' + digest, path.name
+          PY
+          gh release edit "$TAG" -R "$DESTINATION" --draft=false --prerelease --latest=false
+          curl -fsSL "https://github.com/$DESTINATION/releases/download/$TAG/SHA256SUMS.txt" | cmp public/SHA256SUMS.txt -
