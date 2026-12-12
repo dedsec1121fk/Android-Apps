@@ -683,6 +683,18 @@ public final class ExplorerActivity extends Activity {
         if(e.directory()){folders.add(e.id);list();return;}
         try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(document(e.id),e.type).addFlags(READ));}catch(Exception ex){error(ex);}
     }
+    private void openWith(Entry entry){
+        Uri item=document(entry.id);
+        String type=android.text.TextUtils.isEmpty(entry.type)?"application/octet-stream":entry.type;
+        Intent view=new Intent(Intent.ACTION_VIEW).setDataAndType(item,type).addFlags(READ);
+        view.setClipData(ClipData.newRawUri(entry.name,item));
+        try{
+            startActivity(Intent.createChooser(view,tr("Open with","Άνοιγμα με")));
+        }catch(ActivityNotFoundException failure){
+            Toast.makeText(this,tr("No app can open this file","Καμία εφαρμογή δεν ανοίγει αυτό το αρχείο"),Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void error(Exception e){Toast.makeText(this,e.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
     private interface Edit {void run() throws Exception;}
     private void edit(Edit operation){
@@ -985,6 +997,8 @@ public final class ExplorerActivity extends Activity {
         names.add(tr("Properties","Ιδιότητες"));handlers.add(()->properties(entry));
         names.add(tr("Compress to ZIP","Συμπίεση σε ZIP"));handlers.add(()->compressSelection(new ArrayList<>(Collections.singletonList(entry))));
         if(!entry.directory()){
+            names.add(tr("Open with…","Άνοιγμα με…"));
+            handlers.add(()->openWith(entry));
             Uri parent=document(entry.parentId);
             if(ExplorerArchives.supported(entry.name)){
                 names.add(tr("Extract here","Εξαγωγή εδώ"));handlers.add(()->edit(()->ExplorerArchives.extract(getContentResolver(),item,parent,entry.name)));

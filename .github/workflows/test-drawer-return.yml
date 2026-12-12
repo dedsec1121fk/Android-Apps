@@ -22,7 +22,7 @@ permissions:
 jobs:
   verify:
     concurrency:
-      group: verify-launcher-3-3-99
+      group: verify-launcher-3-3-100
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.99-ARM64
+          name: DedSec-Launcher-3.3.100-ARM64
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
           path: /tmp/verify
@@ -52,8 +52,8 @@ jobs:
           echo "BUILD_SHA=$build_sha" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.98-ARM64
-          run-id: 48836050774
+          name: DedSec-Launcher-3.3.99-ARM64
+          run-id: 48845718461
           github-token: ${{ github.token }}
           path: /tmp/previous
       - name: Fetch and verify prior release
@@ -61,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /tmp/verify
-          cp /tmp/previous/AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.98-previous.apk
+          cp /tmp/previous/AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.99-previous.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -75,7 +75,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: >-
-            EXPECTED_LAUNCHER_VERSION=3.3.99 EXPECTED_LAUNCHER_CODE=119 PREVIOUS_LAUNCHER_VERSION=3.3.98 bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.98-previous.apk &&
+            EXPECTED_LAUNCHER_VERSION=3.3.100 EXPECTED_LAUNCHER_CODE=120 PREVIOUS_LAUNCHER_VERSION=3.3.99 bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/verify/DedSec-Launcher-3.3.99-previous.apk &&
             { [ "${{ inputs.layout_only }}" = true ] || { python3 .github/scripts/test-drawer-return.py && python3 .github/scripts/check-release-tools.py --translated-arm64; }; } &&
             python3 .github/scripts/test-portable-layout-backup.py
       - uses: actions/upload-artifact@v4
@@ -91,7 +91,7 @@ jobs:
       - name: Retain tested APK and screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: Verified-Launcher-3.3.99
+          name: Verified-Launcher-3.3.100
           path: |
             /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk
             /tmp/verify/File-Explorer-debug.apk
@@ -105,15 +105,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd /tmp/verify
-          cp AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.99-ARM64.apk
-          cp File-Explorer-debug.apk File-Explorer-1.15.apk
-          sha256sum DedSec-Launcher-3.3.99-ARM64.apk File-Explorer-1.15.apk > SHA256SUMS.txt
-          if gh release view apk-v3.3.99 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload apk-v3.3.99 DedSec-Launcher-3.3.99-ARM64.apk File-Explorer-1.15.apk SHA256SUMS.txt Explorer-*.png -R "$GITHUB_REPOSITORY" --clobber
+          cp AndroidAppLauncher-arm64-v8a-debug.apk DedSec-Launcher-3.3.100-ARM64.apk
+          cp File-Explorer-debug.apk File-Explorer-1.16.apk
+          sha256sum DedSec-Launcher-3.3.100-ARM64.apk File-Explorer-1.16.apk > SHA256SUMS.txt
+          if gh release view apk-v3.3.100 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload apk-v3.3.100 DedSec-Launcher-3.3.100-ARM64.apk File-Explorer-1.16.apk SHA256SUMS.txt Explorer-*.png -R "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create apk-v3.3.99 DedSec-Launcher-3.3.99-ARM64.apk File-Explorer-1.15.apk SHA256SUMS.txt Explorer-*.png -R "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --latest=false --prerelease --title "DedSec Launcher 3.3.99 and File Explorer 1.15" --notes "Signed APKs tested on Android 11. Save DedSec Project includes the complete pinned main-project working tree, repository snapshots and standalone APKs. Embedded File Explorer and launcher-UID root request tested without the standalone app."
+            gh release create apk-v3.3.100 DedSec-Launcher-3.3.100-ARM64.apk File-Explorer-1.16.apk SHA256SUMS.txt Explorer-*.png -R "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --latest=false --prerelease --title "DedSec Launcher 3.3.100 and File Explorer 1.16" --notes "Signed APKs tested on Android 11. Save DedSec Project includes the complete pinned main-project working tree, repository snapshots and standalone APKs. Embedded File Explorer and launcher-UID root request tested without the standalone app."
           fi
           mkdir -p /tmp/release-roundtrip
-          gh release download apk-v3.3.99 -R "$GITHUB_REPOSITORY" -p DedSec-Launcher-3.3.99-ARM64.apk -p File-Explorer-1.15.apk -p SHA256SUMS.txt --dir /tmp/release-roundtrip
+          gh release download apk-v3.3.100 -R "$GITHUB_REPOSITORY" -p DedSec-Launcher-3.3.100-ARM64.apk -p File-Explorer-1.16.apk -p SHA256SUMS.txt --dir /tmp/release-roundtrip
           cmp SHA256SUMS.txt /tmp/release-roundtrip/SHA256SUMS.txt
           (cd /tmp/release-roundtrip && sha256sum -c SHA256SUMS.txt)

@@ -34,7 +34,8 @@
       "path": "Scripts/Developer Base/Mobile Developer Setup.py"
     },
     {
-      "path": "Scripts/Developer Base/Simple Websites Creator.py"
+      "path": "Scripts/Developer Base/Simple Websites Creator.py",
+      "blob": "7aaaccb288f13f08193a9740c484cec012c4267d"
     },
     {
       "path": "Scripts/Developer Base/Smart Notes.py",
@@ -164,7 +165,8 @@
       "path": "Scripts/Network Tools/Digital Footprint Finder.py"
     },
     {
-      "path": "Scripts/Network Tools/Link Shield.py"
+      "path": "Scripts/Network Tools/Link Shield.py",
+      "blob": "4d58abe0d24dbaa1af7fa32b7a05af6581f4b4fd"
     },
     {
       "path": "Scripts/Network Tools/Masker.py"
@@ -180,14 +182,16 @@
       "path": "Scripts/Network Tools/Store Scrapper.py"
     },
     {
-      "path": "Scripts/Other Tools/Android App Launcher.py"
+      "path": "Scripts/Other Tools/Android App Launcher.py",
+      "blob": "edffbd85652c8322df7460ef796f9279cb2a0de7"
     },
     {
       "path": "Scripts/Other Tools/Loading Screen.py",
       "blob": "39e771b9e9c2f55920183237d132e30f34383e26"
     },
     {
-      "path": "Scripts/Other Tools/Password Master.py"
+      "path": "Scripts/Other Tools/Password Master.py",
+      "blob": "90e747cc744f8e1f80f087ea975a50e7f4f8d7db"
     },
     {
       "path": "Scripts/Other Tools/Termux Backup Restore.py"
@@ -262,14 +266,16 @@
       "path": "Scripts/Ελληνική Έκδοση/Settings.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Android App Launcher.py"
+      "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Android App Launcher.py",
+      "blob": "9484faee3cedbade5a568d3c495303914bca2d0c"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Loading Screen.py",
       "blob": "5855a7f23960d24cb5e7fcd1b6945d023346592d"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Password Master.py"
+      "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Password Master.py",
+      "blob": "f26cdc04cb043038aa47816699cbb0c3b8eea1bb"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Termux Backup Restore.py"
@@ -304,7 +310,8 @@
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Mobile Developer Setup.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Simple Websites Creator.py"
+      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Simple Websites Creator.py",
+      "blob": "69307b74896017fde79fc8086bb077aba6776678"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Smart Notes.py",
@@ -333,7 +340,8 @@
       "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Digital Footprint Finder.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Link Shield.py"
+      "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Link Shield.py",
+      "blob": "74f62aa481b247f6e526f7ba456dadc877f51d0e"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Masker.py"

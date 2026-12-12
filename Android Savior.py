@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Android Savior v0.2: local portable backups; no account/token extraction."""
+"""Android Savior v0.4: portable backups and encrypted backup workflows."""
 import io
 import argparse, datetime, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, tempfile, zipfile
 from pathlib import Path, PurePosixPath
@@ -246,6 +246,12 @@ such as Neo Backup, separately, after checking ROM compatibility.""")
     if shutil.which("termux-open-url"):
         subprocess.run(["termux-open-url","https://support.google.com/chrome/answer/13068232"],check=False)
 
+class RootBackupError(RuntimeError):
+    def __init__(self, folder, cause):
+        super().__init__(f"Root-assisted backup failed: {cause}")
+        self.folder = folder
+
+
 def backup_set(directory, sources, apks, with_root):
     """Keep the portable copy usable even when su fails or is unavailable."""
     directory = Path(directory).expanduser().resolve()
@@ -256,8 +262,20 @@ def backup_set(directory, sources, apks, with_root):
     folder = Path(tempfile.mkdtemp(prefix=datetime.datetime.now().strftime("%Y%m%d-%H%M%S-"), dir=directory))
     backup(folder / "portable.zip", sources, apks=apks)
     if with_root:
-        backup(folder / "root-assisted.zip", [], apks=True, root=True)
+        try:
+            backup(folder / "root-assisted.zip", [], apks=True, root=True)
+        except (OSError, RuntimeError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as failure:
+            raise RootBackupError(folder, failure) from failure
     return folder
+
+
+def workflow_backup_set(job, sources):
+    try:
+        folder = backup_set(job["directory"], sources, job.get("apks", False), job.get("root", False))
+        return folder, None
+    except RootBackupError as failure:
+        print(f"Warning: {failure}. Uploading the verified portable backup.", file=sys.stderr)
+        return failure.folder, failure
 
 
 def git_workflow(job, sources):
@@ -279,7 +297,7 @@ def git_workflow(job, sources):
     recipient = job["age_recipient"]
     if not re.fullmatch(r"age1[0-9a-z]{58}", recipient):
         raise ValueError("Enter the public age recipient and keep its recovery key separately")
-    folder = backup_set(job["directory"], sources, job.get("apks", False), job.get("root", False))
+    folder, root_failure = workflow_backup_set(job, sources)
     url = "https://" + host + "/" + repo + ".git"
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
@@ -299,9 +317,12 @@ def git_workflow(job, sources):
         git("-c", "user.name=Android Savior", "-c", "user.email=savior@localhost", "commit", "-qm", "Encrypted Android Savior snapshot")
         ref = "refs/heads/savior/" + folder.name
         git("push", "origin", "HEAD:" + ref)
-        if run(["git", "ls-remote", url, ref]).split()[0] != run(["git", "-C", str(work), "rev-parse", "HEAD"]).strip():
+        published = run(["git", "ls-remote", url, ref]).split()
+        if not published or published[0] != run(["git", "-C", str(work), "rev-parse", "HEAD"]).strip():
             raise RuntimeError("Remote backup revision could not be verified")
         print("Verified encrypted snapshot:", url, ref)
+    if root_failure is not None:
+        raise root_failure
 
 
 def cloud_workflow(config):
@@ -321,11 +342,13 @@ def cloud_workflow(config):
     remotes = run(["rclone", "listremotes", "--long"]).splitlines()
     if not any(line.split(":", 1)[0] == name and line.split(":", 1)[1].strip() == "crypt" for line in remotes if ":" in line):
         raise ValueError("Use rclone config to create a crypt remote wrapping Google Drive or Cloudflare R2")
-    folder = backup_set(job["directory"], sources, job.get("apks", False), job.get("root", False))
+    folder, root_failure = workflow_backup_set(job, sources)
     target = remote.rstrip("/") + ("" if remote.endswith(":") else "/") + folder.name
     subprocess.run(["rclone", "copy", "--immutable", str(folder), target], check=True)
     subprocess.run(["rclone", "check", "--download", str(folder), target], check=True)
     print("Cloud backup verified:", target)
+    if root_failure is not None:
+        raise root_failure
 
 
 def main():

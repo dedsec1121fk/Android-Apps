@@ -118,14 +118,19 @@ def save_archive():
     raise AssertionError("Android file picker stayed open after Save")
 
 def pick_restore_archive():
-    for _ in range(3):
+    # A grid card can route its thumbnail to preview. Use list mode for file selection.
+    current=list(qa["layout"]().iter("node"))
+    list_view=next((n for n in current if documents_ui(n) and n.get("content-desc")=="List view"),None)
+    if list_view is not None:
+        tap(list_view)
+        qa["wait_nodes"](lambda ns:any(documents_ui(n) and n.get("content-desc")=="Grid view" for n in ns),
+                         "File picker switched to list view")
+    for attempt in range(3):
         file=qa["wait_nodes"](
-            lambda ns:next((n for n in ns if "documentsui" in n.get("package","") and n.get("text")==name),None),
-            "Layout ZIP in Android file picker",
+            lambda ns:next((n for n in ns if documents_ui(n) and n.get("text")==name and n.get("enabled")=="true"),None),
+            "Selectable layout ZIP in Android file picker",
         )
-        # Select the name on the left, away from the adjacent preview control.
-        left,top,right,bottom=map(int,re.findall(r"\d+",file.get("bounds","")))
-        shell(f"input tap {left+max(2,(right-left)//5)} {(top+bottom)//2}")
+        tap(file)
         try:
             return qa["wait_nodes"](
                 lambda ns:next((n for n in ns if n.get("text","").casefold()=="ok"),None)
