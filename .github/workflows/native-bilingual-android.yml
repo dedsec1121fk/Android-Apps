@@ -98,7 +98,7 @@ jobs:
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
 
       - name: Enable KVM and reserve disk for targeted Android 13 device tests
-        if: inputs.validate_ghost || (github.event_name == 'push' && (contains(github.event.head_commit.message, 'validate-ghost-api33') || contains(github.event.head_commit.message, 'validate-home-memory')))
+        if: (inputs.publish_test && inputs.application != 'DedSecsNetwork' && inputs.application != 'PhoneSpecs') || inputs.validate_ghost || (github.event_name == 'push' && (contains(github.event.head_commit.message, 'validate-ghost-api33') || contains(github.event.head_commit.message, 'validate-home-memory')))
         run: |
           set -euo pipefail
           # Keep the Android NDK and SDK needed for the following APK build.
@@ -317,7 +317,7 @@ jobs:
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
             if [[ "$LAUNCHER_ABI" == "arm64-v8a" ]]; then
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'arm64-v8a'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.100'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.101'"
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
             else
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
@@ -334,7 +334,7 @@ jobs:
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "targetSdkVersion:'36'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.100'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.101'"
               python3 - "$app_apk" "$abi" <<'PY'
           import sys, zipfile, struct
           apk, abi = sys.argv[1:]
@@ -445,7 +445,7 @@ jobs:
         if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         env:
           TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
-          EXPECTED_LAUNCHER_VERSION: '3.3.100'
+          EXPECTED_LAUNCHER_VERSION: '3.3.101'
         shell: bash
         run: bash .github/scripts/sign-launcher-test.sh "$RUNNER_TEMP/native-apks"
 
@@ -517,7 +517,7 @@ jobs:
           PY
 
       - name: Release Android 13 AVD and reserve space for ARM64 installation test
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        if: (inputs.publish_test && inputs.application != 'DedSecsNetwork' && inputs.application != 'PhoneSpecs') || (github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory'))
         shell: bash
         run: |
           set -euo pipefail
@@ -525,13 +525,15 @@ jobs:
           # API 30 Google APIs x86_64 includes ARM64 translation. The API 33
           # image on the previous run advertised only x86_64, bridge=0.
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --uninstall 'system-images;android-33;google_apis;x86_64'
+          if [[ -d "$ANDROID_HOME/system-images/android-33/google_apis/x86_64" ]]; then
+            "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --uninstall 'system-images;android-33;google_apis;x86_64'
+          fi
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'system-images;android-30;google_apis;x86_64'
           df -h "$HOME" "$RUNNER_TEMP"
           (cd "$RUNNER_TEMP/native-apks" && sha256sum -c SHA256SUMS.txt)
 
       - name: Retrieve checksum-pinned prior phone APK for true upgrade test
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        if: (inputs.publish_test && inputs.application != 'DedSecsNetwork' && inputs.application != 'PhoneSpecs') || (github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory'))
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -539,12 +541,13 @@ jobs:
           set -euo pipefail
           prior="$RUNNER_TEMP/prior-launcher"
           mkdir -p "$prior"
-          gh release download dedsec-launcher-v3.3.68-test-46304927043 --repo "$GITHUB_REPOSITORY" --pattern DedSec-Launcher-3.3.68-ARM64-test.apk --dir "$prior" --clobber
-          (cd "$prior" && echo '3d808d80c4e9b28fd74e6b6954fb52a314826aa9aa3907f76244112933b8acd3  DedSec-Launcher-3.3.68-ARM64-test.apk' | sha256sum -c -)
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$prior/DedSec-Launcher-3.3.68-ARM64-test.apk"
+          gh release download website-test-apps-3.3.100-linux-0.2.5 --repo "$GITHUB_REPOSITORY" \
+            --pattern DedSec-Launcher-3.3.100-ARM64-test.apk --pattern SHA256SUMS.txt --dir "$prior"
+          (cd "$prior" && grep -F '  DedSec-Launcher-3.3.100-ARM64-test.apk' SHA256SUMS.txt | sha256sum -c -)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$prior/DedSec-Launcher-3.3.100-ARM64-test.apk"
 
       - name: Install exact signed ARM64 release on Android 11 ARM-translating emulator
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        if: (inputs.publish_test && inputs.application != 'DedSecsNetwork' && inputs.application != 'PhoneSpecs') || (github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory'))
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 30
@@ -554,17 +557,19 @@ jobs:
           disk-size: 4G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
-          script: bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk" "$RUNNER_TEMP/prior-launcher/DedSec-Launcher-3.3.68-ARM64-test.apk"
+          script: |
+            EXPECTED_LAUNCHER_VERSION=3.3.101 EXPECTED_LAUNCHER_CODE=121 PREVIOUS_LAUNCHER_VERSION=3.3.100 bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk" "$RUNNER_TEMP/prior-launcher/DedSec-Launcher-3.3.100-ARM64-test.apk" &&
+              python3 .github/scripts/test-launcher-companions.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
 
       - name: Enforce exact signed ARM64 install evidence
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory')
+        if: (inputs.publish_test && inputs.application != 'DedSecsNetwork' && inputs.application != 'PhoneSpecs') || (github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory'))
         shell: bash
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/launcher-arm64-install-proof.txt"
           test -s "$proof"
           grep -Fx 'PASS signed ARM64 install and same-certificate update' "$proof"
-          grep -Fx 'PASS upgrade from published 3.3.68 with automatic ABI selection' "$proof"
+          grep -Fx 'PASS upgrade from previous 3.3.100 APK with automatic ABI selection' "$proof"
           rm -rf "$RUNNER_TEMP/prior-launcher"
           head -n 1 "$proof" | sha256sum -c -
           (cd "$RUNNER_TEMP/native-apks" && sha256sum -c SHA256SUMS.txt)
@@ -619,10 +624,10 @@ jobs:
           retention-days: 7
 
       - name: Upload recommended ARM64 launcher separately
-        if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
+        if: always() && steps.sign_apks.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.100-ARM64
+          name: DedSec-Launcher-3.3.101-ARM64
           path: ${{ runner.temp }}/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk
           retention-days: 7
           compression-level: 0
@@ -637,10 +642,10 @@ jobs:
           set -euo pipefail
           apk="$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
-          name=DedSec-Launcher-3.3.100-ARM64-test.apk
+          name=DedSec-Launcher-3.3.101-ARM64-test.apk
           cp "$apk" "$RUNNER_TEMP/$name"
           (cd "$RUNNER_TEMP" && sha256sum "$name" > launcher-arm64-SHA256SUMS.txt)
-          tag="dedsec-launcher-v3.3.100-test-${GITHUB_RUN_ID}"
+          tag="dedsec-launcher-v3.3.101-test-${GITHUB_RUN_ID}"
           expected_sha="sha256:$(sha256sum "$RUNNER_TEMP/$name" | cut -d' ' -f1)"
           expected_size="$(stat -c %s "$RUNNER_TEMP/$name")"
           checksum_size="$(stat -c %s "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt")"
@@ -675,7 +680,7 @@ jobs:
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber || true
             else
-              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.100 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. Exact signed ARM64 APK is byte-verified by CI. Physical-device behavior requires verification." || true
+              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.101 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. Bundled Termux Family and F-Droid icons stay in Pre-Installed Apps after installation. Android 11 emulator verified installation, upgrade and launcher entries. Τα εικονίδια Termux Family και F-Droid παραμένουν στις προεγκατεστημένες εφαρμογές μετά την εγκατάσταση." || true
             fi
             if verify_assets && verify_downloaded_apk; then
               echo "Signed ARM64 APK release asset verified: $expected_size bytes"

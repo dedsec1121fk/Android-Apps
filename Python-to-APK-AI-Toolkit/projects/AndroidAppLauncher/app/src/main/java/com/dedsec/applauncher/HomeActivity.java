@@ -1699,6 +1699,13 @@ public final class HomeActivity extends Activity {
         if(appRefreshRunning||(!firstLoad&&dirtyPackages.isEmpty()))return;
         appRefreshRunning=true;
         final HashSet<String> affected=new HashSet<>(dirtyPackages);
+        // Changing a bundled entry also changes whether its installed copy
+        // belongs in the user-installed section.
+        for(String key:dirtyPackages){
+            if(!key.startsWith("embedded:bundle."))continue;
+            String packageName=key.substring("embedded:bundle.".length());
+            if(companionInstaller(packageName)!=null)affected.add(packageName);
+        }
         final HashMap<String,LaunchEntry> previous=new HashMap<>(installedByPackage);
         final boolean initial=firstLoad;
         dirtyPackages.clear();
@@ -1801,6 +1808,9 @@ public final class HomeActivity extends Activity {
         if(result.activityInfo==null)return;
         String pkg=result.activityInfo.packageName;
         if(pkg.equals(getPackageName())||catalog.containsKey(pkg))return;
+        // These packages use the bundled catalog tile before and after install.
+        // Fall back to the ordinary Android tile if the user removes the module.
+        if(companionInstaller(pkg)!=null&&!moduleRemoved("bundle."+pkg))return;
         CharSequence label="com.dedsec.fileexplorer".equals(pkg)?(greek()?"File Explorer (αυτόνομο)":"File Explorer (standalone)"):result.loadLabel(pm);
         LaunchEntry entry=new LaunchEntry(label==null?pkg:label.toString(),pkg,null,result.activityInfo.name);
         try{
@@ -2067,6 +2077,18 @@ public final class HomeActivity extends Activity {
         },"BundledApkInstaller").start();
     }
 
+    private static String companionInstaller(String packageName){
+        switch(packageName){
+            case "com.termux":return "Termux.apk";
+            case "com.termux.api":return "TermuxAPI.apk";
+            case "com.termux.styling":return "TermuxStyling.apk";
+            case "com.termux.widget":return "TermuxWidget.apk";
+            case "com.termux.window":return "TermuxFloat.apk";
+            case "org.fdroid.fdroid":return "FDroid.apk";
+            default:return null;
+        }
+    }
+
     private void openCompanion(String pkg){
         Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
         if(launch!=null){startActivity(launch);return;}
@@ -2075,14 +2097,8 @@ public final class HomeActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));
             return;
         }catch(android.content.pm.PackageManager.NameNotFoundException missing){
-            switch(pkg){
-                case "com.termux":installBundledApk("companions","Termux.apk");break;
-                case "com.termux.api":installBundledApk("companions","TermuxAPI.apk");break;
-                case "com.termux.styling":installBundledApk("companions","TermuxStyling.apk");break;
-                case "com.termux.widget":installBundledApk("companions","TermuxWidget.apk");break;
-                case "com.termux.window":installBundledApk("companions","TermuxFloat.apk");break;
-                case "org.fdroid.fdroid":installBundledApk("companions","FDroid.apk");break;
-            }
+            String installer=companionInstaller(pkg);
+            if(installer!=null)installBundledApk("companions",installer);
         }
     }
     private void manageModules(){

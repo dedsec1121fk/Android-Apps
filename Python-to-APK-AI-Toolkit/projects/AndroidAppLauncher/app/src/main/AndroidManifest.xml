@@ -50,6 +50,8 @@
         <package android:name="com.termux" />
         <package android:name="com.termux.api" />
         <package android:name="com.termux.styling" />
+        <package android:name="com.termux.widget" />
+        <package android:name="com.termux.window" />
         <package android:name="org.fdroid.fdroid" />
         <intent>
             <action android:name="android.intent.action.MAIN" />

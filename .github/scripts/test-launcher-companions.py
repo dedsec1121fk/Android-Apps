@@ -1,0 +1,87 @@
+"""Verify the bundled launcher tiles across real companion installs on Android."""
+import runpy
+import shlex
+import shutil
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+qa = runpy.run_path(str(Path(__file__).with_name("test-launcher-home-memory.py")))
+shell = qa["shell"]
+package = qa["PKG"]
+companions = {
+    "Termux.apk": "com.termux",
+    "TermuxAPI.apk": "com.termux.api",
+    "TermuxStyling.apk": "com.termux.styling",
+    "TermuxWidget.apk": "com.termux.widget",
+    "TermuxFloat.apk": "com.termux.window",
+    "FDroid.apk": "org.fdroid.fdroid",
+}
+
+
+def tap(node):
+    x, y = qa["visible_center"](node)
+    shell(f"input tap {x} {y}")
+
+
+def search(name, count):
+    clear = qa["wait_nodes"](
+        lambda nodes: next((n for n in nodes if n.get("content-desc") == "Clear search"), None),
+        "Clear drawer search",
+    )
+    tap(clear)
+    tap(qa["wait_nodes"](qa["drawer_search"], "Drawer search"))
+    shell("input text " + shlex.quote(name))
+    qa["wait_nodes"](
+        lambda nodes: any(n.get("class") == "android.widget.EditText" and n.get("text") == name for n in nodes),
+        f"Drawer query {name}",
+    )
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        shell("input keyevent KEYCODE_BACK")
+
+    def expected(nodes):
+        titles = {n.get("text") for n in nodes if n.get("package") == package}
+        return {f"Pre-Installed Apps · {count}", "User Installed Apps · 0"} <= titles
+
+    qa["wait_nodes"](expected, f"{name} must appear only under Pre-Installed Apps")
+
+
+def check_drawer():
+    search("Termux", 5)
+    search("F-Droid", 1)
+
+
+def main(apk):
+    qa["wait_android_ready"]()
+    qa["fixture"]()
+    qa["open_drawer"]()
+    check_drawer()
+
+    with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(apk) as archive:
+        for name, pkg in companions.items():
+            path = Path(work) / name
+            with archive.open("assets/companions/" + name) as source, path.open("wb") as target:
+                shutil.copyfileobj(source, target)
+            assert "Success" in qa["adb"]("install", "-r", str(path), timeout=180), name
+            assert shell("pm path " + pkg).startswith("package:"), pkg
+
+    # Check incremental PACKAGE_ADDED discovery while the drawer stays open.
+    check_drawer()
+    shell("am force-stop " + package)
+    shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {package}/.HomeActivity")
+    qa["open_drawer"]()
+    check_drawer()
+    button = qa["wait_nodes"](
+        lambda nodes: next((n for n in nodes if n.get("class") == "android.widget.Button"
+                           and n.get("content-desc") == "F-Droid"), None),
+        "Single F-Droid launch action",
+    )
+    tap(button)
+    qa["wait_nodes"](lambda nodes: any(n.get("package") == "org.fdroid.fdroid" for n in nodes),
+                     "F-Droid must open from its pre-installed tile", timeout=40)
+    print("[PASS] Termux Family and F-Droid stay in Pre-Installed Apps before and after install")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
