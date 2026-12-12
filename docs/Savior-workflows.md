@@ -95,3 +95,12 @@ phone has storage and network access. The ordinary local ZIP remains plaintext.
 
 Μπορείς να προγραμματίσεις τοπικά την ίδια εντολή όταν η συσκευή έχει χώρο
 και σύνδεση. Το τοπικό ZIP παραμένει μη κρυπτογραφημένο.
+
+
+If root access fails after the portable ZIP is created, the workflow uploads
+and verifies the portable ZIP and returns a nonzero exit status for the
+missing root backup. The log shows the verified remote destination.
+
+Αν αποτύχει η πρόσβαση root μετά τη δημιουργία του φορητού ZIP, η εργασία
+ανεβάζει και επαληθεύει το φορητό ZIP και επιστρέφει κωδικό αποτυχίας για το
+αντίγραφο root. Το αρχείο καταγραφής δείχνει τον επαληθευμένο προορισμό.

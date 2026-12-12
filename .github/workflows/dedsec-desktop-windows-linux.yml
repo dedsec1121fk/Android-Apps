@@ -123,6 +123,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="dedsec-desktop-linux-v0.2.4-test-${GITHUB_RUN_ID}"
-          gh release create "$tag" dist/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Desktop Linux 0.2.4 TEST" --notes "Ubuntu 22.04, Ubuntu 24.04 and Kali rolling package installation and GUI startup tested for every app. Independent-window lifecycle, unchanged panel and terminal interaction tests included. Linux Mint actual desktop testing and full original Android feature parity remain unverified."
+          tag="dedsec-desktop-linux-v0.2.5-test-${GITHUB_RUN_ID}"
+          gh release create "$tag" dist/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Desktop Linux 0.2.5 TEST" --notes "Ubuntu 22.04, Ubuntu 24.04 and Kali rolling package installation and GUI startup tested for every app. Independent-window lifecycle, unchanged panel and terminal interaction tests included. Linux Mint actual desktop testing and full original Android feature parity remain unverified."
 

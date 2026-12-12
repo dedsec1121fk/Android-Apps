@@ -28,7 +28,7 @@ import sys
 import threading
 import webbrowser
 
-DESKTOP_VERSION = "0.2.4"
+DESKTOP_VERSION = "0.2.5"
 
 try:
     from . import dedsec_transfer, fk_assistant
