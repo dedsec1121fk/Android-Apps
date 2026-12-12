@@ -136,6 +136,10 @@ def pick_restore_archive():
             n.get("content-desc")=="Show roots"),None),"File picker locations"))
         storage=qa["wait_nodes"](device_storage,"Internal storage location")
     tap(storage)
+    folder=qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n) and
+        n.get("class")=="android.widget.TextView" and n.get("text")=="Documents"),None),
+        "Documents folder in internal storage")
+    tap(folder)
     current=list(qa["layout"]().iter("node"))
     list_view=next((n for n in current if documents_ui(n) and n.get("content-desc")=="List view"),None)
     if list_view is not None:
@@ -190,7 +194,7 @@ for key,value in expected.items():
 assert json.loads(manifest["preferences"]["workspace_slots"])[spec]==7
 device=shell("getprop ro.product.model")
 restore_name="DedSecLayout-RoundTrip.zip"
-shell(f"cp /sdcard/Download/{name} /sdcard/{restore_name}")
+shell(f"mkdir -p /sdcard/Documents && cp /sdcard/Download/{name} /sdcard/Documents/{restore_name}")
 # Simulate a fresh configuration without uninstalling the signed APK.
 shell("am force-stop "+pkg)
 seed({"home_refresh_v334":True,"theme_wallpaper_default_v1":True,"columns":3,"rows":6,"theme_mode":0,"wallpaper":0,"wallpaper_follow_theme":True,"root_review_v386":True,"performance_mode":True})
