@@ -554,12 +554,12 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          disk-size: 4G
+          disk-size: 8G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
-          script: |
+          script: >-
             EXPECTED_LAUNCHER_VERSION=3.3.101 EXPECTED_LAUNCHER_CODE=121 PREVIOUS_LAUNCHER_VERSION=3.3.100 bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk" "$RUNNER_TEMP/prior-launcher/DedSec-Launcher-3.3.100-ARM64-test.apk" &&
-              python3 .github/scripts/test-launcher-companions.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
+            python3 .github/scripts/test-launcher-companions.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
 
       - name: Enforce exact signed ARM64 install evidence
         if: (inputs.publish_test && inputs.application != 'DedSecsNetwork' && inputs.application != 'PhoneSpecs') || (github.event_name == 'push' && contains(github.event.head_commit.message, 'validate-home-memory'))

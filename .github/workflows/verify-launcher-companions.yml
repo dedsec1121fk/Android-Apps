@@ -1,0 +1,59 @@
+name: Verify signed launcher companion icons
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DedSec-Launcher-3.3.101-ARM64
+          run-id: 49027593992
+          github-token: ${{ github.token }}
+          path: /tmp/verify
+      - name: Fetch and verify the prior signed build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir /tmp/previous
+          gh release download website-test-apps-3.3.100-linux-0.2.5 -R "$GITHUB_REPOSITORY" \
+            -p DedSec-Launcher-3.3.100-ARM64-test.apk -p SHA256SUMS.txt -D /tmp/previous
+          (cd /tmp/previous && grep -F '  DedSec-Launcher-3.3.100-ARM64-test.apk' SHA256SUMS.txt | sha256sum -c -)
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: >-
+            EXPECTED_LAUNCHER_VERSION=3.3.101 EXPECTED_LAUNCHER_CODE=121 PREVIOUS_LAUNCHER_VERSION=3.3.100
+            bash .github/scripts/test-signed-arm64-install.sh /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk /tmp/previous/DedSec-Launcher-3.3.100-ARM64-test.apk &&
+            python3 .github/scripts/test-launcher-companions.py /tmp/verify/AndroidAppLauncher-arm64-v8a-debug.apk
+      - name: Publish the exact emulator-tested APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head -n 1 "$RUNNER_TEMP/launcher-arm64-install-proof.txt" | sha256sum -c -
+          cd /tmp/verify
+          name=DedSec-Launcher-3.3.101-ARM64-test.apk
+          cp AndroidAppLauncher-arm64-v8a-debug.apk "$name"
+          sha256sum "$name" > launcher-arm64-SHA256SUMS.txt
+          gh release create apk-v3.3.101 "$name" launcher-arm64-SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
+            --target ea51691a9f9004cce57146cf36e342d101ddaba3 --latest=false --prerelease \
+            --title "DedSec Launcher 3.3.101 ARM64 TEST" \
+            --notes "Verified signed upgrade and companion installs on Android 11. Termux Family and F-Droid stay in Pre-Installed Apps after installation. Τα εικονίδια Termux Family και F-Droid παραμένουν στις προεγκατεστημένες εφαρμογές."
