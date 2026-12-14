@@ -52,7 +52,7 @@ public final class OriginalScriptActivity extends Activity {
         if(key==null||!KEYS.contains(key)){finish();return;}
         if("password".equals(key))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        language=getIntent().getStringExtra("launcher_language");
+        language=LauncherLanguage.current(this);
         if(!"el".equals(language))language="en";
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff100e18);root.setPadding(dp(10),dp(6),dp(10),dp(8));
@@ -191,7 +191,7 @@ public final class OriginalScriptActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         String requested=intent.getStringExtra("script");
-        String requestedLanguage=intent.getStringExtra("launcher_language");
+        String requestedLanguage="el".equals(LauncherLanguage.current(this))?"el":"en";
         if(requested==null||!KEYS.contains(requested)||(!"en".equals(requestedLanguage)&&!"el".equals(requestedLanguage)))return;
         if(switching||closed||(requested.equals(key)&&requestedLanguage.equals(language)))return;
         Runnable change=()->{

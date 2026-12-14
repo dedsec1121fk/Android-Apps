@@ -187,7 +187,9 @@ public final class OfflineContentActivity extends Activity {
                 Log.i(LOG,"SURVIVAL_NAVIGATION_READY actual search navigation click passed");
                 loading.setVisibility(View.GONE);
                 String expected=greek()?"el":"en";
-                browser.evaluateJavascript("(function(){if(document.documentElement.lang!=="+org.json.JSONObject.quote(expected)+"){var b=document.getElementById('langBtn');if(b)b.click();}})()",null);
+                browser.evaluateJavascript("(function(){var b=document.getElementById('langBtn');"+
+                    "if(!b)return;if(document.documentElement.lang!=="+org.json.JSONObject.quote(expected)+")b.click();"+
+                    "b.style.setProperty('display','none','important');})()",null);
             }else if(attempt<20){
                 browser.postDelayed(()->verifySurvivalNavigation(attempt+1),250);
             }else{

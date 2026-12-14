@@ -466,6 +466,8 @@ def check_smart_notes():
     shell("input keyevent KEYCODE_HOME")
     wait_home()
     open_built_in("Smart Notes")
+    notes_nodes=list(layout().iter("node"))
+    assert not any(n.get("class")=="android.widget.Button" and n.get("text") in ("EL","EN") for n in notes_nodes)
     tap_text("+ New note")
     def fields(nodes):
         editors=[n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText"]
@@ -487,9 +489,17 @@ def check_smart_notes():
     open_built_in("Smart Notes")
     tap_text("CI_Note")
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("class")=="android.widget.EditText" and n.get("text")=="Mobile_test"),None),"Reopened note content differs")
+    tap_text("Delete")
+    wait_nodes(lambda nodes: any(n.get("text")=="Delete this note?" for n in nodes),"Delete note confirmation")
+    tap_text("Delete")
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("text")=="Undo" and n.get("enabled")=="true"),None),"Undo enabled after delete")
+    assert "CI_Note" not in json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))
+    tap_text("Undo")
+    wait_nodes(lambda nodes: any(n.get("text")=="CI_Note" for n in nodes),"Undo restored note")
+    assert json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))["CI_Note"]=="Mobile_test"
     shell("input keyevent KEYCODE_HOME")
     wait_home()
-    print("[PASS] Smart Notes native title/body entry, save, existing JSON format and reopen",flush=True)
+    print("[PASS] Smart Notes native editing, persisted delete and undo, launcher-only language",flush=True)
 
 def check_survival_navigation():
     shell("input keyevent KEYCODE_HOME")

@@ -23,7 +23,8 @@ public final class SmartNotesActivity extends Activity {
     private static final int BG=0xff100e18, CARD=0xff201c2b, FG=0xfff1e9fa, MUTED=0xffc2b5d1, ACCENT=0xffc99ef1;
     private static final int MAX_BYTES=8*1024*1024;
     private String lang="en"; private boolean reminders,readable;
-    private JSONObject data;
+    private JSONObject data,undoSnapshot;
+    private Button undoButton;
     private LinearLayout root,items;
     private EditText search;
     private TextView count;
@@ -44,23 +45,90 @@ public final class SmartNotesActivity extends Activity {
         try{if(f.length()>MAX_BYTES)throw new IOException();byte[] raw=a.readFully();if(raw.length>MAX_BYTES)throw new IOException();data=new JSONObject(new String(raw,StandardCharsets.UTF_8));readable=true;}
         catch(Exception ex){toast(t("Cannot read existing notes. Changes are blocked to protect your data.","Αδυναμία ανάγνωσης. Οι αλλαγές αποκλείστηκαν για προστασία των δεδομένων."));}
     }
-    private boolean save(JSONObject next){
+    private boolean write(JSONObject next){
         if(!readable)return false;
         android.util.AtomicFile a=new android.util.AtomicFile(path());FileOutputStream stream=null;
         try{byte[] bytes=next.toString(2).getBytes(StandardCharsets.UTF_8);if(bytes.length>MAX_BYTES)throw new IOException();File parent=path().getParentFile();if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException();stream=a.startWrite();stream.write(bytes);a.finishWrite(stream);data=next;return true;}
         catch(Exception ex){if(stream!=null)a.failWrite(stream);toast(t("Save failed; existing notes kept.","Αποτυχία αποθήκευσης· οι υπάρχουσες σημειώσεις διατηρήθηκαν."));return false;}
     }
+    private boolean save(JSONObject next){
+        JSONObject previous=data;
+        if(!write(next))return false;
+        undoSnapshot=previous;
+        updateUndoButton();
+        return true;
+    }
+
+    private void updateUndoButton(){
+        if(undoButton!=null)undoButton.setEnabled(readable&&undoSnapshot!=null);
+    }
+
+    private void undoLastAction(){
+        if(undoSnapshot==null||!write(undoSnapshot))return;
+        undoSnapshot=null;
+        updateUndoButton();
+        render();
+        toast(t("Last change undone","Η τελευταία αλλαγή αναιρέθηκε"));
+    }
+
+    private String selectedLanguage(){
+        return "el".equals(LauncherLanguage.current(this))?"el":"en";
+    }
+
     private JSONObject copy()throws JSONException{return new JSONObject(data.toString());}
-    @Override public void onCreate(Bundle b){super.onCreate(b);String chosen=getIntent().getStringExtra("launcher_language");lang="el".equals(chosen)?"el":"en";if(b!=null){lang=b.getString("language",lang);reminders=b.getBoolean("reminders");}getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);load();build();}
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(editing){toast(t("Finish or save your current note first.","Ολοκλήρωσε ή αποθήκευσε πρώτα τη σημείωση."));return;}setIntent(i);String selected=i.getStringExtra("launcher_language");if("en".equals(selected)||"el".equals(selected))lang=selected;load();build();}
-    @Override protected void onSaveInstanceState(Bundle b){b.putString("language",lang);b.putBoolean("reminders",reminders);super.onSaveInstanceState(b);}
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        lang=selectedLanguage();
+        if(state!=null)reminders=state.getBoolean("reminders");
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            |WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        load();
+        build();
+    }
+
+    @Override protected void onResume(){
+        super.onResume();
+        if(!editing&&!lang.equals(selectedLanguage())){
+            filterDate=null;
+            build();
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if(editing)return;
+        String oldLanguage=lang;
+        String oldData=data.toString();
+        lang=selectedLanguage();
+        load();
+        if(!oldLanguage.equals(lang)||!oldData.equals(data.toString()))undoSnapshot=null;
+        build();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state){
+        state.putBoolean("reminders",reminders);
+        super.onSaveInstanceState(state);
+    }
+
     private void build(){
         editing=false;
+        String selected=selectedLanguage();
+        if(!lang.equals(selected)){
+            lang=selected;
+            undoSnapshot=null;
+            filterDate=null;
+            load();
+        }
         root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(BG);root.setPadding(dp(16),dp(8),dp(16),dp(12));root.setFocusableInTouchMode(true);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
         Button back=btn("‹",this::finish);back.setContentDescription(t("Back","Πίσω"));header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
         TextView title=label("Smart Notes",24,FG);title.setTypeface(null,Typeface.BOLD);title.setPadding(dp(12),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        Button language=btn(lang.equals("el")?"EL":"EN",()->{lang=lang.equals("el")?"en":"el";filterDate=null;load();build();});language.setContentDescription(t("Switch language and note collection","Αλλαγή γλώσσας και συλλογής σημειώσεων"));header.addView(language,new LinearLayout.LayoutParams(dp(58),dp(48)));root.addView(header);
+        undoButton=btn(t("Undo","Αναίρεση"),this::undoLastAction);
+        undoButton.setContentDescription(t("Undo last saved change","Αναίρεση τελευταίας αποθηκευμένης αλλαγής"));
+        header.addView(undoButton,new LinearLayout.LayoutParams(-2,dp(48)));
+        updateUndoButton();
+        root.addView(header);
         LinearLayout tabs=new LinearLayout(this);Button n=btn(t("Notes","Σημειώσεις"),()->{reminders=false;filterDate=null;build();});Button r=btn(t("Reminders","Υπενθυμίσεις"),()->{reminders=true;build();});(reminders?r:n).setTextColor(ACCENT);weight(tabs,n);weight(tabs,r);root.addView(tabs);
         search=field(t("Search title or content","Αναζήτηση τίτλου ή κειμένου"),false);search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);root.addView(search,new LinearLayout.LayoutParams(-1,dp(52)));
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){render();}public void afterTextChanged(Editable e){}});

@@ -14,7 +14,8 @@
       "path": "Scripts/Developer Base/DedSec's Server.py"
     },
     {
-      "path": "Scripts/Developer Base/Devices Finder.py"
+      "path": "Scripts/Developer Base/Devices Finder.py",
+      "blob": "b978f95b5753488c98d1c845163dac9686ae50b7"
     },
     {
       "path": "Scripts/Developer Base/File Converter.py",
@@ -298,7 +299,8 @@
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/DedSec's Server.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Devices Finder.py"
+      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Devices Finder.py",
+      "blob": "d230f11407c160a0def8d6c0736f705d6d47e662"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/File Converter.py",
