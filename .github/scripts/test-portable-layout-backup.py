@@ -141,9 +141,7 @@ def pick_restore_archive():
             lambda ns:next((n for n in ns if documents_ui(n) and n.get("text")==restore_name and n.get("enabled")=="true"),None),
             "Selectable layout ZIP in Android file picker",
         )
-        # Tap the title's leading edge, away from the adjacent preview target.
-        left,top,right,bottom=map(int,re.findall(r"\d+",file.get("bounds")))
-        shell(f"input tap {left+min(12,(right-left)//2)} {(top+bottom)//2}")
+        tap(file)
         try:
             return qa["wait_nodes"](
                 lambda ns:next((n for n in ns if n.get("text","").casefold()=="ok"),None)

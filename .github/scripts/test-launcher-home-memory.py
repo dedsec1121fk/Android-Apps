@@ -613,6 +613,8 @@ def sample(label):
     assert kb>0
     record={"phase":label,"pid":int(pid),"pss_kib":kb,"pss_mb":round(kb*1024/1e6,2)}
     print("[HOME RAM]",json.dumps(record),flush=True)
+    if kb*1024>LIMIT_BYTES:
+        print("[HOME RAM breakdown]",label,info,flush=True)
     return record
 
 def main():
