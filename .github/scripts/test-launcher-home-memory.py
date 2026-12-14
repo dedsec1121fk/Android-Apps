@@ -518,8 +518,22 @@ def check_survival_navigation():
     field=wait_nodes(search_field,"Survival screen tap did not open Search",timeout=40)
     x,y=visible_center(field)
     shell(f"input tap {x} {y}")
-    shell("input text water")
-    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText" and n.get("text")=="water"),None),"Survival query was not entered",timeout=25)
+
+    def focused_search_field(nodes):
+        field=search_field(nodes)
+        return field if field is not None and field.get("focused")=="true" else None
+
+    wait_nodes(focused_search_field,"Survival search editor did not gain focus",timeout=20)
+    # Wait for WebView to commit each character before sending the next one.
+    # A burst of adb events during IME startup entered 'aterw' on Android 13.
+    query="water"
+    for index, character in enumerate(query, 1):
+        shell("input text "+character)
+        expected=query[:index]
+        def entered(nodes):
+            field=focused_search_field(nodes)
+            return field if field is not None and field.get("text")==expected else None
+        wait_nodes(entered,f"Survival search editor did not enter {expected!r}",timeout=15)
     # Submit using the actual visible Search button; confirm the real database
     # produced a nonzero result count rather than only checking screen presence.
     def search_button(nodes):
@@ -603,9 +617,10 @@ def main():
     if sys.argv[1:]==["--self-test"]:
         print(f"[PASS] Source catalog contains {len(expected_builtin_packages())} unique built-ins", flush=True)
         return
-    assert len(sys.argv)==2,"Usage: test-launcher-home-memory.py x86_64-debug.apk"
+    focused_checks=sys.argv[1:2]==["--module-checks"]
+    assert len(sys.argv)==(3 if focused_checks else 2),"Usage: test-launcher-home-memory.py [--module-checks] launcher.apk"
     assert shell("getprop ro.kernel.qemu")=="1","This test must run on a disposable emulator"
-    apk=Path(sys.argv[1])
+    apk=Path(sys.argv[-1])
     assert apk.is_file()
     records=[]
     SYSTEM_UI_FAILURE.unlink(missing_ok=True)
@@ -614,6 +629,10 @@ def main():
         print(adb("install","--no-streaming","-r",str(apk),timeout=240))
         fixture()
         wait_home()
+        if focused_checks:
+            check_smart_notes()
+            check_survival_navigation()
+            return
         for i in range(3):
             wait_home()
             records.append(sample(f"idle-{i+1}"));time.sleep(4)
