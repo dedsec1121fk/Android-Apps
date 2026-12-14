@@ -143,7 +143,11 @@ final class LauncherPortableBackup {
                         .setPositiveButton(android.R.string.ok,null).show();
                 }else if(!"LEGACY".equals(report)){
                     new AlertDialog.Builder(a).setTitle(t(a,"Layout restored","Η διάταξη επανήλθε")).setMessage(report)
-                    .setPositiveButton(android.R.string.ok,(d,w)->a.recreate()).setCancelable(false).show();
+                    .setPositiveButton(android.R.string.ok,(d,w)->{
+                            d.dismiss();
+                            if(a instanceof HomeActivity)((HomeActivity)a).reloadAfterBackupRestore();
+                            else a.recreate();
+                        }).setCancelable(false).show();
                 }
             });}catch(Exception e){a.runOnUiThread(()->{progress.dismiss();if(!a.isFinishing()&&!a.isDestroyed()){new AlertDialog.Builder(a).setTitle(t(a,"Backup operation failed","Αποτυχία αντιγράφου")).setMessage(String.valueOf(e.getMessage())).setPositiveButton(android.R.string.ok,null).show();}});}
         },"DedSecLayoutBackup").start();

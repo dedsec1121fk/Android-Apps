@@ -4653,6 +4653,16 @@ public final class HomeActivity extends Activity {
         }
         startHomeSettings();
     }
+    void reloadAfterBackupRestore(){
+        if(settingsDialog!=null){
+            settingsDialog.dismiss();
+            settingsDialog=null;
+        }
+        getWindow().getDecorView().post(()->{
+            if(!isFinishing()&&!isDestroyed())recreate();
+        });
+    }
+
     private void startHomeSettings(){
         try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}
         catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}
