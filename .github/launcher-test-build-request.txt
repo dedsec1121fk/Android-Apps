@@ -17,3 +17,5 @@ Verify the browser sign-in flow, the on-device FK plan client, and all six compa
 Build candidate 3.3.104 from main with shared Anti-Virus and reversible Google controls. Keep production gated; request launcher build and home-memory/installation validation.
 
 Smart Notes mobile UI: native note editor, search and calendar/reminder controls. Preserve original bilingual notes and reminder storage. Verify candidate build and device checks.
+
+Register distinct Anti-Virus shield glyph and extend catalog graphics contract to 41 built-ins; keep all existing checks.
