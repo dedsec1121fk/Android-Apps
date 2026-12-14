@@ -149,7 +149,21 @@ def pick_restore_archive():
     folder=qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n) and
         n.get("class")=="android.widget.TextView" and n.get("text")=="Documents"),None),
         "Documents folder in internal storage")
-    tap(folder)
+    # A DocumentsUI grid tap can land on the label while the folder
+    # itself is still settling after switching storage roots.
+    def archive_visible(nodes):
+        return next((n for n in nodes if documents_ui(n) and n.get("text")==restore_name),None)
+    for attempt in range(3):
+        tap(folder)
+        try:
+            qa["wait_nodes"](archive_visible,"Documents folder opened",timeout=8)
+            break
+        except AssertionError:
+            if attempt==2:
+                raise
+            folder=qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n)
+                and n.get("class")=="android.widget.TextView" and n.get("text")=="Documents"),None),
+                "Documents folder row")
     current=list(qa["layout"]().iter("node"))
     list_view=next((n for n in current if documents_ui(n) and n.get("content-desc")=="List view"),None)
     if list_view is not None:
