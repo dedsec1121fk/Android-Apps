@@ -2168,6 +2168,7 @@ public final class HomeActivity extends Activity {
         }
         if("com.dedsec.scriptsreader".equals(packageName)){startModule(new Intent(this,com.dedsec.scriptsreader.ReaderActivity.class));return;}
         if(packageName.startsWith("bundle.")){openCompanion(packageName.substring(7));return;}
+        if("script.smartnotes".equals(packageName)){startModule(new Intent(this,SmartNotesActivity.class).putExtra("launcher_language",greek()?"el":"en"));return;}
         if(packageName.startsWith("script.")){
             startModule(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
             return;

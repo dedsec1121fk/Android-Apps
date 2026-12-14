@@ -15,3 +15,5 @@ Verify the 3.3.96 launcher changes, bundled Termux family, widgets, portable/roo
 Verify the browser sign-in flow, the on-device FK plan client, and all six companion installer hashes.
 
 Build candidate 3.3.104 from main with shared Anti-Virus and reversible Google controls. Keep production gated; request launcher build and home-memory/installation validation.
+
+Smart Notes mobile UI: native note editor, search and calendar/reminder controls. Preserve original bilingual notes and reminder storage. Verify candidate build and device checks.
