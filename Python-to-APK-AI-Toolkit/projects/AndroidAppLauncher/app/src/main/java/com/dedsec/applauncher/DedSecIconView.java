@@ -242,6 +242,12 @@ final class DedSecIconView extends View {
                 p.setTextAlign(Paint.Align.CENTER);p.setTextSize(28);
                 canvas.drawText(marks[iconId-34],50,60,p);
                 break;
+            case 42: // Wallet with a clasp.
+                canvas.drawRoundRect(new RectF(13,25,87,77),8,8,p);
+                canvas.drawLine(18,34,80,34,p);
+                canvas.drawRoundRect(new RectF(63,47,90,64),5,5,p);
+                canvas.drawCircle(72,55,2,p);
+                break;
             case 41: // Anti-Virus securityShield with review check mark
                 Path securityShield=new Path();securityShield.moveTo(50,10);securityShield.lineTo(82,23);securityShield.lineTo(79,53);securityShield.quadTo(74,76,50,91);securityShield.quadTo(26,76,21,53);securityShield.lineTo(18,23);securityShield.close();canvas.drawPath(securityShield,p);
                 canvas.drawLine(33,50,46,63,p);canvas.drawLine(46,63,68,37,p);break;
