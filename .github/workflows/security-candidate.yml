@@ -1,0 +1,54 @@
+name: Security candidate standalone validation
+on:
+  push:
+    branches: [feature/security-and-google-controls]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/antivirus/**'
+      - '.github/workflows/security-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build candidate APK
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          gradle -p Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher --no-daemon :antivirus:assembleDebug
+          apk=Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/antivirus/build/outputs/apk/debug/antivirus-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.dedsec.antivirus'"
+      - name: Upload candidate only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Anti-Virus-0.1-candidate
+          path: Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/antivirus/build/outputs/apk/debug/antivirus-debug.apk
+          if-no-files-found: error
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android launch and read-only inventory smoke test
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
+          script: bash .github/scripts/test-antivirus-candidate.sh
