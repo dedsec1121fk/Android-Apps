@@ -16,8 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.zip.*;
 
-/** Portable, layout-only archive. No credentials, app data, permissions, root
- * grants, usage history, or device-specific widget IDs are transferred. */
+/** Portable launcher layout and built-in app files. */
 final class LauncherPortableBackup {
     static final int EXPORT=6028, IMPORT=6029;
     private static final long IMAGE_MAX=8L*1024*1024, TOTAL_MAX=64L*1024*1024;
@@ -80,6 +79,14 @@ final class LauncherPortableBackup {
             else editor.remove(key);
         }
     }
+    private static boolean terminalPreference(String key,Object value){
+        if(!key.matches("[a-z0-9_]{1,60}_(size|fit|follow|wrap)"))return false;
+        if(!key.endsWith("_size"))return value instanceof Boolean;
+        if(!(value instanceof Number))return false;
+        double size=((Number)value).doubleValue();
+        return size>=4&&size<=30;
+    }
+
     private static void writeEntry(ZipOutputStream zip,String name,InputStream in,long limit)throws IOException{
         zip.putNextEntry(new ZipEntry(name));copy(in,zip,limit);zip.closeEntry();
     }
@@ -117,8 +124,8 @@ final class LauncherPortableBackup {
         if(result!=Activity.RESULT_OK||data==null||data.getData()==null)return true;
         Uri uri=data.getData();
         if(request==EXPORT)run(a,true,()->write(a,uri));
-        else new AlertDialog.Builder(a).setTitle(t(a,"Restore launcher layout?","Επαναφορά διάταξης;"))
-            .setMessage(t(a,"This replaces launcher appearance and layout settings. Installed apps, their data and permission grants are not changed.","Αντικαθιστά τη διάταξη και την εμφάνιση. Οι εφαρμογές, τα δεδομένα και οι άδειες δεν αλλάζουν."))
+        else new AlertDialog.Builder(a).setTitle(t(a,"Restore launcher backup?","Επαναφορά διάταξης;"))
+            .setMessage(t(a,"This replaces launcher settings and overwrites matching files from built-in apps. Keep a copy of your current backup if you need both versions.","Αντικαθιστά τις ρυθμίσεις και τα αντίστοιχα αρχεία ενσωματωμένων εφαρμογών. Κράτησε αντίγραφο αν χρειάζεσαι και τις δύο εκδόσεις."))
             .setPositiveButton(android.R.string.ok,(d,w)->run(a,false,()->read(a,uri,data)))
             .setNegativeButton(android.R.string.cancel,null).show();
         return true;
@@ -130,9 +137,9 @@ final class LauncherPortableBackup {
         new Thread(()->{
             try{String report=job.run();a.runOnUiThread(()->{
                 progress.dismiss();if(a.isFinishing()||a.isDestroyed())return;
-                if(report==null)Toast.makeText(a,t(a,"Complete launcher layout exported.","Η διάταξη εξήχθη."),Toast.LENGTH_LONG).show();
+                if(report==null)Toast.makeText(a,t(a,"Launcher backup exported.","Η διάταξη εξήχθη."),Toast.LENGTH_LONG).show();
                 else if(exporting){
-                    new AlertDialog.Builder(a).setTitle(t(a,"Layout exported","Η διάταξη εξήχθη")).setMessage(report)
+                    new AlertDialog.Builder(a).setTitle(t(a,"Backup exported","Η διάταξη εξήχθη")).setMessage(report)
                         .setPositiveButton(android.R.string.ok,null).show();
                 }else if(!"LEGACY".equals(report)){
                     new AlertDialog.Builder(a).setTitle(t(a,"Layout restored","Η διάταξη επανήλθε")).setMessage(report)
@@ -140,6 +147,16 @@ final class LauncherPortableBackup {
                 }
             });}catch(Exception e){a.runOnUiThread(()->{progress.dismiss();if(!a.isFinishing()&&!a.isDestroyed()){new AlertDialog.Builder(a).setTitle(t(a,"Backup operation failed","Αποτυχία αντιγράφου")).setMessage(String.valueOf(e.getMessage())).setPositiveButton(android.R.string.ok,null).show();}});}
         },"DedSecLayoutBackup").start();
+    }
+    private static void requireClosedDataModules(Activity a)throws IOException{
+        for(Map.Entry<String,ModuleApplication.Status> entry:ModuleApplication.snapshot(a).entrySet()){
+            String key=entry.getKey();
+            if(entry.getValue().active()&&(key.startsWith("script.")||key.equals("com.dedsec.offlinesurvival")
+                ||key.equals("com.dedsec.linuxenvironment"))){
+                throw new IOException(t(a,"Close Smart Notes, script tools, Offline Survival and Linux workspaces in App Monitor before restoring.",
+                    "Κλείσε τις Σημειώσεις, τα εργαλεία σεναρίων, το Offline Survival και το Linux από την Παρακολούθηση εφαρμογών."));
+            }
+        }
     }
     private static String write(Activity a,Uri target)throws Exception{
         SharedPreferences p=a.getSharedPreferences("launcher",0);
@@ -179,7 +196,14 @@ final class LauncherPortableBackup {
                         icons.put(e.getKey(),name);
                     }finally{tmp.delete();}
                 }
-                JSONObject j=new JSONObject().put("format","dedsec-launcher-layout").put("schema",2)
+                int dataFiles=BuiltInDataBackup.write(a.getFilesDir(),zip);
+                JSONObject terminal=new JSONObject();
+                for(Map.Entry<String,?> entry:a.getSharedPreferences("terminal_display",0).getAll().entrySet()){
+                    if(terminalPreference(entry.getKey(),entry.getValue()))terminal.put(entry.getKey(),entry.getValue());
+                }
+                JSONObject j=new JSONObject().put("format","dedsec-launcher-layout").put("schema",3)
+                    .put("terminal_display",terminal)
+                    .put("built_in_files",dataFiles)
                     .put("preferences",prefs).put("icons",icons).put("widgets",widgets)
                     .put("language",a.getSharedPreferences("ui",0).getString("language",""))
                     .put("launcher_icon",LauncherIconChoice.current(a));
@@ -188,11 +212,11 @@ final class LauncherPortableBackup {
                 writeEntry(zip,"layout.json",new ByteArrayInputStream(bytes),MANIFEST_MAX);
             }
             try(InputStream in=new FileInputStream(archive);OutputStream out=a.getContentResolver().openOutputStream(target,"wt")){
-                if(out==null)throw new IOException("Cannot open destination");copy(in,out,TOTAL_MAX+MANIFEST_MAX+1024*1024);out.flush();
+                if(out==null)throw new IOException("Cannot open destination");copy(in,out,BuiltInDataBackup.MAX_BYTES+TOTAL_MAX+MANIFEST_MAX+32L*1024*1024);out.flush();
             }
         }finally{archive.delete();}
         if(unavailableWidgets==0)return null;
-        return t(a,"Your layout was saved. Unavailable widgets omitted: ","Η διάταξή σου αποθηκεύτηκε. Παραλείφθηκαν μη διαθέσιμα widget: ")+unavailableWidgets;
+        return t(a,"Your launcher backup was saved. Unavailable widgets omitted: ","Η διάταξή σου αποθηκεύτηκε. Παραλείφθηκαν μη διαθέσιμα widget: ")+unavailableWidgets;
     }
     private static String read(Activity a,Uri uri,android.content.Intent data)throws Exception{
         try(InputStream raw=a.getContentResolver().openInputStream(uri);BufferedInputStream in=new BufferedInputStream(raw)){
@@ -205,13 +229,13 @@ final class LauncherPortableBackup {
             File root=new File(a.getFilesDir(),"layout-icons");if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Cannot create icon storage");
             File stage=new File(root,UUID.randomUUID().toString());if(!stage.mkdir())throw new IOException("Cannot stage backup");
             boolean committed=false;
-            try{
+            try(BuiltInDataBackup builtIns=new BuiltInDataBackup(a.getFilesDir())){
                 JSONObject manifest=null;HashMap<String,File> images=new HashMap<>();HashSet<String> seen=new HashSet<>();long total=0;
                 try(ZipInputStream zip=new ZipInputStream(in)){
                     ZipEntry entry;
                     while((entry=zip.getNextEntry())!=null){
                         String name=entry.getName();
-                        if(!seen.add(name)||entry.isDirectory()||seen.size()>MAX_ICONS+1)throw new IOException("Unexpected ZIP entry");
+                        if(!seen.add(name)||entry.isDirectory()||seen.size()>MAX_ICONS+1+BuiltInDataBackup.MAX_FILES)throw new IOException("Unexpected ZIP entry");
                         if("layout.json".equals(name)){
                             ByteArrayOutputStream bytes=new ByteArrayOutputStream();copy(zip,bytes,MANIFEST_MAX);
                             manifest=new JSONObject(bytes.toString("UTF-8"));
@@ -219,11 +243,25 @@ final class LauncherPortableBackup {
                             File file=new File(stage,name.substring(6));
                             try(OutputStream out=new FileOutputStream(file)){total+=copy(zip,out,IMAGE_MAX);}
                             if(total>TOTAL_MAX)throw new IOException("Backup images too large");checkImage(file);images.put(name,file);
+                        }else if(name.startsWith(BuiltInDataBackup.PREFIX)){
+                            builtIns.stage(name.substring(BuiltInDataBackup.PREFIX.length()),zip);
                         }else throw new IOException("Unexpected ZIP entry");
                         zip.closeEntry();
                     }
                 }
-                if(manifest==null||manifest.getInt("schema")!=2||!"dedsec-launcher-layout".equals(manifest.getString("format")))throw new IOException("Unsupported launcher backup");
+                if(manifest==null||(manifest.getInt("schema")!=2&&manifest.getInt("schema")!=3)||!"dedsec-launcher-layout".equals(manifest.getString("format")))throw new IOException("Unsupported launcher backup");
+                if((manifest.getInt("schema")==2&&builtIns.count()!=0)
+                    ||manifest.optInt("built_in_files",0)!=builtIns.count())
+                    throw new IOException("Built-in file count does not match the manifest");
+                JSONObject terminal=manifest.getInt("schema")==3?manifest.getJSONObject("terminal_display"):null;
+                if(terminal!=null){
+                    if(terminal.length()>500)throw new IOException("Too many terminal settings");
+                    for(Iterator<String> it=terminal.keys();it.hasNext();){
+                        String key=it.next();
+                        if(!terminalPreference(key,terminal.get(key)))throw new IOException("Invalid terminal setting");
+                    }
+                    if(builtIns.count()>0||terminal.length()>0)requireClosedDataModules(a);
+                }
                 JSONObject prefs=manifest.getJSONObject("preferences"),icons=manifest.getJSONObject("icons");
                 JSONArray widgets=manifest.getJSONArray("widgets");String language=manifest.getString("language");
                 int alias=manifest.getInt("launcher_icon");
@@ -279,16 +317,34 @@ final class LauncherPortableBackup {
                     restoreWidgetGrid(editor,id,null);
                 }
                 editor.putString("widget_ids",android.text.TextUtils.join(",",selected));
-                if(!editor.commit()){for(int id:allocated)host.deleteAppWidgetId(id);throw new IOException("Could not save layout settings");}
+                try{
+                    builtIns.apply();
+                    if(!editor.commit())throw new IOException("Could not save layout settings");
+                    builtIns.commit();
+                }catch(Exception failure){
+                    for(int id:allocated)host.deleteAppWidgetId(id);
+                    throw failure;
+                }
                 committed=true;
                 a.getSharedPreferences("ui",0).edit().putString("language",language).commit();
+                if(terminal!=null){
+                    SharedPreferences.Editor display=a.getSharedPreferences("terminal_display",0).edit();
+                    for(Iterator<String> it=terminal.keys();it.hasNext();){
+                        String key=it.next();
+                        if(key.endsWith("_size"))display.putFloat(key,(float)terminal.getDouble(key));
+                        else display.putBoolean(key,terminal.getBoolean(key));
+                    }
+                    display.apply();
+                }
                 LauncherIconOverrides.clearCache();
                 String warning="";
                 try{LauncherIconChoice.set(a,alias);}catch(RuntimeException e){warning="\n"+t(a,"Launcher app icon could not be changed.","Δεν άλλαξε το εικονίδιο του Launcher.");}
                 for(int id:old)if(!selected.contains(id))try{host.deleteAppWidgetId(id);}catch(RuntimeException ignored){}
                 return t(a,"Appearance, layout, custom images and launcher settings restored. Android permissions and third-party icon packs must already be available.","Η εμφάνιση, η διάταξη, οι εικόνες και οι ρυθμίσεις επανήλθαν. Απαιτούνται οι άδειες Android και τα εξωτερικά πακέτα εικονιδίων.")+
-                    (missing.isEmpty()?"":"\n"+t(a,"Widgets require manual re-add or consent: ","Τα widgets απαιτούν εκ νέου προσθήκη ή άδεια: ")+String.join(", ",missing))+warning;
+                    (missing.isEmpty()?"":"\n"+t(a,"Widgets require manual re-add or consent: ","Τα widgets απαιτούν εκ νέου προσθήκη ή άδεια: ")+String.join(", ",missing))+warning
+                    +(builtIns.count()==0?"":"\n"+t(a,"Built-in files restored: ","Αρχεία ενσωματωμένων εφαρμογών: ")+builtIns.count());
             }finally{if(!committed){File[] files=stage.listFiles();if(files!=null)for(File file:files)file.delete();stage.delete();}}
         }
     }
 }
+

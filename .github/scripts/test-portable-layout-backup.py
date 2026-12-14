@@ -157,7 +157,7 @@ def pick_restore_archive():
         try:
             return qa["wait_nodes"](
                 lambda ns:next((n for n in ns if n.get("text","").casefold()=="ok"),None)
-                if any(n.get("text")=="Restore launcher layout?" for n in ns) else None,
+                if any(n.get("text")=="Restore launcher backup?" for n in ns) else None,
                 "Launcher restore confirmation",
                 timeout=8,
             )
@@ -166,6 +166,10 @@ def pick_restore_archive():
             if not any("documentsui" in n.get("package","") for n in qa["layout"]().iter("node")):
                 raise
     raise AssertionError("Android file picker did not return the layout ZIP")
+notes_path="files/original_scripts/smartnotes/en/.smart_notes.json"
+notes=json.dumps({"Offline note":"Saved without root"},ensure_ascii=False)
+shell(f"run-as {pkg} mkdir -p files/original_scripts/smartnotes/en")
+shell(f"run-as {pkg} sh -c 'cat > {notes_path}'",data=notes)
 seed(expected)
 launch_home()
 # Snapshot the effective persisted layout after startup has settled.
@@ -182,7 +186,8 @@ for _ in range(30):
                 qa["adb"]("pull","/sdcard/Download/"+name,str(local))
                 with zipfile.ZipFile(local) as z:
                     manifest=json.loads(z.read("layout.json"))
-                    assert manifest["schema"]==2
+                    assert manifest["schema"]==3
+                    assert json.loads(z.read("built-in/original_scripts/smartnotes/en/.smart_notes.json"))==json.loads(notes)
                     assert z.read(manifest["icons"]["custom_icon_"+spec])==image
                 break
         except (OSError,zipfile.BadZipFile):pass
@@ -199,6 +204,7 @@ shell(f"mkdir -p /sdcard/Documents && cp /sdcard/Download/{name} /sdcard/Documen
 shell("am force-stop "+pkg)
 seed({"home_refresh_v334":True,"theme_wallpaper_default_v1":True,"columns":3,"rows":6,"theme_mode":0,"wallpaper":0,"wallpaper_follow_theme":True,"root_review_v386":True,"performance_mode":True})
 shell("run-as "+pkg+" rm -rf "+root)
+shell(f"run-as {pkg} rm {notes_path}")
 launch_home()
 backup_page("Restore layout (ZIP or JSON)")
 qa["wait_nodes"](lambda ns:any("documentsui" in n.get("package","") for n in ns),"Android restore picker")
@@ -206,6 +212,7 @@ tap(pick_restore_archive())
 tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").casefold()=="ok"),None) if any(n.get("text")=="Layout restored" for n in ns) else None,"Restore completion",timeout=60))
 qa["wait_home"]()
 time.sleep(2)
+assert json.loads(shell(f"run-as {pkg} cat {notes_path}"))==json.loads(notes)
 after=stored()
 for key,value in manifest["preferences"].items():
     assert after.get(key)==value,(key,value,after.get(key))
