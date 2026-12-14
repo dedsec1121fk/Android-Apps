@@ -1,7 +1,11 @@
 name: Security candidate standalone validation
 on:
   push:
-    branches: [feature/security-and-google-controls]
+    branches: [main]
+    paths:
+      - 'Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/antivirus/**'
+      - '.github/workflows/security-candidate.yml'
+      - '.github/scripts/test-antivirus-candidate.sh'
   pull_request:
     branches: [main]
     paths:
@@ -26,7 +30,10 @@ jobs:
           gradle-version: '8.13'
       - name: Build candidate APK
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          test -n "${ANDROID_HOME:-}"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
           gradle -p Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher --no-daemon :antivirus:assembleDebug
           apk=Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/antivirus/build/outputs/apk/debug/antivirus-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"

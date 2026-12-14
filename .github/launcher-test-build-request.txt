@@ -13,3 +13,5 @@ File Explorer 1.14: multi-file sharing/deletion, folder and batch ZIP creation, 
 Verify the 3.3.96 launcher changes, bundled Termux family, widgets, portable/root Savior archives, and offline Scripts Reader.
 
 Verify the browser sign-in flow, the on-device FK plan client, and all six companion installer hashes.
+
+Build candidate 3.3.104 from main with shared Anti-Virus and reversible Google controls. Keep production gated; request launcher build and home-memory/installation validation.
