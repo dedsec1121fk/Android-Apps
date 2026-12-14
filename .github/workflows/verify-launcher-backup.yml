@@ -30,7 +30,7 @@ jobs:
       - name: Exercise launcher backup through the Android picker
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 30
+          api-level: 33
           target: google_apis
           arch: x86_64
           profile: pixel_2
