@@ -19,7 +19,8 @@ public final class AppMonitorActivity extends Activity {
     private Map<String,AppResourceSampler.Usage> live=Collections.emptyMap();
     private Button rootControl;
     private boolean rootSampleAvailable;
-    private long inventoryAt;
+    private long inventoryAt,batteryAt;
+    private Map<Integer,Double> battery=Collections.emptyMap();
     private List<Row> inventory=Collections.emptyList();
     private int bg,fg,accent;
     private TextView summary;
@@ -31,10 +32,12 @@ public final class AppMonitorActivity extends Activity {
     private final Runnable tick=()->refresh();
     private static final class Row {
         final DedSecCatalog.Item item;final ModuleApplication.Status status;
-        final String pkg,label,detail;final int uid;
-        Row(DedSecCatalog.Item i,ModuleApplication.Status s){item=i;status=s;pkg=i.packageName;label=i.name;detail="";uid=-1;}
-        Row(String p,String n,String d,int appUid){item=null;status=null;pkg=p;label=n;detail=d;uid=appUid;}
+        final String pkg,label,detail;final int uid;final boolean system;
+        Row(DedSecCatalog.Item i,ModuleApplication.Status s){item=i;status=s;pkg=i.packageName;label=i.name;detail="";uid=-1;system=false;}
+        Row(String p,String n,String d,int appUid){this(p,n,d,appUid,false);}
+        Row(String p,String n,String d,int appUid,boolean system){item=null;status=null;pkg=p;label=n;detail=d;uid=appUid;this.system=system;}
         String resourceKey(){return uid+":"+pkg;}
+        boolean heading(){return uid==-2;}
         boolean active(){return status!=null&&status.active();}
     }
     @Override protected void attachBaseContext(Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
@@ -72,8 +75,18 @@ public final class AppMonitorActivity extends Activity {
             @Override public Object getItem(int position){return rows.get(position);}
             @Override public long getItemId(int position){Row row=rows.get(position);return row.item!=null?row.item.iconId:100L+(row.pkg.hashCode()&0xffffffffL);}
             @Override public boolean hasStableIds(){return true;}
+            @Override public boolean areAllItemsEnabled(){return false;}
+            @Override public boolean isEnabled(int position){return !rows.get(position).heading();}
             @Override public View getView(int position,View old,ViewGroup parent){
                 Row row=rows.get(position);ModuleApplication.Status s=row.status;
+                if(row.heading()){
+                    TextView heading=text(row.label,16);
+                    heading.setPadding(dp(6),dp(14),dp(6),dp(6));
+                    heading.setTextColor(accent);
+                    heading.setTypeface(null,android.graphics.Typeface.BOLD);
+                    if(android.os.Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);
+                    return heading;
+                }
                 LinearLayout line=new LinearLayout(AppMonitorActivity.this);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(4),dp(7),dp(4),dp(7));
                 if(row.item!=null)line.addView(new DedSecIconView(AppMonitorActivity.this,row.item.iconId,accent,true,false,true),new LinearLayout.LayoutParams(dp(44),dp(44)));
                 else{ImageView icon=new ImageView(AppMonitorActivity.this);try{icon.setImageDrawable(getPackageManager().getApplicationIcon(row.pkg));}catch(Exception ignored){icon.setImageResource(android.R.drawable.sym_def_app_icon);}icon.setScaleType(ImageView.ScaleType.FIT_CENTER);line.addView(icon,new LinearLayout.LayoutParams(dp(44),dp(44)));}
@@ -82,9 +95,27 @@ public final class AppMonitorActivity extends Activity {
                 String state=s==null?row.detail:s.visible?t("Visible session","Ορατή συνεδρία"):s.retained?t("Background session","Συνεδρία στο παρασκήνιο"):s.service?t("Service running","Ενεργή υπηρεσία"):t("Inactive","Ανενεργή");
                 if(s!=null&&s.service&&(s.visible||s.retained))state+=t(" + service"," + υπηρεσία");
                 details.addView(text(state,12));
-                if(s==null)details.addView(text(resourceText(row),12));
+                if(s==null){
+                    details.addView(text(resourceText(row),12));
+                    Double estimate=battery.get(row.uid);
+                    if(estimate!=null)details.addView(text(t("Battery (UID): ","Μπαταρία (UID): ")
+                        +String.format(Locale.getDefault(),"%.2f mAh",estimate),12));
+                }
                 line.addView(details,new LinearLayout.LayoutParams(0,-2,1));
-                Button stop=action(s==null?t("App info","Πληροφορίες"):t("Stop","Διακοπή"));stop.setEnabled(s==null||s.active());stop.setOnClickListener(v->{if(s==null)openAppInfo(row.pkg);else confirmStop(row.item);});line.addView(stop);
+                LinearLayout actions=new LinearLayout(AppMonitorActivity.this);
+                actions.setOrientation(LinearLayout.VERTICAL);
+                if(s==null){
+                    Button info=action(t("App info","Πληροφορίες"));info.setOnClickListener(v->openAppInfo(row.pkg));actions.addView(info);
+                    if(canOfferStop(row)){
+                        boolean direct=rootSampleAvailable&&live.containsKey(row.resourceKey());
+                        Button stop=action(direct?t("Stop","Διακοπή"):t("Stop in Settings","Διακοπή στις Ρυθμίσεις"));
+                        stop.setOnClickListener(v->{if(direct)confirmStopApp(row);else openAppInfo(row.pkg);});
+                        actions.addView(stop);
+                    }
+                }else if(s.active()){
+                    Button stop=action(t("Stop","Διακοπή"));stop.setOnClickListener(v->confirmStop(row.item));actions.addView(stop);
+                }
+                line.addView(actions);
                 return line;
             }
         };
@@ -92,12 +123,12 @@ public final class AppMonitorActivity extends Activity {
     }
     private void toggleRoot(){
         if(rootEnabled){
-            rootEnabled=false;rootSampleAvailable=false;previousRoot=null;live=Collections.emptyMap();
+            rootEnabled=false;rootSampleAvailable=false;previousRoot=null;live=Collections.emptyMap();battery=Collections.emptyMap();batteryAt=0;
             rootControl.setText(t("Enable live apps (root)","Ενεργές εφαρμογές (root)"));refresh();return;
         }
         new AlertDialog.Builder(this).setTitle(t("Live app resources","Πόροι ενεργών εφαρμογών"))
-            .setMessage(t("Allow read-only root access to measure CPU and RAM for other installed apps. Sampling runs while App Monitor is open.",
-                "Επίτρεψε πρόσβαση root μόνο για ανάγνωση και μέτρηση CPU και RAM άλλων εφαρμογών. Η μέτρηση γίνεται όσο είναι ανοιχτή η παρακολούθηση."))
+            .setMessage(t("Allow read-only root access to measure CPU, RAM and estimated battery use for other installed apps. Sampling runs while App Monitor is open.",
+                "Επίτρεψε πρόσβαση root μόνο για ανάγνωση και μέτρηση CPU, RAM και εκτιμώμενης χρήσης μπαταρίας άλλων εφαρμογών. Η μέτρηση γίνεται όσο είναι ανοιχτή η παρακολούθηση."))
             .setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(t("Enable","Ενεργοποίηση"),(d,w)->{
                 rootEnabled=true;rootControl.setText(t("Disable live apps (root)","Απενεργοποίηση μέτρησης root"));refresh();
@@ -153,7 +184,7 @@ public final class AppMonitorActivity extends Activity {
                 stat==null||stat.getLastTimeUsed()<now-86400000L?t("Installed • no recent use recorded","Εγκατεστημένη • χωρίς πρόσφατη χρήση"):
                 t("24h foreground: ","24ωρη χρήση: ")+stat.getTotalTimeInForeground()/60000+t(" min • last: "," λεπτά • τελευταία: ")+android.text.format.DateUtils.getRelativeTimeSpanString(stat.getLastTimeUsed(),now,60000);
             if((app.flags&android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0)detail+=t(" • system"," • σύστημα");
-            found.add(new Row(pkg,String.valueOf(app.loadLabel(pm)),detail,app.uid));
+            found.add(new Row(pkg,String.valueOf(app.loadLabel(pm)),detail,app.uid,systemApp(app)));
         }
         final Map<String,android.app.usage.UsageStats> recent=stats;
         for(android.app.usage.UsageStats usage:recent.values())if(!listed.contains(usage.getPackageName())&&usage.getLastTimeUsed()>=now-86400000L)
@@ -164,6 +195,42 @@ public final class AppMonitorActivity extends Activity {
         }).reversed().thenComparing(row->row.label,String.CASE_INSENSITIVE_ORDER));
         return found;
     }
+    private boolean canOfferStop(Row row){
+        return row.uid>=0&&row.uid%100000>=10000&&row.uid/100000==android.os.Process.myUid()/100000&&!getPackageName().equals(row.pkg)&&!row.system;
+    }
+
+    private void confirmStopApp(Row row){
+        new AlertDialog.Builder(this).setTitle(row.label)
+            .setMessage(t("Force stop this app? Unsaved work may be lost.",
+                "Αναγκαστική διακοπή; Μπορεί να χαθεί μη αποθηκευμένη εργασία."))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Stop","Διακοπή"),(dialog,which)->{
+                if(!rootSampleAvailable||!canOfferStop(row)||!live.containsKey(row.resourceKey()))return;
+                new Thread(()->{
+                    boolean stopped=false;
+                    try{
+                        android.content.pm.ApplicationInfo app=getPackageManager().getApplicationInfo(row.pkg,0);
+                        if(app.uid==row.uid&&!systemApp(app)){
+                            AppMonitorCommands.stop(row.pkg,android.os.Process.myUid()/100000);
+                            stopped=true;
+                        }
+                    }catch(Exception ignored){}
+                    final boolean success=stopped;
+                    handler.post(()->{
+                        if(isDestroyed())return;
+                        Toast.makeText(this,success?t("App stopped","Η εφαρμογή διακόπηκε"):
+                            t("Could not stop app","Αδυναμία διακοπής εφαρμογής"),Toast.LENGTH_SHORT).show();
+                        refresh();
+                    });
+                },"monitor-stop").start();
+            }).show();
+    }
+
+    private static boolean systemApp(android.content.pm.ApplicationInfo app){
+        return (app.flags&(android.content.pm.ApplicationInfo.FLAG_SYSTEM
+            |android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
+    }
+
     private void confirmStop(DedSecCatalog.Item item){
         String note=t("Close this module and its supported background service? Unsaved work can be lost.","Κλείσιμο της εφαρμογής και της υποστηριζόμενης υπηρεσίας; Μη αποθηκευμένες αλλαγές μπορεί να χαθούν.");
         if("com.dedsec.deadmansswitch".equals(item.packageName))note+=t("\nStopping may interrupt an active safety check-in.","\nΗ διακοπή μπορεί να διακόψει ενεργό έλεγχο ασφαλείας.");
@@ -181,6 +248,7 @@ public final class AppMonitorActivity extends Activity {
         measuring=true;
         final boolean refreshInventory=inventoryAt==0||android.os.SystemClock.elapsedRealtime()-inventoryAt>=30000;
         final boolean requestRoot=rootEnabled;
+        final boolean refreshBattery=requestRoot&&(batteryAt==0||android.os.SystemClock.elapsedRealtime()-batteryAt>=60000);
         final AppResourceSampler.Sample baseline=previousRoot;
         final long ownCpu=previousCpu,ownAt=previousCpuAt;
         new Thread(()->{
@@ -197,6 +265,11 @@ public final class AppMonitorActivity extends Activity {
                 readings=frame.usageSince(baseline,android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE));
                 captured=frame;
             }catch(Exception ignored){}
+            Map<Integer,Double> estimate=null;
+            if(captured!=null&&refreshBattery){
+                try{estimate=AppMonitorCommands.battery();}catch(Exception ignored){estimate=Collections.emptyMap();}
+            }
+            final Map<Integer,Double> nextBattery=estimate;
             final AppResourceSampler.Sample nextRoot=captured;
             final Map<String,AppResourceSampler.Usage> nextReadings=readings;
             Map<String,ModuleApplication.Status> result;
@@ -213,33 +286,49 @@ public final class AppMonitorActivity extends Activity {
                 rootSampleAvailable=rootEnabled&&requestRoot&&nextRoot!=null;
                 previousRoot=rootSampleAvailable?nextRoot:null;
                 live=rootSampleAvailable?nextReadings:ownOnly;
+                if(!rootSampleAvailable){battery=Collections.emptyMap();batteryAt=0;}
+                else if(nextBattery!=null){battery=nextBattery;batteryAt=android.os.SystemClock.elapsedRealtime();}
                 if(requestRoot&&rootEnabled&&!rootSampleAvailable){
                     rootEnabled=false;
                     rootControl.setText(t("Enable live apps (root)","Ενεργές εφαρμογές (root)"));
                     Toast.makeText(this,t("Root sampling was unavailable or denied","Η μέτρηση root δεν ήταν διαθέσιμη ή απορρίφθηκε"),Toast.LENGTH_LONG).show();
                 }
-                ArrayList<Row> next=new ArrayList<>();int active=0;
+                ArrayList<Row> next=new ArrayList<>(),runningRows=new ArrayList<>(),otherRows=new ArrayList<>();
+                int active=0;
                 StringBuilder identity=new StringBuilder();
                 for(DedSecCatalog.Item item:DedSecCatalog.APPS){
-                    ModuleApplication.Status s=snapshot.get(item.packageName);if(s==null)continue;
-                    if(s.active())active++;
-                    if(!s.active()&&!showInactive)continue;
-                    next.add(new Row(item,s));identity.append(item.packageName).append(s.visible).append(s.retained).append(s.service);
+                    ModuleApplication.Status state=snapshot.get(item.packageName);
+                    if(state==null)continue;
+                    if(state.active()){active++;runningRows.add(new Row(item,state));}
+                    else if(showInactive&&!runningOnly)otherRows.add(new Row(item,state));
+                    identity.append(item.packageName).append(state.visible).append(state.retained).append(state.service);
                 }
-                next.sort((a,b)->Boolean.compare(b.active(),a.active()));
                 if(fresh!=null){inventory=fresh;inventoryAt=android.os.SystemClock.elapsedRealtime();}
-                ArrayList<Row> external=new ArrayList<>(inventory);
-                external.sort(Comparator.comparingLong((Row row)->{
-                    AppResourceSampler.Usage usage=live.get(row.resourceKey());
-                    return usage==null?-1:usage.kib;
-                }).reversed());
-                if(runningOnly){next.clear();external.removeIf(row->!live.containsKey(row.resourceKey()));}
-                next.addAll(Math.min(active,next.size()),external);
-                for(Row row:external)identity.append(row.pkg).append(row.label).append(row.detail).append(resourceText(row));
+                ArrayList<Row> measured=new ArrayList<>();
+                for(Row row:inventory){
+                    if(live.containsKey(row.resourceKey()))measured.add(row);
+                    else if(!runningOnly)otherRows.add(row);
+                    identity.append(row.pkg).append(row.label).append(row.detail).append(resourceText(row)).append(battery.get(row.uid));
+                }
+                measured.sort(Comparator.comparingLong((Row row)->live.get(row.resourceKey()).kib).reversed());
+                runningRows.addAll(measured);
+                if(!runningRows.isEmpty()){
+                    next.add(new Row("@running",t("Currently running","Εκτελούνται τώρα"),"",-2));
+                    next.addAll(runningRows);
+                }
+                if(!otherRows.isEmpty()){
+                    next.add(new Row("@other",t("Other apps","Άλλες εφαρμογές"),"",-2));
+                    next.addAll(otherRows);
+                }
+                for(Row row:next)identity.append(row.pkg).append('|');
+                identity.append(rootSampleAvailable);
                 String label=active+t(" active modules"," ενεργές εφαρμογές");
                 summary.setText(label+" • "+inventory.size()+t(" installed apps"," εγκατεστημένες εφαρμογές")+"\n"+
                     (rootSampleAvailable?t("Live app resources • root","Ζωντανοί πόροι εφαρμογών • root")
-                        :t("Without root: this launcher process only","Χωρίς root: μόνο η διεργασία του launcher")));
+                        :t("Without root: this launcher process only","Χωρίς root: μόνο η διεργασία του launcher"))+"\n"+
+                    (battery.isEmpty()?t("Battery estimate unavailable","Μη διαθέσιμη εκτίμηση μπαταρίας")
+                        :t("Battery estimate since charge • shared UIDs share a reading",
+                            "Εκτίμηση μπαταρίας από τη φόρτιση • κοινό UID, κοινή μέτρηση")));
                 if(!previous.equals(identity.toString())){previous=identity.toString();rows.clear();rows.addAll(next);adapter.notifyDataSetChanged();}
                 handler.postDelayed(tick,3000);
             });

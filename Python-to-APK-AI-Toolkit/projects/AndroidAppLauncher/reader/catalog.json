@@ -28,7 +28,8 @@
       "path": "Scripts/Developer Base/Free Internet.py"
     },
     {
-      "path": "Scripts/Developer Base/Mobile Desktop.py"
+      "path": "Scripts/Developer Base/Mobile Desktop.py",
+      "blob": "84f06946aa0c34cc66713e68e07b6cbcd195f210"
     },
     {
       "path": "Scripts/Developer Base/Mobile Developer Setup.py",
@@ -50,7 +51,8 @@
       "path": "Scripts/Developer Base/Trojan.py"
     },
     {
-      "path": "Scripts/Extra Content.py"
+      "path": "Scripts/Extra Content.py",
+      "blob": "51054e98308109c536d4a564a09bb213743f2377"
     },
     {
       "path": "Scripts/Fake Pages/Fake Apple iCloud Page.py"
@@ -199,7 +201,8 @@
       "blob": "11ef9dc5dc3edce8c24a38f1a5a274269bd740ee"
     },
     {
-      "path": "Scripts/Other Tools/Termux Repair Wizard.py"
+      "path": "Scripts/Other Tools/Termux Repair Wizard.py",
+      "blob": "f0e840c706788b80fd3d7bdc91206cc848df468c"
     },
     {
       "path": "Scripts/Personal Information Capture/Fake Back Camera Page.py"
@@ -262,7 +265,8 @@
       "path": "Scripts/Ελληνική Έκδοση/DedSec Market.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Extra Content.py"
+      "path": "Scripts/Ελληνική Έκδοση/Extra Content.py",
+      "blob": "4767f2b560926f3243899d249b9a1fea092b3545"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Settings.py"
@@ -284,7 +288,8 @@
       "blob": "6ea0a20e07cceef01b2fd73449a1fea70bf5dd81"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Termux Repair Wizard.py"
+      "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Termux Repair Wizard.py",
+      "blob": "69fd1eb9dbc000dd2f0e7b52aa7e8b9e470c03b6"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Dead Man's Switch.py"
@@ -307,7 +312,8 @@
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Free Internet.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Mobile Desktop.py"
+      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Mobile Desktop.py",
+      "blob": "058833b8a98fc0107f443b45aa5fd4202861d7df"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Mobile Developer Setup.py",
