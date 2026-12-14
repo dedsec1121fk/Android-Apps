@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Measure the real HOME process on a disposable Android emulator.
 PSS is proportional resident memory, not Java heap size or total phone RAM.
-The test fails if any sampled HOME/drawer PSS exceeds 150 decimal MB.
+The test fails if any sampled HOME/drawer PSS exceeds 80 decimal MB.
 No personal data or permissions are accessed. The fixture is emulator-only.
 """
 import json, os, re, subprocess, sys, time, xml.etree.ElementTree as ET
 from pathlib import Path
 
 PKG="com.dedsec.applauncher"
-LIMIT_BYTES=150_000_000
+LIMIT_BYTES=80_000_000
 RESULT=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"launcher-home-memory.json"
 SYSTEM_UI_FAILURE=RESULT.with_name("launcher-system-ui-failure.json")
 
@@ -673,7 +673,7 @@ def main():
         records.append(sample("home-after-move"))
         assert len({x["pid"] for x in records})==1,"HOME process restarted during test"
         peak=max(x["pss_kib"]*1024 for x in records)
-        assert peak<=LIMIT_BYTES,f"Launcher peak PSS {peak/1e6:.2f} MB exceeds 150 MB"
+        assert peak<=LIMIT_BYTES,f"Launcher peak PSS {peak/1e6:.2f} MB exceeds 80 MB"
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
         check_monitor()
         check_terminal_resize()

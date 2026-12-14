@@ -246,8 +246,8 @@ public final class HomeActivity extends Activity {
     private volatile LauncherIconPacks iconPackManager;
     // The installed-app catalog holds metadata, not hundreds of decoded icons.
     private android.util.LruCache<String,Bitmap> originalIcons;
-    private static final int ORIGINAL_ICON_BUDGET=12*1024*1024;
-    private static final int MAX_ICON_EDGE=128;
+    private static final int ORIGINAL_ICON_BUDGET=6*1024*1024;
+    private static final int MAX_ICON_EDGE=104;
     private volatile int artworkEdge=96;
     private volatile int artworkBudget=ORIGINAL_ICON_BUDGET;
     private volatile int artworkRevision=0;
@@ -275,7 +275,7 @@ public final class HomeActivity extends Activity {
         }
     }
     private void warmChangedArtwork(){
-        if(firstLoad||isDestroyed()||originalIcons==null)return;
+        if(firstLoad||isDestroyed()||originalIcons==null||memoryConstrained)return;
         final String style=artworkStyleSignature();
         if(style.equals(warmedArtworkSignature))return;
         warmedArtworkSignature=style;
@@ -435,7 +435,7 @@ public final class HomeActivity extends Activity {
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(am!=null)am.getMemoryInfo(memory);
         memoryConstrained=am!=null&&(am.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024);
-        artworkBudget=memoryConstrained?ORIGINAL_ICON_BUDGET:24*1024*1024;
+        artworkBudget=memoryConstrained?ORIGINAL_ICON_BUDGET:12*1024*1024;
         originalIcons=new android.util.LruCache<String,Bitmap>(artworkBudget){
             @Override protected int sizeOf(String key,Bitmap icon){return icon.getAllocationByteCount();}
         };
@@ -666,7 +666,7 @@ public final class HomeActivity extends Activity {
         background.setBackgroundColor(config.getBoolean("hardware_show_logo",true)?wallpaperColor(wallpaper):backgroundColor);
         wallpaperPreview=new ImageView(this);
         if(!useSystemWallpaperSurface()&&(!hardware()||config.getBoolean("hardware_show_logo",true))&&wallpaperResource(wallpaper)!=0)
-            wallpaperPreview.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),1024));
+            wallpaperPreview.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),memoryConstrained?680:1024));
         wallpaperPreview.setScaleType(wallpaperScale());
         if(hardware()&&!config.getBoolean("hardware_show_logo",true))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
@@ -1785,7 +1785,7 @@ public final class HomeActivity extends Activity {
                     boolean resize=nextEdge!=artworkEdge;
                     if(resize){artworkEdge=nextEdge;originalIcons.evictAll();}
                     // Complete the warm pass on the existing discovery worker before publishing rows.
-                    warmArtwork(found,changedPackages,initial||resize,artworkStyleSignature());
+                    if(!memoryConstrained)warmArtwork(found,changedPackages,initial||resize,artworkStyleSignature());
                 }
                 runOnUiThread(()->{
                     appRefreshRunning=false;
@@ -2948,7 +2948,7 @@ public final class HomeActivity extends Activity {
         final LinkedHashMap<String,View> viewCache=new LinkedHashMap<String,View>(
                 32,.75f,true){
             @Override protected boolean removeEldestEntry(Map.Entry<String,View> entry){
-                return size()>(memoryConstrained?24:36);
+                return size()>(memoryConstrained?12:24);
             }
         };
         BaseAdapter adapter=new BaseAdapter(){
@@ -3282,7 +3282,7 @@ public final class HomeActivity extends Activity {
             Drawable homeLogo=wallpaperPreview==null?null:wallpaperPreview.getDrawable();
             if(homeLogo instanceof android.graphics.drawable.BitmapDrawable)
                 drawerLogo.setImageBitmap(((android.graphics.drawable.BitmapDrawable)homeLogo).getBitmap());
-            else drawerLogo.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),1024));
+            else drawerLogo.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),memoryConstrained?680:1024));
             drawerBackground.addView(drawerLogo,new FrameLayout.LayoutParams(-1,-1));
             View dim=new View(this);
             int shade=lightTheme?255:0;dim.setBackgroundColor(Color.argb(wallpaperDim*255/100,shade,shade,shade));
@@ -4224,6 +4224,19 @@ public final class HomeActivity extends Activity {
         Button importLayout=button(getString(R.string.layout_import));
         importLayout.setOnClickListener(v->LauncherPortableBackup.importBackup(this));
         body.addView(importLayout,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button termuxBackup=button(greek()?"Αντίγραφο Termux":"Back up Termux");
+        termuxBackup.setOnClickListener(v->new AlertDialog.Builder(this)
+            .setTitle(greek()?"Αντίγραφο Termux":"Back up and restore Termux")
+            .setMessage(greek()?"Δημιούργησε αντίγραφο του αρχικού φακέλου και των πακέτων μέσα στο Termux. Επίλεξε το αρχείο εξαγωγής στο Android Savior για κοινή αποθήκευση. Η επαναφορά γίνεται μέσα στο Termux."
+                :"Export your home directory and installed packages from Termux. You can include the exported archive in Android Savior and restore its contents from Termux.")
+            .setPositiveButton(greek()?"Οδηγίες Termux":"Termux instructions",(dialog,which)->{
+                try{
+                    startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://wiki.termux.com/wiki/Backing_up_Termux")));
+                }catch(android.content.ActivityNotFoundException error){
+                    Toast.makeText(this,greek()?"Δεν βρέθηκε πρόγραμμα περιήγησης":"No browser is available",Toast.LENGTH_SHORT).show();
+                }
+            }).setNegativeButton(android.R.string.cancel,null).show());
+        body.addView(termuxBackup,new LinearLayout.LayoutParams(-1,dp(48)));
         addUpdateSettings(body);
         transferSettings(body,backupSection);
         body.addView(text(getString(R.string.privacy_note),12,false));
@@ -4489,7 +4502,7 @@ public final class HomeActivity extends Activity {
             wallpaperPreview.setVisibility(View.INVISIBLE);
         }else{
             if(show&&wallpaperResource(wallpaper)!=0&&wallpaperPreview.getDrawable()==null)
-                wallpaperPreview.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),1024));
+                wallpaperPreview.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),memoryConstrained?680:1024));
             wallpaperPreview.setVisibility(show?View.VISIBLE:View.INVISIBLE);
         }
         android.util.Log.i("DedSecWallpaper","HOME wallpaper surface="+(system?"system":"local fallback"));
