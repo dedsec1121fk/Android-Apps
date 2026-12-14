@@ -2,6 +2,7 @@ package com.dedsec.androidsavior;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -30,6 +31,9 @@ public final class SaviorActivity extends Activity {
     private String pendingJob;
     private static final int BATCH=111, MERGE=112, DOWNLOAD=113, CLOUD_FOLDER=114;
     private String t(String en,String gr){return el?gr:en;}
+    @Override protected void attachBaseContext(Context base){
+        super.attachBaseContext(com.dedsec.moduleui.ModuleLanguage.wrap(base));
+    }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         if(b!=null){
@@ -37,7 +41,7 @@ public final class SaviorActivity extends Activity {
             if(b.containsKey("files"))sources.addAll(b.<Uri>getParcelableArrayList("files"));
             if(b.containsKey("trees"))sourceTrees.addAll(b.<Uri>getParcelableArrayList("trees"));
         }
-        el="el".equals(getSharedPreferences("ui",MODE_PRIVATE).getString("language",Locale.getDefault().getLanguage()));
+        el="el".equals(com.dedsec.moduleui.ModuleLanguage.current(this));
         LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(24,28,24,24);l.setBackgroundColor(0xff14111d);
         ScrollView scroll=new ScrollView(this);scroll.addView(l);setContentView(scroll);
         TextView title=new TextView(this);title.setText("Android Savior");title.setTextColor(0xffc99ef1);title.setTextSize(26);l.addView(title);

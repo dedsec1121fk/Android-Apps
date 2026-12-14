@@ -1,5 +1,6 @@
 plugins { id "com.android.application" }
 android {
+    sourceSets.main.java.srcDir("../module-ui/src/main/java")
  namespace "com.dedsec.androidsavior"
  compileSdk 36
  defaultConfig { applicationId "com.dedsec.androidsavior"; minSdk 26; targetSdk 36; versionCode 4; versionName "0.4" }

@@ -494,6 +494,10 @@ def check_smart_notes():
     tap_text("Delete")
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("text")=="Undo" and n.get("enabled")=="true"),None),"Undo enabled after delete")
     assert "CI_Note" not in json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))
+    tap_description("Back")
+    wait_home()
+    open_built_in("Smart Notes")
+    wait_nodes(lambda nodes: any(n.get("text")=="Undo" and n.get("enabled")=="true" for n in nodes),"Undo survives closing and reopening Notes")
     tap_text("Undo")
     wait_nodes(lambda nodes: any(n.get("text")=="CI_Note" for n in nodes),"Undo restored note")
     assert json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))["CI_Note"]=="Mobile_test"

@@ -38,22 +38,102 @@ public final class SmartNotesActivity extends Activity {
     private EditText field(String hint,boolean multi){EditText e=new EditText(this);e.setHint(hint);e.setTextColor(FG);e.setHintTextColor(MUTED);e.setTextSize(16);e.setPadding(dp(12),dp(10),dp(12),dp(10));e.setBackground(shape(CARD,12));e.setSingleLine(!multi);e.setInputType(InputType.TYPE_CLASS_TEXT|(multi?InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES:InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));if(multi){e.setGravity(Gravity.TOP|Gravity.START);e.setMinLines(5);}return e;}
     private File path(){return new File(getFilesDir(),"original_scripts/smartnotes/"+lang+"/.smart_notes.json");}
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
+    private static byte[] encode(JSONObject value) {
+        return value.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] digest(JSONObject value) throws java.security.NoSuchAlgorithmException {
+        return java.security.MessageDigest.getInstance("SHA-256").digest(encode(value));
+    }
+
+    private android.util.AtomicFile undoFile() {
+        return new android.util.AtomicFile(new File(getNoBackupFilesDir(), "smart-notes-undo-"+lang));
+    }
+
+    private JSONObject readNotes() throws IOException, JSONException {
+        File f=path();
+        if(f.length()>MAX_BYTES)throw new IOException("Notes too large");
+        try {
+            byte[] raw=new android.util.AtomicFile(f).readFully();
+            if(raw.length>MAX_BYTES)throw new IOException("Notes too large");
+            return new JSONObject(new String(raw,StandardCharsets.UTF_8));
+        } catch(FileNotFoundException missing) {
+            if(f.exists()||new File(f.getPath()+".bak").exists())throw missing;
+            return new JSONObject();
+        }
+    }
+
     private void load(){
-        readable=false; data=new JSONObject();
-        File f=path();android.util.AtomicFile a=new android.util.AtomicFile(f);
-        if(!f.exists()&&!new File(f.getPath()+".bak").exists()){readable=true;return;}
-        try{if(f.length()>MAX_BYTES)throw new IOException();byte[] raw=a.readFully();if(raw.length>MAX_BYTES)throw new IOException();data=new JSONObject(new String(raw,StandardCharsets.UTF_8));readable=true;}
-        catch(Exception ex){toast(t("Cannot read existing notes. Changes are blocked to protect your data.","Αδυναμία ανάγνωσης. Οι αλλαγές αποκλείστηκαν για προστασία των δεδομένων."));}
+        readable=false;
+        data=new JSONObject();
+        undoSnapshot=null;
+        try {
+            data=readNotes();
+            readable=true;
+        } catch(Exception failure) {
+            toast(t("Cannot read existing notes. Changes are blocked to protect your data.","Αδυναμία ανάγνωσης. Οι αλλαγές αποκλείστηκαν για προστασία των δεδομένων."));
+            return;
+        }
+        android.util.AtomicFile journal=undoFile();
+        try(DataInputStream input=new DataInputStream(journal.openRead())) {
+            byte[] expected=new byte[32];
+            input.readFully(expected);
+            int length=input.readInt();
+            if(length<2||length>MAX_BYTES||!Arrays.equals(expected,digest(data)))return;
+            byte[] previous=new byte[length];
+            input.readFully(previous);
+            undoSnapshot=new JSONObject(new String(previous,StandardCharsets.UTF_8));
+        } catch(Exception ignored) {
+            // Legacy notes and interrupted or stale undo records still open normally.
+        }
     }
-    private boolean write(JSONObject next){
+
+    private static void writeFile(android.util.AtomicFile file,byte[] content) throws IOException {
+        FileOutputStream stream=file.startWrite();
+        try {
+            stream.write(content);
+            file.finishWrite(stream);
+        } catch(IOException failure) {
+            file.failWrite(stream);
+            throw failure;
+        }
+    }
+
+    private boolean write(JSONObject next,boolean recordUndo){
         if(!readable)return false;
-        android.util.AtomicFile a=new android.util.AtomicFile(path());FileOutputStream stream=null;
-        try{byte[] bytes=next.toString(2).getBytes(StandardCharsets.UTF_8);if(bytes.length>MAX_BYTES)throw new IOException();File parent=path().getParentFile();if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException();stream=a.startWrite();stream.write(bytes);a.finishWrite(stream);data=next;return true;}
-        catch(Exception ex){if(stream!=null)a.failWrite(stream);toast(t("Save failed; existing notes kept.","Αποτυχία αποθήκευσης· οι υπάρχουσες σημειώσεις διατηρήθηκαν."));return false;}
+        try {
+            if(!Arrays.equals(digest(data),digest(readNotes()))){
+                load();
+                build();
+                toast(t("Notes changed elsewhere. The latest version was loaded.","Οι σημειώσεις άλλαξαν αλλού. Φορτώθηκε η τελευταία έκδοση."));
+                return false;
+            }
+            byte[] newNotes=encode(next);
+            if(newNotes.length>MAX_BYTES)throw new IOException("Notes too large");
+            File parent=path().getParentFile();
+            if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("Notes folder unavailable");
+            if(recordUndo){
+                byte[] previous=encode(data);
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream(previous.length+36);
+                DataOutputStream journal=new DataOutputStream(bytes);
+                journal.write(digest(next));
+                journal.writeInt(previous.length);
+                journal.write(previous);
+                writeFile(undoFile(),bytes.toByteArray());
+            }
+            writeFile(new android.util.AtomicFile(path()),newNotes);
+            data=next;
+            return true;
+        } catch(Exception failure){
+            toast(t("Save failed; existing notes kept.","Αποτυχία αποθήκευσης· οι υπάρχουσες σημειώσεις διατηρήθηκαν."));
+            return false;
+        }
     }
+
     private boolean save(JSONObject next){
         JSONObject previous=data;
-        if(!write(next))return false;
+        if(previous.toString().equals(next.toString()))return true;
+        if(!write(next,true))return false;
         undoSnapshot=previous;
         updateUndoButton();
         return true;
@@ -64,7 +144,8 @@ public final class SmartNotesActivity extends Activity {
     }
 
     private void undoLastAction(){
-        if(undoSnapshot==null||!write(undoSnapshot))return;
+        if(undoSnapshot==null||!write(undoSnapshot,false))return;
+        undoFile().delete();
         undoSnapshot=null;
         updateUndoButton();
         render();
@@ -98,11 +179,8 @@ public final class SmartNotesActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if(editing)return;
-        String oldLanguage=lang;
-        String oldData=data.toString();
         lang=selectedLanguage();
         load();
-        if(!oldLanguage.equals(lang)||!oldData.equals(data.toString()))undoSnapshot=null;
         build();
     }
 
@@ -116,7 +194,6 @@ public final class SmartNotesActivity extends Activity {
         String selected=selectedLanguage();
         if(!lang.equals(selected)){
             lang=selected;
-            undoSnapshot=null;
             filterDate=null;
             load();
         }

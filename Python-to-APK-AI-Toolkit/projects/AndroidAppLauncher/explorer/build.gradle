@@ -1,13 +1,14 @@
 plugins { id "com.android.application" }
 android {
+    sourceSets.main.java.srcDir("../module-ui/src/main/java")
     namespace "com.dedsec.fileexplorer"
     compileSdk 36
     defaultConfig {
         applicationId "com.dedsec.fileexplorer"
         minSdk 26
         targetSdk 36
-        versionCode 17
-        versionName "1.16"
+        versionCode 18
+        versionName "1.17"
     }
 }
 

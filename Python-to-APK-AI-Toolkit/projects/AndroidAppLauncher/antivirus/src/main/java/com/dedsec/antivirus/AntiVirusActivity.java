@@ -3,6 +3,7 @@ package com.dedsec.antivirus;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.*;
 import android.net.Uri;
 import android.os.Bundle;
@@ -30,9 +31,12 @@ public final class AntiVirusActivity extends Activity {
         return Math.round(value*getResources().getDisplayMetrics().density);
     }
 
+    @Override protected void attachBaseContext(Context base){
+        super.attachBaseContext(com.dedsec.moduleui.ModuleLanguage.wrap(base));
+    }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        greek="el".equals(com.dedsec.moduleui.ModuleLanguage.current(this));
         LinearLayout screen=new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setPadding(dp(16),dp(12),dp(16),dp(12));

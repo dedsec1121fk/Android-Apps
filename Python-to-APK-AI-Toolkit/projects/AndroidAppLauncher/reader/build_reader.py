@@ -84,16 +84,46 @@ def script_page(raw, name):
         start = end
     return "".join(parts)
 
+
+# Catalog entries in these folders share an offline defensive lesson.
+DEFENSIVE_LESSONS = {
+    "Fake Pages": (
+        "Recognizing impersonation / Αναγνώριση πλαστοπροσωπίας",
+        "A familiar logo or a promised reward does not establish who operates a page. "
+        "Open the service through its saved address or official app. Check the full domain. "
+        "If you already entered a password, change it from the official service, revoke other sessions, and report the incident.",
+        "Ένα γνωστό λογότυπο ή μια υπόσχεση ανταμοιβής δεν αποδεικνύει ποιος διαχειρίζεται τη σελίδα. "
+        "Άνοιξε την υπηρεσία από την αποθηκευμένη διεύθυνση ή την επίσημη εφαρμογή. Έλεγξε ολόκληρο το όνομα τομέα. "
+        "Αν έδωσες ήδη κωδικό, άλλαξέ τον στην επίσημη υπηρεσία, αποσύνδεσε τις υπόλοιπες συνεδρίες και ανέφερε το συμβάν.",
+    ),
+    "Personal Information Capture": (
+        "Protecting sensitive information / Προστασία ευαίσθητων πληροφοριών",
+        "Review why a site needs access to a camera, microphone, location, or other sensitive information. "
+        "Deny unexpected requests and review previously granted site permissions in browser settings. "
+        "If you entered payment details on a suspicious page, contact the card issuer through its official channel.",
+        "Έλεγξε γιατί ένας ιστότοπος ζητά κάμερα, μικρόφωνο, τοποθεσία ή άλλες ευαίσθητες πληροφορίες. "
+        "Απόρριψε απρόσμενα αιτήματα και έλεγξε τις άδειες ιστοτόπων στις ρυθμίσεις του προγράμματος περιήγησης. "
+        "Αν έδωσες στοιχεία κάρτας σε ύποπτη σελίδα, επικοινώνησε με τον εκδότη από επίσημο κανάλι.",
+    ),
+}
+
+LESSON_TOPICS = {
+    "Πλαστές Σελίδες": "Fake Pages",
+    "Συλλογή Προσωπικών Πληροφοριών": "Personal Information Capture",
+}
+
 def build(destination, checkout=None):
     catalog = json.loads(Path(__file__).with_name("catalog.json").read_text())
     folder = destination / "reader"
     folder.mkdir(parents=True, exist_ok=True)
     groups = defaultdict(list)
+    lesson_pages = {}
     for i, record in enumerate(catalog["scripts"]):
         name = record["path"]
         path = Path(name)
         group = str(path.parent.relative_to("Scripts"))
         links = groups[group]
+        topic = LESSON_TOPICS.get(path.parent.name, path.parent.name)
         if record.get("blob"):
             if checkout:
                 data = (checkout / name).read_bytes()
@@ -106,6 +136,18 @@ def build(destination, checkout=None):
             page = f"s{i}.html"
             (folder/page).write_text(script_page(data.decode("utf-8-sig"), name), encoding="utf-8")
             links.append(f'<li><a href="{page}">{esc(path.name)}</a></li>')
+        elif topic in DEFENSIVE_LESSONS:
+            if topic not in lesson_pages:
+                page = f"lesson-{len(lesson_pages)}.html"
+                title, english, greek = DEFENSIVE_LESSONS[topic]
+                lesson_pages[topic] = page
+                (folder / page).write_text(
+                    STYLE + "<a href='index.html'>‹ Scripts / Σενάρια</a>"
+                    + f"<h1>{esc(title)}</h1><p lang='en'>{esc(english)}</p><p lang='el'>{esc(greek)}</p>",
+                    encoding="utf-8",
+                )
+            links.append(f'<li>{esc(path.name)} · <a href="{lesson_pages[topic]}">'
+                         'Defensive lesson / Μάθημα προστασίας</a></li>')
         else:
             links.append("<li>" + esc(path.name) + " · Catalog only / Μόνο κατάλογος</li>")
     sections = []

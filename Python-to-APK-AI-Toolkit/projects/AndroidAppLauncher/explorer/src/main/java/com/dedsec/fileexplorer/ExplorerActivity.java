@@ -54,8 +54,9 @@ public final class ExplorerActivity extends Activity {
     private int activeTile=-1;
     private String album;
     private ExplorerMedia preview;
-    private final String[] english={"Main storage","SD card","Downloads","Images","Audio","Videos","Documents","Apps","New files","Cloud","Remote","Access from PC","Storage analysis","Root"};
-    private final String[] hellenic={"Κύριος χώρος","Κάρτα SD","Λήψεις","Εικόνες","Ήχος","Βίντεο","Έγγραφα","Εφαρμογές","Νέα αρχεία","Cloud","Απομακρυσμένα","Πρόσβαση από PC","Ανάλυση χώρου","Root"};
+    private Dialog videoDialog;
+    private final String[] english={"Main storage","SD card / USB","Downloads","Images","Audio","Videos","Documents","Apps","New files","Cloud","Remote","Access from PC","Storage analysis","Root"};
+    private final String[] hellenic={"Κύριος χώρος","Κάρτα SD / USB","Λήψεις","Εικόνες","Ήχος","Βίντεο","Έγγραφα","Εφαρμογές","Νέα αρχεία","Cloud","Απομακρυσμένα","Πρόσβαση από PC","Ανάλυση χώρου","Root"};
     private String label(int i){return (greek?hellenic:english)[i];}
     private int dp(int px){return Math.round(getResources().getDisplayMetrics().density*px);}
     private TextView caption(String text,int size,int color){
@@ -187,7 +188,7 @@ public final class ExplorerActivity extends Activity {
         if(tile==10){if(dav!=null)dav.close();dav=new ExplorerDav(this,greek);dav.connect(tile==9);return;}
         if(tile==11){pcAccess();return;}
         if(SharedStorageProvider.allowed(this))useVolume("primary");
-        if(tree==null){openStorage();return;}
+        if(tree==null||!primaryProvider(tree)){openStorage();return;}
         browse();
     }
     private void makeDashboard(){
@@ -207,7 +208,7 @@ public final class ExplorerActivity extends Activity {
                 String used=android.text.format.Formatter.formatShortFileSize(this,volume.getTotalSpace()-volume.getUsableSpace());
                 String total=android.text.format.Formatter.formatShortFileSize(this,volume.getTotalSpace());counter.setText(used+" / "+total);}
             if(i==1){boolean present=false;for(android.os.storage.StorageVolume volume:getSystemService(android.os.storage.StorageManager.class).getStorageVolumes())if(volume.isRemovable()&&android.os.Environment.MEDIA_MOUNTED.equals(volume.getState()))present=true;
-                counter.setText(present?tr("Mounted","Συνδεδεμένη"):tr("No card","Χωρίς κάρτα"));}
+                counter.setText(present?tr("Mounted","Συνδεδεμένη"):tr("No device connected","Καμία συνδεδεμένη συσκευή"));}
             if(i==7)counter.setText("("+getPackageManager().getInstalledApplications(0).size()+")");
             if(i>=9)counter.setText("");
             if(i==english.length-1)for(int j=i%columns;j<columns-1;j++)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
@@ -411,12 +412,14 @@ public final class ExplorerActivity extends Activity {
         Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(surface(0xffdfc5ff,0xff50256f,Color.WHITE));
         b.setOnClickListener(v->action.run());row.addView(b,new LinearLayout.LayoutParams(0,-2,1));return b;
     }
+    @Override protected void attachBaseContext(Context base){
+        super.attachBaseContext(com.dedsec.moduleui.ModuleLanguage.wrap(base));
+    }
     @Override public void onCreate(Bundle state){
         palette=getPreferences(0).getInt("palette",0);
         if(palette==1)setTheme(android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
-        String lang=getSharedPreferences("ui",MODE_PRIVATE).getString("language",null);
-        greek="el".equals(lang==null?Locale.getDefault().getLanguage():lang);
+        greek="el".equals(com.dedsec.moduleui.ModuleLanguage.current(this));
         root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(surface(0xff100c14,0xfffcf8ff,Color.BLACK));
         root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setBackgroundColor(surface(0xff211c27,0xffe9e1ef,0xff111111));root.addView(bar,new LinearLayout.LayoutParams(-1,dp(56)));
@@ -461,6 +464,10 @@ public final class ExplorerActivity extends Activity {
             activeTile=0;browse();return;
         }
         if(state==null||state.getBoolean("home",true)||(tree==null&&activeTile!=7&&activeTile!=9))home();else{activeTile=state.getInt("tile",-1);album=state.getString("album");if(activeTile==9)cloudLocations();else if(activeTile==7)apps();else browse();}
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(greek!="el".equals(com.dedsec.moduleui.ModuleLanguage.current(this)))recreate();
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
@@ -682,6 +689,7 @@ public final class ExplorerActivity extends Activity {
     }
     private void open(Entry e){
         if(e.albumLabel!=null){album=e.parentId;search.setText("");list();return;}
+        if(e.type!=null&&e.type.startsWith("video/")){openVideo(e);return;}
         if(e.type!=null&&(e.type.startsWith("image/")||e.type.startsWith("audio/"))){
             String family=e.type.substring(0,e.type.indexOf('/')+1);ArrayList<ExplorerMedia.Item> items=new ArrayList<>();int index=0;
             for(int i=0;i<adapter.getCount();i++){
@@ -698,6 +706,66 @@ public final class ExplorerActivity extends Activity {
         if(e.directory()){folders.add(e.id);list();return;}
         try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(document(e.id),e.type).addFlags(READ));}catch(Exception ex){error(ex);}
     }
+    private void openVideo(Entry entry){
+        if(videoDialog!=null)videoDialog.dismiss();
+        Uri uri=document(entry.id);
+        SharedPreferences playback=getPreferences(0);
+        String identity=uri.toString()+"|"+entry.size+"|"+entry.modified;
+        int resume=identity.equals(playback.getString("last_video",null))
+            ?playback.getInt("last_video_position",0):0;
+        Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        videoDialog=dialog;
+        LinearLayout page=new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(Color.BLACK);
+        LinearLayout header=new LinearLayout(this);
+        Button back=button(header,tr("Back","Πίσω"),dialog::dismiss);
+        back.setTextColor(Color.WHITE);
+        TextView title=new TextView(this);
+        title.setText(entry.name);
+        title.setTextColor(Color.WHITE);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setMaxLines(2);
+        header.addView(title,new LinearLayout.LayoutParams(0,-1,3));
+        page.addView(header,new LinearLayout.LayoutParams(-1,dp(56)));
+        FrameLayout screen=new FrameLayout(this);
+        VideoView video=new VideoView(this);
+        screen.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        page.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
+        page.setOnApplyWindowInsetsListener((view,insets)->{
+            view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        MediaController controls=new MediaController(this);
+        video.setMediaController(controls);
+        video.setOnPreparedListener(player->{
+            if(resume>0&&resume<video.getDuration()-1000)video.seekTo(resume);
+            video.start();
+        });
+        video.setOnErrorListener((player,what,extra)->{
+            dialog.dismiss();
+            if(!isFinishing()&&!isDestroyed())new AlertDialog.Builder(this).setTitle(entry.name)
+                .setMessage(tr("This video could not be played here.","Δεν ήταν δυνατή η αναπαραγωγή αυτού του βίντεο εδώ."))
+                .setPositiveButton(tr("Open with…","Άνοιγμα με…"),(d,w)->openWith(entry))
+                .setNegativeButton(android.R.string.cancel,null).show();
+            return true;
+        });
+        dialog.setOnDismissListener(d->{
+            int position=video.getCurrentPosition(),duration=video.getDuration();
+            if(duration>0){
+                playback.edit().putString("last_video",identity)
+                    .putInt("last_video_position",position>0&&position<duration-1000?position:0).apply();
+            }
+            controls.hide();
+            video.stopPlayback();
+            if(videoDialog==dialog)videoDialog=null;
+        });
+        dialog.setContentView(page);
+        dialog.show();
+        video.setVideoURI(uri);
+    }
+
     private void openWith(Entry entry){
         Uri item=document(entry.id);
         String type=android.text.TextUtils.isEmpty(entry.type)?"application/octet-stream":entry.type;
@@ -1033,5 +1101,9 @@ public final class ExplorerActivity extends Activity {
         if(!names.isEmpty())new AlertDialog.Builder(this).setTitle(entry.name).setItems(names.toArray(new String[0]),(d,i)->handlers.get(i).run()).show();
     }
     @Override public void onBackPressed(){if(!selected.isEmpty()){clearSelection();return;}if(atHome){super.onBackPressed();return;}if(search.getVisibility()==View.VISIBLE){search.setText("");search.setVisibility(View.GONE);return;}if(album!=null){album=null;list();return;}if((activeTile==0||activeTile==1)&&folders.size()>1){folders.remove(folders.size()-1);list();}else home();}
+    @Override protected void onStop(){
+        if(videoDialog!=null)videoDialog.dismiss();
+        super.onStop();
+    }
     @Override protected void onDestroy(){generation++;if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();if(remoteFtp!=null)remoteFtp.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
 }

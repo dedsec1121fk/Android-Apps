@@ -115,7 +115,7 @@ public final class SmartNotesReminderReceiver extends BroadcastReceiver {
                 if(!id.equals(identity(lang,title,iso,text)))continue;
                 NotificationManager n=c.getSystemService(NotificationManager.class);if(n==null)return;
                 n.createNotificationChannel(new NotificationChannel(CHANNEL,"Smart Notes reminders",NotificationManager.IMPORTANCE_DEFAULT));
-                Intent open=new Intent(c,SmartNotesActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse("dedsec-module:"+SmartNotesActivity.class.getName())).putExtra("launcher_language",lang).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
+                Intent open=new Intent(c,SmartNotesActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse("dedsec-module:"+SmartNotesActivity.class.getName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
                 PendingIntent tap=PendingIntent.getActivity(c,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
                 Notification notification=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))

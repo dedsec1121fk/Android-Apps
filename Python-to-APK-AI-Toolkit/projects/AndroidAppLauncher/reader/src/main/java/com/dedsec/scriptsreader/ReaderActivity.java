@@ -19,7 +19,7 @@ public final class ReaderActivity extends Activity {
                 android.net.Uri uri=request.getUrl();
                 String path=uri.getPath();
                 return !"file".equals(uri.getScheme())||uri.getAuthority()!=null
-                    ||path==null||!path.matches("/android_asset/reader/(index|s[0-9]+)\\.html");
+                    ||path==null||!path.matches("/android_asset/reader/(index|s[0-9]+|lesson-[0-9]+)\\.html");
             }
         });
         setContentView(reader);
