@@ -28,10 +28,15 @@ public final class SaviorActivity extends Activity {
     private Uri vaultSource; private boolean vaultDecrypt;
     private boolean el;
     private String pendingJob;
+    private static final int BATCH=111, MERGE=112, DOWNLOAD=113, CLOUD_FOLDER=114;
     private String t(String en,String gr){return el?gr:en;}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
-        if(b!=null)pendingJob=b.getString("pendingJob");
+        if(b!=null){
+            pendingJob=b.getString("pendingJob");
+            if(b.containsKey("files"))sources.addAll(b.<Uri>getParcelableArrayList("files"));
+            if(b.containsKey("trees"))sourceTrees.addAll(b.<Uri>getParcelableArrayList("trees"));
+        }
         el="el".equals(getSharedPreferences("ui",MODE_PRIVATE).getString("language",Locale.getDefault().getLanguage()));
         LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(24,28,24,24);l.setBackgroundColor(0xff14111d);
         ScrollView scroll=new ScrollView(this);scroll.addView(l);setContentView(scroll);
@@ -40,6 +45,11 @@ public final class SaviorActivity extends Activity {
         button(l,t("Select files","Επιλογή αρχείων"),()->pick(PICK,"*/*",true));
         button(l,t("Add a source folder","Προσθήκη φακέλου πηγής"),()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),SOURCE_TREE));
         button(l,t("Clear selected sources","Εκκαθάριση επιλογής"),()->{sources.clear();sourceTrees.clear();say(t("Selection cleared","Η επιλογή καθαρίστηκε"));});
+        button(l,t("Connect a storage folder","Σύνδεση φακέλου αποθήκευσης"),
+            ()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),CLOUD_FOLDER));
+        button(l,t("Batch backup • one ZIP per selected file","Μαζικά αντίγραφα • ένα ZIP ανά αρχείο"),()->chooseOutput(BATCH));
+        button(l,t("Combine selected Savior ZIPs","Συνδυασμός επιλεγμένων ZIP Savior"),()->chooseOutput(MERGE));
+        button(l,t("Download selected Savior ZIPs","Λήψη επιλεγμένων ZIP Savior"),()->chooseOutput(DOWNLOAD));
         apps=new CheckBox(this);apps.setTextColor(-1);apps.setText(t("Include visible user-installed APKs (including splits)","Συμπερίληψη ορατών APK χρήστη (και split)"));l.addView(apps);
         root=new CheckBox(this);root.setTextColor(-1);root.setText(t("Create an additional root-assisted ZIP (APKs, game expansions and module inventory)","Πρόσθετο ZIP με root (APK, επεκτάσεις παιχνιδιών και κατάλογος μονάδων)"));l.addView(root);
         button(l,t("Create backup ZIP","Δημιουργία αντιγράφου ZIP"),()->{
@@ -133,6 +143,8 @@ public final class SaviorActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state){
         state.putString("pendingJob",pendingJob);
+        state.putParcelableArrayList("files",sources);
+        state.putParcelableArrayList("trees",sourceTrees);
         super.onSaveInstanceState(state);
     }
 
@@ -143,6 +155,16 @@ public final class SaviorActivity extends Activity {
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);if(result!=RESULT_OK||data==null)return;
         Uri uri=data.getData();
+        if(code==CLOUD_FOLDER&&uri!=null){
+            try{
+                getContentResolver().takePersistableUriPermission(uri,data.getFlags()&
+                    (Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+                getSharedPreferences("savior",MODE_PRIVATE).edit().putString("folder",uri.toString()).apply();
+                say(t("Storage folder connected","Ο φάκελος συνδέθηκε"));
+            }catch(SecurityException error){say(t("Provider denied persistent access","Ο πάροχος αρνήθηκε τη μόνιμη πρόσβαση"));}
+            return;
+        }
+        if((code==BATCH||code==MERGE||code==DOWNLOAD)&&uri!=null){processFiles(code,uri);return;}
         if(code==SOURCE_TREE&&uri!=null){
             if(!sourceTrees.contains(uri))sourceTrees.add(uri);
             say(t("Folders selected: ","Επιλεγμένοι φάκελοι: ")+sourceTrees.size());return;
@@ -354,6 +376,94 @@ public final class SaviorActivity extends Activity {
         }
     }
     private Uri child(Uri parent,String mime,String name)throws IOException{Uri u=DocumentsContract.createDocument(getContentResolver(),parent,mime,name);if(u==null)throw new IOException("Cannot create "+name);return u;}
+    private void chooseOutput(int action){
+        if(sources.size()<(action==MERGE?2:1)){
+            say(t("Select files first. Combining requires two or more ZIPs.","Επίλεξε αρχεία. Για συνδυασμό χρειάζονται τουλάχιστον δύο ZIP."));
+            return;
+        }
+        Runnable browse=()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),action);
+        String saved=getSharedPreferences("savior",MODE_PRIVATE).getString("folder",null);
+        if(saved==null||action==DOWNLOAD){browse.run();return;}
+        new android.app.AlertDialog.Builder(this).setTitle(t("Destination","Προορισμός"))
+            .setMessage(Uri.decode(saved))
+            .setPositiveButton(t("Use connected folder","Συνδεδεμένος φάκελος"),(dialog,which)->processFiles(action,Uri.parse(saved)))
+            .setNeutralButton(t("Browse","Αναζήτηση"),(dialog,which)->browse.run())
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void processFiles(int action,Uri tree){
+        List<Uri> selected=new ArrayList<>(sources);
+        work(()->{
+            Uri base=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
+            Uri folder=child(base,DocumentsContract.Document.MIME_TYPE_DIR,"Savior-"+System.currentTimeMillis());
+            if(action==MERGE){
+                mergeFiles(folder,selected);
+            }else{
+                int index=0;
+                for(Uri source:selected){
+                    String name=String.format(Locale.ROOT,"%03d-",++index)+safePart(display(source));
+                    if(action==BATCH)writePart(folder,name+".zip",Collections.singletonList(source),Collections.emptyList(),false,false);
+                    else{
+                        File cached=File.createTempFile("download-",".zip",getCacheDir());
+                        try{
+                            cacheVerified(source,cached);
+                            publishArchive(folder,name,cached);
+                        }finally{cached.delete();}
+                    }
+                }
+            }
+            say(t("Processed files: ","Αρχεία που ολοκληρώθηκαν: ")+selected.size());
+        });
+    }
+    private JSONObject cacheVerified(Uri source,File cached)throws Exception{
+        try(InputStream in=input(source);OutputStream out=new FileOutputStream(cached)){
+            copy(in,out,LIMIT+256*1024*1024);
+        }
+        return verify(cached);
+    }
+    private void publishArchive(Uri folder,String name,File cached)throws Exception{
+        Uri destination=child(folder,"application/zip",name);
+        try(InputStream in=new FileInputStream(cached);OutputStream out=getContentResolver().openOutputStream(destination,"wt")){
+            if(out==null)throw new IOException("Cannot write archive");
+            copy(in,out,cached.length());
+        }catch(Exception failure){
+            try{DocumentsContract.deleteDocument(getContentResolver(),destination);}
+            catch(Exception cleanup){failure.addSuppressed(cleanup);}
+            throw failure;
+        }
+    }
+    private void mergeFiles(Uri folder,List<Uri> archives)throws Exception{
+        File merged=File.createTempFile("combined-",".zip",getCacheDir());
+        try{
+            JSONArray entries=new JSONArray();
+            long[] total={0};
+            try(ZipOutputStream zip=new ZipOutputStream(new FileOutputStream(merged))){
+                int index=0;
+                for(Uri archive:archives){
+                    String prefix="files/snapshot-"+(++index)+"/";
+                    File cached=File.createTempFile("snapshot-",".zip",getCacheDir());
+                    try{
+                        JSONArray items=cacheVerified(archive,cached).getJSONArray("entries");
+                        try(ZipFile source=new ZipFile(cached)){
+                            for(int i=0;i<items.length();i++){
+                                String path=items.getJSONObject(i).getString("path");
+                                try(InputStream in=source.getInputStream(source.getEntry(path))){
+                                    add(zip,entries,prefix+path,in,total);
+                                }
+                            }
+                        }
+                    }finally{cached.delete();}
+                }
+                JSONObject manifest=new JSONObject().put("format","android-savior").put("version",1)
+                    .put("mode","portable").put("created",new Date().toString()).put("entries",entries)
+                    .put("packages",new JSONArray()).put("warnings",new JSONArray());
+                zip.putNextEntry(new ZipEntry("manifest.json"));
+                zip.write(manifest.toString().getBytes("UTF-8"));
+                zip.closeEntry();
+            }
+            verify(merged);
+            publishArchive(folder,"combined.zip",merged);
+        }finally{merged.delete();}
+    }
     private void readArchive(Uri source,Uri tree)throws Exception{
         File temp=File.createTempFile("savior-restore-",".zip",getCacheDir());
         try{
