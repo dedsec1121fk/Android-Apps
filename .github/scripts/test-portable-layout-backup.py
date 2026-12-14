@@ -128,42 +128,8 @@ def save_archive():
     raise AssertionError("Android file picker stayed open after Save")
 
 def pick_restore_archive():
-    # Select from the external-storage provider. Downloads can expose a newly
-    # created ZIP before its document row is able to return the archive URI.
-    tap(qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n) and
-        n.get("content-desc")=="Show roots"),None),"File picker locations"))
-    def device_storage(nodes):
-        return next((n for n in nodes if documents_ui(n) and
-                     (n.get("text")==device or n.get("text")=="Internal storage")),None)
-    try:
-        storage=qa["wait_nodes"](device_storage,"Internal storage location",timeout=6)
-    except AssertionError:
-        shell("input keyevent KEYCODE_BACK")
-        tap(qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n) and
-            n.get("content-desc")=="More options"),None),"File picker options"))
-        tap(node("Show internal storage"))
-        tap(qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n) and
-            n.get("content-desc")=="Show roots"),None),"File picker locations"))
-        storage=qa["wait_nodes"](device_storage,"Internal storage location")
-    tap(storage)
-    folder=qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n) and
-        n.get("class")=="android.widget.TextView" and n.get("text")=="Documents"),None),
-        "Documents folder in internal storage")
-    # A DocumentsUI grid tap can land on the label while the folder
-    # itself is still settling after switching storage roots.
-    def archive_visible(nodes):
-        return next((n for n in nodes if documents_ui(n) and n.get("text")==restore_name),None)
-    for attempt in range(3):
-        tap(folder)
-        try:
-            qa["wait_nodes"](archive_visible,"Documents folder opened",timeout=8)
-            break
-        except AssertionError:
-            if attempt==2:
-                raise
-            folder=qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n)
-                and n.get("class")=="android.widget.TextView" and n.get("text")=="Documents"),None),
-                "Documents folder row")
+    # Reopen the exact file made by ACTION_CREATE_DOCUMENT via the same provider.
+    downloads()
     current=list(qa["layout"]().iter("node"))
     list_view=next((n for n in current if documents_ui(n) and n.get("content-desc")=="List view"),None)
     if list_view is not None:
@@ -221,9 +187,7 @@ for key,value in expected.items():
     if key.endswith("_v334") or key.endswith("_v386") or key.endswith("_seeded") or key in ("repository_folders_v1","theme_wallpaper_default_v1","layout_preserve_missing","widget_ids","custom_icon_"+spec):continue
     assert manifest["preferences"].get(key)==before.get(key),(key,manifest["preferences"].get(key),before.get(key))
 assert json.loads(manifest["preferences"]["workspace_slots"])[spec]==7
-device=shell("getprop ro.product.model")
-restore_name="DedSecLayout-RoundTrip.zip"
-shell(f"mkdir -p /sdcard/Documents && cp /sdcard/Download/{name} /sdcard/Documents/{restore_name}")
+restore_name=name
 # Simulate a fresh configuration without uninstalling the signed APK.
 shell("am force-stop "+pkg)
 seed({"home_refresh_v334":True,"theme_wallpaper_default_v1":True,"columns":3,"rows":6,"theme_mode":0,"wallpaper":0,"wallpaper_follow_theme":True,"root_review_v386":True,"performance_mode":True})
