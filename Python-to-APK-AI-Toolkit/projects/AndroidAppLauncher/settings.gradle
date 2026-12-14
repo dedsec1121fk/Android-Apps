@@ -9,3 +9,5 @@ include(":explorer")
 
 include(":savior")
 include(":reader")
+
+include(":antivirus")

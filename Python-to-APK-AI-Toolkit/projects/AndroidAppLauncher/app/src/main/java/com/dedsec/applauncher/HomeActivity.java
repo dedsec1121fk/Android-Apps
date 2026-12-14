@@ -2173,6 +2173,7 @@ public final class HomeActivity extends Activity {
             return;
         }
         if("com.dedsec.fileexplorer".equals(packageName)){startModule(new Intent(this,com.dedsec.fileexplorer.ExplorerActivity.class).putExtra("launcher_language",greek()?"el":"en").putExtra("open_dashboard",true));return;}
+        if("com.dedsec.antivirus".equals(packageName)){startModule(new Intent(this,com.dedsec.antivirus.AntiVirusActivity.class));return;}
         if("com.dedsec.monitor".equals(packageName)){startModule(new Intent(this,AppMonitorActivity.class));return;}
         if("com.dedsec.archive".equals(packageName)){startModule(new Intent(this,PreservationArchiveActivity.class));return;}
         if("com.dedsec.ghostmode".equals(packageName)){
@@ -3641,6 +3642,9 @@ public final class HomeActivity extends Activity {
         Button rootTools=button(greek()?"Πρόσβαση root και εργαλεία συσκευής":"Root access and device tools");
         rootTools.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.open(this,greek()));
         addRootSetting(body,rootTools);
+        Button googleControls=button(greek()?"De-Google / Re-Google (root)":"De-Google / Re-Google (root)");
+        googleControls.setOnClickListener(v->startActivity(new Intent(this,GoogleControlsActivity.class)));
+        addRootSetting(body,googleControls);
         Button requestRoot=button(greek()?"Αίτημα πρόσβασης root":"Request root access");
         requestRoot.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.request(this,greek()));
         body.addView(requestRoot);
