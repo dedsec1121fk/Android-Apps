@@ -82,6 +82,22 @@ def main(apk):
                      "F-Droid must open from its pre-installed tile", timeout=40)
     print("[PASS] Termux Family and F-Droid stay in Pre-Installed Apps before and after install")
 
+    shell("input keyevent KEYCODE_HOME")
+    qa["open_built_in"]("App Monitor")
+    running = qa["wait_nodes"](
+        lambda nodes: next((n for n in nodes if n.get("text") == "Show measured apps only"), None),
+        "App Monitor live usage filter",
+    )
+    tap(running)
+    qa["wait_nodes"](
+        lambda nodes: any("RAM (PSS, this process)" in n.get("text", "") and
+                          "CPU" in n.get("text", "") and "%" in n.get("text", "") for n in nodes),
+        "No-root monitor must show measured launcher CPU and RAM",
+        timeout=40,
+    )
+    print("[PASS] App Monitor displays measured launcher CPU and RAM without root")
+
+
 
 if __name__ == "__main__":
     main(sys.argv[1])

@@ -11,9 +11,14 @@ import android.view.*;
 import android.widget.*;
 import java.util.*;
 
-/** On-demand own-module monitoring; other apps expose only consented Android usage statistics. */
+/** Installed-app inventory, module sessions and on-demand resource sampling. */
 public final class AppMonitorActivity extends Activity {
-    private boolean greek,visible,measuring,showInactive=true;
+    private boolean greek,visible,measuring,showInactive=true,runningOnly,rootEnabled;
+    private AppResourceSampler.Sample previousRoot;
+    private long previousCpu,previousCpuAt;
+    private Map<String,AppResourceSampler.Usage> live=Collections.emptyMap();
+    private Button rootControl;
+    private boolean rootSampleAvailable;
     private long inventoryAt;
     private List<Row> inventory=Collections.emptyList();
     private int bg,fg,accent;
@@ -26,9 +31,10 @@ public final class AppMonitorActivity extends Activity {
     private final Runnable tick=()->refresh();
     private static final class Row {
         final DedSecCatalog.Item item;final ModuleApplication.Status status;
-        final String pkg,label,detail;
-        Row(DedSecCatalog.Item i,ModuleApplication.Status s){item=i;status=s;pkg=i.packageName;label=i.name;detail="";}
-        Row(String p,String n,String d){item=null;status=null;pkg=p;label=n;detail=d;}
+        final String pkg,label,detail;final int uid;
+        Row(DedSecCatalog.Item i,ModuleApplication.Status s){item=i;status=s;pkg=i.packageName;label=i.name;detail="";uid=-1;}
+        Row(String p,String n,String d,int appUid){item=null;status=null;pkg=p;label=n;detail=d;uid=appUid;}
+        String resourceKey(){return uid+":"+pkg;}
         boolean active(){return status!=null&&status.active();}
     }
     @Override protected void attachBaseContext(Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
@@ -48,7 +54,15 @@ public final class AppMonitorActivity extends Activity {
         TextView title=text(t("App Monitor","Παρακολούθηση εφαρμογών"),21);title.setTextColor(accent);title.setGravity(Gravity.CENTER);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Button refresh=action(t("Refresh","Ανανέωση"));refresh.setOnClickListener(v->{inventoryAt=0;refresh();});header.addView(refresh);root.addView(header);
         summary=text(t("Checking built-in apps…","Έλεγχος ενσωματωμένων εφαρμογών…"),14);root.addView(summary);
-        TextView info=text(t("All visible installed apps and built-in modules. External app usage is not live CPU/RAM or running state. Stop applies only to built-in modules; external apps open Android app info.","Όλες οι ορατές εγκατεστημένες και ενσωματωμένες εφαρμογές. Η χρήση άλλων εφαρμογών δεν δείχνει ενεργές διεργασίες, CPU ή RAM. Διακοπή μόνο για ενσωματωμένες εφαρμογές."),12);root.addView(info);
+        TextView info=text(t("CPU is a share of total CPU capacity. Root mode reports resident RAM (RSS); shared pages can count in more than one process.",
+            "Η CPU δείχνει ποσοστό της συνολικής ισχύος CPU. Με root, η RAM είναι RSS· κοινές σελίδες μπορεί να μετρηθούν σε περισσότερες διεργασίες."),12);root.addView(info);
+        rootControl=action(t("Enable live apps (root)","Ενεργές εφαρμογές (root)"));
+        rootControl.setOnClickListener(v->toggleRoot());root.addView(rootControl);
+        CheckBox running=new CheckBox(this);
+        running.setText(t("Show measured apps only","Μόνο εφαρμογές με μέτρηση"));
+        running.setTextColor(fg);
+        running.setOnCheckedChangeListener((v,on)->{runningOnly=on;previous="";refresh();});
+        root.addView(running);
         CheckBox all=new CheckBox(this);all.setText(t("Show inactive built-in modules","Εμφάνιση ανενεργών ενσωματωμένων εφαρμογών"));all.setChecked(true);all.setTextColor(fg);all.setOnCheckedChangeListener((v,on)->{showInactive=on;previous="";refresh();});root.addView(all);
         Button installed=action(t("Usage access / refresh","Πρόσβαση χρήσης / ανανέωση"));
         installed.setOnClickListener(v->showInstalledApps());root.addView(installed);
@@ -67,13 +81,41 @@ public final class AppMonitorActivity extends Activity {
                 TextView name=text(row.label,15);details.addView(name);
                 String state=s==null?row.detail:s.visible?t("Visible session","Ορατή συνεδρία"):s.retained?t("Background session","Συνεδρία στο παρασκήνιο"):s.service?t("Service running","Ενεργή υπηρεσία"):t("Inactive","Ανενεργή");
                 if(s!=null&&s.service&&(s.visible||s.retained))state+=t(" + service"," + υπηρεσία");
-                details.addView(text(state,12));line.addView(details,new LinearLayout.LayoutParams(0,-2,1));
+                details.addView(text(state,12));
+                if(s==null)details.addView(text(resourceText(row),12));
+                line.addView(details,new LinearLayout.LayoutParams(0,-2,1));
                 Button stop=action(s==null?t("App info","Πληροφορίες"):t("Stop","Διακοπή"));stop.setEnabled(s==null||s.active());stop.setOnClickListener(v->{if(s==null)openAppInfo(row.pkg);else confirmStop(row.item);});line.addView(stop);
                 return line;
             }
         };
         list.setAdapter(adapter);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
     }
+    private void toggleRoot(){
+        if(rootEnabled){
+            rootEnabled=false;rootSampleAvailable=false;previousRoot=null;live=Collections.emptyMap();
+            rootControl.setText(t("Enable live apps (root)","Ενεργές εφαρμογές (root)"));refresh();return;
+        }
+        new AlertDialog.Builder(this).setTitle(t("Live app resources","Πόροι ενεργών εφαρμογών"))
+            .setMessage(t("Allow read-only root access to measure CPU and RAM for other installed apps. Sampling runs while App Monitor is open.",
+                "Επίτρεψε πρόσβαση root μόνο για ανάγνωση και μέτρηση CPU και RAM άλλων εφαρμογών. Η μέτρηση γίνεται όσο είναι ανοιχτή η παρακολούθηση."))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Enable","Ενεργοποίηση"),(d,w)->{
+                rootEnabled=true;rootControl.setText(t("Disable live apps (root)","Απενεργοποίηση μέτρησης root"));refresh();
+            }).show();
+    }
+
+    private String resourceText(Row row){
+        AppResourceSampler.Usage usage=live.get(row.resourceKey());
+        if(usage==null) return rootSampleAvailable
+            ?t("No matching process in this sample","Χωρίς αντιστοιχισμένη διεργασία στη μέτρηση")
+            :t("Live CPU and RAM unavailable","Μη διαθέσιμη ζωντανή CPU και RAM");
+        String ram=String.format(Locale.getDefault(),"%.1f MiB",usage.kib/1024.0);
+        String cpu=Double.isFinite(usage.cpu)
+            ?String.format(Locale.getDefault(),"%.1f%%",Math.min(100,usage.cpu))
+            :t("sampling","μέτρηση");
+        return (rootSampleAvailable?"RAM (RSS) ":t("RAM (PSS, this process) ","RAM (PSS, αυτή η διεργασία) "))+ram+" · CPU "+cpu;
+    }
+
     private boolean usageAllowed(){
         android.app.AppOpsManager ops=getSystemService(android.app.AppOpsManager.class);
         return ops!=null&&ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),getPackageName())==android.app.AppOpsManager.MODE_ALLOWED;
@@ -111,11 +153,11 @@ public final class AppMonitorActivity extends Activity {
                 stat==null||stat.getLastTimeUsed()<now-86400000L?t("Installed • no recent use recorded","Εγκατεστημένη • χωρίς πρόσφατη χρήση"):
                 t("24h foreground: ","24ωρη χρήση: ")+stat.getTotalTimeInForeground()/60000+t(" min • last: "," λεπτά • τελευταία: ")+android.text.format.DateUtils.getRelativeTimeSpanString(stat.getLastTimeUsed(),now,60000);
             if((app.flags&android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0)detail+=t(" • system"," • σύστημα");
-            found.add(new Row(pkg,String.valueOf(app.loadLabel(pm)),detail));
+            found.add(new Row(pkg,String.valueOf(app.loadLabel(pm)),detail,app.uid));
         }
         final Map<String,android.app.usage.UsageStats> recent=stats;
         for(android.app.usage.UsageStats usage:recent.values())if(!listed.contains(usage.getPackageName())&&usage.getLastTimeUsed()>=now-86400000L)
-            found.add(new Row(usage.getPackageName(),usage.getPackageName(),t("Last used ","Τελευταία χρήση ")+android.text.format.DateUtils.getRelativeTimeSpanString(usage.getLastTimeUsed(),now,60000)));
+            found.add(new Row(usage.getPackageName(),usage.getPackageName(),t("Last used ","Τελευταία χρήση ")+android.text.format.DateUtils.getRelativeTimeSpanString(usage.getLastTimeUsed(),now,60000),-1));
         found.sort(java.util.Comparator.<Row>comparingLong(row->{
             android.app.usage.UsageStats usage=recent.get(row.pkg);
             return usage==null?0:usage.getLastTimeUsed();
@@ -138,7 +180,25 @@ public final class AppMonitorActivity extends Activity {
         if(!visible||measuring)return;
         measuring=true;
         final boolean refreshInventory=inventoryAt==0||android.os.SystemClock.elapsedRealtime()-inventoryAt>=30000;
+        final boolean requestRoot=rootEnabled;
+        final AppResourceSampler.Sample baseline=previousRoot;
+        final long ownCpu=previousCpu,ownAt=previousCpuAt;
         new Thread(()->{
+            long at=android.os.SystemClock.elapsedRealtime(),cpu=android.os.Process.getElapsedCpuTime();
+            AppResourceSampler.Usage own=new AppResourceSampler.Usage();
+            own.add(android.os.Debug.getPss(), ownAt==0||at<=ownAt ? Double.NaN
+                : 100.0*(cpu-ownCpu)/(at-ownAt)/Runtime.getRuntime().availableProcessors());
+            Map<String,AppResourceSampler.Usage> ownOnly=Collections.singletonMap(
+                android.os.Process.myUid()+":"+getPackageName(),own);
+            AppResourceSampler.Sample captured=null;
+            Map<String,AppResourceSampler.Usage> readings=ownOnly;
+            if(requestRoot)try{
+                AppResourceSampler.Sample frame=AppResourceSampler.readRoot(baseline==null);
+                readings=frame.usageSince(baseline,android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE));
+                captured=frame;
+            }catch(Exception ignored){}
+            final AppResourceSampler.Sample nextRoot=captured;
+            final Map<String,AppResourceSampler.Usage> nextReadings=readings;
             Map<String,ModuleApplication.Status> result;
             try{result=ModuleApplication.snapshot(getApplicationContext());}
             catch(RuntimeException e){result=Collections.emptyMap();}
@@ -149,6 +209,15 @@ public final class AppMonitorActivity extends Activity {
             handler.post(()->{
                 measuring=false;
                 if(!visible||isDestroyed())return;
+                previousCpu=cpu;previousCpuAt=at;
+                rootSampleAvailable=rootEnabled&&requestRoot&&nextRoot!=null;
+                previousRoot=rootSampleAvailable?nextRoot:null;
+                live=rootSampleAvailable?nextReadings:ownOnly;
+                if(requestRoot&&rootEnabled&&!rootSampleAvailable){
+                    rootEnabled=false;
+                    rootControl.setText(t("Enable live apps (root)","Ενεργές εφαρμογές (root)"));
+                    Toast.makeText(this,t("Root sampling was unavailable or denied","Η μέτρηση root δεν ήταν διαθέσιμη ή απορρίφθηκε"),Toast.LENGTH_LONG).show();
+                }
                 ArrayList<Row> next=new ArrayList<>();int active=0;
                 StringBuilder identity=new StringBuilder();
                 for(DedSecCatalog.Item item:DedSecCatalog.APPS){
@@ -159,10 +228,18 @@ public final class AppMonitorActivity extends Activity {
                 }
                 next.sort((a,b)->Boolean.compare(b.active(),a.active()));
                 if(fresh!=null){inventory=fresh;inventoryAt=android.os.SystemClock.elapsedRealtime();}
-                next.addAll(Math.min(active,next.size()),inventory);
-                for(Row external:inventory)identity.append(external.pkg).append(external.label).append(external.detail);
-                String label= snapshot.isEmpty()?t("Status unavailable","Μη διαθέσιμη κατάσταση"):active==0?t("No other active modules","Καμία άλλη ενεργή εφαρμογή"):active+t(" active modules"," ενεργές εφαρμογές");
-                summary.setText(label+" • "+inventory.size()+t(" installed apps"," εγκατεστημένες εφαρμογές"));
+                ArrayList<Row> external=new ArrayList<>(inventory);
+                external.sort(Comparator.comparingLong((Row row)->{
+                    AppResourceSampler.Usage usage=live.get(row.resourceKey());
+                    return usage==null?-1:usage.kib;
+                }).reversed());
+                if(runningOnly){next.clear();external.removeIf(row->!live.containsKey(row.resourceKey()));}
+                next.addAll(Math.min(active,next.size()),external);
+                for(Row row:external)identity.append(row.pkg).append(row.label).append(row.detail).append(resourceText(row));
+                String label=active+t(" active modules"," ενεργές εφαρμογές");
+                summary.setText(label+" • "+inventory.size()+t(" installed apps"," εγκατεστημένες εφαρμογές")+"\n"+
+                    (rootSampleAvailable?t("Live app resources • root","Ζωντανοί πόροι εφαρμογών • root")
+                        :t("Without root: this launcher process only","Χωρίς root: μόνο η διεργασία του launcher")));
                 if(!previous.equals(identity.toString())){previous=identity.toString();rows.clear();rows.addAll(next);adapter.notifyDataSetChanged();}
                 handler.postDelayed(tick,3000);
             });
