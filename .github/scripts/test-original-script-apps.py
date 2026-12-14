@@ -32,7 +32,7 @@ manifest=ET.parse(app/"src/main/AndroidManifest.xml")
 ns="{http://schemas.android.com/apk/res/android}"
 node=next(x for x in manifest.iter("activity") if x.get(ns+"name")==".OriginalScriptActivity")
 assert node.get(ns+"exported")=="false" and node.get(ns+"process")==":scriptconsole"
-assert 'getIntent().getStringExtra("launcher_language")' in activity
+assert 'LauncherLanguage.current(this)' in activity
 assert "original_script_languages" not in activity
 assert 'putExtra("launcher_language",greek()?"el":"en")' in (java/"HomeActivity.java").read_text()
 assert "scroll.post(()->{updateTerminalGeometry();start(language);})" in activity
