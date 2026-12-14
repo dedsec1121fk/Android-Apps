@@ -72,8 +72,18 @@ def launch_home():
     shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {pkg}/.HomeActivity")
     qa["wait_home"]()
 def backup_page(action):
-    shell(f"am start -n {pkg}/.HomeActivity --ez fk_launcher_settings true")
-    search=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("class")=="android.widget.EditText"),None),"Settings search")
+    def settings_search(nodes):
+        return next((n for n in nodes if n.get("class")=="android.widget.EditText"
+                     and n.get("package")==pkg),None)
+    for attempt in range(3):
+        shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {pkg}/.HomeActivity --ez fk_launcher_settings true")
+        try:
+            search=qa["wait_nodes"](settings_search,"Settings search",timeout=10)
+            break
+        except AssertionError:
+            if attempt==2:
+                raise
+            qa["wait_home"]()
     tap(search);shell("input text backup")
     if "mInputShown=true" in shell("dumpsys input_method"):shell("input keyevent KEYCODE_BACK")
     tap(node("Backup & updates"))
