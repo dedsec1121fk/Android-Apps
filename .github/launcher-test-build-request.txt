@@ -23,3 +23,5 @@ Register distinct Anti-Virus shield glyph and extend catalog graphics contract t
 Keep Smart Notes and Anti-Virus in independent retained module tasks with explicit Recents and history attributes; repeat existing acceptance checks.
 
 Fix Anti-Virus icon variable scope, register new native modules with App Monitor, protect active Smart Notes edits, and validate actual Smart Notes save/reopen on Android. Keep all existing tests.
+
+Align exact signed APK version and release assertions to 3.3.104 / code 124; validate upgrade from the latest published 3.3.103 APK.
