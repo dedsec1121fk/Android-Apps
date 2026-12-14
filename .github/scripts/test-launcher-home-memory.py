@@ -278,7 +278,8 @@ def open_drawer():
             if found is not None:return found
             if not any(n.get("package")==PKG and n.get("content-desc")=="Open app drawer" for n in nodes):raise
             print("[Drawer tap retry]",attempt+1,"coordinates",x,y,flush=True)
-            print(shell("logcat -d -t 1500 -s DedSecDrawer:I WindowManager:W InputDispatcher:W || true"),flush=True)
+            print(shell("logcat -d -s DedSecDrawer:I DedSecLifecycle:I WindowManager:W InputDispatcher:W || true")[-18000:],flush=True)
+            print(shell("dumpsys input")[-24000:],flush=True)
     raise AssertionError("App drawer not displayed after three confirmed HOME taps")
 
 def open_built_in(name):
@@ -290,7 +291,7 @@ def open_built_in(name):
         shell("input text "+name.replace(" ","%s"))
     # Use the explicit unique-result launch action, not a possibly obscured tile.
     result=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")==name),None),"Search did not yield unique result: "+name)
-    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity","Pet Friends":"OriginalScriptActivity","Offline Survival Project":"OfflineContentActivity"}[name]
+    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity","Pet Friends":"OriginalScriptActivity","Offline Survival Project":"OfflineContentActivity","Smart Notes":"SmartNotesActivity"}[name]
     def foreground():
         # Android versions differ in how ActivityTaskManager labels the
         # resumed activity. WindowManager also provides the focused window.
@@ -358,6 +359,11 @@ def check_monitor():
     recent=shell("dumpsys activity recents")
     assert re.search(r"dedsec-module:[^\s]*PhoneSpecsActivity",recent) or re.search(r"com\\.dedsec\\.applauncher/\\.PhoneSpecsActivity",recent),"Phone Specs task missing from Android Recents after HOME"
     print("[PASS] Phone Specs remains an Android recent task after HOME",flush=True)
+    # Isolate real module-to-HOME input before invoking the platform overview.
+    open_drawer()
+    shell("input keyevent KEYCODE_BACK")
+    wait_home()
+    print("[PASS] Drawer opens after ordinary module-to-HOME return",flush=True)
     # Collect actual overview screen evidence separately from wallpaper setter IDs.
     # OEM System UI controls its own backdrop; do not infer its pixels from setter success.
     shell("input keyevent KEYCODE_APP_SWITCH")
@@ -374,6 +380,18 @@ def check_monitor():
         print("[EVIDENCE] Overview screenshot captured; physical OEM Recents appearance still unverified",flush=True)
     shell("input keyevent KEYCODE_HOME")
     wait_home()
+    # The overview animation may retain its input consumer after the HOME
+    # hierarchy becomes visible. Require stable HOME focus before real taps.
+    stable=0
+    deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        focus=shell("dumpsys window | grep mCurrentFocus || true")
+        if re.search(r"mCurrentFocus=.*"+re.escape(PKG)+r"/(?:\.|"+re.escape(PKG)+r"\.)?HomeActivity",focus):
+            stable+=1
+            if stable>=3:break
+        else:stable=0
+        time.sleep(1)
+    else:raise AssertionError("HOME window focus did not stabilize after overview")
     open_built_in("App Monitor")
     print("[PASS] Drawer opens and launches a module after Recents and HOME",flush=True)
     def phone_row(nodes):

@@ -2030,6 +2030,9 @@ public final class HomeActivity extends Activity {
             }
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
                 Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            // A hidden Dialog window can outlive HOME's task focus. Release it
+            // before starting another task; the app catalog and artwork caches stay intact.
+            disposeDrawerForTaskTransition();
             returningFromApp=true;
             startActivity(launch);
             recordOpened(e.pkg);
@@ -2054,6 +2057,7 @@ public final class HomeActivity extends Activity {
         // concurrent script activities which would overwrite its bridge.
         if(!component.getClassName().equals(OriginalScriptActivity.class.getName()))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
+        disposeDrawerForTaskTransition();
         returningFromApp=true;
         try{startActivity(intent);}catch(RuntimeException error){returningFromApp=false;throw error;}
     }
@@ -4713,7 +4717,10 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onStop(){
         if(widgetHost!=null)widgetHost.stopListening();
-        // Bounded caches survive ordinary app switches; trim only on OS memory pressure.
+        // A stopped HOME must not leave a cached dialog attached to the old
+        // task window. Ordinary drawer close/reopen does not stop HOME.
+        disposeDrawerForTaskTransition();
+        // Bounded app/artwork caches survive ordinary app switches.
         super.onStop();
     }
     @Override public void onTrimMemory(int level){
@@ -4876,6 +4883,13 @@ public final class HomeActivity extends Activity {
     private float twoPointerSpan(MotionEvent event){
         return (float)Math.hypot(event.getX(1)-event.getX(0),
             event.getY(1)-event.getY(0));
+    }
+
+    private void resetHomeGestureState(){
+        homeEditHandler.removeCallbacks(homeEditHold);
+        emptyHold=false;emptyHoldTriggered=false;multiGestureTriggered=false;
+        gesturePinchStart=0f;lastEmptyTap=0L;
+        placementTouch=false;dockPlacementTouch=false;
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event){
@@ -5072,7 +5086,7 @@ public final class HomeActivity extends Activity {
         if(languageRequired){super.onPause();return;}
         if(movingDockApp!=null)cancelDockPlacement();
         if(movingApp!=null)cancelPlacement();
-        homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;
+        resetHomeGestureState();
         searchRenderHandler.removeCallbacks(renderSearchResults);
         fkWakeResumed=false;
         fkWakePending=false;
@@ -5096,6 +5110,7 @@ public final class HomeActivity extends Activity {
             hideDrawer();
             if(movingDockApp!=null)cancelDockPlacement();
             if(movingApp!=null)cancelPlacement();
+            resetHomeGestureState();
         }
         if(search!=null&&!returningFromApp){
             search.clearFocus();

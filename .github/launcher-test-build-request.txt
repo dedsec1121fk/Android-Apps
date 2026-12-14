@@ -29,3 +29,5 @@ Align exact signed APK version and release assertions to 3.3.104 / code 124; val
 Retry 3.3.104 after obsolete 33-app assertion: verify drawer count against the source catalog (currently 41), unique folder coverage and standalone File Explorer. Preserve memory, signing and ARM64 upgrade gates.
 
 Require actual HOME and ARM64 upgrade validation for every main launcher build and every publishable manual build, regardless of commit text. Retain source catalog through CI cleanup. Rebuild and validate 3.3.104; no release unless both gates pass.
+
+Resolve stale drawer windows at actual task transitions while retaining app/artwork caches, reset interrupted HOME gestures, verify ordinary module return and Recents separately with real taps, and correct Smart Notes native component selector. Keep mandatory HOME and ARM64 gates.
