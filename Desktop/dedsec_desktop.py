@@ -728,6 +728,45 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
                         api["cloud_workflow"](job)
                         return self.t("Cloud backup verified", "Το αντίγραφο cloud επαληθεύτηκε")
                     execute(run)
+            def bulk():
+                files=filedialog.askopenfilenames(title=self.t("Select files", "Επιλέξτε αρχεία"))
+                if not files:
+                    return
+                target=filedialog.askdirectory()
+                if target:
+                    execute(lambda: api["backup_set"](target,files,False,False))
+
+            def combine():
+                archives=filedialog.askopenfilenames(filetypes=[("Android Savior","*.zip")])
+                if archives:
+                    target=filedialog.asksaveasfilename(defaultextension=".zip")
+                    if target:
+                        execute(lambda: api["combine"](target,archives))
+
+            def download():
+                from tkinter import simpledialog
+                remote=simpledialog.askstring("Savior",self.t("Encrypted remote ZIP path","Διαδρομή ZIP σε κρυπτογραφημένο χώρο"))
+                if remote:
+                    target=filedialog.asksaveasfilename(defaultextension=".zip")
+                    if target:
+                        execute(lambda: api["download"](remote,target))
+
+            def connect(command):
+                def login():
+                    terminal=shutil.which("x-terminal-emulator") or shutil.which("xterm")
+                    if not terminal or not shutil.which(command[0]):
+                        raise RuntimeError(self.t("Install xterm and ","Εγκαταστήστε xterm και ")+command[0])
+                    subprocess.run([terminal,"-e",*command],check=True)
+                    return self.t("Setup window closed","Το παράθυρο ρυθμίσεων έκλεισε")
+                execute(login)
+
+            self.button("Back up multiple files","Αντίγραφο πολλών αρχείων",bulk)
+            self.button("Combine backups","Συνδυασμός αντιγράφων",combine)
+            self.button("Download verified ZIP","Λήψη επαληθευμένου ZIP",download)
+            if sys.platform.startswith("linux"):
+                self.button("Google Drive / R2 setup","Ρύθμιση Google Drive / R2",lambda:connect(["rclone","config"]))
+                self.button("Connect GitHub","Σύνδεση GitHub",lambda:connect(["gh","auth","login","--web"]))
+                self.button("Connect GitLab","Σύνδεση GitLab",lambda:connect(["glab","auth","login","--web"]))
             self.button("Back up a folder", "Αντίγραφο φακέλου", backup)
             self.button("Verify and restore a ZIP", "Έλεγχος και επαναφορά ZIP", restore)
             self.button("Run saved cloud workflow", "Εκτέλεση εργασίας cloud", workflow)

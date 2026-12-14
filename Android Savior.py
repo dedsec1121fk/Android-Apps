@@ -351,6 +351,34 @@ def cloud_workflow(config):
         raise root_failure
 
 
+def combine(destination, archives):
+    """Preserve each verified snapshot in a separate numbered directory."""
+    if len(archives)<2:
+        raise ValueError("Select at least two backups")
+    with tempfile.TemporaryDirectory(prefix="savior-combine-") as work:
+        for index, archive in enumerate(archives, 1):
+            restore(archive, Path(work) / f"snapshot-{index:03d}")
+        backup(destination, [work])
+    return destination
+
+
+def download(remote, destination):
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*:[^\x00-\x1f]+[.]zip", remote):
+        raise ValueError("Choose a remote ZIP, for example secure:folder/portable.zip")
+    name, path = remote.split(":", 1)
+    safe_name(path)
+    remotes = run(["rclone","listremotes","--long"]).splitlines()
+    if not any(row.partition(":")[0]==name and row.partition(":")[2].strip()=="crypt" for row in remotes):
+        raise ValueError("Choose a configured rclone crypt remote")
+    destination = Path(destination).expanduser().absolute()
+    with tempfile.TemporaryDirectory(dir=destination.parent) as work:
+        local = Path(work) / "download.zip"
+        subprocess.run(["rclone","copyto",remote,str(local)],check=True)
+        verify(local)
+        os.link(local, destination)
+    return destination
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
@@ -380,7 +408,17 @@ def main():
     sub.add_parser("accounts")
     for action in ("vault-encrypt","vault-decrypt"):
         q=sub.add_parser(action); q.add_argument("source"); q.add_argument("destination")
+    combine_parser=sub.add_parser("combine")
+    combine_parser.add_argument("destination")
+    combine_parser.add_argument("archives",nargs="+")
+    download_parser=sub.add_parser("download")
+    download_parser.add_argument("remote")
+    download_parser.add_argument("destination")
     a=parser.parse_args()
+    if a.action=="combine":
+        return combine(a.destination,a.archives)
+    if a.action=="download":
+        return download(a.remote,a.destination)
     if a.action=="backup":
         print("Local unencrypted ZIP. Select only ordinary files; do not include credentials.")
         backup(a.archive,a.sources,a.apks,a.root)

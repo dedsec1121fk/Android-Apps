@@ -17,23 +17,28 @@ import android.view.View;
 import java.util.Locale;
 
 /** Real, permission-tolerant device metrics. Refresh only while visible. */
-final class LauncherStatusStrip extends View {
+final class LauncherStatusStrip extends android.view.ViewGroup {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int ink;
     private String[] lines={"BATTERY --","NETWORK --","RAM --","STORAGE --","ROOT --","UI --","PROCESSOR --","CPU --","ANDROID --","UPTIME --","DISPLAY --","RADIOS --"};
     private boolean measuring;
     private final Runnable tick=new Runnable(){public void run(){if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE){refresh();postDelayed(this,15000);}}};
-    LauncherStatusStrip(Context c,int ink){super(c);this.ink=ink;paint.setTypeface(Typeface.MONOSPACE);}
+    LauncherStatusStrip(Context c,int ink){super(c);this.ink=ink;paint.setTypeface(Typeface.MONOSPACE);
+        for(int i=0;i<lines.length;i++)addView(new MetricCell(c,i));
+    }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();restart();}
     @Override protected void onDetachedFromWindow(){removeCallbacks(tick);super.onDetachedFromWindow();}
     @Override protected void onWindowVisibilityChanged(int v){super.onWindowVisibilityChanged(v);restart();}
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);restart();}
     private void restart(){removeCallbacks(tick);if(isAttachedToWindow()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(tick,800);}
     private void refresh(){if(measuring)return;measuring=true;final Context context=getContext();new Thread(()->{String[] result=measure(context);post(()->{measuring=false;if(!isAttachedToWindow()||java.util.Arrays.equals(lines,result))return;
-        int visible=visibleCount(getHeight()/getResources().getDisplayMetrics().density,result.length);
-        boolean redraw=false;
-        for(int i=0;i<visible;i++)if(!result[i].equals(lines[i])){redraw=true;break;}
-        lines=result;setContentDescription(String.join(", ",lines));if(redraw)invalidate();});},"launcher-telemetry").start();}
+        String[] previous=lines;
+        lines=result;
+        setContentDescription(String.join(", ",lines));
+        for(int i=0;i<lines.length;i++){
+            if(!lines[i].equals(previous[i]))getChildAt(i).invalidate();
+        }
+    });},"launcher-telemetry").start();}
     static String summary(Context c,boolean greek){return (greek?"Στοιχεία συσκευής: ":"Device status: ")+String.join(". ",measure(c));}
     private static String gb(long n){return String.format(Locale.US,"%.1fG",n/1073741824.0);}
     private static String[] measure(Context c){
@@ -57,13 +62,38 @@ final class LauncherStatusStrip extends View {
     private static int visibleCount(float height,int total){
         return Math.min(total,height>=190?12:height>=125?8:6);
     }
-    @Override protected void onDraw(Canvas c){
-        float d=getResources().getDisplayMetrics().density,w=getWidth(),h=getHeight();
-        if(w<=0||h<=0)return;
-        int count=visibleCount(h/d,lines.length);int rows=(count+1)/2;
-        float gap=6*d,cellW=(w-gap)/2,cellH=(h-(rows-1)*gap)/rows;
-        for(int i=0;i<count;i++){
-            float left=(i%2)*(cellW+gap),top=(i/2)*(cellH+gap),right=left+cellW,bottom=top+cellH;
+    @Override protected void onMeasure(int widthSpec,int heightSpec){
+        super.onMeasure(widthSpec,heightSpec);
+        float density=getResources().getDisplayMetrics().density;
+        int count=visibleCount(getMeasuredHeight()/density,lines.length);
+        int gap=Math.round(6*density);
+        int rows=count/2;
+        int width=Math.max(0,(getMeasuredWidth()-gap)/2);
+        int height=Math.max(0,(getMeasuredHeight()-(rows-1)*gap)/rows);
+        for(int i=0;i<lines.length;i++){
+            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(i<count?width:0,MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(i<count?height:0,MeasureSpec.EXACTLY));
+        }
+    }
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+        int gap=Math.round(6*getResources().getDisplayMetrics().density);
+        for(int i=0;i<lines.length;i++){
+            View child=getChildAt(i);
+            int width=child.getMeasuredWidth(),height=child.getMeasuredHeight();
+            int x=(i%2)*(width+gap),y=(i/2)*(height+gap);
+            child.layout(x,y,x+width,y+height);
+        }
+    }
+    private final class MetricCell extends View {
+        private final int i;
+        MetricCell(Context context,int index){
+            super(context);
+            i=index;
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        @Override protected void onDraw(Canvas c){
+            float d=getResources().getDisplayMetrics().density;
+            float left=0,top=0,cellW=getWidth(),cellH=getHeight(),right=cellW,bottom=cellH;
             paint.setColor(ink);paint.setAlpha(65);paint.setStrokeWidth(d);
             c.drawLine(left+6*d,top,right,top,paint);c.drawLine(left,top+6*d,left,bottom,paint);
             c.drawLine(left,top+6*d,left+6*d,top,paint);c.drawLine(left,bottom,right-6*d,bottom,paint);
@@ -75,6 +105,6 @@ final class LauncherStatusStrip extends View {
             float valueSize=Math.min(11*d,cellH*.41f);paint.setTextSize(valueSize);float width=paint.measureText(value);if(width>cellW-9*d)paint.setTextSize(valueSize*Math.max(1,cellW-9*d)/width);
             c.drawText(value,left+cellW*.5f,top+cellH*.76f,paint);
         }
-        paint.setTextAlign(Paint.Align.LEFT);
+
     }
 }
