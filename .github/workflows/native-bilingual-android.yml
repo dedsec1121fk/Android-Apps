@@ -167,6 +167,8 @@ jobs:
 
       - name: Stage verified upstream root module catalog
         if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/prepare-root-catalog.py
 
       - name: Compile the standalone File Explorer

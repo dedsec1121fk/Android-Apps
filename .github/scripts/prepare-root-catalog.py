@@ -3,8 +3,10 @@
 import hashlib
 import io
 import json
+import os
 import pathlib
 import re
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -18,6 +20,9 @@ MAX = 32 * 1024 * 1024
 
 def fetch(url, limit):
     request = urllib.request.Request(url, headers={"User-Agent": "DedSec-Root-Catalog-Build", "Accept": "application/vnd.github+json"})
+    token = os.environ.get("GH_TOKEN")
+    if token and urllib.parse.urlsplit(url).netloc == "api.github.com":
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(request, timeout=30) as reply:
         data = reply.read(limit + 1)
     if len(data) > limit:

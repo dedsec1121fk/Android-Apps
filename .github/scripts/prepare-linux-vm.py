@@ -46,15 +46,21 @@ EXTRA_APPS={
     "xsetroot.tcz":"8136894006dd447d3e5c2559ec3bd55c",
 }
 def extension_bytes(name,limit,optional=False):
+    import time
     import urllib.error
-    try:
-        with urllib.request.urlopen(urllib.request.Request(EXTENSION_REPO+name,headers={"User-Agent":"DedSec-Linux-VM/1.0"}),timeout=30) as response:
-            data=response.read(limit+1)
-        if len(data)>limit:raise ValueError("Extension exceeds limit: "+name)
-        return data
-    except urllib.error.HTTPError as error:
-        if optional and error.code==404:return None
-        raise
+    request=urllib.request.Request(EXTENSION_REPO+name,headers={"User-Agent":"DedSec-Linux-VM/1.0"})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request,timeout=30) as response:
+                data=response.read(limit+1)
+            if len(data)>limit:raise ValueError("Extension exceeds limit: "+name)
+            return data
+        except urllib.error.HTTPError as error:
+            if optional and error.code==404:return None
+            if error.code not in (429, 500, 502, 503, 504) or attempt==2:raise
+        except (urllib.error.URLError,TimeoutError):
+            if attempt==2:raise
+        time.sleep(2**attempt)
 
 def make_extracted_tree_writable(root):
     """ISO Rock Ridge permissions are read-only; normalize only the private staging tree."""
