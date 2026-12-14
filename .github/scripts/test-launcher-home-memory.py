@@ -502,7 +502,10 @@ def check_survival_navigation():
         if "SURVIVAL_NAVIGATION_FAILED" in logs or "OFFLINE_PREPARATION_FAILED" in logs:
             raise AssertionError("Offline Survival failed to initialize: "+logs[-3000:])
         time.sleep(2)
-    else:raise AssertionError("Offline Survival navigation did not become ready")
+    else:
+        print(shell("logcat -d -t 2000 -s DedSecOffline:V AndroidRuntime:E python:V chromium:W || true"),flush=True)
+        print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true"),flush=True)
+        raise AssertionError("Offline Survival navigation did not become ready")
     # Actual screen tap: verify the Search page becomes active using its input.
     x,y=center_of("Search everything","text",timeout=60)
     shell(f"input tap {x} {y}")
