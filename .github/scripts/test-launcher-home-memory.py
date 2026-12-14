@@ -19,6 +19,8 @@ def expected_builtin_packages():
         "Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/java/"
         "com/dedsec/applauncher/DedSecCatalog.java"
     )
+    if not catalog.is_file():
+        catalog = Path(os.environ["RUNNER_TEMP"]) / "launcher-validation-catalog.java"
     packages = re.findall(r'^\s*new Item\("[^"\n]+",\s*"([^"]+)"',
                           catalog.read_text(encoding="utf-8"), re.M)
     assert packages, "No built-in packages found in the source catalog"
