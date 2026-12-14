@@ -19,3 +19,5 @@ Build candidate 3.3.104 from main with shared Anti-Virus and reversible Google c
 Smart Notes mobile UI: native note editor, search and calendar/reminder controls. Preserve original bilingual notes and reminder storage. Verify candidate build and device checks.
 
 Register distinct Anti-Virus shield glyph and extend catalog graphics contract to 41 built-ins; keep all existing checks.
+
+Keep Smart Notes and Anti-Virus in independent retained module tasks with explicit Recents and history attributes; repeat existing acceptance checks.
