@@ -189,11 +189,19 @@ public final class HomeActivity extends Activity {
     private static final int DRAWER_RECENTS=4, DRAWER_USER_START=5;
     private boolean notificationDots, embeddedNotificationDots=true, dotReceiverRegistered=false;
     private final android.os.Handler badgeHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable ownBadgeTick=new Runnable(){public void run(){if(!fkWakeResumed||isDestroyed())return;refreshVisibleBadges();badgeHandler.postDelayed(this,5000);}};
+    private final Runnable ownBadgeTick=new Runnable(){
+        @Override public void run(){
+            if(!fkWakeResumed||!embeddedNotificationDots||isDestroyed())return;
+            Window drawerWindow=drawer==null?null:drawer.getWindow();
+            if((hasWindowFocus()||(drawerWindow!=null&&drawerWindow.getDecorView().hasWindowFocus()))
+                &&LauncherNotificationDots.refreshOwn(HomeActivity.this))updateBadgeViews();
+            badgeHandler.postDelayed(this,5000);
+        }
+    };
     private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
             if(!notificationDots&&!embeddedNotificationDots)return;
-            refreshVisibleBadges();
+            updateBadgeViews();
         }
     };
     private AppWidgetHost widgetHost;
@@ -733,7 +741,9 @@ public final class HomeActivity extends Activity {
             }
         }
         if(config.getBoolean("dashboard_butterfly",true)){
-            ButterflyWidget butterfly=new ButterflyWidget(this,accentColor,config.getBoolean("performance_mode",memoryConstrained));
+            ButterflyWidget butterfly=new ButterflyWidget(this,accentColor,
+                config.getBoolean("performance_mode",memoryConstrained),
+                config.getBoolean("continuous_butterfly_animation",false));
             clockPanel.addView(butterfly,new LinearLayout.LayoutParams(-1,dp(butterflyHeight)));
             butterfly.setOnLongClickListener(v->{showDashboardResize();return true;});
         }
@@ -1427,6 +1437,9 @@ public final class HomeActivity extends Activity {
     }
     private void refreshVisibleBadges(){
         if(embeddedNotificationDots)LauncherNotificationDots.refreshOwn(this);
+        updateBadgeViews();
+    }
+    private void updateBadgeViews(){
         refreshBadgeTree(homeGrid);refreshBadgeTree(dockContent);
         if(drawer!=null&&drawer.isShowing()&&drawer.getWindow()!=null)
             refreshBadgeTree(drawer.getWindow().getDecorView());
@@ -3691,6 +3704,15 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.dashboard_butterfly,config.getBoolean("dashboard_butterfly",true),v->{
             config.edit().putBoolean("dashboard_butterfly",v).apply();buildHome();showHomeApps();
         });
+        CheckBox continuousButterfly=new CheckBox(this);
+        continuousButterfly.setText(greek()?"Συνεχής κίνηση πεταλούδας":"Continuous butterfly animation");
+        continuousButterfly.setTextColor(foregroundColor);
+        continuousButterfly.setChecked(config.getBoolean("continuous_butterfly_animation",false));
+        continuousButterfly.setOnCheckedChangeListener((b,on)->{
+            config.edit().putBoolean("continuous_butterfly_animation",on).apply();
+            buildHome();showHomeApps();
+        });
+        body.addView(continuousButterfly);
         slider(body,R.string.icon_size,40,120,clamp(config.getInt("butterfly_height",87),40,120),v->{config.edit().putInt("butterfly_height",v).apply();buildHome();showHomeApps();});
         transferSettings(body,lookSection);
         toggle(body,R.string.show_notification_dots,notificationDots,enabled->{
@@ -3699,7 +3721,7 @@ public final class HomeActivity extends Activity {
             refreshVisibleBadges();
         });
         CheckBox embeddedBadges=new CheckBox(this);embeddedBadges.setText(greek()?"Ειδοποιήσεις στα ενσωματωμένα εικονίδια":"Built-in app notification badges");embeddedBadges.setChecked(embeddedNotificationDots);
-        embeddedBadges.setOnCheckedChangeListener((b,on)->{embeddedNotificationDots=on;config.edit().putBoolean("show_embedded_notification_dots",on).apply();refreshVisibleBadges();});body.addView(embeddedBadges);
+        embeddedBadges.setOnCheckedChangeListener((b,on)->{embeddedNotificationDots=on;config.edit().putBoolean("show_embedded_notification_dots",on).apply();refreshVisibleBadges();badgeHandler.removeCallbacks(ownBadgeTick);ownBadgeTick.run();});body.addView(embeddedBadges);
         Button moduleNotifications=button(greek()?"Ειδοποιήσεις ενσωματωμένων εφαρμογών":"Built-in app notifications");
         moduleNotifications.setOnClickListener(v->{
             if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},6421);return;}
@@ -3816,6 +3838,13 @@ public final class HomeActivity extends Activity {
             config.edit().putBoolean("show_fk_bar",on).apply();
             refreshFkWakeButton();
         });
+        CheckBox fkWhileAsleep=new CheckBox(this);
+        fkWhileAsleep.setText(greek()?"Ακρόαση FK με κλειστή οθόνη":"Keep FK listening with screen off");
+        fkWhileAsleep.setTextColor(foregroundColor);
+        fkWhileAsleep.setChecked(config.getBoolean(FKBackgroundWakeService.LISTEN_WHILE_ASLEEP,false));
+        fkWhileAsleep.setOnCheckedChangeListener((b,on)->
+            config.edit().putBoolean(FKBackgroundWakeService.LISTEN_WHILE_ASLEEP,on).apply());
+        body.addView(fkWhileAsleep);
         toggle(body,R.string.show_labels,labelsVisible,on->{
             labelsVisible=on;config.edit().putBoolean("show_labels",on).apply();
             showHomeApps();
@@ -4963,7 +4992,9 @@ public final class HomeActivity extends Activity {
         refreshRootSettings();
         if(defaultHomeStatus!=null)defaultHomeStatus.setText(getString(
             defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
-        badgeHandler.removeCallbacks(ownBadgeTick);ownBadgeTick.run();
+        refreshVisibleBadges();
+        badgeHandler.removeCallbacks(ownBadgeTick);
+        if(embeddedNotificationDots)badgeHandler.postDelayed(ownBadgeTick,5000);
         syncSystemWallpaper(false);
     }
     private void refreshFkWakeButton(){
@@ -4986,7 +5017,7 @@ public final class HomeActivity extends Activity {
         }
         new AlertDialog.Builder(this)
             .setTitle(greek()?"Φωνητική ενεργοποίηση FK":"FK wake phrase")
-            .setMessage(greek()?"Το μικρόφωνο ακούει τοπικά και στο παρασκήνιο με μόνιμη ειδοποίηση. Μπορείς να το σταματήσεις ανά πάσα στιγμή. Δεν αποθηκεύεται ή αποστέλλεται ήχος.":"Opt-in local background listening with an ongoing notification. Stop any time. Audio is not stored or uploaded by FK. Only a matching wake phrase is acted on. Android may suspend listening; battery use may increase.")
+            .setMessage(greek()?"Το μικρόφωνο ακούει τοπικά με μόνιμη ειδοποίηση. Από προεπιλογή κάνει παύση όταν κλείνει η οθόνη. Μπορείς να το σταματήσεις ανά πάσα στιγμή.":"Enable local background listening with an ongoing notification. Listening pauses when the screen turns off by default. You can stop it any time.")
             .setPositiveButton("Hey FK",(d,w)->enableFkWake("en-US"))
             .setNeutralButton("Γεια FK",(d,w)->enableFkWake("el-GR"))
             .setNegativeButton(android.R.string.cancel,null).show();

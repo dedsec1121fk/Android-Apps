@@ -40,9 +40,10 @@ assert 'embeddedNotificationDots:notificationDots' in home
 assert 'drawerResetSearch.run()' not in home
 assert 'Clear search' in home
 mascot=(java/'ButterflyWidget.java').read_text()
-assert 'postDelayed(nextFrame,frameDelay)' in mascot and 'onDetachedFromWindow()' in mascot
-assert 'this.animate=true' in mascot and 'hasWindowFocus()' not in mascot
-assert 'isAttachedToWindow() && isShown()' in mascot and 'onVisibilityChanged' in mascot
+assert 'postDelayed(nextFrame,' in mascot and 'onDetachedFromWindow()' in mascot
+assert 'hasWindowFocus()' in mascot and 'if(focused)playPreview();else stopFrames();' in mascot
+assert 'onVisibilityAggregated' in mascot and 'now<animationUntil' in mascot
+assert 'continuous_butterfly_animation",false' in home
 print('[PASS] launcher redundant refresh and animation work source guards')
 
 assert 'import java.util.HashMap;' in home
@@ -94,7 +95,7 @@ assert 'homePageCount>1&&config.getBoolean("show_page_indicator",true)' in home
 assert 'if(!dockVisible)return;' in home and 'show_dock_apps' in home
 for gesture in ("gesture_left","gesture_right","gesture_two_finger_up"):
     assert gesture in home
-assert 'animate && active' in mascot
+assert 'setOnClickListener(v->playPreview())' in mascot
 print("[PASS] isolated heavy workspaces, page-only rendering, low-memory mascot and configurable gestures/dock")
 
 # Package discovery must be driven by actual package changes, not navigation or
@@ -107,7 +108,11 @@ for event in ('ACTION_PACKAGE_ADDED','ACTION_PACKAGE_REMOVED','ACTION_PACKAGE_RE
 assert 'dirtyPackages.isEmpty()' in home and 'packageHandler.postDelayed(discoverChangedApps,350)' in home
 assert 'refreshVisibleBadges();' in home and 'class BadgeFrame extends FrameLayout' in home
 dots=(java/'LauncherNotificationDots.java').read_text()
-assert 'if(changedExternal||!previousOwn.equals(own))notifyLauncher();' in dots
+assert 'if(changedExternal||changedOwn)notifyLauncher();' in dots
+assert 'if(own.equals(changed))return false;' in dots
+fk_service=(java/'FKBackgroundWakeService.java').read_text()
+assert 'Intent.ACTION_SCREEN_OFF' in fk_service and 'power.isInteractive()' in fk_service
+assert 'handler.removeCallbacks(listenTask);\n            closeRecognizer();' in fk_service
 assert 'getActiveNotifications()' in dots and 'embeddedKey(n.getChannelId())' in dots
 workspace=(java/'LauncherWorkspace.java').read_text()
 assert 'if(removed&&!preserve)result=compact(result);' in workspace

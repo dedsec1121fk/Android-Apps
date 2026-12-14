@@ -1,9 +1,11 @@
 """Verify the bundled launcher tiles across real companion installs on Android."""
+import re
 import runpy
 import shlex
 import shutil
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -52,6 +54,32 @@ def check_drawer():
     search("F-Droid", 1)
 
 
+def check_idle_rendering():
+    qa["fixture"]()
+    butterfly = qa["wait_nodes"](
+        lambda nodes: next((n for n in nodes if n.get("content-desc") == "DedSec butterfly"), None),
+        "Butterfly on the launcher home screen",
+    )
+
+    def rendered_frames():
+        stats = shell(f"dumpsys gfxinfo {package}")
+        counts = re.findall(r"^Total frames rendered:\s+(\d+)", stats, re.MULTILINE)
+        assert counts, "Android did not report rendered frame counts"
+        return sum(map(int, counts))
+
+    time.sleep(8)
+    start = rendered_frames()
+    time.sleep(4)
+    idle = rendered_frames() - start
+    assert 0 <= idle <= 6, f"Idle home kept redrawing: {idle} frames in 4 seconds"
+
+    tap(butterfly)
+    time.sleep(2)
+    replayed = rendered_frames() - start - idle
+    assert replayed >= 6, f"Tapping the butterfly did not restart animation: {replayed} frames"
+    print(f"[PASS] Home rendering settled to {idle} frames in 4 seconds; butterfly tap drew {replayed} frames")
+
+
 def check_monitor():
     qa["fixture"]()
     qa["open_built_in"]("App Monitor")
@@ -71,6 +99,7 @@ def check_monitor():
 
 def main(apk):
     qa["wait_android_ready"]()
+    check_idle_rendering()
     check_monitor()
     qa["fixture"]()
     qa["open_drawer"]()

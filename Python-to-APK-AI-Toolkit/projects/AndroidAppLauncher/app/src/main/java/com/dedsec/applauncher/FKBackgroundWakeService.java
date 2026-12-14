@@ -11,10 +11,19 @@ import java.util.ArrayList;
  * boot receiver, wake lock, or resident language model. Android can stop this service. */
 public final class FKBackgroundWakeService extends Service {
     private static final String CHANNEL="fk_wake_local", WAKE_CHANNEL="fk_wake_request";
+    static final String LISTEN_WHILE_ASLEEP="fk_listen_while_asleep";
     private static final String STOP="fk.stop", SUSPEND="fk.suspend", RESUME="fk.resume";
     private static final int ONGOING=6421, REQUEST=6422;
     private static volatile boolean running;
     private final Handler handler=new Handler(Looper.getMainLooper());
+    private final Runnable listenTask=this::listen;
+    private SharedPreferences launcherPreferences;
+    private final SharedPreferences.OnSharedPreferenceChangeListener sleepPreference=(preferences,key)->{
+        if(LISTEN_WHILE_ASLEEP.equals(key))syncListening();
+    };
+    private final BroadcastReceiver screenEvents=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){syncListening();}
+    };
     private SpeechRecognizer recognizer;
     private String language="en-US";
     private boolean suspended, waiting;
@@ -29,6 +38,30 @@ public final class FKBackgroundWakeService extends Service {
     private String t(String en,String el){return greek()?el:en;}
     private NotificationManager manager(){return getSystemService(NotificationManager.class);}
     @Override public IBinder onBind(Intent i){return null;}
+    @Override public void onCreate(){
+        super.onCreate();
+        launcherPreferences=getSharedPreferences(HomeActivity.PREF,MODE_PRIVATE);
+        launcherPreferences.registerOnSharedPreferenceChangeListener(sleepPreference);
+        IntentFilter screenFilter=new IntentFilter(Intent.ACTION_SCREEN_ON);
+        screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(screenEvents,screenFilter,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(screenEvents,screenFilter);
+    }
+    private boolean screenAllowsListening(){
+        PowerManager power=getSystemService(PowerManager.class);
+        return launcherPreferences.getBoolean(LISTEN_WHILE_ASLEEP,false)
+            ||power==null||power.isInteractive();
+    }
+    private void syncListening(){
+        if(!running)return;
+        if(screenAllowsListening()){
+            if(recognizer==null)schedule(300);
+        }else{
+            handler.removeCallbacks(listenTask);
+            closeRecognizer();
+        }
+        update();
+    }
     @Override public int onStartCommand(Intent i,int flags,int id){
         String action=i==null?null:i.getAction();
         if(STOP.equals(action)){stopSelf();return START_NOT_STICKY;}
@@ -52,18 +85,24 @@ public final class FKBackgroundWakeService extends Service {
     private Notification notification(){
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,FKBackgroundWakeService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,FKAssistantActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        String status=t("Local microphone · say Hey FK","Τοπικό μικρόφωνο · πες Γεια FK");
+        if(suspended||waiting)status=t("Paused during request","Παύση κατά την εντολή");
+        else if(!screenAllowsListening())status=t("Paused while screen is off","Παύση όσο η οθόνη είναι κλειστή");
         return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(t("FK background wake listening","FK ακρόαση στο παρασκήνιο"))
-            .setContentText(suspended||waiting?t("Paused during request","Παύση κατά την εντολή"):t("Local microphone · say Hey FK","Τοπικό μικρόφωνο · πες Γεια FK"))
+            .setContentText(status)
             .setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(open).addAction(android.R.drawable.ic_menu_close_clear_cancel,t("Stop","Διακοπή"),stop).build();
     }
     private void update(){if(running)try{manager().notify(ONGOING,notification());}catch(RuntimeException ignored){}}
-    private void schedule(long delay){if(running&&!suspended&&!waiting)handler.postDelayed(this::listen,delay);}
+    private void schedule(long delay){
+        handler.removeCallbacks(listenTask);
+        if(running&&!suspended&&!waiting&&screenAllowsListening())handler.postDelayed(listenTask,delay);
+    }
     private void closeRecognizer(){handler.removeCallbacks(watchdog);SpeechRecognizer old=recognizer;recognizer=null;if(old!=null)try{old.cancel();old.destroy();}catch(RuntimeException ignored){}}
     private void retry(SpeechRecognizer source,long delay){if(recognizer!=source)return;closeRecognizer();schedule(delay);}
     private void listen(){
-        if(!running||suspended||waiting||recognizer!=null)return;
+        if(!running||suspended||waiting||recognizer!=null||!screenAllowsListening())return;
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED||!manager().areNotificationsEnabled()){stopSelf();return;}
         try{
             SpeechRecognizer current=SpeechRecognizer.createOnDeviceSpeechRecognizer(this);recognizer=current;
@@ -118,5 +157,15 @@ public final class FKBackgroundWakeService extends Service {
             .setContentText(t("Tap to continue privately","Πάτησε για ιδιωτική συνέχεια")).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(request).setAutoCancel(true).build());
     }
-    @Override public void onDestroy(){running=false;handler.removeCallbacksAndMessages(null);closeRecognizer();manager().cancel(REQUEST);stopForeground(STOP_FOREGROUND_REMOVE);FKWakeSession.changed();super.onDestroy();}
+    @Override public void onDestroy(){
+        running=false;
+        unregisterReceiver(screenEvents);
+        launcherPreferences.unregisterOnSharedPreferenceChangeListener(sleepPreference);
+        handler.removeCallbacksAndMessages(null);
+        closeRecognizer();
+        manager().cancel(REQUEST);
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        FKWakeSession.changed();
+        super.onDestroy();
+    }
 }

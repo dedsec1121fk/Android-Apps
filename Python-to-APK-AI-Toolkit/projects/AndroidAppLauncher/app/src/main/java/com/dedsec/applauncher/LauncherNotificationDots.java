@@ -36,7 +36,7 @@ public final class LauncherNotificationDots extends NotificationListenerService 
     private static void add(Map<String,Integer> counts,String key){
         if(key!=null)counts.put(key,Math.min(99,counts.getOrDefault(key,0)+1));
     }
-    static void refreshOwn(Context context){
+    static boolean refreshOwn(Context context){
         Map<String,Integer> changed=new HashMap<>();
         try{
             NotificationManager nm=context.getSystemService(NotificationManager.class);
@@ -45,7 +45,9 @@ public final class LauncherNotificationDots extends NotificationListenerService 
                 if(n!=null&&(n.flags&Notification.FLAG_GROUP_SUMMARY)==0)add(changed,embeddedKey(n.getChannelId()));
             }
         }catch(RuntimeException ignored){}
+        if(own.equals(changed))return false;
         own=changed;
+        return true;
     }
     private void refresh(){
         Map<String,Integer> changed=new HashMap<>();
@@ -57,11 +59,10 @@ public final class LauncherNotificationDots extends NotificationListenerService 
                 if(notification!=null&&(notification.flags&Notification.FLAG_GROUP_SUMMARY)==0)add(changed,notice.getPackageName());
             }
         }catch(SecurityException ignored){}
-        Map<String,Integer> previousOwn=own;
         boolean changedExternal=!external.equals(changed);
         external=changed;
-        refreshOwn(this);
-        if(changedExternal||!previousOwn.equals(own))notifyLauncher();
+        boolean changedOwn=refreshOwn(this);
+        if(changedExternal||changedOwn)notifyLauncher();
     }
     private void notifyLauncher(){sendBroadcast(new Intent(ACTION).setPackage(getPackageName()));}
     @Override public void onListenerConnected(){super.onListenerConnected();refresh();}

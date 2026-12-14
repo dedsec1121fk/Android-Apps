@@ -11,17 +11,20 @@ final class ButterflyWidget extends View {
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path leftWing = new Path();
     private final Path body = new Path();
-    private final long started = SystemClock.uptimeMillis();
+    private static final long PREVIEW_DURATION_MS = 6000;
+    private long started;
+    private long animationUntil;
+    private final boolean continuous;
     private final int frameDelay;
-    private boolean active=true;
-    private boolean frameScheduled=false;
-    private final Runnable nextFrame=()->{frameScheduled=false;if(shouldAnimate())invalidate();};
+    private boolean frameScheduled;
+    private final Runnable nextFrame=()->{
+        frameScheduled=false;
+        if(canAnimate())invalidate();
+    };
 
-    private final boolean animate;
-    ButterflyWidget(Context context, int color) { this(context,color,false); }
-    ButterflyWidget(Context context, int color, boolean economy) {
+    ButterflyWidget(Context context, int color, boolean economy, boolean continuous) {
         super(context);
-        this.animate=true;
+        this.continuous=continuous;
         android.app.ActivityManager manager=context.getSystemService(android.app.ActivityManager.class);
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(manager!=null)manager.getMemoryInfo(memory);
@@ -50,10 +53,13 @@ final class ButterflyWidget extends View {
         body.moveTo(4, -38);
         body.quadTo(15, -64, 30, -83);
         setContentDescription("DedSec butterfly");
+        setOnClickListener(v->playPreview());
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        float time = animate?(SystemClock.uptimeMillis() - started) / 1000f:0f;
+        long now=SystemClock.uptimeMillis();
+        boolean animate=canAnimate()&&(continuous||now<animationUntil);
+        float time=animate?(now-started)/1000f:0f;
         float size = Math.min(getHeight() * .76f, getWidth() * .65f);
         float travel = (getWidth() - size) * .28f;
         float drift = (float)Math.sin(time * .83f);
@@ -68,7 +74,10 @@ final class ButterflyWidget extends View {
         drawWing(canvas, -flap, -10 * (1 - flap));
         canvas.drawPath(body, ink);
         canvas.restore();
-        if(shouldAnimate()&&!frameScheduled){frameScheduled=true;postDelayed(nextFrame,frameDelay);}
+        if(animate&&!frameScheduled){
+            frameScheduled=true;
+            postDelayed(nextFrame,continuous?frameDelay:Math.min(frameDelay,animationUntil-now));
+        }
     }
 
     private void drawWing(Canvas canvas, float fold, float lift) {
@@ -81,18 +90,36 @@ final class ButterflyWidget extends View {
         canvas.restore();
     }
 
-    private boolean shouldAnimate(){
-        return animate && active && isAttachedToWindow() && isShown()
-            && getWindowVisibility()==VISIBLE;
+    private boolean canAnimate(){
+        return isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE;
     }
-    private void syncAnimation(){
+    private void playPreview(){
+        stopFrames();
+        if(!canAnimate())return;
+        started=SystemClock.uptimeMillis();
+        animationUntil=started+PREVIEW_DURATION_MS;
+        invalidate();
+    }
+    private void stopFrames(){
+        removeCallbacks(nextFrame);
+        frameScheduled=false;
+        animationUntil=0;
+    }
+    @Override protected void onAttachedToWindow(){
+        super.onAttachedToWindow();
+        playPreview();
+    }
+    @Override protected void onDetachedFromWindow(){
+        stopFrames();
+        super.onDetachedFromWindow();
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused)playPreview();else stopFrames();
+    }
+    @Override public void onVisibilityAggregated(boolean visible){
+        super.onVisibilityAggregated(visible);
         if(nextFrame==null)return;
-        removeCallbacks(nextFrame);frameScheduled=false;
-        if(shouldAnimate())invalidate();
+        if(visible)playPreview();else stopFrames();
     }
-    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();active=true;syncAnimation();}
-    @Override protected void onDetachedFromWindow(){active=false;removeCallbacks(nextFrame);frameScheduled=false;super.onDetachedFromWindow();}
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)syncAnimation();}
-    @Override protected void onVisibilityChanged(View changedView,int visibility){super.onVisibilityChanged(changedView,visibility);syncAnimation();}
-    @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);syncAnimation();}
 }
