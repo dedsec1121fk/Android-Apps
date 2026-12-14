@@ -323,7 +323,7 @@ with tempfile.TemporaryDirectory() as tmp:
         for(int budget:new int[]{6*1024*1024,12*1024*1024})
             for(int count:new int[]{20,100,300,500,1000,2000}){
                 int edge=chooseArtworkEdge(budget,count,104);
-                if(edge<32||edge>104||4L*edge*edge*count>budget)
+                if(edge<24||edge>104||4L*edge*edge*count>budget)
                     throw new AssertionError("Artwork budget exceeded: "+count+" @ "+edge);
             }
     }

@@ -256,7 +256,7 @@ public final class HomeActivity extends Activity {
     private volatile int artworkWarmRequest=0;
     static int chooseArtworkEdge(int budget,int count,int preferred){
         // Reserve headroom for replacements; keep normal installed inventories resident.
-        return Math.max(32,Math.min(preferred,(int)Math.sqrt((budget*7L/8)/(4L*Math.max(1,count)))));
+        return Math.max(24,Math.min(preferred,(int)Math.sqrt((budget*7L/8)/(4L*Math.max(1,count)))));
     }
     private String artworkStyleSignature(){
         return artworkRevision+":"+iconPackGeneration+":"+artworkEdge+":"+config.getString("icon_pack","")+":"+
