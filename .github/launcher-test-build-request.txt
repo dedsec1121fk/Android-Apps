@@ -21,3 +21,5 @@ Smart Notes mobile UI: native note editor, search and calendar/reminder controls
 Register distinct Anti-Virus shield glyph and extend catalog graphics contract to 41 built-ins; keep all existing checks.
 
 Keep Smart Notes and Anti-Virus in independent retained module tasks with explicit Recents and history attributes; repeat existing acceptance checks.
+
+Fix Anti-Virus icon variable scope, register new native modules with App Monitor, protect active Smart Notes edits, and validate actual Smart Notes save/reopen on Android. Keep all existing tests.

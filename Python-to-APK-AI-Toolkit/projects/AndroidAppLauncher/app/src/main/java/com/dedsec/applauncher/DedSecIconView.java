@@ -242,8 +242,8 @@ final class DedSecIconView extends View {
                 p.setTextAlign(Paint.Align.CENTER);p.setTextSize(28);
                 canvas.drawText(marks[iconId-34],50,60,p);
                 break;
-            case 41: // Anti-Virus shield with review check mark
-                Path shield=new Path();shield.moveTo(50,10);shield.lineTo(82,23);shield.lineTo(79,53);shield.quadTo(74,76,50,91);shield.quadTo(26,76,21,53);shield.lineTo(18,23);shield.close();canvas.drawPath(shield,p);
+            case 41: // Anti-Virus securityShield with review check mark
+                Path securityShield=new Path();securityShield.moveTo(50,10);securityShield.lineTo(82,23);securityShield.lineTo(79,53);securityShield.quadTo(74,76,50,91);securityShield.quadTo(26,76,21,53);securityShield.lineTo(18,23);securityShield.close();canvas.drawPath(securityShield,p);
                 canvas.drawLine(33,50,46,63,p);canvas.drawLine(46,63,68,37,p);break;
             case 33: // Android Savior: backup archive with upward transfer arrow
                 canvas.drawRoundRect(new RectF(15,48,85,83),5,5,p);

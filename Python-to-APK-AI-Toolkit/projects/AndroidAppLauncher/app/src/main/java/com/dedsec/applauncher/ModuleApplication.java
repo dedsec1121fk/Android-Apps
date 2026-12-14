@@ -41,6 +41,9 @@ public final class ModuleApplication extends Application implements Application.
         String name=a.getClass().getName();
         String key=null;
         if(a instanceof OriginalScriptActivity)key="script."+a.getIntent().getStringExtra("script");
+        else if(a instanceof SmartNotesActivity)key="script.smartnotes";
+        else if(name.equals("com.dedsec.antivirus.AntiVirusActivity"))key="com.dedsec.antivirus";
+        else if(name.equals("com.dedsec.androidsavior.SaviorActivity"))key="com.dedsec.androidsavior";
         else if(a instanceof OfflineContentActivity)key="survival".equals(a.getIntent().getStringExtra("mode"))?"com.dedsec.offlinesurvival":"com.dedsec.projectwebsite";
         else if(a instanceof LinuxVirtualMachineActivity||a instanceof LinuxEnvironmentActivity||a instanceof LocalTerminalActivity)key="com.dedsec.linuxenvironment";
         else if(a instanceof GhostModeActivity)key="com.dedsec.ghostmode";

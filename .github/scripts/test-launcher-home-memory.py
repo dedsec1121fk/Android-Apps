@@ -410,6 +410,35 @@ def check_terminal_resize():
     wait_home()
     print("[PASS] Pet Friends terminal resizing controls and each persisted size",flush=True)
 
+def check_smart_notes():
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+    open_built_in("Smart Notes")
+    tap_text("+ New note")
+    def fields(nodes):
+        editors=[n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText"]
+        return editors if len(editors)==2 else None
+    editors=wait_nodes(fields,"Smart Notes native editor must expose title and multiline content")
+    x,y=visible_center(editors[0])
+    shell(f"input tap {x} {y}")
+    shell("input text CI_Note")
+    editors=wait_nodes(fields,"Smart Notes title editor disappeared")
+    x,y=visible_center(editors[1])
+    shell(f"input tap {x} {y}")
+    shell("input text Mobile_test")
+    tap_text("Save")
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("text")=="CI_Note"),None),"Saved Smart Notes card not visible")
+    data=json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))
+    assert data.get("CI_Note")=="Mobile_test", "Native note not persisted in legacy storage format"
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+    open_built_in("Smart Notes")
+    tap_text("CI_Note")
+    wait_nodes(lambda nodes: next((n for n in nodes if n.get("class")=="android.widget.EditText" and n.get("text")=="Mobile_test"),None),"Reopened note content differs")
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+    print("[PASS] Smart Notes native title/body entry, save, existing JSON format and reopen",flush=True)
+
 def check_survival_navigation():
     shell("input keyevent KEYCODE_HOME")
     wait_home()
@@ -521,8 +550,8 @@ def main():
             time.sleep(4)
             wait_nodes(drawer_search,"App drawer lost before memory sample")
             if cycle==0:
-                wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Pre-Installed Apps · 32"),None),"Pre-installed app count must include all 32 built-ins inside the five seeded folders")
-                print("[PASS] Drawer count reports 31 apps, not five folders",flush=True)
+                wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Pre-Installed Apps · 33"),None),"Pre-installed app count must include all 33 built-ins inside the five seeded folders")
+                print("[PASS] Drawer count reports 33 apps, not five folders",flush=True)
             if cycle==0:
                 baseline=shell("logcat -d -s DedSecLayout:I").count("Catalog changed:")
             records.append(sample(f"drawer-{cycle+1}"))
@@ -552,6 +581,7 @@ def main():
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
         check_monitor()
         check_terminal_resize()
+        check_smart_notes()
         check_dock_move()
         check_survival_navigation()
     except SystemUiNotResponding as error:
