@@ -12,6 +12,38 @@ LIMIT_BYTES=150_000_000
 RESULT=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"launcher-home-memory.json"
 SYSTEM_UI_FAILURE=RESULT.with_name("launcher-system-ui-failure.json")
 
+def expected_builtin_packages():
+    # The fresh emulator has no removed or hidden modules. Read the actual
+    # source catalog, not a stale release-specific count or the rendered UI.
+    catalog = Path(__file__).resolve().parents[2] / (
+        "Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/java/"
+        "com/dedsec/applauncher/DedSecCatalog.java"
+    )
+    packages = re.findall(r'^\s*new Item\("[^"\n]+",\s*"([^"]+)"',
+                          catalog.read_text(encoding="utf-8"), re.M)
+    assert packages, "No built-in packages found in the source catalog"
+    assert len(packages) == len(set(packages)), "Duplicate built-in package IDs"
+    return {"embedded:" + package for package in packages}
+
+def check_builtin_drawer_count():
+    expected = expected_builtin_packages()
+    prefs = ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
+    folders = json.loads(next(n.text for n in prefs if n.get("name") == "folders"))
+    members = [pkg for values in folders.values() for pkg in values]
+    assert len(members) == len(set(members)), "Duplicate seeded folder membership"
+    # File Explorer deliberately remains a standalone tile on fresh HOME.
+    assert set(members) == expected - {"embedded:com.dedsec.fileexplorer"}, (
+        f"Seeded folder membership differs from catalog: "
+        f"missing={sorted(expected - set(members) - {'embedded:com.dedsec.fileexplorer'})}, "
+        f"unexpected={sorted(set(members) - expected)}"
+    )
+    label = f"Pre-Installed Apps · {len(expected)}"
+    wait_nodes(lambda nodes: next((n for n in nodes
+        if n.get("package") == PKG and n.get("text") == label), None),
+        f"Pre-installed app count must include all {len(expected)} catalog entries")
+    print(f"[PASS] Drawer count reports {len(expected)} apps across "
+          f"{len(folders)} seeded folders and the standalone File Explorer", flush=True)
+
 class SystemUiNotResponding(RuntimeError):
     pass
 
@@ -529,7 +561,9 @@ def sample(label):
 def main():
     test_stop_confirmation_selector()
     test_platform_anr_classifier()
-    if sys.argv[1:]==["--self-test"]:return
+    if sys.argv[1:]==["--self-test"]:
+        print(f"[PASS] Source catalog contains {len(expected_builtin_packages())} unique built-ins", flush=True)
+        return
     assert len(sys.argv)==2,"Usage: test-launcher-home-memory.py x86_64-debug.apk"
     assert shell("getprop ro.kernel.qemu")=="1","This test must run on a disposable emulator"
     apk=Path(sys.argv[1])
@@ -550,8 +584,7 @@ def main():
             time.sleep(4)
             wait_nodes(drawer_search,"App drawer lost before memory sample")
             if cycle==0:
-                wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Pre-Installed Apps · 33"),None),"Pre-installed app count must include all 33 built-ins inside the five seeded folders")
-                print("[PASS] Drawer count reports 33 apps, not five folders",flush=True)
+                check_builtin_drawer_count()
             if cycle==0:
                 baseline=shell("logcat -d -s DedSecLayout:I").count("Catalog changed:")
             records.append(sample(f"drawer-{cycle+1}"))
