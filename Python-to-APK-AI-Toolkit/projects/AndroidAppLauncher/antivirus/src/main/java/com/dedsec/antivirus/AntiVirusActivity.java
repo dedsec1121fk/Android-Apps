@@ -18,27 +18,89 @@ import java.util.concurrent.TimeUnit;
 /** Local, read-only security triage. Indicators are not malware verdicts. */
 public final class AntiVirusActivity extends Activity {
     private LinearLayout results;
+    private TextView status;
+    private ScrollView scroll;
+    private ProgressBar progress;
     private Button apps, files, root;
     private boolean greek;
     private String t(String en,String el){return greek?el:en;}
     private TextView text(String s){TextView v=new TextView(this);v.setText(s);v.setTextSize(15);v.setTextIsSelectable(true);v.setPadding(12,12,12,12);return v;}
     private Button button(LinearLayout l,String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->action.run());l.addView(b);return b;}
-    @Override public void onCreate(Bundle b){
-        super.onCreate(b);greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
-        LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(12,12,12,12);
-        l.addView(text("Anti-Virus • "+t("Security review","Έλεγχος ασφάλειας")));
-        l.addView(text(t("Local heuristic scan, not a signature antivirus. Hidden icons, permissions and background processes can be legitimate. No files are uploaded or deleted.","Τοπικός ευρετικός έλεγχος, όχι antivirus υπογραφών. Κρυφά εικονίδια, δικαιώματα και διεργασίες μπορεί να είναι νόμιμα. Δεν αποστέλλονται ούτε διαγράφονται αρχεία.")));
-        apps=button(l,t("Review installed apps","Έλεγχος εφαρμογών"),()->run(this::scanApps));
-        files=button(l,t("Review selected files","Έλεγχος επιλεγμένων αρχείων"),()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);try{startActivityForResult(i,42);}catch(Exception e){showError(e);}});
-        root=button(l,t("Read running processes (root)","Διεργασίες (root)"),()->new AlertDialog.Builder(this).setMessage(t("Request read-only root access to list processes. A process listing does not establish malicious behavior.","Αίτημα root μόνο για ανάγνωση διεργασιών. Η λίστα δεν αποδεικνύει κακόβουλη συμπεριφορά.")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->run(this::scanRoot)).show());
-        button(l,t("Back","Πίσω"),this::finish);
-        ScrollView scroll=new ScrollView(this);results=new LinearLayout(this);results.setOrientation(1);scroll.addView(results);l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
+    private int dp(int value){
+        return Math.round(value*getResources().getDisplayMetrics().density);
     }
-    private void busy(boolean b){apps.setEnabled(!b);files.setEnabled(!b);root.setEnabled(!b);}
+
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        LinearLayout screen=new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setPadding(dp(16),dp(12),dp(16),dp(12));
+
+        LinearLayout header=new LinearLayout(this);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        button(header,t("Back","Πίσω"),this::finish);
+        TextView title=text("Anti-Virus");
+        title.setTextSize(24);
+        title.setTypeface(null,android.graphics.Typeface.BOLD);
+        header.addView(title);
+        screen.addView(header);
+
+        scroll=new ScrollView(this);
+        LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(body);
+        body.addView(text(t("Review apps and files on this device. Findings explain what to check next.",
+            "Έλεγξε εφαρμογές και αρχεία στη συσκευή. Τα ευρήματα εξηγούν τι να εξετάσεις.")));
+        apps=button(body,t("Scan installed apps","Σάρωση εφαρμογών"),()->run(this::scanApps));
+        files=button(body,t("Choose files to scan","Επιλογή αρχείων για σάρωση"),this::chooseFiles);
+        button(body,t("What does a scan check?","Τι εξετάζει η σάρωση;"),()->new AlertDialog.Builder(this)
+            .setTitle(t("About scanning","Σχετικά με τη σάρωση"))
+            .setMessage(t("Checks app capabilities and simple file indicators locally. An indicator can have a legitimate explanation. A scan cannot establish that a device is safe.",
+                "Εξετάζει τοπικά δυνατότητες εφαρμογών και απλές ενδείξεις αρχείων. Μια ένδειξη μπορεί να έχει νόμιμη εξήγηση. Η σάρωση δεν αποδεικνύει ότι η συσκευή είναι ασφαλής."))
+            .setPositiveButton(android.R.string.ok,null).show());
+
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
+        progress.setVisibility(android.view.View.GONE);
+        body.addView(progress,new LinearLayout.LayoutParams(-1,dp(8)));
+        status=text(t("Choose a scan to get started.","Επίλεξε μια σάρωση για να αρχίσεις."));
+        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        body.addView(status);
+        results=new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        body.addView(results);
+        root=button(body,t("Advanced: running processes (root)","Σύνθετα: διεργασίες (root)"),
+            ()->new AlertDialog.Builder(this)
+                .setMessage(t("Read a list of active processes using root access?",
+                    "Να διαβαστεί η λίστα ενεργών διεργασιών με πρόσβαση root;"))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(android.R.string.ok,(dialog,which)->run(this::scanRoot)).show());
+        screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(screen);
+    }
+
+    private void chooseFiles(){
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        try{startActivityForResult(intent,42);}
+        catch(android.content.ActivityNotFoundException error){showError(error);}
+    }
+
+    private void busy(boolean running){
+        apps.setEnabled(!running);
+        files.setEnabled(!running);
+        root.setEnabled(!running);
+        progress.setVisibility(running?android.view.View.VISIBLE:android.view.View.GONE);
+    }
     private interface Job{void run()throws Exception;}
-    private void run(Job j){results.removeAllViews();busy(true);new Thread(()->{try{j.run();}catch(Exception e){showError(e);}finally{runOnUiThread(()->busy(false));}},"security-review").start();}
+    private void run(Job j){results.removeAllViews();status.setText(t("Scanning…","Σάρωση…"));scroll.smoothScrollTo(0,status.getTop());busy(true);new Thread(()->{try{j.run();}catch(Exception e){showError(e);}finally{runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){busy(false);status.setText(t("Scan finished. Review the results below.","Η σάρωση ολοκληρώθηκε. Δες τα αποτελέσματα παρακάτω."));}});}},"security-review").start();}
     private void showError(Exception e){post(t("Scan incomplete: ","Ατελής έλεγχος: ")+e.getClass().getSimpleName(),null);}
-    private void post(String s,String pkg){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;results.addView(text(s));if(pkg!=null)button(results,t("App info / review","Πληροφορίες εφαρμογής"),()->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));}catch(Exception ignored){}});});}
+    private void post(String s,String pkg){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        android.graphics.drawable.GradientDrawable border=new android.graphics.drawable.GradientDrawable();
+        border.setCornerRadius(dp(12));border.setStroke(dp(1),0xff81758d);card.setBackground(border);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.bottomMargin=dp(10);
+        results.addView(card,params);card.addView(text(s));if(pkg!=null)button(card,t("App info / review","Πληροφορίες εφαρμογής"),()->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));}catch(Exception ignored){}});});}
     private void scanApps(){
         PackageManager pm=getPackageManager();int reviewed=0,flagged=0;
         Set<String> launchable=new HashSet<>();

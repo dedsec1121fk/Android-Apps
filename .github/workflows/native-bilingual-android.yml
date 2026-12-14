@@ -477,8 +477,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: >-
-            python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" &&
-            python3 .github/scripts/test-portable-layout-backup.py
+            bash -c 'status=0;
+            python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" || status=$?;
+            python3 .github/scripts/test-portable-layout-backup.py || exit $?;
+            exit "$status"'
 
       - name: Classify HOME validation result and preserve first-attempt evidence
         if: steps.home_memory.outcome == 'failure'
@@ -512,8 +514,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: >-
-            python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" &&
-            python3 .github/scripts/test-portable-layout-backup.py
+            bash -c 'status=0;
+            python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" || status=$?;
+            python3 .github/scripts/test-portable-layout-backup.py || exit $?;
+            exit "$status"'
 
       - name: Enforce successful full HOME validation
         id: home_validation_gate

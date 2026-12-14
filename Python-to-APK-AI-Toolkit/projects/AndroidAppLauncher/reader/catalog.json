@@ -31,7 +31,8 @@
       "path": "Scripts/Developer Base/Mobile Desktop.py"
     },
     {
-      "path": "Scripts/Developer Base/Mobile Developer Setup.py"
+      "path": "Scripts/Developer Base/Mobile Developer Setup.py",
+      "blob": "95b26b764691974dba15eb259a10d6f9bb98ec08"
     },
     {
       "path": "Scripts/Developer Base/Simple Websites Creator.py",
@@ -194,7 +195,8 @@
       "blob": "90e747cc744f8e1f80f087ea975a50e7f4f8d7db"
     },
     {
-      "path": "Scripts/Other Tools/Termux Backup Restore.py"
+      "path": "Scripts/Other Tools/Termux Backup Restore.py",
+      "blob": "11ef9dc5dc3edce8c24a38f1a5a274269bd740ee"
     },
     {
       "path": "Scripts/Other Tools/Termux Repair Wizard.py"
@@ -278,7 +280,8 @@
       "blob": "f26cdc04cb043038aa47816699cbb0c3b8eea1bb"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Termux Backup Restore.py"
+      "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Termux Backup Restore.py",
+      "blob": "6ea0a20e07cceef01b2fd73449a1fea70bf5dd81"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Termux Repair Wizard.py"
@@ -307,7 +310,8 @@
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Mobile Desktop.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Mobile Developer Setup.py"
+      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Mobile Developer Setup.py",
+      "blob": "61e480fb79c1d1e9b143f96368357625aafb1eb3"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Simple Websites Creator.py",

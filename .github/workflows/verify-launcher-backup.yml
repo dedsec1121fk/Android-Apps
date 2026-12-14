@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: Workflow run containing the signed 3.3.104 ARM64 launcher
+        description: Workflow run containing the native x86_64 launcher artifact
         required: true
         type: string
 permissions:
@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.104-ARM64
+          name: dedsec-android-main-debug
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
       - name: Enable hardware accelerated emulation
@@ -38,5 +38,5 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: >-
-            adb install --no-streaming AndroidAppLauncher-arm64-v8a-debug.apk &&
+            adb install --no-streaming AndroidAppLauncher-debug.apk &&
             python3 .github/scripts/test-portable-layout-backup.py

@@ -1718,7 +1718,7 @@ public final class HomeActivity extends Activity {
         for(String key:dirtyPackages){
             if(!key.startsWith("embedded:bundle."))continue;
             String packageName=key.substring("embedded:bundle.".length());
-            if(companionInstaller(packageName)!=null)affected.add(packageName);
+            if(isCompanionPackage(packageName))affected.add(packageName);
         }
         final HashMap<String,LaunchEntry> previous=new HashMap<>(installedByPackage);
         final boolean initial=firstLoad;
@@ -1824,7 +1824,7 @@ public final class HomeActivity extends Activity {
         if(pkg.equals(getPackageName())||catalog.containsKey(pkg))return;
         // These packages use the bundled catalog tile before and after install.
         // Fall back to the ordinary Android tile if the user removes the module.
-        if(companionInstaller(pkg)!=null&&!moduleRemoved("bundle."+pkg))return;
+        if(isCompanionPackage(pkg)&&!moduleRemoved("bundle."+pkg))return;
         CharSequence label="com.dedsec.fileexplorer".equals(pkg)?(greek()?"File Explorer (αυτόνομο)":"File Explorer (standalone)"):result.loadLabel(pm);
         LaunchEntry entry=new LaunchEntry(label==null?pkg:label.toString(),pkg,null,result.activityInfo.name);
         try{
@@ -2095,6 +2095,12 @@ public final class HomeActivity extends Activity {
         },"BundledApkInstaller").start();
     }
 
+    private static final String WALLET_PACKAGE="io.horizontalsystems.bankwallet";
+
+    private static boolean isCompanionPackage(String packageName){
+        return WALLET_PACKAGE.equals(packageName)||companionInstaller(packageName)!=null;
+    }
+
     private static String companionInstaller(String packageName){
         switch(packageName){
             case "com.termux":return "Termux.apk";
@@ -2117,6 +2123,14 @@ public final class HomeActivity extends Activity {
         }catch(android.content.pm.PackageManager.NameNotFoundException missing){
             String installer=companionInstaller(pkg);
             if(installer!=null)installBundledApk("companions",installer);
+            else if(WALLET_PACKAGE.equals(pkg)){
+                try{
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://f-droid.org/packages/"+WALLET_PACKAGE+"/")));
+                }catch(android.content.ActivityNotFoundException error){
+                    Toast.makeText(this,greek()?"Δεν βρέθηκε πρόγραμμα περιήγησης":"No browser is available",Toast.LENGTH_SHORT).show();
+                }
+            }
         }
     }
     private void manageModules(){
@@ -4578,7 +4592,7 @@ public final class HomeActivity extends Activity {
                 int width=clamp(display.widthPixels,720,memoryConstrained?900:1440);
                 int height=clamp(display.heightPixels,1280,memoryConstrained?1600:2560);
                 if(width>height){int swap=width;width=height;height=swap;}
-                bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+                bitmap=Bitmap.createBitmap(width,height,memoryConstrained?Bitmap.Config.RGB_565:Bitmap.Config.ARGB_8888);
                 Canvas canvas=new Canvas(bitmap);
                 canvas.drawColor(wallpaperColor(choice));
                 int res=wallpaperResource(choice);

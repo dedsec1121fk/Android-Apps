@@ -12,8 +12,16 @@ public final class ReaderActivity extends Activity {
         super.onCreate(state);
         reader = new WebView(this);
         reader.getSettings().setAllowContentAccess(false);
+        reader.getSettings().setJavaScriptEnabled(true);
         reader.getSettings().setBlockNetworkLoads(true);
-        reader.setWebViewClient(new WebViewClient());
+        reader.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView view,android.webkit.WebResourceRequest request){
+                android.net.Uri uri=request.getUrl();
+                String path=uri.getPath();
+                return !"file".equals(uri.getScheme())||uri.getAuthority()!=null
+                    ||path==null||!path.matches("/android_asset/reader/(index|s[0-9]+)\\.html");
+            }
+        });
         setContentView(reader);
         if (state == null || reader.restoreState(state) == null)
             reader.loadUrl("file:///android_asset/reader/index.html");

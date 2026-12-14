@@ -13,7 +13,7 @@ from urllib.request import urlopen
 STYLE = """<meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <style>body{background:#16121c;color:#eee5f8;font:17px/1.5 system-ui;max-width:60rem;margin:auto;padding:1.2rem}
 a,summary{color:#d8b8ff}summary{cursor:pointer;padding:.6rem 0}pre{overflow:auto;background:#211b2a;padding:1rem}
-li{margin:.5rem 0}h1{line-height:1.2}</style>"""
+input{width:100%;padding:.75rem;box-sizing:border-box;font:inherit;color:inherit;background:#211b2a;border:1px solid #9380a1;border-radius:8px}li{margin:.5rem 0}h1{line-height:1.2}</style>"""
 esc = html.escape
 
 def section_notes(node):
@@ -112,7 +112,35 @@ def build(destination, checkout=None):
     for group, links in groups.items():
         heading = "Project scripts / Σενάρια έργου" if group == "." else esc(group)
         sections.append(f"<details><summary>{heading}</summary><ul>{''.join(links)}</ul></details>")
-    (folder/"index.html").write_text(STYLE+"<h1>DedSec Scripts Reader</h1>"+"".join(sections), encoding="utf-8")
+    total = len(catalog["scripts"])
+    offline = sum(bool(record.get("blob")) for record in catalog["scripts"])
+    intro = (f"<h1>DedSec Scripts Reader</h1><p>{total} indexed · {offline} with offline source"
+             f"<br>{total} στον κατάλογο · {offline} με πηγαίο κώδικα εκτός σύνδεσης</p>"
+             "<label for='query'>Search scripts / Αναζήτηση σεναρίων</label>"
+             "<input id='query' type='search' autocomplete='off'>"
+             "<p id='count' aria-live='polite'></p>")
+    filter_script = """<script>
+    const query = document.getElementById('query');
+    const groups = document.querySelectorAll('details');
+    query.addEventListener('input', () => {
+      const term = query.value.trim().toLocaleLowerCase();
+      let count = 0;
+      for (const group of groups) {
+        const heading = group.querySelector('summary').textContent.toLocaleLowerCase();
+        let hits = 0;
+        for (const row of group.querySelectorAll('li')) {
+          const match = !term || (heading + ' ' + row.textContent.toLocaleLowerCase()).includes(term);
+          row.hidden = !match;
+          if (match) hits++;
+        }
+        group.hidden = hits === 0;
+        group.open = Boolean(term);
+        count += hits;
+      }
+      document.getElementById('count').textContent = term ? count + ' results / αποτελέσματα' : '';
+    });
+    </script>"""
+    (folder/"index.html").write_text(STYLE+intro+"".join(sections)+filter_script, encoding="utf-8")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
