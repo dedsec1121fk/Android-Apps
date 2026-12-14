@@ -544,13 +544,31 @@ def check_survival_navigation():
     shell("input keyevent KEYCODE_HOME")
     wait_home()
 
+def dock_move_control(nodes):
+    own = [n for n in nodes if n.get("package") == PKG]
+    # Distinguish the actual dock menu from a regular HOME icon menu.
+    if not any(n.get("text") == "Remove from Dock" for n in own):
+        return None
+    return next((n for n in own if n.get("text") == "Move in Dock"
+                 and n.get("enabled") == "true"), None)
+
+def test_dock_move_selector():
+    move = ET.Element("node", package=PKG, text="Move in Dock", enabled="true")
+    remove = ET.Element("node", package=PKG, text="Remove from Dock", enabled="true")
+    assert dock_move_control([move, remove]) is move
+    assert dock_move_control([move]) is None
+    move.set("enabled", "false")
+    assert dock_move_control([move, remove]) is None
+    print("[PASS] Dock movement selector requires the actual enabled dock menu action", flush=True)
+
 def check_dock_move():
     shell("input keyevent KEYCODE_HOME")
     wait_home()
     x,y=center_of("Phone Specs")
     shell(f"input swipe {x} {y} {x} {y} 850")
-    wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("text")=="Move in Dock"),None),"Dock-specific move menu missing")
-    tap_text("Move in Dock")
+    move=wait_nodes(dock_move_control,"Dock-specific move menu missing")
+    x,y=visible_center(move)
+    shell(f"input tap {x} {y}")
     x,y=center_of("Next dock page")
     shell(f"input tap {x} {y}")
     x,y=center_of("Dock slot 7")
@@ -581,6 +599,7 @@ def sample(label):
 def main():
     test_stop_confirmation_selector()
     test_platform_anr_classifier()
+    test_dock_move_selector()
     if sys.argv[1:]==["--self-test"]:
         print(f"[PASS] Source catalog contains {len(expected_builtin_packages())} unique built-ins", flush=True)
         return

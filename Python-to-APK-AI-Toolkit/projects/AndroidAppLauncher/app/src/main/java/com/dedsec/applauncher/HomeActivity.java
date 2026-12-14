@@ -1540,8 +1540,8 @@ public final class HomeActivity extends Activity {
         boolean folder=app.pkg.startsWith("folder:");
         String[] choices=folder?(greek()?new String[]{"Μετακίνηση στο Dock","Όλες οι επιλογές","Αφαίρεση από Dock"}:
             new String[]{"Move in Dock","All Options","Remove from Dock"}):
-            (greek()?new String[]{"Μετακίνηση","Πληροφορίες εφαρμογής","Απεγκατάσταση","Όλες οι επιλογές","Αφαίρεση από Dock"}:
-            new String[]{"Move","App Info","Uninstall","All Options","Remove from Dock"});
+            (greek()?new String[]{"Μετακίνηση στο Dock","Πληροφορίες εφαρμογής","Απεγκατάσταση","Όλες οι επιλογές","Αφαίρεση από Dock"}:
+            new String[]{"Move in Dock","App Info","Uninstall","All Options","Remove from Dock"});
         new AlertDialog.Builder(this).setTitle(app.label).setItems(choices,(d,index)->{
             if(index==0){
                 if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}

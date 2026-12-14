@@ -31,3 +31,5 @@ Retry 3.3.104 after obsolete 33-app assertion: verify drawer count against the s
 Require actual HOME and ARM64 upgrade validation for every main launcher build and every publishable manual build, regardless of commit text. Retain source catalog through CI cleanup. Rebuild and validate 3.3.104; no release unless both gates pass.
 
 Resolve stale drawer windows at actual task transitions while retaining app/artwork caches, reset interrupted HOME gestures, verify ordinary module return and Recents separately with real taps, and correct Smart Notes native component selector. Keep mandatory HOME and ARM64 gates.
+
+3.3.104: distinguish Move in Dock from HOME movement for both app and folder menus in English and Greek; validate the real enabled dock action and persisted destination slot. Prior run passed drawer/Recents, memory, App Monitor, Pet Friends and Smart Notes. Keep all release gates enabled.
