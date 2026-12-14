@@ -503,6 +503,8 @@ def check_survival_navigation():
             raise AssertionError("Offline Survival failed to initialize: "+logs[-3000:])
         time.sleep(2)
     else:
+        print(shell("logcat -d -b crash -t 350 || true"),flush=True)
+        print(shell("logcat -d -b events -t 2500 | grep -E 'am_(crash|anr|kill|proc_died|finish_activity).*com.dedsec.applauncher' || true"),flush=True)
         print(shell("logcat -d -t 2000 -s DedSecOffline:V AndroidRuntime:E python:V chromium:W || true"),flush=True)
         print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true"),flush=True)
         raise AssertionError("Offline Survival navigation did not become ready")
