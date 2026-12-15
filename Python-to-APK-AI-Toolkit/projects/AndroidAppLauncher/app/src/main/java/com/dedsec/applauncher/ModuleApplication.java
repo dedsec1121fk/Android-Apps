@@ -38,19 +38,21 @@ public final class ModuleApplication extends Application implements Application.
     }
     static File directory(Context context){return new File(context.getNoBackupFilesDir(),"module-sessions");}
     static String module(Activity a){
+        // Lifecycle tracking for HOME must not resolve or verify unrelated heavy activity classes.
         String name=a.getClass().getName();
+        if("com.dedsec.applauncher.HomeActivity".equals(name))return null;
         String key=null;
-        if(a instanceof OriginalScriptActivity)key="script."+a.getIntent().getStringExtra("script");
-        else if(a instanceof SmartNotesActivity)key="script.smartnotes";
+        if("com.dedsec.applauncher.OriginalScriptActivity".equals(name))key="script."+a.getIntent().getStringExtra("script");
+        else if("com.dedsec.applauncher.SmartNotesActivity".equals(name))key="script.smartnotes";
         else if(name.equals("com.dedsec.antivirus.AntiVirusActivity"))key="com.dedsec.antivirus";
         else if(name.equals("com.dedsec.androidsavior.SaviorActivity"))key="com.dedsec.androidsavior";
-        else if(a instanceof OfflineContentActivity)key="survival".equals(a.getIntent().getStringExtra("mode"))?"com.dedsec.offlinesurvival":"com.dedsec.projectwebsite";
-        else if(a instanceof LinuxVirtualMachineActivity||a instanceof LinuxEnvironmentActivity||a instanceof LocalTerminalActivity)key="com.dedsec.linuxenvironment";
-        else if(a instanceof GhostModeActivity)key="com.dedsec.ghostmode";
-        else if(a instanceof PhoneSpecsActivity)key="com.dedsec.phonespecs";
-        else if(a instanceof FKAssistantActivity)key="com.dedsec.fk";
-        else if(a instanceof DedSecTransferActivity)key="com.dedsec.transfer";
-        else if(a instanceof PreservationArchiveActivity)key="com.dedsec.archive";
+        else if("com.dedsec.applauncher.OfflineContentActivity".equals(name))key="survival".equals(a.getIntent().getStringExtra("mode"))?"com.dedsec.offlinesurvival":"com.dedsec.projectwebsite";
+        else if("com.dedsec.applauncher.LinuxVirtualMachineActivity".equals(name)||"com.dedsec.applauncher.LinuxEnvironmentActivity".equals(name)||"com.dedsec.applauncher.LocalTerminalActivity".equals(name))key="com.dedsec.linuxenvironment";
+        else if("com.dedsec.applauncher.GhostModeActivity".equals(name))key="com.dedsec.ghostmode";
+        else if("com.dedsec.applauncher.PhoneSpecsActivity".equals(name))key="com.dedsec.phonespecs";
+        else if("com.dedsec.applauncher.FKAssistantActivity".equals(name))key="com.dedsec.fk";
+        else if("com.dedsec.applauncher.DedSecTransferActivity".equals(name))key="com.dedsec.transfer";
+        else if("com.dedsec.applauncher.PreservationArchiveActivity".equals(name))key="com.dedsec.archive";
         else if(name.equals("com.dedsec.fileexplorer.ExplorerActivity"))key="com.dedsec.fileexplorer";
         else if(name.endsWith(".MainActivity"))key=name.substring(0,name.length()-13);
         return key!=null&&DedSecCatalog.byPackage(key)!=null?key:null;
