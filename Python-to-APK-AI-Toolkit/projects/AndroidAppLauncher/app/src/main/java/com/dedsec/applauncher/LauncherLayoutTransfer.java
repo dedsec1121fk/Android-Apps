@@ -117,6 +117,7 @@ final class LauncherLayoutTransfer {
                 j.put("home_label_lines",bounded(p.getInt("home_label_lines",2),1,3,"home label lines"));
                 j.put("drawer_label_lines",bounded(p.getInt("drawer_label_lines",2),1,3,"drawer label lines"));
                 j.put("pinned",safePinned(p.getString("pinned","")));
+                if(p.contains(LauncherFavorites.SEEN))j.put(LauncherFavorites.SEEN,safePinned(p.getString(LauncherFavorites.SEEN,"")));
                 j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
                 j.put("grid_gap",bounded(p.getInt("grid_gap",5),2,16,"grid gap"));
                 j.put("home_side_padding",bounded(
@@ -220,6 +221,7 @@ final class LauncherLayoutTransfer {
                 int homeLabelLines=bounded(j.optInt("home_label_lines",2),1,3,"home label lines");
                 int drawerLabelLines=bounded(j.optInt("drawer_label_lines",2),1,3,"drawer label lines");
                 String pinned=safePinned(j.getString("pinned"));
+                String seen=j.has(LauncherFavorites.SEEN)?safePinned(j.getString(LauncherFavorites.SEEN)):null;
                 int iconSize=bounded(j.optInt("icon_size",54),32,76,"icon size");
                 int gridGap=bounded(j.optInt("grid_gap",5),2,16,"grid gap");
                 int homeSidePadding=bounded(j.optInt("home_side_padding",6),
@@ -295,6 +297,7 @@ final class LauncherLayoutTransfer {
                     .putString("hidden",hidden).apply();
                 SharedPreferences.Editor gestureEditor=
                     a.getSharedPreferences("launcher",Activity.MODE_PRIVATE).edit();
+                if(seen==null)gestureEditor.remove(LauncherFavorites.SEEN);else gestureEditor.putString(LauncherFavorites.SEEN,seen);
                 for(java.util.Map.Entry<String,Integer> gesture:gestures.entrySet())
                     gestureEditor.putInt(gesture.getKey(),gesture.getValue());
                 gestureEditor.apply();
