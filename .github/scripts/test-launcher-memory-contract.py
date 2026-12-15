@@ -366,3 +366,12 @@ assert 'ParcelFileDescriptor.MODE_READ_ONLY' in image_provider and 'image/png' i
 providers={n.get(ns+"name"):n for n in manifest.getroot().find("application").findall("provider")}
 assert providers[".WallpaperImageProvider"].get(ns+"exported")=="false"
 assert providers[".WallpaperImageProvider"].get(ns+"grantUriPermissions")=="true"
+
+# Preserve actual 80 MB runtime gate while optimizing bytecode and placement work.
+assert 'dex {' in build and 'useLegacyPackaging = false' in build
+assert 'private void collectHomeEntries(String needle,boolean searching)' in home
+placement=home.split('private void commitPlacement(int slot)',1)[1].split('private boolean routePlacementTouch',1)[0]
+assert 'collectHomeEntries("",false);' in placement
+assert placement.count('showHomeApps();') == 1, 'Placement must render once after saving'
+assert 'homeGrid.post(()->{if(movingApp!=null)updateHomeGridSizing();});' in home
+print("[PASS] Direct DEX packaging and single-render workspace placement source guards")
