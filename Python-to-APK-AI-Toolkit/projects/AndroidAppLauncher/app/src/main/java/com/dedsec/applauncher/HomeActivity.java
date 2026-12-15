@@ -2122,11 +2122,15 @@ public final class HomeActivity extends Activity {
             case "com.termux.widget":return "TermuxWidget.apk";
             case "com.termux.window":return "TermuxFloat.apk";
             case "org.fdroid.fdroid":return "FDroid.apk";
+            case WALLET_PACKAGE:return "UnstoppableWallet.apk";
             default:return null;
         }
     }
 
     private void openCompanion(String pkg){
+        if(WALLET_PACKAGE.equals(pkg)&&android.os.Build.VERSION.SDK_INT<28){
+            Toast.makeText(this,greek()?"Το Unstoppable Wallet απαιτεί Android 9 ή νεότερο":"Unstoppable Wallet requires Android 9 or newer",Toast.LENGTH_LONG).show();return;
+        }
         Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
         if(launch!=null){startActivity(launch);return;}
         try{
@@ -2136,14 +2140,7 @@ public final class HomeActivity extends Activity {
         }catch(android.content.pm.PackageManager.NameNotFoundException missing){
             String installer=companionInstaller(pkg);
             if(installer!=null)installBundledApk("companions",installer);
-            else if(WALLET_PACKAGE.equals(pkg)){
-                try{
-                    startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("https://f-droid.org/packages/"+WALLET_PACKAGE+"/")));
-                }catch(android.content.ActivityNotFoundException error){
-                    Toast.makeText(this,greek()?"Δεν βρέθηκε πρόγραμμα περιήγησης":"No browser is available",Toast.LENGTH_SHORT).show();
-                }
-            }
+            else Toast.makeText(this,greek()?"Δεν υπάρχει ενσωματωμένο APK":"Bundled APK unavailable",Toast.LENGTH_LONG).show();
         }
     }
     private void manageModules(){
@@ -2717,7 +2714,12 @@ public final class HomeActivity extends Activity {
                 getString(R.string.choose_app_icon),getString(R.string.reset_app_icon),
                 getString(R.string.place_on_home),greek()?"Χρώμα εικονιδίου":"Icon color",
                 greek()?"Επαναφορά ονόματος":"Reset name"};
-            if(!"embedded:com.dedsec.archive".equals(e.pkg)){
+            if(e.pkg.startsWith("embedded:bundle.")){
+                String[] extended=java.util.Arrays.copyOf(actions,actions.length+2);
+                extended[actions.length]=greek()?"Αφαίρεση με διατήρηση δεδομένων":"Remove and keep data";
+                extended[actions.length+1]=greek()?"Εγκατάσταση ενσωματωμένου APK":"Install bundled APK";
+                actions=extended;
+            }else if(!"embedded:com.dedsec.archive".equals(e.pkg)){
                 actions=java.util.Arrays.copyOf(actions,actions.length+1);
                 actions[actions.length-1]=greek()?"Αφαίρεση με διατήρηση δεδομένων":"Remove and keep data";
             }
@@ -2733,6 +2735,10 @@ public final class HomeActivity extends Activity {
                 else if(n==9)placeOnWorkspace(e);
                 else if(n==10)LauncherAdvanced.chooseIconColor(this,e.pkg,greek(),this::refreshFolderLayout);
                 else if(n==11)LauncherAdvanced.resetLabel(this,e.pkg,this::refreshFolderLayout);
+                else if(n==13&&e.pkg.startsWith("embedded:bundle.")){
+                    String installer=companionInstaller(e.pkg.substring("embedded:bundle.".length()));
+                    if(installer!=null)installBundledApk("companions",installer);
+                }
                 else if(n==12){
                     config.edit().putBoolean("removed_module_"+e.pkg.substring(9),true).apply();
                     dirtyPackages.add(e.pkg);refreshApps();
