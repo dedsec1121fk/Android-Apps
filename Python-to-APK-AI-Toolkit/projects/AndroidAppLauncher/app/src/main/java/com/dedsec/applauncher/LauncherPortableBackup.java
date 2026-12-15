@@ -79,6 +79,16 @@ final class LauncherPortableBackup {
             else editor.remove(key);
         }
     }
+    // Embedded Activity.getPreferences() uses its fully-qualified name because
+    // Explorer's Java package differs from the launcher's application ID.
+    private static final String EXPLORER_PREF="com.dedsec.fileexplorer.ExplorerActivity";
+    private static boolean explorerPreference(String key,Object value){
+        if(Arrays.asList("show_by_grid","grid","image_grid","hidden_files","start_in_storage","reverse_sort").contains(key))
+            return value instanceof Boolean;
+        if(!(value instanceof Integer))return false;
+        int n=(Integer)value;
+        return ("palette".equals(key)&&n>=0&&n<=2)||("file_sort".equals(key)&&n>=0&&n<=3);
+    }
     private static boolean terminalPreference(String key,Object value){
         if(!key.matches("[a-z0-9_]{1,60}_(size|fit|follow|wrap)"))return false;
         if(!key.endsWith("_size"))return value instanceof Boolean;
@@ -205,7 +215,11 @@ final class LauncherPortableBackup {
                 for(Map.Entry<String,?> entry:a.getSharedPreferences("terminal_display",0).getAll().entrySet()){
                     if(terminalPreference(entry.getKey(),entry.getValue()))terminal.put(entry.getKey(),entry.getValue());
                 }
+                JSONObject explorer=new JSONObject();
+                for(Map.Entry<String,?> entry:a.getSharedPreferences(EXPLORER_PREF,0).getAll().entrySet())
+                    if(explorerPreference(entry.getKey(),entry.getValue()))explorer.put(entry.getKey(),entry.getValue());
                 JSONObject j=new JSONObject().put("format","dedsec-launcher-layout").put("schema",3)
+                    .put("explorer_display",explorer)
                     .put("terminal_display",terminal)
                     .put("built_in_files",dataFiles)
                     .put("preferences",prefs).put("icons",icons).put("widgets",widgets)
@@ -265,6 +279,16 @@ final class LauncherPortableBackup {
                         if(!terminalPreference(key,terminal.get(key)))throw new IOException("Invalid terminal setting");
                     }
                     if(builtIns.count()>0||terminal.length()>0)requireClosedDataModules(a);
+                }
+                JSONObject explorer=manifest.has("explorer_display")?manifest.getJSONObject("explorer_display"):null;
+                if(explorer!=null){
+                    if(explorer.length()>8)throw new IOException("Too many Explorer settings");
+                    for(Iterator<String> it=explorer.keys();it.hasNext();){
+                        String key=it.next();
+                        if(!explorerPreference(key,explorer.get(key)))throw new IOException("Invalid Explorer setting");
+                    }
+                    if(ModuleApplication.snapshot(a).get("com.dedsec.fileexplorer").active())
+                        throw new IOException(t(a,"Close File Explorer in App Monitor before restoring.","Κλείσε την Εξερεύνηση Αρχείων από την Παρακολούθηση εφαρμογών."));
                 }
                 JSONObject prefs=manifest.getJSONObject("preferences"),icons=manifest.getJSONObject("icons");
                 JSONArray widgets=manifest.getJSONArray("widgets");String language=manifest.getString("language");
@@ -339,6 +363,15 @@ final class LauncherPortableBackup {
                         else display.putBoolean(key,terminal.getBoolean(key));
                     }
                     display.apply();
+                }
+                if(explorer!=null){
+                    SharedPreferences.Editor display=a.getSharedPreferences(EXPLORER_PREF,0).edit();
+                    for(String key:new String[]{"show_by_grid","grid","image_grid","hidden_files","start_in_storage","reverse_sort","palette","file_sort"})display.remove(key);
+                    for(Iterator<String> it=explorer.keys();it.hasNext();){
+                        String key=it.next();put(display,key,explorer.get(key));
+                    }
+                    // Retain explicit user choice even on a fresh install.
+                    display.putBoolean("dashboard_default_v2",true).apply();
                 }
                 LauncherIconOverrides.clearCache();
                 String warning="";
