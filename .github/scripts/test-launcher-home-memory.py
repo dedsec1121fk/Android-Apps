@@ -491,7 +491,11 @@ def check_smart_notes():
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("class")=="android.widget.EditText" and n.get("text")=="Mobile_test"),None),"Reopened note content differs")
     tap_text("Delete")
     wait_nodes(lambda nodes: any(n.get("text")=="Delete this note?" for n in nodes),"Delete note confirmation")
-    tap_text("Delete")
+    confirmation=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG
+        and n.get("resource-id")=="android:id/button1" and n.get("class")=="android.widget.Button"
+        and (n.get("text") or "").casefold()=="delete" and n.get("enabled")=="true"),None),"Confirm note deletion")
+    x,y=visible_center(confirmation)
+    shell(f"input tap {x} {y}")
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("text")=="Undo" and n.get("enabled")=="true"),None),"Undo enabled after delete")
     assert "CI_Note" not in json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))
     tap_description("Back")
