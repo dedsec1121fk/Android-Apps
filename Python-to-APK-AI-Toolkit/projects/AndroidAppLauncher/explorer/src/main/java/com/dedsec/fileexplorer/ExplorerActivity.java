@@ -33,7 +33,6 @@ public final class ExplorerActivity extends Activity {
     private LinearLayout fileArea,crumbs;
     private TextView searchAction,usageBadge;
     private final TextView[] counters=new TextView[12];
-    private boolean gridMode;
     private Uri measuredTree;
     private final ExecutorService summaryWorker=Executors.newSingleThreadExecutor();
     private final ExecutorService thumbWorker=Executors.newFixedThreadPool(2);
@@ -247,6 +246,7 @@ public final class ExplorerActivity extends Activity {
     private static String[] columns(){return new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_FLAGS,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};}
     private void toolbarMenu(View anchor){
         PopupMenu menu=new PopupMenu(this,anchor);
+        menu.getMenu().add(tr("Refresh","Ανανέωση")).setOnMenuItemClickListener(i->{refreshCurrent();return true;});
         menu.getMenu().add(tr("Theme","Θέμα")).setOnMenuItemClickListener(item->{
             String[] options={tr("DedSec purple","Μωβ DedSec"),tr("Light","Φωτεινό"),"OLED"};
             new AlertDialog.Builder(this).setTitle(tr("Theme","Θέμα")).setSingleChoiceItems(options,palette,(d,index)->{
@@ -265,12 +265,12 @@ public final class ExplorerActivity extends Activity {
         }else if(activeTile==9){
             menu.getMenu().add(tr("Add Cloud","Προσθήκη cloud")).setOnMenuItemClickListener(i->{addCloud();return true;});
         }else if(activeTile==12){
-            menu.getMenu().add(tr("Refresh","Ανανέωση")).setOnMenuItemClickListener(i->{analysis();return true;});
+            // Refresh is provided by the common menu above.
         }else{
             menu.getMenu().add(getPreferences(0).getBoolean("hidden_files",false)?tr("Hide hidden files","Απόκρυψη κρυφών αρχείων"):tr("Show hidden files","Εμφάνιση κρυφών αρχείων")).setOnMenuItemClickListener(i->{getPreferences(0).edit().putBoolean("hidden_files",!getPreferences(0).getBoolean("hidden_files",false)).apply();measuredTree=null;list();return true;});
             menu.getMenu().add(tr("Sort by","Ταξινόμηση")).setOnMenuItemClickListener(i->{String[] names={tr("Name","Όνομα"),tr("Size","Μέγεθος"),tr("Last modified","Τελευταία αλλαγή"),tr("File type","Τύπος αρχείου")};
                 new AlertDialog.Builder(this).setSingleChoiceItems(names,getPreferences(0).getInt("file_sort",0),(d,n)->{getPreferences(0).edit().putInt("file_sort",n).apply();d.dismiss();list();}).show();return true;});
-            menu.getMenu().add(currentGrid()?tr("List view","Λίστα"):tr("Grid view","Πλέγμα")).setOnMenuItemClickListener(i->{boolean next=!currentGrid(); if(activeTile!=3)gridMode=next; getPreferences(0).edit().putBoolean(activeTile==3?"image_grid":"grid",next).apply();setFileLayout();list();return true;});
+            menu.getMenu().add(tr("Show by","Εμφάνιση ως")+" · "+(currentGrid()?tr("Grid","Πλέγμα"):tr("List","Λίστα"))).setOnMenuItemClickListener(i->{showBy();return true;});
             if(activeTile==0||activeTile==1)menu.getMenu().add(tr("Bookmark this folder","Σελιδοδείκτης φακέλου")).setOnMenuItemClickListener(i->{
                 Set<String> marks=new TreeSet<>(getPreferences(0).getStringSet("bookmarks",Collections.emptySet()));marks.add(document(current()).toString());
                 getPreferences(0).edit().putStringSet("bookmarks",marks).apply();Toast.makeText(this,tr("Bookmark saved","Ο σελιδοδείκτης αποθηκεύτηκε"),Toast.LENGTH_SHORT).show();return true;});
@@ -368,7 +368,28 @@ public final class ExplorerActivity extends Activity {
             catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())summary.setText(String.valueOf(e.getLocalizedMessage()));});}
         });
     }
-    private boolean currentGrid(){return activeTile==3?getPreferences(0).getBoolean("image_grid",true):gridMode;}
+    private boolean currentGrid(){
+        SharedPreferences prefs=getPreferences(0);
+        return prefs.getBoolean("show_by_grid",activeTile==3?prefs.getBoolean("image_grid",true):prefs.getBoolean("grid",false));
+    }
+    private void showBy(){
+        String[] choices={tr("List","Λίστα"),tr("Grid","Πλέγμα")};
+        new AlertDialog.Builder(this).setTitle(tr("Show by","Εμφάνιση ως"))
+            .setSingleChoiceItems(choices,currentGrid()?1:0,(d,n)->{
+                boolean grid=n==1;
+                getPreferences(0).edit().putBoolean("show_by_grid",grid).putBoolean("grid",grid).putBoolean("image_grid",grid).apply();
+                d.dismiss();setFileLayout();list();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void refreshCurrent(){
+        if(pasting){Toast.makeText(this,tr("Wait for the file operation to finish.","Περιμένετε να ολοκληρωθεί η εργασία αρχείων."),Toast.LENGTH_SHORT).show();return;}
+        measuredTree=null;thumbs.evictAll();
+        if(atHome){refreshCounters();return;}
+        if(activeTile==7){apps();return;}
+        if(activeTile==9){cloudLocations();return;}
+        if(activeTile==12){analysis();return;}
+        if(files!=null)list();
+    }
     private void setFileLayout(){
         boolean grid=currentGrid();
         fileArea.removeAllViews();
@@ -428,6 +449,7 @@ public final class ExplorerActivity extends Activity {
         heading=caption("File Explorer",20,0xfffaf5ff);heading.setGravity(Gravity.CENTER_VERTICAL);bar.addView(heading,new LinearLayout.LayoutParams(0,-1,1));
         searchAction=caption("⚲",25,0xffeee4f8);searchAction.setRotation(-45);searchAction.setContentDescription(tr("Search","Αναζήτηση"));selectable(searchAction);bar.addView(searchAction,new LinearLayout.LayoutParams(dp(48),-1));
         searchAction.setOnClickListener(v->{boolean open=search.getVisibility()!=View.VISIBLE;search.setVisibility(open?View.VISIBLE:View.GONE);if(open){search.requestFocus();getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}else search.setText("");});
+        TextView refresh=caption("↻",24,0xffeee4f8);refresh.setContentDescription(tr("Refresh","Ανανέωση"));selectable(refresh);bar.addView(refresh,new LinearLayout.LayoutParams(dp(40),-1));refresh.setOnClickListener(v->refreshCurrent());
         TextView menu=caption("⋮",24,0xffeee4f8);menu.setContentDescription(tr("Menu","Μενού"));selectable(menu);bar.addView(menu,new LinearLayout.LayoutParams(dp(48),-1));
         menu.setOnClickListener(this::toolbarMenu);
         makeDashboard();
@@ -447,7 +469,6 @@ public final class ExplorerActivity extends Activity {
         status=new TextView(this);status.setTextColor(surface(Color.WHITE,0xff32273c,Color.WHITE));browser.addView(status);
         fileArea=new LinearLayout(this);browser.addView(fileArea,new LinearLayout.LayoutParams(-1,0,1));commands=new LinearLayout(this);commands.setBackgroundColor(surface(0xff302738,0xffe0d4e8,0xff212121));commands.setVisibility(View.GONE);root.addView(commands,-1,dp(52));setContentView(root);
         if(state!=null){ArrayList<Bundle> savedClip=state.getParcelableArrayList("clipboard");if(savedClip!=null)clipboard.addAll(savedClip);cutting=state.getBoolean("cutting");}
-        gridMode=getPreferences(0).getBoolean("grid",false);
         if(!getPreferences(0).getBoolean("dashboard_default_v2",false))getPreferences(0).edit().putBoolean("start_in_storage",false).putBoolean("dashboard_default_v2",true).apply();
         String saved=getPreferences(0).getString("tree",null);
         if(saved!=null){
