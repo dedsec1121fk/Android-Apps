@@ -2303,6 +2303,11 @@ public final class HomeActivity extends Activity {
                 pinned.clear();pinned.addAll(selection);
                 savePins();homePage=0;showHomeApps();
             })
+            .setNeutralButton(greek()?"Προσθήκη όλων των ενσωματωμένων":"Add all built-ins",(dialog,which)->{
+                for(LaunchEntry entry:installed)if(entry.pkg.startsWith("embedded:"))selection.add(entry.pkg);
+                pinned.clear();pinned.addAll(selection);
+                savePins();homePage=0;showHomeApps();
+            })
             .setNegativeButton(android.R.string.cancel,null).show();
     }
 
