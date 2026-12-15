@@ -30,6 +30,11 @@ def expected_builtin_packages():
 def check_builtin_drawer_count():
     expected = expected_builtin_packages()
     prefs = ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
+    pins=set(next(n.text for n in prefs if n.get("name")=="pinned").split("|"))
+    seen=set(next(n.text for n in prefs if n.get("name")=="builtin_favorites_seen").split("|"))
+    assert expected <= pins, f"Missing default favorites: {sorted(expected-pins)}"
+    assert expected <= seen, "Built-in favorites catalog history missing"
+    print("[PASS] Every fresh built-in belongs to Favorites, including grouped apps",flush=True)
     folders = json.loads(next(n.text for n in prefs if n.get("name") == "folders"))
     members = [pkg for values in folders.values() for pkg in values]
     assert len(members) == len(set(members)), "Duplicate seeded folder membership"
