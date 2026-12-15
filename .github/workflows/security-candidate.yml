@@ -7,6 +7,7 @@ on:
       - 'Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/explorer/**'
       - '.github/workflows/security-candidate.yml'
       - '.github/scripts/test-antivirus-candidate.sh'
+      - '.github/scripts/test-explorer-refresh.py'
   pull_request:
     branches: [main]
     paths:
@@ -62,8 +63,5 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
           script: |
             adb install -r Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/explorer/build/outputs/apk/debug/explorer-debug.apk
-            adb shell am start -W -n com.dedsec.fileexplorer/.ExplorerActivity
-            adb shell uiautomator dump /sdcard/explorer.xml
-            adb pull /sdcard/explorer.xml /tmp/explorer.xml
-            grep -Fq 'content-desc="Refresh"' /tmp/explorer.xml
+            python3 .github/scripts/test-explorer-refresh.py
             bash .github/scripts/test-antivirus-candidate.sh
