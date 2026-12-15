@@ -88,7 +88,7 @@ public final class AntiVirusActivity extends Activity {
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
             .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         try{startActivityForResult(intent,42);}
-        catch(android.content.ActivityNotFoundException error){showError(error);}
+        catch(android.content.ActivityNotFoundException error){status.setText(t("Cannot start file scan.","Αδυναμία έναρξης σάρωσης αρχείων."));showError(error);}
     }
 
     private void busy(boolean running){
@@ -97,41 +97,79 @@ public final class AntiVirusActivity extends Activity {
         root.setEnabled(!running);
         progress.setVisibility(running?android.view.View.VISIBLE:android.view.View.GONE);
     }
-    private interface Job{void run()throws Exception;}
-    private void run(Job j){results.removeAllViews();status.setText(t("Scanning…","Σάρωση…"));scroll.smoothScrollTo(0,status.getTop());busy(true);new Thread(()->{try{j.run();}catch(Exception e){showError(e);}finally{runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){busy(false);status.setText(t("Scan finished. Review the results below.","Η σάρωση ολοκληρώθηκε. Δες τα αποτελέσματα παρακάτω."));}});}},"security-review").start();}
+    private static final class Report {
+        int reviewed, flagged, skipped, errors;
+        boolean snapshot;
+    }
+    private interface Job{void run(Report report)throws Exception;}
+    private String summary(Report report){
+        if(report.snapshot && report.errors==0)return t("Process snapshot complete. Malware status: not assessed.","Το στιγμιότυπο διεργασιών ολοκληρώθηκε. Κατάσταση malware: δεν αξιολογήθηκε.");
+        boolean incomplete=report.errors>0||report.skipped>0||report.reviewed==0;
+        String heading=incomplete?t("Scan incomplete or limited","Περιορισμένη ή ατελής σάρωση"):t("Scan completed","Η σάρωση ολοκληρώθηκε");
+        String findings=report.flagged>0?t("Items with suspicious indicators: ","Στοιχεία με ύποπτες ενδείξεις: ")+report.flagged:
+            (report.reviewed>0?t("No suspicious indicators found in reviewed items.","Δεν βρέθηκαν ύποπτες ενδείξεις στα στοιχεία που ελέγχθηκαν."):t("No items successfully reviewed.","Δεν ελέγχθηκαν επιτυχώς στοιχεία."));
+        return heading+"\n"+findings+"\n"+t("Reviewed: ","Ελέγχθηκαν: ")+report.reviewed+
+            t(" · Skipped/limited: "," · Παραλείψεις/περιορισμοί: ")+report.skipped+t(" · Errors: "," · Σφάλματα: ")+report.errors+
+            "\n"+t("Confirmed malware: unknown (no signature detection engine). Review risk categories below. This is not a guarantee of safety.",
+            "Επιβεβαιωμένο malware: άγνωστο (χωρίς μηχανή ανίχνευσης υπογραφών). Δες τις κατηγορίες κινδύνου παρακάτω. Δεν αποτελεί εγγύηση ασφάλειας.");
+    }
+    private void run(Job j){
+        results.removeAllViews();status.setText(t("Scanning…","Σάρωση…"));scroll.smoothScrollTo(0,status.getTop());busy(true);
+        new Thread(()->{
+            Report report=new Report();
+            try{j.run(report);}catch(Exception e){report.errors++;showError(e);}
+            finally{runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
+                busy(false);status.setText(summary(report));scroll.smoothScrollTo(0,status.getTop());
+            }});}
+        },"security-review").start();
+    }
     private void showError(Exception e){post(t("Scan incomplete: ","Ατελής έλεγχος: ")+e.getClass().getSimpleName(),null);}
     private void post(String s,String pkg){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
         android.graphics.drawable.GradientDrawable border=new android.graphics.drawable.GradientDrawable();
         border.setCornerRadius(dp(12));border.setStroke(dp(1),0xff81758d);card.setBackground(border);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.bottomMargin=dp(10);
         results.addView(card,params);card.addView(text(s));if(pkg!=null)button(card,t("App info / review","Πληροφορίες εφαρμογής"),()->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));}catch(Exception ignored){}});});}
-    private void scanApps(){
-        PackageManager pm=getPackageManager();int reviewed=0,flagged=0;
+    private void scanApps(Report report){
+        PackageManager pm=getPackageManager();
         Set<String> launchable=new HashSet<>();
         for(ResolveInfo ri:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0))launchable.add(ri.activityInfo.packageName);
         for(PackageInfo p:pm.getInstalledPackages(PackageManager.GET_PERMISSIONS|PackageManager.GET_SERVICES)){
-            if(p.applicationInfo==null)continue;reviewed++;
+            if(p.applicationInfo==null){report.skipped++;continue;}
             ApplicationInfo a=p.applicationInfo;
             boolean system=(a.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
             if(system||p.packageName.equals(getPackageName()))continue;
-            List<String> reasons=new ArrayList<>();
-            if(!launchable.contains(p.packageName))reasons.add(t("No launcher entry; may be a plugin/service.","Χωρίς εικονίδιο εκκίνησης· ίσως πρόσθετο/υπηρεσία."));
-            if(a.icon==0)reasons.add(t("No declared application icon.","Δεν δηλώνεται εικονίδιο."));
-            if(a.targetSdkVersion<26)reasons.add(t("Very old target SDK.","Πολύ παλιό target SDK."));
+            report.reviewed++;
+            List<String> reasons=new ArrayList<>(); Set<String> types=new LinkedHashSet<>();
+            if(!launchable.contains(p.packageName)){types.add(t("Hidden/background app indicator","Ένδειξη κρυφής εφαρμογής/παρασκηνίου"));reasons.add(t("No launcher entry; may be a plugin/service.","Χωρίς εικονίδιο εκκίνησης· ίσως πρόσθετο/υπηρεσία."));}
+            if(a.icon==0){types.add(t("Hidden/background app indicator","Ένδειξη κρυφής εφαρμογής/παρασκηνίου"));reasons.add(t("No declared application icon.","Δεν δηλώνεται εικονίδιο."));}
+            if(a.targetSdkVersion<26){types.add(t("Legacy security exposure","Κίνδυνος παλαιάς ασφάλειας"));reasons.add(t("Very old target SDK.","Πολύ παλιό target SDK."));}
             if(p.requestedPermissions!=null)for(String perm:p.requestedPermissions){
-                if(Arrays.asList("android.permission.SYSTEM_ALERT_WINDOW","android.permission.REQUEST_INSTALL_PACKAGES","android.permission.MANAGE_EXTERNAL_STORAGE","android.permission.RECEIVE_BOOT_COMPLETED").contains(perm))reasons.add(t("Requests capability: ","Ζητά δυνατότητα: ")+perm.substring(19));
+                String type=null;
+                switch(perm){
+                    case "android.permission.SYSTEM_ALERT_WINDOW": type=t("Overlay / phishing capability","Δυνατότητα επικάλυψης / phishing");break;
+                    case "android.permission.REQUEST_INSTALL_PACKAGES": type=t("Package installation capability","Δυνατότητα εγκατάστασης πακέτων");break;
+                    case "android.permission.MANAGE_EXTERNAL_STORAGE": type=t("Broad file access","Ευρεία πρόσβαση σε αρχεία");break;
+                    case "android.permission.RECEIVE_BOOT_COMPLETED": type=t("Startup persistence capability","Δυνατότητα εκκίνησης με το σύστημα");break;
+                }
+                if(type!=null){types.add(type);reasons.add(t("Requests capability: ","Ζητά δυνατότητα: ")+perm.substring(19));}
             }
-            if(p.services!=null)for(ServiceInfo si:p.services)if("android.permission.BIND_ACCESSIBILITY_SERVICE".equals(si.permission)||"android.permission.BIND_NOTIFICATION_LISTENER_SERVICE".equals(si.permission))reasons.add(t("Declares privileged service (not necessarily enabled): ","Δηλώνει προνομιούχα υπηρεσία (όχι απαραίτητα ενεργή): ")+si.name);
-            if(!reasons.isEmpty()){flagged++;post(a.loadLabel(pm)+"\n"+p.packageName+"\n"+String.join("\n• ",reasons),p.packageName);}
+            if(p.services!=null)for(ServiceInfo si:p.services){
+                if("android.permission.BIND_ACCESSIBILITY_SERVICE".equals(si.permission))types.add(t("Screen interaction / accessibility capability","Δυνατότητα αλληλεπίδρασης / προσβασιμότητας"));
+                else if("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE".equals(si.permission))types.add(t("Notification monitoring capability","Δυνατότητα παρακολούθησης ειδοποιήσεων"));
+                else continue;
+                reasons.add(t("Declares privileged service (not necessarily enabled): ","Δηλώνει προνομιούχα υπηρεσία (όχι απαραίτητα ενεργή): ")+si.name);
+            }
+            if(!reasons.isEmpty()){report.flagged++;post(a.loadLabel(pm)+"\n"+p.packageName+"\n"+t("Risk categories (not confirmed malware): ","Κατηγορίες κινδύνου (όχι επιβεβαιωμένο malware): ")+String.join(", ",types)+"\n• "+String.join("\n• ",reasons),p.packageName);}
         }
-        post(t("Packages visible/reviewed: ","Ορατά πακέτα/ελέγχθηκαν: ")+reviewed+t("; non-system apps with indicators: ","· εφαρμογές χρήστη με ενδείξεις: ")+flagged+t(". No indicator does not mean safe.","· Η απουσία ενδείξεων δεν σημαίνει ασφάλεια."),null);
+        post(t("Scope: visible non-system apps only. Requested capabilities may be legitimate.","Πεδίο: μόνο ορατές εφαρμογές χρήστη. Οι δυνατότητες μπορεί να είναι νόμιμες."),null);
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(request!=42||result!=RESULT_OK||data==null)return;
         List<Uri> uris=new ArrayList<>();if(data.getClipData()!=null){for(int i=0;i<Math.min(100,data.getClipData().getItemCount());i++)uris.add(data.getClipData().getItemAt(i).getUri());}else if(data.getData()!=null)uris.add(data.getData());
-        run(()->{for(Uri u:uris){try{scanFile(u);}catch(Exception e){showError(e);}}});
+        final int omitted=data.getClipData()==null?0:Math.max(0,data.getClipData().getItemCount()-100);
+        run(report->{report.skipped+=omitted;for(Uri u:uris){try{scanFile(u,report);}catch(Exception e){report.errors++;showError(e);}}});
     }
-    private void scanFile(Uri uri)throws Exception{
+    private void scanFile(Uri uri,Report report)throws Exception{
         String name=t("Selected file","Επιλεγμένο αρχείο");
         try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);}
         String lower=name.toLowerCase(Locale.ROOT);List<String> notes=new ArrayList<>();
@@ -139,10 +177,12 @@ public final class AntiVirusActivity extends Activity {
         MessageDigest md=MessageDigest.getInstance("SHA-256");byte[] buf=new byte[32768];long count=0;boolean complete=true;boolean first=true;
         try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();int n;while((n=in.read(buf))!=-1){if(n==0)continue;if(first){first=false;if(n>=4&&buf[0]==0x7f&&buf[1]=='E'&&buf[2]=='L'&&buf[3]=='F')notes.add(t("Native executable (ELF); verify origin.","Εκτελέσιμο ELF· έλεγξε προέλευση."));}count+=n;if(count>64L*1024*1024){complete=false;break;}md.update(buf,0,n);}}
         if(lower.endsWith(".apk"))notes.add(t("Installable Android package; verify its signer and source before installing.","Πακέτο Android· έλεγξε υπογραφή και προέλευση πριν την εγκατάσταση."));
+        report.reviewed++;if(!complete)report.skipped++;if(!notes.isEmpty())report.flagged++;
         StringBuilder hash=new StringBuilder();if(complete)for(byte b:md.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
-        post(name+"\n"+(complete?"SHA-256: "+hash:t("Hash skipped above 64 MiB.","Παράλειψη hash πάνω από 64 MiB."))+"\n"+(notes.isEmpty()?t("No simple file indicators; content is not proven safe.","Χωρίς απλές ενδείξεις· δεν αποδεικνύεται ασφάλεια."):String.join("\n",notes)),null);
+        post(name+"\n"+(complete?"SHA-256: "+hash:t("Hash skipped above 64 MiB.","Παράλειψη hash πάνω από 64 MiB."))+"\n"+(notes.isEmpty()?t("No simple file indicators; content is not proven safe.","Χωρίς απλές ενδείξεις· δεν αποδεικνύεται ασφάλεια."):t("File risk indicators (not confirmed malware):\n","Ενδείξεις κινδύνου αρχείου (όχι επιβεβαιωμένο malware):\n")+String.join("\n",notes)),null);
     }
-    private void scanRoot()throws Exception{
+    private void scanRoot(Report report)throws Exception{
+        report.snapshot=true;
         Process p=new ProcessBuilder("su","-c","if [ \"$(id -u)\" = 0 ]; then echo ROOT_OK; ps -A | head -n 150; else exit 1; fi").redirectErrorStream(true).start();
         ByteArrayOutputStream data=new ByteArrayOutputStream();Thread reader=new Thread(()->{try(InputStream in=p.getInputStream()){byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1){if(data.size()+n<=65536)data.write(b,0,n);}}catch(IOException ignored){}});reader.start();
         try{if(!p.waitFor(20,TimeUnit.SECONDS)){p.destroyForcibly();throw new IOException("Root timeout");}reader.join(1000);if(reader.isAlive())throw new IOException("Incomplete process output");String out=data.toString("UTF-8");if(p.exitValue()!=0||!out.startsWith("ROOT_OK"))throw new IOException("Root denied");post(t("Read-only process snapshot (first 149 rows); inspect unknown processes in App Monitor. Not a malware classification.\n","Στιγμιότυπο διεργασιών μόνο για ανάγνωση (έως 149). Δεν αποτελεί ταξινόμηση malware.\n")+out,null);}finally{p.destroy();}
