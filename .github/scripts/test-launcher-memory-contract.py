@@ -380,3 +380,39 @@ assert 'collectHomeEntries("",false);' in placement
 assert placement.count('showHomeApps();') == 1, 'Placement must render once after saving'
 assert 'homeGrid.post(()->{if(movingApp!=null)updateHomeGridSizing();});' in home
 print("[PASS] Direct DEX packaging and single-render workspace placement source guards")
+
+
+# Compile the actual pure Java reconciliation logic, not a duplicate implementation.
+with tempfile.TemporaryDirectory() as tmp:
+    test=Path(tmp)/"FavoritesTest.java"
+    test.write_text('''package com.dedsec.applauncher;
+import java.util.*;
+class FavoritesTest {
+    public static void main(String[] args) {
+        var pins=LauncherFavorites.parse("external.one");
+        var seen=LauncherFavorites.parse("");
+        var catalog=List.of("embedded:a","embedded:b");
+        LauncherFavorites.reconcile(pins,seen,catalog,false);
+        if(!new ArrayList<>(pins).equals(List.of("external.one","embedded:a","embedded:b")))throw new AssertionError("fresh defaults");
+        pins.remove("embedded:a");
+        LauncherFavorites.reconcile(pins,seen,catalog,false);
+        if(pins.contains("embedded:a"))throw new AssertionError("unpin lost");
+        LauncherFavorites.reconcile(pins,seen,List.of("embedded:a","embedded:b","embedded:c"),false);
+        if(!pins.contains("embedded:c")||pins.contains("embedded:a"))throw new AssertionError("upgrade defaults");
+        var legacy=LauncherFavorites.parse("embedded:b");
+        var oldSeen=LauncherFavorites.parse("");
+        LauncherFavorites.reconcile(legacy,oldSeen,catalog,true);
+        if(legacy.contains("embedded:a")||!oldSeen.containsAll(catalog))throw new AssertionError("legacy user choice lost");
+    }
+}
+''')
+    subprocess.run(["javac","-d",tmp,str(java/"LauncherFavorites.java"),str(test)],check=True,timeout=30)
+    subprocess.run(["java","-cp",tmp,"com.dedsec.applauncher.FavoritesTest"],check=True,timeout=20)
+assert "LauncherFavorites.reconcile(pinned,seen,catalog,legacy)" in home
+portable=(java/"LauncherPortableBackup.java").read_text()
+assert "builtin_favorites_seen" in portable and "LauncherFavorites.SEEN" in portable
+roottools=(main.parents[1].parent/"explorer/src/main/java/com/dedsec/fileexplorer/RootToolsActivity.java").read_text()
+assert "b.setEnabled(RootEntry.rootVerified())" in roottools
+assert "RootEntry.recordRootCheck(true)" in roottools
+assert 'button(t("Available Magisk modules"' in roottools
+print("[PASS] Built-in favorites defaults, persistent unpin and root-optional controls")
