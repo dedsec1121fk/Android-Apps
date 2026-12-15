@@ -4,12 +4,14 @@ on:
     branches: [main]
     paths:
       - 'Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/antivirus/**'
+      - 'Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/explorer/**'
       - '.github/workflows/security-candidate.yml'
       - '.github/scripts/test-antivirus-candidate.sh'
   pull_request:
     branches: [main]
     paths:
       - 'Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/antivirus/**'
+      - 'Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/explorer/**'
       - '.github/workflows/security-candidate.yml'
 permissions:
   contents: read
@@ -34,7 +36,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
-          gradle -p Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher --no-daemon :antivirus:assembleDebug
+          gradle -p Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher --no-daemon :antivirus:assembleDebug :explorer:assembleDebug
           apk=Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/antivirus/build/outputs/apk/debug/antivirus-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.dedsec.antivirus'"
@@ -58,4 +60,10 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
-          script: bash .github/scripts/test-antivirus-candidate.sh
+          script: |
+            adb install -r Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/explorer/build/outputs/apk/debug/explorer-debug.apk
+            adb shell am start -W -n com.dedsec.fileexplorer/.ExplorerActivity
+            adb shell uiautomator dump /sdcard/explorer.xml
+            adb pull /sdcard/explorer.xml /tmp/explorer.xml
+            grep -Fq 'content-desc="Refresh"' /tmp/explorer.xml
+            bash .github/scripts/test-antivirus-candidate.sh
