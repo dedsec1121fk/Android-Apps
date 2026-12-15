@@ -522,7 +522,7 @@ public final class HomeActivity extends Activity {
         }
         String savedPins=config.getString("pinned","");
         if(!savedPins.isEmpty()) for(String p:savedPins.split("\\|")) if(!p.isEmpty()) pinned.add(p);
-        if(!config.getBoolean("explorer_favorite_v386",false)){pinned.add("embedded:com.dedsec.fileexplorer");savePins();config.edit().putBoolean("explorer_favorite_v386",true).apply();}
+        reconcileBuiltInFavorites();
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         getWindow().setStatusBarColor(backgroundColor);
@@ -1817,15 +1817,7 @@ public final class HomeActivity extends Activity {
                     installed.clear();
                     for(LaunchEntry entry:found){LaunchEntry old=previous.get(entry.pkg);installed.add(old!=null&&old.sameCatalogEntry(entry)?old:entry); }
                     installedByPackage.clear();for(LaunchEntry entry:installed)installedByPackage.put(entry.pkg,entry);
-                    // Seed every built-in and device-preinstalled app once on
-                    // install or upgrade. Subsequent user removals are respected.
-                    if(!config.getBoolean("embedded_favorites_v334",false)){
-                        pinned.clear();
-                        for(LaunchEntry entry:found)if(entry.pkg.startsWith("embedded:")&&!hidden.contains(entry.pkg))pinned.add(entry.pkg);
-                        savePins();config.edit().putBoolean("embedded_favorites_v334",true).apply();
-                    }
-                    if(!config.getBoolean("preservation_favorite_seeded",false)){pinned.add("embedded:com.dedsec.archive");savePins();config.edit().putBoolean("preservation_favorite_seeded",true).apply();}
-                    if(!config.getBoolean("monitor_favorite_seeded",false)){pinned.add("embedded:com.dedsec.monitor");savePins();config.edit().putBoolean("monitor_favorite_seeded",true).apply();}
+                    reconcileBuiltInFavorites();
                     LauncherFolders.seedRepositoryFolders(this);
                     firstLoad=false;
                     warmChangedArtwork();
@@ -2241,6 +2233,21 @@ public final class HomeActivity extends Activity {
             return;
         }
         startModule(new Intent().setClassName(getPackageName(),packageName+".MainActivity"));
+    }
+
+    private void reconcileBuiltInFavorites(){
+        LinkedHashSet<String> seen=LauncherFavorites.parse(config.getString(LauncherFavorites.SEEN,""));
+        ArrayList<String> catalog=new ArrayList<>();
+        for(DedSecCatalog.Item item:DedSecCatalog.APPS)catalog.add("embedded:"+item.packageName);
+        boolean legacy=!config.contains(LauncherFavorites.SEEN)&&config.getBoolean("embedded_favorites_v334",false);
+        String before=TextUtils.join("|",pinned);
+        String oldSeen=TextUtils.join("|",seen);
+        LauncherFavorites.reconcile(pinned,seen,catalog,legacy);
+        String after=TextUtils.join("|",pinned), nextSeen=TextUtils.join("|",seen);
+        if(!before.equals(after)||!oldSeen.equals(nextSeen)||!config.contains(LauncherFavorites.SEEN))
+            config.edit().putString("pinned",after).putString(LauncherFavorites.SEEN,nextSeen)
+                .putBoolean("embedded_favorites_v334",true).putBoolean("explorer_favorite_v386",true)
+                .putBoolean("preservation_favorite_seeded",true).putBoolean("monitor_favorite_seeded",true).apply();
     }
 
     private void savePins() {
