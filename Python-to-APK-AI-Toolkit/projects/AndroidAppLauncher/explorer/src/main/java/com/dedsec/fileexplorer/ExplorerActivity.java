@@ -17,7 +17,7 @@ public final class ExplorerActivity extends Activity {
     private static final int PICK_FOLDER=1, PICK_DESTINATION=2, PICK_CLOUD=5;
     private static final int EXPORT_APP=75, EXTRACT_DESTINATION=76;
     private String pendingExportPackage;
-    private Uri pendingItem,pendingParent,pendingArchive;
+    private Uri pendingItem,pendingParent,pendingArchive,pendingArchiveParent;
     private String pendingArchiveName;
     private String pendingName,pendingType;
     private boolean pendingMove;
@@ -443,7 +443,7 @@ public final class ExplorerActivity extends Activity {
             public void onTextChanged(CharSequence s,int start,int before,int count){if(adapter!=null)adapter.getFilter().filter(s);}
             public void afterTextChanged(android.text.Editable s){}
         });
-        if(state!=null){pendingArchive=state.getParcelable("pending_archive");pendingArchiveName=state.getString("pending_archive_name");activeTile=state.getInt("tile",-1);pendingItem=state.getParcelable("item");pendingParent=state.getParcelable("parent");pendingName=state.getString("name");pendingType=state.getString("type");pendingMove=state.getBoolean("move");pendingExportPackage=state.getString("export_package");}
+        if(state!=null){pendingArchive=state.getParcelable("pending_archive");pendingArchiveParent=state.getParcelable("pending_archive_parent");pendingArchiveName=state.getString("pending_archive_name");activeTile=state.getInt("tile",-1);pendingItem=state.getParcelable("item");pendingParent=state.getParcelable("parent");pendingName=state.getString("name");pendingType=state.getString("type");pendingMove=state.getBoolean("move");pendingExportPackage=state.getString("export_package");}
         status=new TextView(this);status.setTextColor(surface(Color.WHITE,0xff32273c,Color.WHITE));browser.addView(status);
         fileArea=new LinearLayout(this);browser.addView(fileArea,new LinearLayout.LayoutParams(-1,0,1));commands=new LinearLayout(this);commands.setBackgroundColor(surface(0xff302738,0xffe0d4e8,0xff212121));commands.setVisibility(View.GONE);root.addView(commands,-1,dp(52));setContentView(root);
         if(state!=null){ArrayList<Bundle> savedClip=state.getParcelableArrayList("clipboard");if(savedClip!=null)clipboard.addAll(savedClip);cutting=state.getBoolean("cutting");}
@@ -476,19 +476,21 @@ public final class ExplorerActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);if(!pasting)b.putParcelableArrayList("clipboard",clipboard);b.putBoolean("cutting",cutting);b.putBoolean("home",atHome);b.putInt("tile",activeTile);b.putString("album",album);b.putParcelable("item",pendingItem);b.putParcelable("parent",pendingParent);
         b.putParcelable("pending_archive",pendingArchive);
+        b.putParcelable("pending_archive_parent",pendingArchiveParent);
         b.putString("pending_archive_name",pendingArchiveName);
         b.putString("export_package",pendingExportPackage);b.putString("name",pendingName);b.putString("type",pendingType);b.putBoolean("move",pendingMove);if(tree!=null){b.putString("tree",tree.toString());b.putStringArrayList("path",new ArrayList<>(folders));}}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==EXTRACT_DESTINATION){
-            Uri source=pendingArchive;
+            Uri source=pendingArchive,sourceParent=pendingArchiveParent;
             String name=pendingArchiveName;
             pendingArchive=null;
+            pendingArchiveParent=null;
             pendingArchiveName=null;
             if(result==RESULT_OK&&data!=null&&data.getData()!=null&&source!=null&&name!=null){
                 Uri treeUri=data.getData();
                 Uri folder=DocumentsContract.buildDocumentUriUsingTree(treeUri,DocumentsContract.getTreeDocumentId(treeUri));
-                edit(()->ExplorerArchives.extract(getContentResolver(),source,folder,name));
+                edit(()->ExplorerArchives.extract(getContentResolver(),source,sourceParent,folder,name));
             }
             return;
         }
@@ -1084,10 +1086,11 @@ public final class ExplorerActivity extends Activity {
             handlers.add(()->openWith(entry));
             Uri parent=document(entry.parentId);
             if(ExplorerArchives.supported(entry.name)){
-                names.add(tr("Extract here","Εξαγωγή εδώ"));handlers.add(()->edit(()->ExplorerArchives.extract(getContentResolver(),item,parent,entry.name)));
+                names.add(tr("Extract here","Εξαγωγή εδώ"));handlers.add(()->edit(()->ExplorerArchives.extract(getContentResolver(),item,parent,parent,entry.name)));
                 names.add(tr("Extract to…","Εξαγωγή σε…"));
                 handlers.add(()->{
                     pendingArchive=item;
+                    pendingArchiveParent=parent;
                     pendingArchiveName=entry.name;
                     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),EXTRACT_DESTINATION);
                 });

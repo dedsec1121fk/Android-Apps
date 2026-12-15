@@ -110,38 +110,131 @@ final class ExplorerArchives {
             }
         }catch(Exception e){rollback(resolver,root,e);throw e;}
     }
-    static void extract(ContentResolver resolver,Uri source,Uri parent,String name) throws Exception {
-        if(!name.toLowerCase(Locale.ROOT).endsWith(".zip")){extractOther(resolver,source,parent,name);return;}
-        Uri root=create(resolver,parent,Document.MIME_TYPE_DIR,name+" (extracted)");
-        try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(resolver.openInputStream(source)))){
-            Map<String,Uri> directories=new HashMap<>();directories.put("",root);
-            Set<String> seen=new HashSet<>();long bytes=0;int count=0;ZipEntry entry;
-            while((entry=zip.getNextEntry())!=null){
-                if(++count>MAX_ENTRIES)throw new IOException("Too many archive entries");
-                String path=entry.getName();
-                if(path.endsWith("/")&&entry.isDirectory())path=path.substring(0,path.length()-1);
-                String[] parts=path.split("/",-1);
-                if(parts.length>64||path.indexOf('\\')>=0||!seen.add(path))throw new IOException("Invalid archive path");
-                String key="";Uri dir=root;
-                for(int i=0;i<parts.length;i++){
-                    String part=parts[i];
-                    if(part.isEmpty()||part.equals(".")||part.equals(".."))throw new IOException("Invalid archive path");
-                    key=key+"/"+part;
-                    if(i==parts.length-1&&!entry.isDirectory()){
-                        String extension=part.contains(".")?part.substring(part.lastIndexOf('.')+1).toLowerCase(Locale.ROOT):"";
-                        String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
-                        Uri output=create(resolver,dir,type==null?"application/octet-stream":type,part);
-                        try(OutputStream out=resolver.openOutputStream(output)){bytes+=copy(zip,out,MAX_OUTPUT-bytes);}
-                    }else{
-                        Uri child=directories.get(key);
-                        if(child==null){child=create(resolver,dir,Document.MIME_TYPE_DIR,part);directories.put(key,child);}
-                        dir=child;
+    static void extract(ContentResolver resolver, Uri source, Uri sourceParent, Uri destination, String name) throws Exception {
+        if(!name.toLowerCase(Locale.ROOT).endsWith(".zip")){
+            extractOther(resolver,source,destination,name);
+            return;
+        }
+        List<Uri> parts=splitParts(resolver,sourceParent,name);
+        Uri root=create(resolver,destination,Document.MIME_TYPE_DIR,name+" (extracted)");
+        ZipExtraction output=new ZipExtraction(resolver,root);
+        try{
+            if(parts.isEmpty()){
+                try(InputStream raw=resolver.openInputStream(source)){
+                    if(raw==null)throw new FileNotFoundException(name);
+                    try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(raw))){
+                        ZipEntry entry;
+                        while((entry=zip.getNextEntry())!=null){
+                            output.entry(entry.getName(),entry.isDirectory(),zip);
+                            zip.closeEntry();
+                        }
                     }
                 }
-                zip.closeEntry();
+            }else{
+                extractSplit(resolver,parts,source,output);
             }
-            if(count==0)throw new IOException("Empty or unreadable ZIP");
+            if(output.count==0)throw new IOException("Empty or unreadable ZIP");
         }catch(Exception e){rollback(resolver,root,e);throw e;}
     }
+
+    private static List<Uri> splitParts(ContentResolver resolver,Uri parent,String name)throws IOException{
+        if(parent==null)return Collections.emptyList();
+        String parentId=DocumentsContract.getDocumentId(parent);
+        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(parent,parentId);
+        String base=name.substring(0,name.length()-4);
+        java.util.regex.Pattern pattern=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(base)+"[.]z([0-9]{2})",java.util.regex.Pattern.CASE_INSENSITIVE);
+        TreeMap<Integer,Uri> found=new TreeMap<>();
+        try(android.database.Cursor cursor=resolver.query(children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE},null,null,null)){
+            if(cursor==null)return Collections.emptyList();
+            while(cursor.moveToNext()){
+                String sibling=cursor.getString(1);
+                if(sibling==null||Document.MIME_TYPE_DIR.equals(cursor.getString(2)))continue;
+                java.util.regex.Matcher match=pattern.matcher(sibling);
+                if(!match.matches())continue;
+                int number=Integer.parseInt(match.group(1));
+                Uri segment=DocumentsContract.buildDocumentUriUsingTree(parent,cursor.getString(0));
+                if(number==0||found.put(number,segment)!=null)throw new IOException("Duplicate or invalid split ZIP segment: "+sibling);
+            }
+        }
+        ArrayList<Uri> parts=new ArrayList<>(found.size());
+        for(Map.Entry<Integer,Uri> part:found.entrySet()){
+            int expected=parts.size()+1;
+            if(part.getKey()!=expected)throw new IOException(String.format(Locale.ROOT,"Missing split ZIP segment: %s.z%02d",base,expected));
+            parts.add(part.getValue());
+        }
+        return parts;
+    }
+
+    private static void extractSplit(ContentResolver resolver,List<Uri> parts,Uri last,ZipExtraction output)throws IOException{
+        ArrayList<Uri> ordered=new ArrayList<>(parts);
+        ordered.add(last);
+        ArrayList<android.os.ParcelFileDescriptor.AutoCloseInputStream> streams=new ArrayList<>();
+        java.nio.channels.SeekableByteChannel[] channels=new java.nio.channels.SeekableByteChannel[ordered.size()];
+        try{
+            for(int index=0;index<ordered.size();index++){
+                android.os.ParcelFileDescriptor descriptor=resolver.openFileDescriptor(ordered.get(index),"r");
+                if(descriptor==null)throw new FileNotFoundException("Split ZIP segment unavailable");
+                android.os.ParcelFileDescriptor.AutoCloseInputStream stream=new android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor);
+                streams.add(stream);
+                channels[index]=stream.getChannel();
+            }
+            try(java.nio.channels.SeekableByteChannel channel=org.apache.commons.compress.archivers.zip.ZipSplitReadOnlySeekableByteChannel.forOrderedSeekableByteChannels(channels);
+                org.apache.commons.compress.archivers.zip.ZipFile zip=org.apache.commons.compress.archivers.zip.ZipFile.builder().setSeekableByteChannel(channel).get()){
+                Enumeration<org.apache.commons.compress.archivers.zip.ZipArchiveEntry> entries=zip.getEntries();
+                while(entries.hasMoreElements()){
+                    org.apache.commons.compress.archivers.zip.ZipArchiveEntry entry=entries.nextElement();
+                    if(entry.isUnixSymlink()||!zip.canReadEntryData(entry))throw new IOException("Unsupported split ZIP entry: "+entry.getName());
+                    try(CheckedInputStream in=new CheckedInputStream(zip.getInputStream(entry),new CRC32())){
+                        long written=output.entry(entry.getName(),entry.isDirectory(),in);
+                        if(written!=entry.getSize()||in.getChecksum().getValue()!=entry.getCrc())throw new IOException("Damaged split ZIP entry: "+entry.getName());
+                    }
+                }
+            }
+        }finally{
+            for(InputStream stream:streams)try{stream.close();}catch(IOException ignored){}
+        }
+    }
+
+    private static final class ZipExtraction {
+        private final ContentResolver resolver;
+        private final Uri root;
+        private final Map<String,Uri> directories=new HashMap<>();
+        private final Set<String> seen=new HashSet<>();
+        private int count;
+        private long bytes;
+
+        ZipExtraction(ContentResolver resolver,Uri root){this.resolver=resolver;this.root=root;}
+
+        long entry(String path,boolean directory,InputStream data)throws IOException{
+            if(++count>MAX_ENTRIES)throw new IOException("Too many archive entries");
+            if(directory&&path.endsWith("/"))path=path.substring(0,path.length()-1);
+            String[] parts=path.split("/",-1);
+            if(parts.length>64||path.indexOf('\\')>=0||!seen.add(path))throw new IOException("Invalid archive path");
+            String key="";
+            Uri parent=root;
+            for(int index=0;index<parts.length;index++){
+                String part=parts[index];
+                if(part.isEmpty()||part.equals(".")||part.equals(".."))throw new IOException("Invalid archive path");
+                key+="/"+part;
+                if(index==parts.length-1&&!directory){
+                    int dot=part.lastIndexOf('.');
+                    String extension=dot<0?"":part.substring(dot+1).toLowerCase(Locale.ROOT);
+                    String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+                    Uri file=create(resolver,parent,type==null?"application/octet-stream":type,part);
+                    try(OutputStream out=resolver.openOutputStream(file)){
+                        if(out==null)throw new IOException("Cannot write: "+part);
+                        long written=copy(data,out,MAX_OUTPUT-bytes);
+                        bytes+=written;
+                        return written;
+                    }
+                }
+                Uri child=directories.get(key);
+                if(child==null){child=create(resolver,parent,Document.MIME_TYPE_DIR,part);directories.put(key,child);}
+                parent=child;
+            }
+            return 0;
+        }
+    }
+
     private ExplorerArchives(){}
 }
