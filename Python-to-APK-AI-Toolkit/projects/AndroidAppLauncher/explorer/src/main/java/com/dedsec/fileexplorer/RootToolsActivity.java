@@ -40,30 +40,33 @@ public final class RootToolsActivity extends Activity {
             if(getIntent().getBooleanExtra("request_root",false))requestRoot();
             else{
                 String page=getIntent().getStringExtra("root_page");
-                if("package".equals(page))packageActions(getIntent().getStringExtra("root_package"));
-                else if("system_apps".equals(page))systemPackages();
-                else if("modules".equals(page))moduleCatalog();
-                else if("boot".equals(page))animation();
+                if("modules".equals(page))moduleCatalog();
+                else if(RootEntry.rootVerified()){
+                    if("package".equals(page))packageActions(getIntent().getStringExtra("root_package"));
+                    else if("system_apps".equals(page))systemPackages();
+                    else if("boot".equals(page))animation();
+                }
             }
         }
     }
     private void label(String text){TextView v=new TextView(this);v.setText(text);v.setTextSize(17);panel.addView(v);}
     private void button(String text,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setOnClickListener(v->{if(!busy)action.run();});panel.addView(b);}
+    private void rootButton(String text,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setEnabled(RootEntry.rootVerified());b.setOnClickListener(v->{if(!busy&&RootEntry.rootVerified())action.run();});panel.addView(b);}
     private void menu(){
         directory=null;panel.removeAllViews();label(t("Root tools","Εργαλεία root"));
-        status=new TextView(this);panel.addView(status);
+        status=new TextView(this);panel.addView(status);status.setText(RootEntry.rootStatus(greek));
         button(t("Check root access","Έλεγχος πρόσβασης root"),this::checkRoot);
         button(t("Request root access","Αίτημα πρόσβασης root"),this::requestRoot);
-        button(t("Browse system /","Περιήγηση συστήματος /"),()->browse("/"));
-        button(t("Open root folder path","Άνοιγμα διαδρομής root"),this::chooseRootPath);
-        button(t("Review optional preinstalled apps","Έλεγχος προαιρετικών προεγκατεστημένων εφαρμογών"),()->packages(true));
-        button(t("Manage any installed package","Διαχείριση εγκατεστημένων πακέτων"),()->packages(false));
-        button(t("Uninstall system / preinstalled apps","Απεγκατάσταση εφαρμογών συστήματος"),this::systemPackages);
-        button(t("Restore removed system apps","Επαναφορά αφαιρεμένων εφαρμογών συστήματος"),this::restore);
-        button(t("System animation speed","Ταχύτητα εφέ συστήματος"),this::speed);
-        button(t("Boot animation (Magisk)","Κινούμενη εικόνα εκκίνησης (Magisk)"),this::animation);
-        button(t("Restore disabled system apps","Επαναφορά απενεργοποιημένων εφαρμογών"),this::restoreDisabled);
-        button(t("Installed Magisk modules","Εγκατεστημένες μονάδες Magisk"),this::modules);
+        rootButton(t("Browse system /","Περιήγηση συστήματος /"),()->browse("/"));
+        rootButton(t("Open root folder path","Άνοιγμα διαδρομής root"),this::chooseRootPath);
+        rootButton(t("Review optional preinstalled apps","Έλεγχος προαιρετικών προεγκατεστημένων εφαρμογών"),()->packages(true));
+        rootButton(t("Manage any installed package","Διαχείριση εγκατεστημένων πακέτων"),()->packages(false));
+        rootButton(t("Uninstall system / preinstalled apps","Απεγκατάσταση εφαρμογών συστήματος"),this::systemPackages);
+        rootButton(t("Restore removed system apps","Επαναφορά αφαιρεμένων εφαρμογών συστήματος"),this::restore);
+        rootButton(t("System animation speed","Ταχύτητα εφέ συστήματος"),this::speed);
+        rootButton(t("Boot animation (Magisk)","Κινούμενη εικόνα εκκίνησης (Magisk)"),this::animation);
+        rootButton(t("Restore disabled system apps","Επαναφορά απενεργοποιημένων εφαρμογών"),this::restoreDisabled);
+        rootButton(t("Installed Magisk modules","Εγκατεστημένες μονάδες Magisk"),this::modules);
         button(t("Available Magisk modules","Διαθέσιμες μονάδες Magisk"),this::moduleCatalog);
         button(t("Pack selected Magisk ZIPs","Πακέτο επιλεγμένων ZIP Magisk"),this::selectModulePack);
     }
@@ -78,8 +81,8 @@ public final class RootToolsActivity extends Activity {
         task(()->{
             try{String uid=su("id -u").trim();RootEntry.recordRootCheck(uid.equals("0"));return uid;}
             catch(Exception e){RootEntry.recordRootCheck(false);throw e;}
-        },uid->status.setText(uid.equals("0")?
-            t("Root granted (UID 0)","Πρόσβαση root (UID 0)"):t("Root unavailable","Χωρίς root")));
+        },uid->{menu();status.setText(uid.equals("0")?
+            t("Root granted (UID 0)","Πρόσβαση root (UID 0)"):t("Root unavailable","Χωρίς root"));});
     }
     static String quote(String value){return "'"+value.replace("'","'\"'\"'")+"'";}
     static String su(String command)throws Exception{
@@ -99,6 +102,7 @@ public final class RootToolsActivity extends Activity {
             String result=new String(read.get(5,TimeUnit.SECONDS),StandardCharsets.UTF_8);
             if(process.exitValue()!=0&&(process.exitValue()==126||result.trim().isEmpty()||result.toLowerCase(Locale.ROOT).contains("permission denied")||result.toLowerCase(Locale.ROOT).contains("root denied")))RootEntry.recordRootCheck(false);
             if(process.exitValue()!=0)throw new IOException((result.trim().isEmpty()?"Root denied or command unavailable":result.trim())+" (exit "+process.exitValue()+"). Check Magisk > Superuser for the current app.");
+            RootEntry.recordRootCheck(true);
             return result;
         }finally{process.destroyForcibly();}
     }
@@ -107,7 +111,7 @@ public final class RootToolsActivity extends Activity {
         worker.execute(()->{
             try{T result=work.call();runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText("");success.accept(result);
                 if(status.length()>0)scroll.post(()->scroll.smoothScrollTo(0,0));});}
-            catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText(t("Could not complete: ","Αποτυχία: ")+e.getMessage());scroll.post(()->scroll.smoothScrollTo(0,0));
+            catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;busy=false;if(!RootEntry.rootVerified())menu();status.setText(t("Could not complete: ","Αποτυχία: ")+e.getMessage());scroll.post(()->scroll.smoothScrollTo(0,0));
                 Toast.makeText(this,t("Could not complete. See root status above.","Αποτυχία. Ελέγξτε την κατάσταση root."),Toast.LENGTH_LONG).show();});}
         });
     }
