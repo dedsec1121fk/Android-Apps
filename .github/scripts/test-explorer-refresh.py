@@ -79,6 +79,15 @@ def main():
         tap(desc("Menu"), "Explorer menu after restart")
         wait(text("Show by · Grid"), "Saved choice shown in menu")
         print("[PASS] Explorer refresh detects new file; Show by Grid survives force-stop")
+        # No root grant or simulated authorization. Verify privileged controls
+        # are locked by default and the explicit check remains available.
+        shell("am force-stop " + PKG)
+        shell("am start -W -n " + COMPONENT + " --ez root_tools true")
+        check = wait(text("Check root access"), "Explicit root check")
+        assert check.get("enabled") == "true", "Cannot request optional root"
+        browse = wait(text("Browse system /"), "Privileged filesystem control")
+        assert browse.get("enabled") == "false", "Root-only control unlocked without verified UID 0"
+        print("[PASS] Root-only Explorer controls locked without root authorization")
     finally:
         shell("rm -f " + FIXTURE + "/created-after-open.txt")
         shell("rmdir " + FIXTURE + " || true")
