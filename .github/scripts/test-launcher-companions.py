@@ -1,5 +1,7 @@
 """Verify the bundled launcher tiles across real companion installs on Android."""
 import re
+import hashlib
+import json
 import runpy
 import shlex
 import shutil
@@ -19,6 +21,7 @@ companions = {
     "TermuxWidget.apk": "com.termux.widget",
     "TermuxFloat.apk": "com.termux.window",
     "FDroid.apk": "org.fdroid.fdroid",
+    "UnstoppableWallet.apk": "io.horizontalsystems.bankwallet",
 }
 
 
@@ -34,7 +37,7 @@ def search(name, count):
     )
     tap(clear)
     tap(qa["wait_nodes"](qa["drawer_search"], "Drawer search"))
-    shell("input text " + shlex.quote(name))
+    shell("input text " + shlex.quote(name.replace(" ", "%s")))
     qa["wait_nodes"](
         lambda nodes: any(n.get("class") == "android.widget.EditText" and n.get("text") == name for n in nodes),
         f"Drawer query {name}",
@@ -52,7 +55,43 @@ def search(name, count):
 def check_drawer():
     search("Termux", 5)
     search("F-Droid", 1)
+    search("Unstoppable Wallet", 1)
 
+
+def check_wallet_offline_install():
+    wallet = companions["UnstoppableWallet.apk"]
+    assert not shell("pm path " + wallet).startswith("package:"), "Wallet already installed before offline test"
+    shell("appops set " + package + " REQUEST_INSTALL_PACKAGES allow")
+    wifi = shell("settings get global wifi_on")
+    data = shell("settings get global mobile_data")
+    try:
+        shell("svc wifi disable")
+        shell("svc data disable")
+        search("Unstoppable Wallet", 1)
+        button = qa["wait_nodes"](
+            lambda nodes: next((n for n in nodes if n.get("class") == "android.widget.Button"
+                               and n.get("content-desc") == "Unstoppable Wallet"), None),
+            "Wallet offline install tile",
+        )
+        tap(button)
+        install = qa["wait_nodes"](
+            lambda nodes: next((n for n in nodes if "packageinstaller" in n.get("package", "")
+                               and n.get("text", "").strip().casefold() == "install"
+                               and n.get("enabled") == "true"), None),
+            "Android package installer must open offline, not browser or store", timeout=60,
+        )
+        tap(install)
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            if shell("pm path " + wallet).startswith("package:"):
+                print("[PASS] Wallet installed through launcher with Wi-Fi and mobile data disabled")
+                return
+            time.sleep(2)
+        raise AssertionError("Offline wallet installation did not complete")
+    finally:
+        if wifi == "1": shell("svc wifi enable")
+        if data == "1": shell("svc data enable")
+        shell("input keyevent KEYCODE_HOME")
 
 def check_idle_rendering():
     qa["fixture"]()
@@ -104,13 +143,23 @@ def main(apk):
     qa["fixture"]()
     qa["open_drawer"]()
     check_drawer()
+    check_wallet_offline_install()
+    qa["wait_home"]()
+    qa["open_drawer"]()
 
     with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(apk) as archive:
+        manifest = json.loads(archive.read("assets/companions/manifest.json"))["apps"]
+        assert set(manifest) == {Path(name).stem for name in companions}
         for name, pkg in companions.items():
             path = Path(work) / name
             with archive.open("assets/companions/" + name) as source, path.open("wb") as target:
                 shutil.copyfileobj(source, target)
+            meta = manifest[Path(name).stem]
+            assert meta["package"] == pkg
+            with path.open("rb") as stream:
+                assert hashlib.file_digest(stream, "sha256").hexdigest() == meta["sha256"]
             assert "Success" in qa["adb"]("install", "-r", str(path), timeout=180), name
+            assert f"versionCode={meta['versionCode']} " in shell("dumpsys package " + pkg), pkg
             assert shell("pm path " + pkg).startswith("package:"), pkg
 
     # Check incremental PACKAGE_ADDED discovery while the drawer stays open.
@@ -127,7 +176,7 @@ def main(apk):
     tap(button)
     qa["wait_nodes"](lambda nodes: any(n.get("package") == "org.fdroid.fdroid" for n in nodes),
                      "F-Droid must open from its pre-installed tile", timeout=40)
-    print("[PASS] Termux Family and F-Droid stay in Pre-Installed Apps before and after install")
+    print("[PASS] All seven companions remain in Pre-Installed Apps before and after install")
 
 
 if __name__ == "__main__":
