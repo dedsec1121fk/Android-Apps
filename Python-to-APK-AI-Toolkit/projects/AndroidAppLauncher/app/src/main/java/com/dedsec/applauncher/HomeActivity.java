@@ -1248,15 +1248,19 @@ public final class HomeActivity extends Activity {
         if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}
         if(movingApp!=null)return;
         if(drawer!=null&&drawer.isShowing()){chooseDrawerPosition(app);return;}
+        // Editing can change membership and geometry. Free the hidden drawer's
+        // window and row hierarchy, but retain the shared decoded icon cache.
+        if(drawer!=null)disposeDrawerForTaskTransition();
         placementOriginalPage=homePage;placementWasFree=freeLayout;
         movingApp=app;placementTouch=false;
         if(search!=null){searchRenderHandler.removeCallbacks(renderSearchResults);if(search.length()>0)search.setText("");search.clearFocus();searchRenderHandler.removeCallbacks(renderSearchResults);}
         freeLayout=true;
+        collectHomeEntries("",false);
         placementBar.setVisibility(View.VISIBLE);
         placementTitle.setText((greek()?"Τοποθέτηση: ":"Place: ")+app.label+(greek()?" • πάτησε ή σύρε":" • tap or drag"));
         lastDragPageChange=android.os.SystemClock.uptimeMillis();
-        showHomeApps();
-        homeGrid.post(()->{if(movingApp!=null)showHomeApps(false);});
+        showHomeApps(false);
+        homeGrid.post(()->{if(movingApp!=null)updateHomeGridSizing();});
     }
     private void placementPage(int direction){
         if(movingApp==null)return;
@@ -1289,9 +1293,9 @@ public final class HomeActivity extends Activity {
         if(absolute>=LauncherWorkspace.MAX_SLOTS){cancelPlacement();return;}
         config.edit().putBoolean("free_layout",true).putInt("workspace_pages",
             Math.max(destination+1,config.getInt("workspace_pages",1))).apply();
-        // Refresh membership first, then persist the destination; occupied
-        // destinations swap rather than deleting the other icon.
-        showHomeApps();
+        // Refresh only the data before saving the destination, not the entire
+        // dock, grid and widgets twice. Occupied destinations still swap.
+        collectHomeEntries("",false);
         LauncherWorkspace.move(config,allHome,app.pkg,absolute);
         movingApp=null;placementTouch=false;removePlacementGhost();
         placementBar.setVisibility(View.GONE);
@@ -1876,23 +1880,7 @@ public final class HomeActivity extends Activity {
         showHomeApps();
         if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
     }
-    private void showHomeApps(boolean refreshDock){
-        if(search==null || homeGrid==null)return;
-        warmChangedArtwork();
-        android.util.Log.i("DedSecLayout","Home layout render");
-        // A home layout refresh is not a drawer layout change. Preserve the
-        // existing drawer hierarchy; update its data only for real membership changes.
-        if(refreshDock&&drawerCatalogChanged!=null){
-            String state=drawerMembershipState();
-            if(!state.equals(drawerHomeState)){
-                drawerHomeState=state;drawerCatalogChanged.run();
-            }
-        }
-        String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
-        boolean searching=!needle.isEmpty();
-        visible.clear();
-        final boolean pageOnly=!refreshDock&&!searching;
-        if(!pageOnly){
+    private void collectHomeEntries(String needle,boolean searching){
         allHome.clear();
         Set<String> grouped=searching?Collections.emptySet():LauncherFolders.grouped(this);
         if(searching || !drawerMode){
@@ -1913,6 +1901,25 @@ public final class HomeActivity extends Activity {
                 allHome.add(new LaunchEntry(name,"folder:"+name,
                     getDrawable(android.R.drawable.ic_menu_agenda)));
         }
+    }
+    private void showHomeApps(boolean refreshDock){
+        if(search==null || homeGrid==null)return;
+        warmChangedArtwork();
+        android.util.Log.i("DedSecLayout","Home layout render");
+        // A home layout refresh is not a drawer layout change. Preserve the
+        // existing drawer hierarchy; update its data only for real membership changes.
+        if(refreshDock&&drawerCatalogChanged!=null){
+            String state=drawerMembershipState();
+            if(!state.equals(drawerHomeState)){
+                drawerHomeState=state;drawerCatalogChanged.run();
+            }
+        }
+        String needle=search.getText().toString().toLowerCase(Locale.ROOT).trim();
+        boolean searching=!needle.isEmpty();
+        visible.clear();
+        final boolean pageOnly=!refreshDock&&!searching;
+        if(!pageOnly){
+            collectHomeEntries(needle,searching);
         }
         if(searching){
             String micro=LauncherSearchTools.result(needle);
