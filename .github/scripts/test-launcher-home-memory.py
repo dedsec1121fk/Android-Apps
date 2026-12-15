@@ -633,6 +633,8 @@ def sample(label):
     print("[HOME RAM]",json.dumps(record),flush=True)
     if kb*1024>LIMIT_BYTES:
         print("[HOME RAM breakdown]",label,info,flush=True)
+        print("[HOME lifecycle evidence]",shell("logcat -d -t 2000 -s DedSecLifecycle:I DedSecWallpaper:I DedSecDrawer:I || true")[-10000:],flush=True)
+        print("[HOME activity records]",shell("dumpsys activity activities | grep -E 'com.dedsec.applauncher|mResumedActivity' | tail -n 40 || true"),flush=True)
     return record
 
 def main():
@@ -647,6 +649,11 @@ def main():
     assert shell("getprop ro.kernel.qemu")=="1","This test must run on a disposable emulator"
     apk=Path(sys.argv[-1])
     assert apk.is_file()
+    import zipfile
+    with zipfile.ZipFile(apk) as archive:
+        dex=[entry for entry in archive.infolist() if re.fullmatch(r"classes(?:[0-9]+)?\.dex",entry.filename)]
+        assert dex and all(entry.compress_type==zipfile.ZIP_STORED for entry in dex), "Expected direct, uncompressed APK DEX packaging"
+        print("[PASS] All launcher DEX entries stored uncompressed",flush=True)
     records=[]
     SYSTEM_UI_FAILURE.unlink(missing_ok=True)
     try:
