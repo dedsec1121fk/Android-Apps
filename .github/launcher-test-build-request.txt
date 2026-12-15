@@ -33,3 +33,5 @@ Require actual HOME and ARM64 upgrade validation for every main launcher build a
 Resolve stale drawer windows at actual task transitions while retaining app/artwork caches, reset interrupted HOME gestures, verify ordinary module return and Recents separately with real taps, and correct Smart Notes native component selector. Keep mandatory HOME and ARM64 gates.
 
 3.3.104: distinguish Move in Dock from HOME movement for both app and folder menus in English and Greek; validate the real enabled dock action and persisted destination slot. Prior run passed drawer/Recents, memory, App Monitor, Pet Friends and Smart Notes. Keep all release gates enabled.
+
+2026-12-15: Build full signed DedSec Launcher 3.3.105 / code 125 ARM64 from current main, including shared Anti-Virus explicit scan verdict/risk indicators and File Explorer refresh plus persistent Show by layout. Standalone candidate validation 49503952039 passed. Retain all HOME memory, signing, exact ARM64 install/upgrade, companion and verified release publication gates.
