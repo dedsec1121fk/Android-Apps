@@ -536,7 +536,8 @@ jobs:
           expected={"idle-"+str(i) for i in range(1,4)}|{"drawer-"+str(i) for i in range(1,4)}|{"home-after-drawer-"+str(i) for i in range(1,4)}|{"home-after-move"}
           assert {s["phase"] for s in samples}==expected and len(samples)==len(expected)
           assert len({s["pid"] for s in samples})==1
-          assert all(0<s["pss_kib"]*1024<=150_000_000 for s in samples)
+          assert data["limit_bytes"]==101_000_000, "Unexpected HOME memory budget"
+          assert all(0<s["pss_kib"]*1024<=data["limit_bytes"] for s in samples)
           PY
 
       - name: Release Android 13 AVD and reserve space for ARM64 installation test
