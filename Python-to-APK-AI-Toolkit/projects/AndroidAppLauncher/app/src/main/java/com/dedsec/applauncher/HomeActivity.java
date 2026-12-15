@@ -515,11 +515,9 @@ public final class HomeActivity extends Activity {
         String savedHidden=config.getString("hidden","");
         if(!savedHidden.isEmpty())
             for(String pkg:savedHidden.split("\\|"))if(!pkg.isEmpty())hidden.add(pkg);
-        if(!config.getBoolean("explorer_visible_v386",false)){
-            hidden.remove("embedded:com.dedsec.fileexplorer");
-            config.edit().remove("removed_module_com.dedsec.fileexplorer").putBoolean("explorer_visible_v386",true).apply();
-            saveHidden();LauncherFolders.detach(this,"embedded:com.dedsec.fileexplorer");
-        }
+        // Never undo a user's explicit hide, removal or folder placement on upgrade.
+        if(!config.getBoolean("explorer_visible_v386",false))
+            config.edit().putBoolean("explorer_visible_v386",true).apply();
         String savedPins=config.getString("pinned","");
         if(!savedPins.isEmpty()) for(String p:savedPins.split("\\|")) if(!p.isEmpty()) pinned.add(p);
         reconcileBuiltInFavorites();
