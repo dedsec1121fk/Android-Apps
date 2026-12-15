@@ -24,7 +24,17 @@ with zipfile.ZipFile(apk) as z:
     nested=[p for p in names if p.lower().endswith(".apk")]
     restore_names = expected | {"FileExplorer", "PhoneSpecs"}
     project = Path(__file__).resolve().parents[2] / "Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
-    companions = json.loads((project / "companion-apks.json").read_text())
+    policy = json.loads((project / "companion-apks.json").read_text())
+    embedded = z.read("assets/companions/manifest.json")
+    assert embedded == (project / "app/build/generated/companion-assets/companions/manifest.json").read_bytes(), "Embedded manifest differs from verified build inputs"
+    manifest = json.loads(embedded)
+    assert manifest["policySha256"] == hashlib.sha256((project / "companion-apks.json").read_bytes()).hexdigest()
+    assert manifest["repositorySigner"] == "43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab"
+    companions = manifest["apps"]
+    assert set(companions) == set(policy) and len(companions) == 7
+    for name, metadata in companions.items():
+        assert metadata["package"] == policy[name]["package"] and metadata["versionCode"] >= policy[name]["minVersionCode"]
+    print("[PASS] All seven offline companion versions and verified manifest present")
     expected_apks = {f"assets/restore/{n}.apk" for n in restore_names}
     for name, metadata in companions.items():
         path = f"assets/companions/{name}.apk"
