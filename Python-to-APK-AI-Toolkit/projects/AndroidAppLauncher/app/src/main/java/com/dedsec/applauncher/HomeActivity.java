@@ -176,7 +176,7 @@ public final class HomeActivity extends Activity {
     }
     private int homeRenderVersion;
     private final LinkedHashMap<String,View> homeTileCache=new LinkedHashMap<String,View>(32,.75f,true){
-        @Override protected boolean removeEldestEntry(Map.Entry<String,View> e){return size()>32;}
+        @Override protected boolean removeEldestEntry(Map.Entry<String,View> e){return size()>(memoryConstrained?16:32);}
     };
     private final android.os.Handler geometryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable stableHomeGeometry=()->{if(fkWakeResumed&&!this.returningFromApp&&!isDestroyed())updateHomeGridSizing();};
@@ -248,6 +248,11 @@ public final class HomeActivity extends Activity {
     private android.util.LruCache<String,Bitmap> originalIcons;
     private static final int ORIGINAL_ICON_BUDGET=6*1024*1024;
     private static final int MAX_ICON_EDGE=104;
+    private static final int LOW_RAM_ICON_EDGE=80;
+    private static final int LOW_RAM_ICON_BUDGET=3*1024*1024;
+    private final android.util.LruCache<String,Bitmap> logoPreviews=new android.util.LruCache<String,Bitmap>(768*1024){
+        @Override protected int sizeOf(String key,Bitmap image){return image.getAllocationByteCount();}
+    };
     private volatile int artworkEdge=96;
     private volatile int artworkBudget=ORIGINAL_ICON_BUDGET;
     private volatile int artworkRevision=0;
@@ -380,7 +385,17 @@ public final class HomeActivity extends Activity {
         if(sized!=image)image.recycle();
         return sized;
     }
+    private Bitmap previewLogo(int resource,int maxEdge){
+        if(resource==0)return null;
+        String key=resource+":"+maxEdge;
+        Bitmap cached=logoPreviews.get(key);
+        if(cached!=null)return cached;
+        Bitmap image=sampledLogo(resource,maxEdge);
+        if(image!=null)logoPreviews.put(key,image);
+        return image;
+    }
     private void trimArtwork(){
+        logoPreviews.evictAll();
         warmedArtworkSignature="";
         if(originalIcons!=null)originalIcons.evictAll();
         if(iconPackManager!=null)iconPackManager.trimIcons();
@@ -435,7 +450,8 @@ public final class HomeActivity extends Activity {
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(am!=null)am.getMemoryInfo(memory);
         memoryConstrained=am!=null&&(am.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024);
-        artworkBudget=memoryConstrained?ORIGINAL_ICON_BUDGET:12*1024*1024;
+        artworkBudget=memoryConstrained?LOW_RAM_ICON_BUDGET:ORIGINAL_ICON_BUDGET*2;
+        artworkEdge=memoryConstrained?LOW_RAM_ICON_EDGE:96;
         originalIcons=new android.util.LruCache<String,Bitmap>(artworkBudget){
             @Override protected int sizeOf(String key,Bitmap icon){return icon.getAllocationByteCount();}
         };
@@ -666,7 +682,7 @@ public final class HomeActivity extends Activity {
         background.setBackgroundColor(config.getBoolean("hardware_show_logo",true)?wallpaperColor(wallpaper):backgroundColor);
         wallpaperPreview=new ImageView(this);
         if(!useSystemWallpaperSurface()&&(!hardware()||config.getBoolean("hardware_show_logo",true))&&wallpaperResource(wallpaper)!=0)
-            wallpaperPreview.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),memoryConstrained?680:1024));
+            wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?480:1024));
         wallpaperPreview.setScaleType(wallpaperScale());
         if(hardware()&&!config.getBoolean("hardware_show_logo",true))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
@@ -721,7 +737,7 @@ public final class HomeActivity extends Activity {
                 brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD);brand.setTextColor(foregroundColor);brand.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
                 LinearLayout brandRow=new LinearLayout(this);brandRow.setGravity(Gravity.CENTER);brandRow.setOrientation(LinearLayout.HORIZONTAL);
                 ImageView logo=new ImageView(this);
-                logo.setImageBitmap(sampledLogo(lightTheme?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,Math.min(192,dp(35)*2)));
+                logo.setImageBitmap(previewLogo(lightTheme?R.drawable.dedsec_wall_light:R.drawable.dedsec_wall_dark,Math.min(192,dp(35)*2)));
                 logo.setScaleType(ImageView.ScaleType.FIT_CENTER);logo.setContentDescription("DedSec Project");
                 logo.setOutlineProvider(new android.view.ViewOutlineProvider(){@Override public void getOutline(View v,android.graphics.Outline o){o.setOval(0,0,v.getWidth(),v.getHeight());}});logo.setClipToOutline(true);
                 LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(dp(35),dp(35));logoParams.rightMargin=dp(8);brandRow.addView(logo,logoParams);
@@ -1781,7 +1797,7 @@ public final class HomeActivity extends Activity {
                         for(String pkg:changedPackages)if(key.startsWith(pkg+"/")){originalIcons.remove(key);break;}
                     int externalCount=0;
                     for(LaunchEntry entry:found)if(entry.launcherClass!=null)externalCount++;
-                    int nextEdge=chooseArtworkEdge(artworkBudget,externalCount,MAX_ICON_EDGE);
+                    int nextEdge=chooseArtworkEdge(artworkBudget,externalCount,memoryConstrained?LOW_RAM_ICON_EDGE:MAX_ICON_EDGE);
                     boolean resize=nextEdge!=artworkEdge;
                     if(resize){artworkEdge=nextEdge;originalIcons.evictAll();}
                     // Complete the warm pass on the existing discovery worker before publishing rows.
@@ -3296,7 +3312,7 @@ public final class HomeActivity extends Activity {
             Drawable homeLogo=wallpaperPreview==null?null:wallpaperPreview.getDrawable();
             if(homeLogo instanceof android.graphics.drawable.BitmapDrawable)
                 drawerLogo.setImageBitmap(((android.graphics.drawable.BitmapDrawable)homeLogo).getBitmap());
-            else drawerLogo.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),memoryConstrained?680:1024));
+            else drawerLogo.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?480:1024));
             drawerBackground.addView(drawerLogo,new FrameLayout.LayoutParams(-1,-1));
             View dim=new View(this);
             int shade=lightTheme?255:0;dim.setBackgroundColor(Color.argb(wallpaperDim*255/100,shade,shade,shade));
@@ -4516,7 +4532,7 @@ public final class HomeActivity extends Activity {
             wallpaperPreview.setVisibility(View.INVISIBLE);
         }else{
             if(show&&wallpaperResource(wallpaper)!=0&&wallpaperPreview.getDrawable()==null)
-                wallpaperPreview.setImageBitmap(sampledLogo(wallpaperResource(wallpaper),memoryConstrained?680:1024));
+                wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?480:1024));
             wallpaperPreview.setVisibility(show?View.VISIBLE:View.INVISIBLE);
         }
         android.util.Log.i("DedSecWallpaper","HOME wallpaper surface="+(system?"system":"local fallback"));
@@ -4525,7 +4541,7 @@ public final class HomeActivity extends Activity {
         if(wallpaperPreview==null)return;
         int resource=wallpaperResource(wallpaper);
         wallpaperPreview.setScaleType(wallpaperScale());
-        wallpaperPreview.setImageBitmap(resource==0?null:sampledLogo(resource,1024));
+        wallpaperPreview.setImageBitmap(resource==0?null:previewLogo(resource,memoryConstrained?480:1024));
         wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
         View parent=(View)wallpaperPreview.getParent();
         if(parent!=null)parent.setBackgroundColor(wallpaperColor(wallpaper));
@@ -4613,6 +4629,10 @@ public final class HomeActivity extends Activity {
                     if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))
                         throw new java.io.IOException("PNG wallpaper encoding failed");
                 }
+                // The encoded file is now independent of the canvas and logo. Release
+                // native pixel memory before waiting for Android's wallpaper service.
+                if(logo!=null){logo.recycle();logo=null;}
+                bitmap.recycle();bitmap=null;
                 if(wallpaperGeneration.get()!=generation)return;
                 if(nativePicker){
                     java.io.File pickerImage=WallpaperImageProvider.image(app);
