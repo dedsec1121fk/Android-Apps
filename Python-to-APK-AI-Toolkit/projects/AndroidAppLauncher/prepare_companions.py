@@ -1,33 +1,142 @@
-"""Bundle unmodified upstream installers, verifying each pinned artifact before use."""
+"""Bundle the latest stable F-Droid releases from the signed v2 index, not store redirects."""
 import hashlib
 import json
+import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = "https://f-droid.org/repo/"
+FINGERPRINT = "43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab"
+
+def sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+def download(name, target, limit, expected=None):
+    if not re.fullmatch(r"[a-zA-Z0-9._+-]+", name) or name in (".", ".."):
+        raise ValueError("Invalid repository file name")
+    with urllib.request.urlopen(REPO + name, timeout=180) as src, target.open("wb") as out:
+        size = 0
+        while chunk := src.read(65536):
+            size += len(chunk)
+            if size > limit:
+                raise ValueError("Repository download exceeds expected size")
+            out.write(chunk)
+    if expected and (size != expected["size"] or sha256(target) != expected["sha256"]):
+        raise ValueError("Signed index checksum mismatch for " + name)
+
+def signed_index(work):
+    jar, entry, index = (work / n for n in ("entry.jar", "entry.json", "index-v2.json"))
+    download("entry.jar", jar, 8 * 1024**2)
+    subprocess.run(["java", str(HERE / "VerifyFdroidEntry.java"), str(jar), str(entry)],
+                   check=True, timeout=60)
+    descriptor = json.loads(entry.read_text())["index"]
+    if not 0 < int(descriptor["size"]) <= 500 * 1024**2:
+        raise ValueError("Invalid index size")
+    download(descriptor["name"].lstrip("/"), index, descriptor["size"], descriptor)
+    data = json.loads(index.read_text())
+    timestamp = int(data["repo"]["timestamp"]) / 1000
+    if not -86400 <= time.time() - timestamp <= 14 * 86400:
+        raise ValueError("Stale or future-dated signed repository index")
+    return data
+
+def resolve(data, policy):
+    selected = {}
+    for alias, rule in policy.items():
+        pkg = rule["package"]
+        record = data["packages"][pkg]
+        preferred = record["metadata"].get("preferredSigner")
+        candidates = []
+        for v in record["versions"].values():
+            m = v["manifest"]
+            version = int(m["versionCode"])
+            sdk = int(m.get("usesSdk", {}).get("minSdkVersion", 1))
+            signers = m.get("signer", {}).get("sha256", [])
+            file = v["file"]
+            if v.get("releaseChannels") or version < rule["minVersionCode"] or len(signers) != 1:
+                continue
+            if preferred and preferred != signers[0]:
+                continue
+            if not re.fullmatch(re.escape(pkg) + r"_\d+\.apk", file["name"].lstrip("/")):
+                continue
+            if not 0 < file["size"] <= 300 * 1024**2 or not re.fullmatch(r"[0-9a-f]{64}", file["sha256"]):
+                continue
+            if file["name"] == rule.get("name") and file["sha256"] != rule.get("sha256"):
+                raise ValueError("Previously pinned APK changed: " + pkg)
+            # All current companions must retain support for the Android 11
+            # ARM64 upgrade test. Wallet itself requires Android 9+.
+            if sdk > 30 or (m.get("nativecode") and "arm64-v8a" not in m["nativecode"]):
+                continue
+            candidates.append((version, file["name"], {
+                "package": pkg, "versionCode": version, "versionName": m["versionName"],
+                "minSdk": sdk, "name": file["name"], "sha256": file["sha256"],
+                "size": file["size"], "signer": signers[0],
+                "source": v.get("src"), "license": record["metadata"].get("license"),
+            }))
+        if not candidates:
+            raise ValueError("No compatible stable signed release for " + pkg)
+        selected[alias] = max(candidates, key=lambda x: (x[0], x[1]))[2]
+    family = {v["signer"] for k, v in selected.items() if k.startswith("Termux")}
+    if len(family) != 1:
+        raise ValueError("Termux and add-ons have incompatible signing certificates")
+    return selected
+
+def android_tool(name):
+    sdk = Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
+    return str(sdk / "build-tools" / "36.0.0" / name)
+
+def verify_apk(path, rec):
+    if path.stat().st_size != rec["size"] or sha256(path) != rec["sha256"]:
+        raise ValueError("APK hash mismatch: " + rec["package"])
+    info = subprocess.check_output([android_tool("aapt"), "dump", "badging", str(path)], text=True)
+    if not re.search(r"^package: name='" + re.escape(rec["package"]) +
+                     r"' versionCode='" + str(rec["versionCode"]) + r"'", info, re.M):
+        raise ValueError("APK identity mismatch: " + rec["package"])
+    verified = subprocess.check_output([android_tool("apksigner"), "verify", "--print-certs", str(path)], text=True)
+    certs = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)$", verified, re.M)
+    if certs != [rec["signer"]]:
+        raise ValueError("APK signing certificate mismatch: " + rec["package"])
 
 def prepare(destination):
     folder = destination / "companions"
     folder.mkdir(parents=True, exist_ok=True)
-    records = json.loads(Path(__file__).with_name("companion-apks.json").read_text())
-    for name, record in records.items():
-        target = folder / (name + ".apk")
-        def matches(path):
-            with path.open("rb") as stream:
-                return path.stat().st_size == record["size"] and hashlib.file_digest(stream, "sha256").hexdigest() == record["sha256"]
-        if target.is_file() and matches(target):
-            continue
-        with tempfile.NamedTemporaryFile(dir=folder, delete=False) as stream:
-            tmp = Path(stream.name)
-        try:
-            with urllib.request.urlopen("https://f-droid.org/repo" + record["name"], timeout=180) as src, tmp.open("wb") as out:
-                shutil.copyfileobj(src, out)
-            if not matches(tmp):
-                raise ValueError(f"{name} APK checksum mismatch")
-            tmp.replace(target)
-        finally:
-            tmp.unlink(missing_ok=True)
+    policy = json.loads((HERE / "companion-apks.json").read_text())
+    manifest = folder / "manifest.json"
+    # Both ABI builds in one invocation should use identical bytes.
+    if manifest.is_file() and time.time() - manifest.stat().st_mtime < 3600:
+        cached = json.loads(manifest.read_text())
+        if cached.get("policySha256") == sha256(HERE / "companion-apks.json") and set(cached["apps"]) == set(policy):
+            for alias, rec in cached["apps"].items():
+                verify_apk(folder / (alias + ".apk"), rec)
+            return
+    with tempfile.TemporaryDirectory() as temp:
+        data = signed_index(Path(temp))
+        records = resolve(data, policy)
+        for alias, rec in records.items():
+            target = folder / (alias + ".apk")
+            if not target.is_file() or target.stat().st_size != rec["size"] or sha256(target) != rec["sha256"]:
+                with tempfile.NamedTemporaryFile(dir=folder, delete=False) as stream:
+                    tmp = Path(stream.name)
+                try:
+                    download(rec["name"].lstrip("/"), tmp, rec["size"], rec)
+                    verify_apk(tmp, rec)
+                    tmp.replace(target)
+                finally:
+                    tmp.unlink(missing_ok=True)
+            else:
+                verify_apk(target, rec)
+            print(f"[COMPANION] {alias} {rec['versionName']} ({rec['versionCode']}) verified", flush=True)
+        result = {"repository": REPO, "repositorySigner": FINGERPRINT,
+                  "indexTimestamp": data["repo"]["timestamp"],
+                  "policySha256": sha256(HERE / "companion-apks.json"), "apps": records}
+        manifest.write_text(json.dumps(result, indent=2) + "\n")
 
 if __name__ == "__main__":
     prepare(Path(sys.argv[1]))
