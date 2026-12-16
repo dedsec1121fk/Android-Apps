@@ -68,13 +68,28 @@ def package_present(pkg):
 def check_wallet_offline_install():
     wallet = companions["UnstoppableWallet.apk"]
     assert not package_present(wallet), "Wallet already installed before offline test"
-    shell("appops set " + package + " REQUEST_INSTALL_PACKAGES allow")
     wifi = shell("settings get global wifi_on")
     data = shell("settings get global mobile_data")
     try:
+        # Changing the install-unknown-apps app-op can kill the Android
+        # process. Configure permissions and radios BEFORE starting the
+        # offline UI session, never while its drawer is open.
+        shell("am force-stop " + package)
+        shell("appops set " + package + " REQUEST_INSTALL_PACKAGES allow")
         shell("svc wifi disable")
         shell("svc data disable")
+        assert "allow" in shell("appops get " + package + " REQUEST_INSTALL_PACKAGES")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if shell("settings get global wifi_on") == "0" and shell("settings get global mobile_data") == "0":
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError("Wi-Fi and mobile data did not turn off")
+        qa["fixture"]()
+        qa["open_drawer"]()
         search("Unstoppable Wallet", 1)
+        print("[OFFLINE] Fresh launcher session with install permission and both radios disabled",flush=True)
         button = qa["wait_nodes"](
             lambda nodes: next((n for n in nodes if n.get("class") == "android.widget.Button"
                                and n.get("content-desc") == "Unstoppable Wallet"), None),
@@ -91,14 +106,19 @@ def check_wallet_offline_install():
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
             if package_present(wallet):
-                print("[PASS] Wallet installed through launcher with Wi-Fi and mobile data disabled")
+                assert shell("settings get global wifi_on") == "0" and shell("settings get global mobile_data") == "0"
+                print("[PASS] Wallet installed through launcher with Wi-Fi and mobile data disabled",flush=True)
                 return
             time.sleep(2)
         raise AssertionError("Offline wallet installation did not complete")
+    except Exception:
+        print("[OFFLINE INSTALL crash log]",shell("logcat -b crash -d -t 200 || true")[-16000:],flush=True)
+        print("[OFFLINE INSTALL exit info]",shell("dumpsys activity exit-info " + package + " || true")[-12000:],flush=True)
+        raise
     finally:
         if wifi == "1": shell("svc wifi enable")
         if data == "1": shell("svc data enable")
-        shell("input keyevent KEYCODE_HOME")
+        shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {package}/.HomeActivity")
 
 def check_idle_rendering():
     qa["fixture"]()
