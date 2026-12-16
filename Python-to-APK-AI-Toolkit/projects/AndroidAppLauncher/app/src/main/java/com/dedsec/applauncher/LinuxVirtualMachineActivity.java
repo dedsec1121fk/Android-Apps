@@ -29,8 +29,64 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private static final int PICK_IMAGE=7621;private static final long MAX_IMAGE=128L*1024*1024;
     private volatile boolean disposed;private boolean greek;private boolean foreground;
     private static final long MIB=1024L*1024;
+    // Decimal MB targets for Linux, separate from the HOME PSS gate.
+    // WebView's isolated renderer is not fully measurable or allocation-limited
+    // by this app. This watchdog is a conservative estimate, NOT a kernel cap.
+    private static final long UNROOTED_BUDGET=300_000_000L,ROOTED_BUDGET=400_000_000L;
+    private static final long RENDERER_RESERVE=16_000_000L;
+    private long linuxBudget=UNROOTED_BUDGET;
+    private boolean verifiedRootBudget;
+    private volatile long guestReservation;
+    private volatile boolean budgetActive,budgetTripped;
+    private final java.util.concurrent.atomic.AtomicBoolean budgetStopQueued=new java.util.concurrent.atomic.AtomicBoolean();
+    private java.util.concurrent.ScheduledExecutorService budgetMonitor;
+    private void startBudgetMonitor(){
+        budgetMonitor=java.util.concurrent.Executors.newSingleThreadScheduledExecutor(task->{
+            Thread thread=new Thread(task,"dedsec-linux-budget");thread.setDaemon(true);return thread;
+        });
+        budgetMonitor.scheduleWithFixedDelay(()->{
+            if(disposed||!budgetActive||budgetTripped)return;
+            long host;
+            try{host=android.os.Debug.getPss()*1024L;}catch(RuntimeException error){host=0;}
+            long estimate=host+guestReservation+RENDERER_RESERVE;
+            if((host<=0||estimate>=linuxBudget)&&budgetStopQueued.compareAndSet(false,true)){
+                final long measuredHost=host,measuredEstimate=estimate;
+                runOnUiThread(()->{
+                    if(disposed||!budgetActive||budgetTripped){budgetStopQueued.set(false);return;}
+                    android.util.Log.w("DedSecLinuxBudget","Stopping VM: host PSS="+measuredHost+
+                        " estimated bytes="+measuredEstimate+" budget="+linuxBudget);
+                    stopBudgetSession();
+                });
+            }
+        },0,1,java.util.concurrent.TimeUnit.SECONDS);
+    }
+    private void stopBudgetSession(){
+        budgetTripped=true;budgetActive=false;guestReservation=0;
+        if(web!=null){web.stopLoading();body.removeView(web);web.destroy();web=null;}
+        if(expanded)setExpanded(false);
+        if(!isFinishing()&&!disposed)new android.app.AlertDialog.Builder(this)
+            .setTitle(t("Linux memory safeguard","Προστασία μνήμης Linux"))
+            .setMessage(t("Linux was stopped because its monitored memory estimate reached the budget or measurement was unavailable. Unsaved changes may be lost. Try the smaller terminal profile. Total renderer memory cannot be guaranteed by Android.",
+                "Το Linux σταμάτησε επειδή η εκτίμηση μνήμης έφτασε στο όριο ή δεν ήταν διαθέσιμη. Μη αποθηκευμένες αλλαγές μπορεί να χαθούν. Δοκίμασε το μικρότερο προφίλ τερματικού."))
+            .setPositiveButton(t("Choose profile","Επιλογή προφίλ"),(d,w)->{
+                if(!hasHeadroom()){finish();return;}autoDesktop=false;budgetTripped=false;budgetStopQueued.set(false);openVm();
+            }).setNegativeButton(t("Close","Κλείσιμο"),(d,w)->finish()).setCancelable(false).show();
+    }
+    private boolean recordGuestReservation(String message){
+        if(!message.startsWith("DEDSEC_VM_RAM:"))return false;
+        int ram;
+        try{ram=Integer.parseInt(message.substring("DEDSEC_VM_RAM:".length()));}
+        catch(NumberFormatException error){return true;}
+        if(ram==0){guestReservation=0;return true;}
+        int maximum=verifiedRootBudget&&!constrainedDevice()?256:192;
+        if((ram!=128&&ram!=192&&ram!=256)||ram>maximum){stopBudgetSession();return true;}
+        // Reserve the entire configured guest memory plus maximum virtual VGA.
+        // May double-count pages on older in-process WebViews; this is intentional.
+        guestReservation=(ram+8L)*MIB;
+        return true;
+    }
     private boolean constrainedDevice(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return am.isLowRamDevice()||info.totalMem<5L*1024*MIB;}
-    private boolean hasHeadroom(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return !info.lowMemory && info.availMem>=Math.max(350*MIB,info.threshold+128*MIB);}
+    private boolean hasHeadroom(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return !info.lowMemory && info.availMem>=Math.max(Math.max(350*MIB,linuxBudget+64*MIB),info.threshold+128*MIB);}
     private long lastMemoryWarning;
     private void handleMemoryPressure(){
         if(disposed||web==null)return;
@@ -55,7 +111,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private String t(String en,String el){return greek?el:en;}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);autoDesktop=getIntent().getBooleanExtra("auto_desktop",true);customImage=new File(getFilesDir(),"linux-vm-custom.img");greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        super.onCreate(state);verifiedRootBudget=getIntent().getBooleanExtra("root_budget_verified",false);linuxBudget=verifiedRootBudget?ROOTED_BUDGET:UNROOTED_BUDGET;autoDesktop=getIntent().getBooleanExtra("auto_desktop",true);customImage=new File(getFilesDir(),"linux-vm-custom.img");greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(LauncherHardwareSkin.BLACK);body.setPadding(dp(8),dp(8),dp(8),dp(8));
         bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
         Button back=new Button(this);back.setText(t("Back","Πίσω"));back.setOnClickListener(v->finish());bar.addView(back);
@@ -64,6 +120,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         LauncherSafeInsets.apply(body);setContentView(body);
         if(!hasHeadroom()){Toast.makeText(this,t("Not enough free RAM. Close other apps and reopen DedSec Linux.","Ανεπαρκής RAM. Κλείσε άλλες εφαρμογές και άνοιξε ξανά το DedSec Linux."),Toast.LENGTH_LONG).show();finish();return;}
         openVm();
+        startBudgetMonitor();
     }
     private void setExpanded(boolean value){
         expanded=value;bar.setVisibility(value?android.view.View.GONE:android.view.View.VISIBLE);importButton.setVisibility(value?android.view.View.GONE:android.view.View.VISIBLE);
@@ -77,13 +134,14 @@ public final class LinuxVirtualMachineActivity extends Activity {
     @Override public void onBackPressed(){if(expanded){setExpanded(false);return;}super.onBackPressed();}
     private WebResourceResponse denied(){return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
     private void openVm(){
-        if(disposed||web!=null)return;
+        if(disposed||budgetTripped||web!=null)return;
+        guestReservation=0;budgetActive=true;
         web=new WebView(this);web.setBackgroundColor(LauncherHardwareSkin.BLACK);
         if(android.os.Build.VERSION.SDK_INT>=26)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,true);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);
-        web.setWebChromeClient(new WebChromeClient(){ @Override public boolean onConsoleMessage(ConsoleMessage m){if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}if("DEDSEC_VM_ROTATE".equals(m.message())){rotateGuest();return true;}return super.onConsoleMessage(m);} });
+        web.setWebChromeClient(new WebChromeClient(){ @Override public boolean onConsoleMessage(ConsoleMessage m){if(recordGuestReservation(m.message()))return true;if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}if("DEDSEC_VM_ROTATE".equals(m.message())){rotateGuest();return true;}return super.onConsoleMessage(m);} });
         web.setWebViewClient(new WebViewClient(){
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){if(v==web){body.removeView(v);v.destroy();web=null;}if(!disposed&&!isFinishing())new android.app.AlertDialog.Builder(LinuxVirtualMachineActivity.this)
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){if(v==web){budgetActive=false;guestReservation=0;body.removeView(v);v.destroy();web=null;}if(!disposed&&!budgetTripped&&!isFinishing())new android.app.AlertDialog.Builder(LinuxVirtualMachineActivity.this)
                 .setTitle(t("Linux renderer stopped","Το Linux σταμάτησε"))
                 .setMessage(t(detail.didCrash()?"The renderer crashed. Unsaved changes may be lost. Reopen to restore a saved session.":"Android reclaimed the renderer. Unsaved changes may be lost. Close other apps and reopen to restore a saved session.","Ο renderer σταμάτησε. Μη αποθηκευμένες αλλαγές μπορεί να χαθούν. Άνοιξε ξανά για επαναφορά."))
                 .setPositiveButton(t("Reopen","Άνοιγμα"),(d,w)->{if(hasHeadroom()){openVm();if(expanded)setExpanded(false);}else finish();})
@@ -105,7 +163,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 }catch(Exception e){return denied();}
             }
         });
-        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&low="+(constrainedDevice()?"1":"0")+"&custom="+(customImage.isFile()?getPreferences(MODE_PRIVATE).getString("custom_sha",""):"")+"&desktop="+(autoDesktop?"1":"0"));
+        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&low="+(constrainedDevice()?"1":"0")+"&rootBudget="+(verifiedRootBudget?"1":"0")+"&custom="+(customImage.isFile()?getPreferences(MODE_PRIVATE).getString("custom_sha",""):"")+"&desktop="+(autoDesktop?"1":"0"));
     }
     private void confirmImport(){
         new android.app.AlertDialog.Builder(this).setTitle(t("Replace custom Linux image?","Αντικατάσταση εικόνας Linux;"))
@@ -136,7 +194,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
                 if(!temp.renameTo(customImage))throw new IOException("Could not replace image");
                 getPreferences(MODE_PRIVATE).edit().putString("custom_sha",hash.toString()).apply();
-                runOnUiThread(()->{if(disposed)return;autoDesktop=false;if(web!=null){body.removeView(web);web.destroy();web=null;}openVm();importButton.setEnabled(true);Toast.makeText(this,t("Custom Linux imported","Η εικόνα Linux εισήχθη"),Toast.LENGTH_SHORT).show();});
+                runOnUiThread(()->{if(disposed)return;autoDesktop=false;if(web!=null){budgetActive=false;guestReservation=0;body.removeView(web);web.destroy();web=null;}openVm();importButton.setEnabled(true);Toast.makeText(this,t("Custom Linux imported","Η εικόνα Linux εισήχθη"),Toast.LENGTH_SHORT).show();});
             }catch(Exception e){runOnUiThread(()->{if(!disposed){importButton.setEnabled(true);Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}});}
             finally{temp.delete();}
         },"dedsec-linux-import").start();
@@ -145,5 +203,5 @@ public final class LinuxVirtualMachineActivity extends Activity {
     @Override protected void onResume(){super.onResume();foreground=true;if(web!=null){web.onResume();web.evaluateJavascript("window.dedsecResume && window.dedsecResume()",null);}}
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level==ComponentCallbacks2.TRIM_MEMORY_COMPLETE||(!foreground&&level==ComponentCallbacks2.TRIM_MEMORY_MODERATE))handleMemoryPressure();}
     @Override public void onLowMemory(){super.onLowMemory();handleMemoryPressure();}
-    @Override protected void onDestroy(){disposed=true;if(web!=null){web.stopLoading();body.removeView(web);web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){disposed=true;budgetActive=false;guestReservation=0;if(budgetMonitor!=null)budgetMonitor.shutdownNow();if(web!=null){web.stopLoading();body.removeView(web);web.destroy();web=null;}super.onDestroy();}
 }
