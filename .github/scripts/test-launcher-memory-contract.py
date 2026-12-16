@@ -441,3 +441,18 @@ assert 'super.onConfigurationChanged(configuration)' in config_callback
 assert 'updateHomeWallpaperSurface()' in config_callback and 'scheduleHomeGeometry()' in config_callback
 assert 'buildHome()' not in config_callback and 'recreate()' not in config_callback and 'refreshApps()' not in config_callback
 print("[PASS] HOME handles wallpaper asset changes without rebuilding the launcher")
+
+
+# Every external companion must install its physical APK from launcher assets.
+# A browser/F-Droid/Play Store redirect cannot substitute for an installer.
+companion_policy=__import__("json").loads((main.parents[2]/"companion-apks.json").read_text())
+companion_routes=home.split("private static String companionInstaller(String packageName)",1)[1].split("private void openCompanion(",1)[0]
+for alias, metadata in companion_policy.items():
+    pkg=metadata["package"]
+    case='case WALLET_PACKAGE:' if pkg=="io.horizontalsystems.bankwallet" else 'case "'+pkg+'":'
+    assert case+'return "'+alias+'.apk";' in companion_routes, pkg
+companion_open=home.split("private void openCompanion(String pkg)",1)[1].split("private void manageModules()",1)[0]
+assert 'installBundledApk("companions",installer)' in companion_open
+assert 'f-droid.org' not in companion_open and 'market://' not in companion_open and 'https://' not in companion_open
+assert 'getAssets().open(area+"/"+name)' in home
+print("[PASS] All seven companion tiles install actual embedded APK bytes without a store redirect")
