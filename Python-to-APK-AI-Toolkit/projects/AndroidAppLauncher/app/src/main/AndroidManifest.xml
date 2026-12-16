@@ -94,7 +94,8 @@
             android:permission="android.permission.MANAGE_DOCUMENTS" android:exported="true" android:grantUriPermissions="true"/>
 
         <activity android:name=".HomeActivity" android:exported="true" android:theme="@style/HomeWallpaperTheme"
-            android:launchMode="singleTask" android:excludeFromRecents="true">
+            android:launchMode="singleTask" android:excludeFromRecents="true"
+            android:configChanges="assetsPaths">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
