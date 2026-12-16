@@ -195,9 +195,14 @@ def main(apk):
     shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {package}/.HomeActivity")
     qa["open_drawer"]()
     check_drawer()
+    # check_drawer finishes on Unstoppable Wallet, not F-Droid.
+    # Select and verify the actual target before tapping its launch action.
+    search("F-Droid", 1)
     button = qa["wait_nodes"](
-        lambda nodes: next((n for n in nodes if n.get("class") == "android.widget.Button"
-                           and n.get("content-desc") == "F-Droid"), None),
+        lambda nodes: next((n for n in nodes if n.get("package") == package
+                           and n.get("class") == "android.widget.Button"
+                           and n.get("content-desc") == "F-Droid"
+                           and n.get("text") == "Launch · F-Droid"), None),
         "Single F-Droid launch action",
     )
     tap(button)
