@@ -27,7 +27,9 @@ for key in keys:
 for file in ("dedsec_script_console.py","dedsec_script_host.py","dedsec_curses_compat.py"):
     compile((app/"src/main/python"/file).read_text(),file,"exec")
 assert "dedsec_original_scripts." in host
-assert "OriginalScriptActivity.class" in (java/"HomeActivity.java").read_text()
+home=(java/"HomeActivity.java").read_text()
+assert 'localActivity("com.dedsec.applauncher.OriginalScriptActivity").putExtra("script",packageName.substring(7))' in home
+assert 'return new Intent().setClassName(getPackageName(),className);' in home
 manifest=ET.parse(app/"src/main/AndroidManifest.xml")
 ns="{http://schemas.android.com/apk/res/android}"
 node=next(x for x in manifest.iter("activity") if x.get(ns+"name")==".OriginalScriptActivity")
