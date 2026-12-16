@@ -373,13 +373,13 @@ assert 'LIMIT_BYTES=101_000_000' in memory_test
 workflow=(root/'.github/workflows/native-bilingual-android.yml').read_text()
 assert 'data["limit_bytes"]==101_000_000' in workflow
 assert '0<s["pss_kib"]*1024<=data["limit_bytes"]' in workflow
-assert 'dex {' in build and 'useLegacyPackaging = false' in build
+assert 'dex {' in build and 'useLegacyPackaging = true' in build
 assert 'private void collectHomeEntries(String needle,boolean searching)' in home
 placement=home.split('private void commitPlacement(int slot)',1)[1].split('private boolean routePlacementTouch',1)[0]
 assert 'collectHomeEntries("",false);' in placement
 assert placement.count('showHomeApps();') == 1, 'Placement must render once after saving'
 assert 'homeGrid.post(()->{if(movingApp!=null)updateHomeGridSizing();});' in home
-print("[PASS] Direct DEX packaging and single-render workspace placement source guards")
+print("[PASS] Compressed DEX packaging and single-render workspace placement source guards")
 
 
 # Compile the actual pure Java reconciliation logic, not a duplicate implementation.
@@ -474,3 +474,7 @@ assert 'data["cold_start_trials"]==3' in workflow
 assert 'len(set(pids))==3' in workflow
 assert 'assert all(0<s["pss_kib"]*1024<=data["limit_bytes"] for s in samples)' in workflow
 print("[PASS] Three independent cold-start trials with worst-sample RAM enforcement")
+
+assert 'dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);' in home
+assert 'dialog.getWindow().setWindowAnimations(0);' in home
+print("[PASS] Constrained drawer avoids redundant dim and transition effects")
