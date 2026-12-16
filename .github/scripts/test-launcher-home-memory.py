@@ -625,6 +625,24 @@ def check_dock_move():
     center_of("Phone Specs")
     print("[PASS] Dock-specific long press moved icon into empty slot on another page",flush=True)
 
+def apk_mapping_breakdown(pid):
+    # Diagnostic only, after recording the actual PSS. Android may deny smaps
+    # access on some images; do not require root or change the measured process.
+    try:
+        raw = shell(f"run-as {PKG} cat /proc/{pid}/smaps")
+    except (RuntimeError, subprocess.SubprocessError) as error:
+        print("[HOME APK mapping detail unavailable]",str(error)[:300],flush=True)
+        return
+    totals = {}
+    path = None
+    for line in raw.splitlines():
+        if re.match(r"^[0-9a-f]+-[0-9a-f]+\s",line):
+            cols=line.split(None,5)
+            path=cols[5] if len(cols)==6 and ".apk" in cols[5] else None
+        elif path and line.startswith("Pss:"):
+            totals[path]=totals.get(path,0)+int(line.split()[1])
+    print("[HOME APK mapping detail]",json.dumps(sorted(totals.items(),key=lambda item:-item[1])[:20]),flush=True)
+
 def sample(label):
     pid=shell("pidof "+PKG)
     assert re.fullmatch(r"\d+",pid),f"HOME process not alive: {pid}"
@@ -638,6 +656,7 @@ def sample(label):
     print("[HOME RAM]",json.dumps(record),flush=True)
     if kb*1024>LIMIT_BYTES:
         print("[HOME RAM breakdown]",label,info,flush=True)
+        apk_mapping_breakdown(pid)
         print("[HOME lifecycle evidence]",shell("logcat -d -t 2000 -s DedSecLifecycle:I DedSecWallpaper:I DedSecDrawer:I || true")[-10000:],flush=True)
         print("[HOME activity records]",shell("dumpsys activity activities | grep -E 'com.dedsec.applauncher|mResumedActivity' | tail -n 40 || true"),flush=True)
     return record
