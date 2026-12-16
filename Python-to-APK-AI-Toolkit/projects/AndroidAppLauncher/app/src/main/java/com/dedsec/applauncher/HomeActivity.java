@@ -548,7 +548,7 @@ public final class HomeActivity extends Activity {
                 .putBoolean("permissions_intro_seen",true).apply();
             getWindow().getDecorView().postDelayed(()->{
                 if(!isFinishing() && !isDestroyed())
-                    startActivity(new Intent(this,LauncherPermissionsActivity.class).putExtra("first_run_review",true));
+                    startActivity(localActivity("com.dedsec.applauncher.LauncherPermissionsActivity").putExtra("first_run_review",true));
             },260);
         }else if(!config.getBoolean("root_review_v386",false)
                 &&com.dedsec.fileexplorer.RootEntry.suAvailable()
@@ -569,7 +569,7 @@ public final class HomeActivity extends Activity {
         LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setGravity(Gravity.CENTER);page.setPadding(dp(24),dp(24),dp(24),dp(24));page.setBackgroundColor(0xff100a1d);LauncherSafeInsets.apply(page);
         TextView title=new TextView(this);title.setText("DEDSEC LAUNCHER");title.setTextColor(0xffc99ef1);title.setTextSize(25);title.setGravity(Gravity.CENTER);page.addView(title);
         TextView prompt=new TextView(this);prompt.setText("Choose your language\nΕπίλεξε τη γλώσσα σου");prompt.setTextSize(19);prompt.setGravity(Gravity.CENTER);prompt.setTextColor(Color.WHITE);prompt.setPadding(0,dp(20),0,dp(24));page.addView(prompt);
-        for(String lang:new String[]{"en","el"}){Button choice=new Button(this);choice.setAllCaps(false);choice.setText(lang.equals("en")?"English":"Ελληνικά");page.addView(choice,new LinearLayout.LayoutParams(-1,dp(60)));choice.setOnClickListener(v->{if(LauncherLanguage.save(this,lang)){startActivity(new Intent(this,LauncherPermissionsActivity.class).putExtra("first_run_review",true));}else Toast.makeText(this,"Could not save / Αποτυχία αποθήκευσης",Toast.LENGTH_LONG).show();});}
+        for(String lang:new String[]{"en","el"}){Button choice=new Button(this);choice.setAllCaps(false);choice.setText(lang.equals("en")?"English":"Ελληνικά");page.addView(choice,new LinearLayout.LayoutParams(-1,dp(60)));choice.setOnClickListener(v->{if(LauncherLanguage.save(this,lang)){startActivity(localActivity("com.dedsec.applauncher.LauncherPermissionsActivity").putExtra("first_run_review",true));}else Toast.makeText(this,"Could not save / Αποτυχία αποθήκευσης",Toast.LENGTH_LONG).show();});}
         setContentView(page);
     }
     private void processFkNavigation(Intent intent){
@@ -750,7 +750,7 @@ public final class HomeActivity extends Activity {
 
                 clockPanel.addView(brandRow,new LinearLayout.LayoutParams(-1,dp(40)));
                 LauncherStatusStrip telemetry=new LauncherStatusStrip(this,ink);
-                telemetry.setOnClickListener(v->startModule(new Intent(this,PhoneSpecsActivity.class)));
+                telemetry.setOnClickListener(v->startModule(localActivity("com.dedsec.applauncher.PhoneSpecsActivity")));
                 clockPanel.addView(telemetry,new LinearLayout.LayoutParams(-1,dp(telemetryHeight)));
                 telemetry.setOnLongClickListener(v->{showDashboardResize();return true;});
                 brandRow.setOnLongClickListener(v->{showDashboardResize();return true;});
@@ -818,7 +818,7 @@ public final class HomeActivity extends Activity {
         search.setOnEditorActionListener((v,action,event)->{
             if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH&&(event==null||event.getKeyCode()!=android.view.KeyEvent.KEYCODE_ENTER||event.getAction()!=android.view.KeyEvent.ACTION_DOWN))return false;
             String raw=search.getText().toString();if(FKLocalIntents.wakeCommand(raw)==null)return false;
-            Intent i=new Intent(this,FKAssistantActivity.class);i.putExtra("fk_typed_prompt",raw);search.setText("");startActivity(i);return true;
+            Intent i=localActivity("com.dedsec.applauncher.FKAssistantActivity");i.putExtra("fk_typed_prompt",raw);search.setText("");startActivity(i);return true;
         });
         search.setBackgroundTintList(ColorStateList.valueOf(accentColor));
         LinearLayout.LayoutParams searchParams=new LinearLayout.LayoutParams(-1,dp(56));
@@ -2063,6 +2063,11 @@ public final class HomeActivity extends Activity {
     }
 
     private boolean returningFromApp;
+    // Explicit, same-package components are resolved only when opened. Avoid
+    // ART resolving unrelated large built-in activity classes while verifying HOME.
+    private Intent localActivity(String className){
+        return new Intent().setClassName(getPackageName(),className);
+    }
     private void startModule(Intent intent){
         // Give each module an actual launcher-style task root, not HOME's
         // task. A stable document identity resumes the same task from Recents.
@@ -2073,7 +2078,7 @@ public final class HomeActivity extends Activity {
         intent.setFlags((intent.getFlags()&~(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS|Intent.FLAG_ACTIVITY_NO_HISTORY|Intent.FLAG_ACTIVITY_CLEAR_TASK))|Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RETAIN_IN_RECENTS);
         // Chaquopy runs a single interpreter in scriptconsole. Do not create
         // concurrent script activities which would overwrite its bridge.
-        if(!component.getClassName().equals(OriginalScriptActivity.class.getName()))
+        if(!component.getClassName().equals("com.dedsec.applauncher.OriginalScriptActivity"))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
         disposeDrawerForTaskTransition();
         returningFromApp=true;
@@ -2192,44 +2197,44 @@ public final class HomeActivity extends Activity {
             throw new SecurityException("Unknown embedded module");
         if("com.dedsec.projectwebsite".equals(packageName) ||
             "com.dedsec.offlinesurvival".equals(packageName)){
-            Intent content=new Intent(this,OfflineContentActivity.class);
+            Intent content=localActivity("com.dedsec.applauncher.OfflineContentActivity");
             content.putExtra("mode","com.dedsec.offlinesurvival".equals(packageName)?
                 "survival":"website");
             content.setData(Uri.parse("dedsec-module:"+packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
             startModule(content);
             return;
         }
-        if("com.dedsec.scriptsreader".equals(packageName)){startModule(new Intent(this,com.dedsec.scriptsreader.ReaderActivity.class));return;}
+        if("com.dedsec.scriptsreader".equals(packageName)){startModule(localActivity("com.dedsec.scriptsreader.ReaderActivity"));return;}
         if(packageName.startsWith("bundle.")){openCompanion(packageName.substring(7));return;}
-        if("script.smartnotes".equals(packageName)){startModule(new Intent(this,SmartNotesActivity.class).putExtra("launcher_language",greek()?"el":"en"));return;}
+        if("script.smartnotes".equals(packageName)){startModule(localActivity("com.dedsec.applauncher.SmartNotesActivity").putExtra("launcher_language",greek()?"el":"en"));return;}
         if(packageName.startsWith("script.")){
-            startModule(new Intent(this,OriginalScriptActivity.class).putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
+            startModule(localActivity("com.dedsec.applauncher.OriginalScriptActivity").putExtra("script",packageName.substring(7)).putExtra("launcher_language",greek()?"el":"en"));
             return;
         }
-        if("com.dedsec.fileexplorer".equals(packageName)){startModule(new Intent(this,com.dedsec.fileexplorer.ExplorerActivity.class).putExtra("launcher_language",greek()?"el":"en").putExtra("open_dashboard",true));return;}
-        if("com.dedsec.antivirus".equals(packageName)){startModule(new Intent(this,com.dedsec.antivirus.AntiVirusActivity.class));return;}
-        if("com.dedsec.monitor".equals(packageName)){startModule(new Intent(this,AppMonitorActivity.class));return;}
-        if("com.dedsec.archive".equals(packageName)){startModule(new Intent(this,PreservationArchiveActivity.class));return;}
+        if("com.dedsec.fileexplorer".equals(packageName)){startModule(localActivity("com.dedsec.fileexplorer.ExplorerActivity").putExtra("launcher_language",greek()?"el":"en").putExtra("open_dashboard",true));return;}
+        if("com.dedsec.antivirus".equals(packageName)){startModule(localActivity("com.dedsec.antivirus.AntiVirusActivity"));return;}
+        if("com.dedsec.monitor".equals(packageName)){startModule(localActivity("com.dedsec.applauncher.AppMonitorActivity"));return;}
+        if("com.dedsec.archive".equals(packageName)){startModule(localActivity("com.dedsec.applauncher.PreservationArchiveActivity"));return;}
         if("com.dedsec.ghostmode".equals(packageName)){
-            startModule(new Intent(this,GhostModeActivity.class));
+            startModule(localActivity("com.dedsec.applauncher.GhostModeActivity"));
             return;
         }
         if("com.dedsec.phonespecs".equals(packageName)){
-            startModule(new Intent(this,PhoneSpecsActivity.class));
+            startModule(localActivity("com.dedsec.applauncher.PhoneSpecsActivity"));
             return;
         }
         if("com.dedsec.fk".equals(packageName)){
-            startModule(new Intent(this,FKAssistantActivity.class));
+            startModule(localActivity("com.dedsec.applauncher.FKAssistantActivity"));
             return;
         }
         if("com.dedsec.linuxenvironment".equals(packageName)){
-            startModule(new Intent(this,LinuxVirtualMachineActivity.class).putExtra("auto_desktop",true));return;
+            startModule(localActivity("com.dedsec.applauncher.LinuxVirtualMachineActivity").putExtra("auto_desktop",true));return;
         }
         if("com.dedsec.androidsavior".equals(packageName)){
-            startModule(new Intent(this,com.dedsec.androidsavior.SaviorActivity.class));return;
+            startModule(localActivity("com.dedsec.androidsavior.SaviorActivity"));return;
         }
         if("com.dedsec.transfer".equals(packageName)){
-            startModule(new Intent(this,DedSecTransferActivity.class));
+            startModule(localActivity("com.dedsec.applauncher.DedSecTransferActivity"));
             return;
         }
         startModule(new Intent().setClassName(getPackageName(),packageName+".MainActivity"));
@@ -2783,7 +2788,7 @@ public final class HomeActivity extends Activity {
                 case 6:LauncherAdvanced.setIconSwipe(this,e,installed,this::showHomeApps);break;
                 case 7:quickAppInfo(e);break;
                 case 8:
-                    Intent details=new Intent(this,MainActivity.class);
+                    Intent details=localActivity("com.dedsec.applauncher.MainActivity");
                     details.putExtra("searchPackage",e.pkg);
                     startActivity(details);break;
                 case 9:chooseCustomIcon(e);break;
@@ -3696,7 +3701,7 @@ public final class HomeActivity extends Activity {
         body.addView(systemHome,new LinearLayout.LayoutParams(-1,dp(48)));
         Button permissionSetup=button(getString(R.string.permissions_setup));
         permissionSetup.setOnClickListener(v->
-            startActivity(new Intent(this,LauncherPermissionsActivity.class)));
+            startActivity(localActivity("com.dedsec.applauncher.LauncherPermissionsActivity")));
         body.addView(permissionSetup,new LinearLayout.LayoutParams(-1,dp(48)));
         rootSettingsButtons.clear();
         rootSettingsStatus=text("",14,false);
@@ -3706,7 +3711,7 @@ public final class HomeActivity extends Activity {
         rootTools.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.open(this,greek()));
         addRootSetting(body,rootTools);
         Button googleControls=button(greek()?"De-Google / Re-Google (root)":"De-Google / Re-Google (root)");
-        googleControls.setOnClickListener(v->startActivity(new Intent(this,GoogleControlsActivity.class)));
+        googleControls.setOnClickListener(v->startActivity(localActivity("com.dedsec.applauncher.GoogleControlsActivity")));
         addRootSetting(body,googleControls);
         Button requestRoot=button(greek()?"Αίτημα πρόσβασης root":"Request root access");
         requestRoot.setOnClickListener(v->com.dedsec.fileexplorer.RootEntry.request(this,greek()));
@@ -4159,15 +4164,15 @@ public final class HomeActivity extends Activity {
         builtIn.setOnClickListener(v->showCatalog());
         body.addView(builtIn,new LinearLayout.LayoutParams(-1,dp(48)));
         Button inspector=button(getString(R.string.inspector));
-        inspector.setOnClickListener(v->startActivity(new Intent(this,MainActivity.class)));
+        inspector.setOnClickListener(v->startActivity(localActivity("com.dedsec.applauncher.MainActivity")));
         body.addView(inspector,new LinearLayout.LayoutParams(-1,dp(48)));
         Button fkAssistant=button(getString(R.string.open_fk_assistant));
         fkAssistant.setOnClickListener(v->startActivity(
-            new Intent(this,FKAssistantActivity.class)));
+            localActivity("com.dedsec.applauncher.FKAssistantActivity")));
         body.addView(fkAssistant,new LinearLayout.LayoutParams(-1,dp(48)));
         Button phoneTransfer=button(getString(R.string.open_phone_transfer));
         phoneTransfer.setOnClickListener(v->startActivity(
-            new Intent(this,DedSecTransferActivity.class)));
+            localActivity("com.dedsec.applauncher.DedSecTransferActivity")));
         body.addView(phoneTransfer,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,systemSection);
         Button mode=button(getString(drawerMode?R.string.mode_drawer:R.string.mode_single));
@@ -4874,7 +4879,7 @@ public final class HomeActivity extends Activity {
                     case 4:showWallpaperPicker();break;
                     case 5:LauncherAdvanced.manageDock(this,installed,this::renderDock);break;
                     case 6:configureFkWake();break;
-                    case 7:startActivity(new Intent(this,FKAssistantActivity.class));break;
+                    case 7:startActivity(localActivity("com.dedsec.applauncher.FKAssistantActivity"));break;
                 }
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -4927,7 +4932,7 @@ public final class HomeActivity extends Activity {
             case LauncherPersonalization.PREVIOUS_PAGE:
                 moveHomePage(-1);return true;
             case LauncherPersonalization.INSPECTOR:
-                startActivity(new Intent(this,MainActivity.class));return true;
+                startActivity(localActivity("com.dedsec.applauncher.MainActivity"));return true;
             default:return false;
         }
     }
@@ -5139,7 +5144,7 @@ public final class HomeActivity extends Activity {
         if(!FKWakeSession.available(this)){
             new AlertDialog.Builder(this)
                 .setMessage(greek()?"Η τοπική ενεργοποίηση απαιτεί Android 12+ και συμβατή αναγνώριση στη συσκευή.":"Wake phrases require Android 12+ and a compatible on-device recognizer.")
-                .setPositiveButton(greek()?"Άνοιγμα FK":"Open FK",(d,w)->startActivity(new Intent(this,FKAssistantActivity.class)))
+                .setPositiveButton(greek()?"Άνοιγμα FK":"Open FK",(d,w)->startActivity(localActivity("com.dedsec.applauncher.FKAssistantActivity")))
                 .setNegativeButton(android.R.string.cancel,null).show();return;
         }
         new AlertDialog.Builder(this)
