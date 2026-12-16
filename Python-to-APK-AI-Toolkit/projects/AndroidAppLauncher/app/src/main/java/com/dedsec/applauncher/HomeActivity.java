@@ -3355,6 +3355,14 @@ public final class HomeActivity extends Activity {
         drawerBackground.addView(root,new FrameLayout.LayoutParams(-1,-1));
         // Keep the drawer itself focused until the user explicitly taps search.
         root.setFocusableInTouchMode(true);
+        // The drawer already paints its own full-screen wallpaper and dim.
+        // On constrained devices avoid a second compositor dim layer and
+        // window transition surfaces behind this opaque full-screen drawer.
+        if(memoryConstrained){
+            dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            dialog.getWindow().setWindowAnimations(0);
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(backgroundColor));
+        }
         dialog.setContentView(drawerBackground);
         dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         dialog.getWindow().setLayout(-1,-1);
