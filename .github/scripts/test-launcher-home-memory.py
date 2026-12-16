@@ -723,6 +723,32 @@ def main():
         check_placement()
         records.append(sample("home-after-move"))
         assert len({x["pid"] for x in records})==1,"HOME process restarted during test"
+        # Repeat cold process starts on the same APK, not retries that
+        # discard an unfavorable result. The first run keeps all existing
+        # navigation, placement, and wallpaper checks.
+        previous_pids={records[0]["pid"]}
+        for trial in (2,3):
+            fixture()
+            wait_home()
+            cold=[]
+            for i in range(3):
+                wait_home()
+                cold.append(sample(f"cold-{trial}-idle-{i+1}"))
+                time.sleep(4)
+            open_drawer()
+            time.sleep(4)
+            wait_nodes(drawer_search,"Repeated cold-start drawer lost focus")
+            cold.append(sample(f"cold-{trial}-drawer"))
+            shell("input keyevent KEYCODE_BACK")
+            wait_home()
+            time.sleep(5)
+            cold.append(sample(f"cold-{trial}-home-after-drawer"))
+            records.extend(cold)
+            pids={row["pid"] for row in cold}
+            assert len(pids)==1 and not (pids & previous_pids),"Expected independent cold HOME process without mid-test restart"
+            previous_pids.update(pids)
+            print(f"[COLD RAM] Trial {trial} peak {max(row['pss_kib']*1024 for row in cold)/1e6:.2f} MB",flush=True)
+        assert len(previous_pids)==3,"All three cold starts must have distinct process IDs"
         peak=max(x["pss_kib"]*1024 for x in records)
         assert peak<=LIMIT_BYTES,f"Launcher peak PSS {peak/1e6:.2f} MB exceeds {LIMIT_BYTES/1e6:.0f} MB"
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
@@ -738,6 +764,6 @@ def main():
         raise
     finally:
         RESULT.write_text(json.dumps({"limit_bytes":LIMIT_BYTES,"samples":records,
-            "metric":"PSS, default HOME process only", "device":"Android emulator, not physical phone"},indent=2))
+            "cold_start_trials":3,"metric":"PSS, default HOME process only", "device":"Android emulator, not physical phone"},indent=2))
         shell("rm -f /sdcard/dedsec-memory-window.xml")
 if __name__=="__main__":main()
