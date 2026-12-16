@@ -130,6 +130,8 @@ public final class HomeActivity extends Activity {
     private TextView updateSummary, updateNotes;
     private Button updateInstall, updateDiscard;
     private boolean updateReceiverRegistered=false;
+    private final android.os.Handler updateHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable bootstrapUpdates=()->{if(!isDestroyed()&&!isFinishing()&&fkWakeResumed)LauncherUpdateManager.bootstrap(getApplicationContext());};
     private final BroadcastReceiver updateReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){refreshUpdateSettings();}
     };
@@ -366,7 +368,7 @@ public final class HomeActivity extends Activity {
         originalIcons.put(key,image);
         return image;
     }
-    private Bitmap sampledLogo(int resource,int maxEdge){
+    private Bitmap decodeLogo(int resource,int maxDecodeEdge){
         BitmapFactory.Options bounds=new BitmapFactory.Options();
         bounds.inJustDecodeBounds=true;
         BitmapFactory.decodeResource(getResources(),resource,bounds);
@@ -375,8 +377,11 @@ public final class HomeActivity extends Activity {
         options.inScaled=false;
         int edge=Math.max(bounds.outWidth,bounds.outHeight);
         options.inSampleSize=1;
-        while(edge/options.inSampleSize>maxEdge*2)options.inSampleSize*=2;
-        Bitmap image=BitmapFactory.decodeResource(getResources(),resource,options);
+        while(edge/options.inSampleSize>maxDecodeEdge)options.inSampleSize*=2;
+        return BitmapFactory.decodeResource(getResources(),resource,options);
+    }
+    private Bitmap sampledLogo(int resource,int maxEdge){
+        Bitmap image=decodeLogo(resource,maxEdge*2);
         if(image==null)return null;
         int actual=Math.max(image.getWidth(),image.getHeight());
         if(actual<=maxEdge)return image;
@@ -4636,7 +4641,9 @@ public final class HomeActivity extends Activity {
                 canvas.drawColor(wallpaperColor(choice));
                 int res=wallpaperResource(choice);
                 if(res!=0){
-                    logo=sampledLogo(res,memoryConstrained?900:1440);
+                    // Canvas performs the final scale directly from the sampled JPEG.
+                    // Do not allocate a second intermediate, resized wallpaper bitmap.
+                    logo=decodeLogo(res,memoryConstrained?1600:2880);
                     if(logo==null)throw new IllegalStateException("Wallpaper image unavailable");
                     int fit=config.getInt("wallpaper_scale",0);
                     float sx=width/(float)logo.getWidth(),sy=height/(float)logo.getHeight();
@@ -4644,7 +4651,9 @@ public final class HomeActivity extends Activity {
                     float w=fit==2?width:logo.getWidth()*scale,h=fit==2?height:logo.getHeight()*scale;
                     canvas.drawBitmap(logo,null,new RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),
                         new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
+                    logo.recycle();logo=null;
                 }
+                canvas.setBitmap(null);
                 if(wallpaperGeneration.get()!=generation||clamp(config.getInt("wallpaper_scope",2),1,2)!=scope)return;
                 // Supply a real opaque PNG image to the Android static wallpaper service.
                 image=java.io.File.createTempFile("dedsec-wallpaper-",".png",app.getCacheDir());
@@ -4823,6 +4832,7 @@ public final class HomeActivity extends Activity {
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
         geometryHandler.removeCallbacksAndMessages(null);homeTileCache.clear();
+        updateHandler.removeCallbacksAndMessages(null);
         badgeHandler.removeCallbacksAndMessages(null);
         wallpaperHandler.removeCallbacksAndMessages(null);
         refreshGeneration++;
@@ -5073,7 +5083,10 @@ public final class HomeActivity extends Activity {
         scheduleHomeGeometry();
         FKWakeSession.setHomeVisible(hasWindowFocus());
         refreshFkWakeButton();startPendingFkWake();
-        getWindow().getDecorView().postDelayed(()->{if(!isDestroyed()&&!isFinishing())LauncherUpdateManager.bootstrap(this);},1800);
+        // Scheduling is inexpensive; automatic network work is delegated to
+        // the device-idle job. Cancel a stale Activity callback on recreation.
+        updateHandler.removeCallbacks(bootstrapUpdates);
+        updateHandler.post(bootstrapUpdates);
         if(!updateReceiverRegistered){
             IntentFilter filter=new IntentFilter(LauncherUpdateManager.STATUS_ACTION);
             if(Build.VERSION.SDK_INT>=33)
@@ -5160,6 +5173,7 @@ public final class HomeActivity extends Activity {
         else wallpaperHandler.removeCallbacks(automaticWallpaper);
     }
     @Override protected void onPause(){
+        updateHandler.removeCallbacks(bootstrapUpdates);
         geometryHandler.removeCallbacks(stableHomeGeometry);
         badgeHandler.removeCallbacks(ownBadgeTick);
         wallpaperHandler.removeCallbacks(automaticWallpaper);
