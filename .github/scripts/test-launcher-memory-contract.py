@@ -170,7 +170,7 @@ assert "killProcess(" not in registry and "forceStopPackage" not in registry
 assert "CONTROL_PERMISSION" in registry and "Context.RECEIVER_NOT_EXPORTED" in registry
 assert 'if(!"com.dedsec.monitor".equals(item.packageName))' in registry
 assert "handler.removeCallbacks(tick)" in monitor and "if(!visible||measuring)return;" in monitor
-assert "AppMonitorActivity.class" in home and "Intent.FLAG_ACTIVITY_NEW_TASK" in home
+assert "com.dedsec.applauncher.AppMonitorActivity" in home and "Intent.FLAG_ACTIVITY_NEW_TASK" in home
 assert 'if(config.getBoolean("wallpaper_follow_theme",true))wallpaper=lightTheme?1:0;' in home
 assert "manager.setStream(in,null,true,WallpaperManager.FLAG_SYSTEM)" in home
 assert "manager.setStream(in,null,true,WallpaperManager.FLAG_LOCK)" in home
@@ -456,3 +456,12 @@ assert 'installBundledApk("companions",installer)' in companion_open
 assert 'f-droid.org' not in companion_open and 'market://' not in companion_open and 'https://' not in companion_open
 assert 'getAssets().open(area+"/"+name)' in home
 print("[PASS] All seven companion tiles install actual embedded APK bytes without a store redirect")
+
+# Verify lazy activity routes are still explicit and declared in the manifest.
+import re
+assert not re.search(r'new Intent\(this,[\w.]+Activity\.class\)',home)
+assert 'return new Intent().setClassName(getPackageName(),className);' in home
+for target in re.findall(r'localActivity\("([\w.]+)"\)',home):
+    short=target.removeprefix('com.dedsec.applauncher')
+    assert target in components or short in components, target
+print("[PASS] Explicit manifest-backed built-in routes without eager HOME class resolution")
