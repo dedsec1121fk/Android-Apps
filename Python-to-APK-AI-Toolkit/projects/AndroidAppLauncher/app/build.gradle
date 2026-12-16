@@ -34,10 +34,12 @@ android {
     }
 
     packaging {
-        // Store aligned DEX directly in the APK instead of inflating compressed
-        // bytecode into private memory on modern ART. Keep minSdk 26 unchanged.
+        // Trial 292 showed repeatable 120-125 MB peaks dominated by mapped
+        // APK pages. Let ART use its conventional compressed DEX installation
+        // path instead of direct APK mappings. Runtime PSS must still pass all
+        // three independent cold-start tests; minSdk and code remain unchanged.
         dex {
-            useLegacyPackaging = false
+            useLegacyPackaging = true
         }
         resources {
             excludes += ["/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES"]
