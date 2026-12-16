@@ -465,3 +465,12 @@ for target in re.findall(r'localActivity\("([\w.]+)"\)',home):
     short=target.removeprefix('com.dedsec.applauncher')
     assert target in components or short in components, target
 print("[PASS] Explicit manifest-backed built-in routes without eager HOME class resolution")
+
+# Never pass a single favorable run when three independent cold-start trials were requested.
+assert 'for trial in (2,3):' in memory_test
+assert 'len(previous_pids)==3' in memory_test
+assert 'peak=max(x["pss_kib"]*1024 for x in records)' in memory_test
+assert 'data["cold_start_trials"]==3' in workflow
+assert 'len(set(pids))==3' in workflow
+assert 'assert all(0<s["pss_kib"]*1024<=data["limit_bytes"] for s in samples)' in workflow
+print("[PASS] Three independent cold-start trials with worst-sample RAM enforcement")
