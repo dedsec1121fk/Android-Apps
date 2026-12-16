@@ -5073,6 +5073,20 @@ public final class HomeActivity extends Activity {
         return super.dispatchTouchEvent(event);
     }
 
+    @Override public void onConfigurationChanged(Configuration configuration){
+        super.onConfigurationChanged(configuration);
+        // Android 12+ wallpaper palettes can change overlay asset paths even
+        // though DedSec uses its own fixed themes. Keep the existing HOME,
+        // widgets, drawer and icon caches instead of holding two view trees.
+        // Other configuration changes (density, rotation, locale, font
+        // scale and night mode) retain Android's normal recreation behavior.
+        android.util.Log.i("DedSecLifecycle","HOME resource configuration updated in place");
+        if(languageRequired||isDestroyed()||config==null)return;
+        updateHomeWallpaperSurface();
+        scheduleHomeGeometry();
+        refreshVisibleBadges();
+    }
+
     @Override protected void onResume(){
         super.onResume();
         if(languageRequired)return;
