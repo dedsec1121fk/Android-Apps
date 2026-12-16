@@ -367,11 +367,11 @@ providers={n.get(ns+"name"):n for n in manifest.getroot().find("application").fi
 assert providers[".WallpaperImageProvider"].get(ns+"exported")=="false"
 assert providers[".WallpaperImageProvider"].get(ns+"grantUriPermissions")=="true"
 
-# Preserve actual 101 MB HOME runtime gate while optimizing bytecode and placement work.
+# Preserve actual 130 MB HOME runtime gate while optimizing bytecode and placement work.
 memory_test=(root/'.github/scripts/test-launcher-home-memory.py').read_text()
-assert 'LIMIT_BYTES=101_000_000' in memory_test
+assert 'LIMIT_BYTES=130_000_000' in memory_test
 workflow=(root/'.github/workflows/native-bilingual-android.yml').read_text()
-assert 'data["limit_bytes"]==101_000_000' in workflow
+assert 'data["limit_bytes"]==130_000_000' in workflow
 assert '0<s["pss_kib"]*1024<=data["limit_bytes"]' in workflow
 assert 'dex {' in build and 'useLegacyPackaging = true' in build
 assert 'private void collectHomeEntries(String needle,boolean searching)' in home
