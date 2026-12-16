@@ -416,3 +416,18 @@ assert "b.setEnabled(RootEntry.rootVerified())" in roottools
 assert "RootEntry.recordRootCheck(true)" in roottools
 assert 'button(t("Available Magisk modules"' in roottools
 print("[PASS] Built-in favorites defaults, persistent unpin and root-optional controls")
+
+
+# Cold HOME must not run automatic TLS alongside wallpaper rendering.
+update_jobs=(java/"LauncherUpdateJobs.java").read_text()
+update_manager=(java/"LauncherUpdateManager.java").read_text()
+assert 'builder.setExtras(extras).setRequiresDeviceIdle(true)' in update_jobs
+assert 'pending.getExtras().getBoolean("catch_up",false)' in update_jobs
+assert 'checkOnce(a.getApplicationContext(),true)' in update_manager
+assert 'updateHandler.removeCallbacks(bootstrapUpdates)' in home
+wallpaper_worker=home.split('private void applySystemWallpaper(boolean explicit,boolean nativePicker)',1)[1]
+assert 'logo=decodeLogo(res,memoryConstrained?1600:2880)' in wallpaper_worker
+assert 'logo.recycle();logo=null;' in wallpaper_worker
+assert wallpaper_worker.index('logo.recycle();logo=null;')<wallpaper_worker.index('bitmap.compress(Bitmap.CompressFormat.PNG')
+assert 'canvas.setBitmap(null)' in wallpaper_worker
+print("[PASS] Device-idle automatic updates and single-pass bounded wallpaper rendering")
