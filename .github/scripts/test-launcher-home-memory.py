@@ -676,8 +676,8 @@ def main():
     import zipfile
     with zipfile.ZipFile(apk) as archive:
         dex=[entry for entry in archive.infolist() if re.fullmatch(r"classes(?:[0-9]+)?\.dex",entry.filename)]
-        assert dex and all(entry.compress_type==zipfile.ZIP_STORED for entry in dex), "Expected direct, uncompressed APK DEX packaging"
-        print("[PASS] All launcher DEX entries stored uncompressed",flush=True)
+        assert dex and all(entry.compress_type==zipfile.ZIP_DEFLATED for entry in dex), "Expected conventional compressed APK DEX packaging"
+        print("[PASS] All launcher DEX entries compressed; total uncompressed bytes="+str(sum(entry.file_size for entry in dex)),flush=True)
     records=[]
     SYSTEM_UI_FAILURE.unlink(missing_ok=True)
     try:
