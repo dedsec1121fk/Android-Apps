@@ -534,8 +534,18 @@ jobs:
           data=json.load(open(sys.argv[1]))
           samples=data["samples"]
           expected={"idle-"+str(i) for i in range(1,4)}|{"drawer-"+str(i) for i in range(1,4)}|{"home-after-drawer-"+str(i) for i in range(1,4)}|{"home-after-move"}
+          groups=[expected]+[
+              {f"cold-{trial}-idle-{i}" for i in range(1,4)}|{f"cold-{trial}-drawer",f"cold-{trial}-home-after-drawer"}
+              for trial in (2,3)]
+          expected=set.union(*groups)
+          assert data["cold_start_trials"]==3
           assert {s["phase"] for s in samples}==expected and len(samples)==len(expected)
-          assert len({s["pid"] for s in samples})==1
+          pids=[]
+          for group in groups:
+              pid={s["pid"] for s in samples if s["phase"] in group}
+              assert len(pid)==1, "HOME restarted within a trial"
+              pids.extend(pid)
+          assert len(set(pids))==3, "Expected three independent cold-start processes"
           assert data["limit_bytes"]==101_000_000, "Unexpected HOME memory budget"
           assert all(0<s["pss_kib"]*1024<=data["limit_bytes"] for s in samples)
           PY
