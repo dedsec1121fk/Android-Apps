@@ -431,3 +431,13 @@ assert 'logo.recycle();logo=null;' in wallpaper_worker
 assert wallpaper_worker.index('logo.recycle();logo=null;')<wallpaper_worker.index('bitmap.compress(Bitmap.CompressFormat.PNG')
 assert 'canvas.setBitmap(null)' in wallpaper_worker
 print("[PASS] Device-idle automatic updates and single-pass bounded wallpaper rendering")
+
+
+# Android wallpaper palette changes should update HOME in place; do not
+# opt out of density, language, rotation, or other resource restarts.
+assert components['.HomeActivity'].get(ns+'configChanges')=='assetsPaths'
+config_callback=home.split('public void onConfigurationChanged(Configuration configuration)',1)[1].split('@Override protected void onResume()',1)[0]
+assert 'super.onConfigurationChanged(configuration)' in config_callback
+assert 'updateHomeWallpaperSurface()' in config_callback and 'scheduleHomeGeometry()' in config_callback
+assert 'buildHome()' not in config_callback and 'recreate()' not in config_callback and 'refreshApps()' not in config_callback
+print("[PASS] HOME handles wallpaper asset changes without rebuilding the launcher")
