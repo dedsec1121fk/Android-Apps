@@ -2228,7 +2228,7 @@ public final class HomeActivity extends Activity {
             return;
         }
         if("com.dedsec.linuxenvironment".equals(packageName)){
-            startModule(localActivity("com.dedsec.applauncher.LinuxVirtualMachineActivity").putExtra("auto_desktop",true));return;
+            startModule(localActivity("com.dedsec.applauncher.LinuxVirtualMachineActivity").putExtra("auto_desktop",true).putExtra("root_budget_verified",com.dedsec.fileexplorer.RootEntry.rootVerified()));return;
         }
         if("com.dedsec.androidsavior".equals(packageName)){
             startModule(localActivity("com.dedsec.androidsavior.SaviorActivity"));return;
