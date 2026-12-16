@@ -61,6 +61,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         },0,1,java.util.concurrent.TimeUnit.SECONDS);
     }
     private void stopBudgetSession(){
+        if(disposed||budgetTripped)return;
         budgetTripped=true;budgetActive=false;guestReservation=0;
         if(web!=null){web.stopLoading();body.removeView(web);web.destroy();web=null;}
         if(expanded)setExpanded(false);
@@ -79,7 +80,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         catch(NumberFormatException error){return true;}
         if(ram==0){guestReservation=0;return true;}
         int maximum=verifiedRootBudget&&!constrainedDevice()?256:192;
-        if((ram!=128&&ram!=192&&ram!=256)||ram>maximum){stopBudgetSession();return true;}
+        if((ram!=128&&ram!=192&&ram!=256)||ram>maximum){body.post(this::stopBudgetSession);return true;}
         // Reserve the entire configured guest memory plus maximum virtual VGA.
         // May double-count pages on older in-process WebViews; this is intentional.
         guestReservation=(ram+8L)*MIB;
