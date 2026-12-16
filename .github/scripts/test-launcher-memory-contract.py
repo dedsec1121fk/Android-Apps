@@ -71,7 +71,7 @@ print('[PASS] debounced drawer, timed input and persistent reminder source contr
 telemetry=(java/"LauncherStatusStrip.java").read_text()
 assert "launcher-icon-loader" in home and "ArrayBlockingQueue<>(64)" in home and "iconLoader.shutdownNow()" in home
 assert "launcher-telemetry" in telemetry and "postDelayed(tick,800)" in telemetry
-assert "constrainedDevice()" in activity and "(lowRam&&ram>192)" in vm
+assert "constrainedDevice()" in activity and "ram>maxGuestRam" in vm
 print("[PASS] bounded startup icon loading, deferred telemetry and low-RAM VM profiles")
 
 # HOME no longer initializes the source-integrated Python and WebView activities.
@@ -478,3 +478,19 @@ print("[PASS] Three independent cold-start trials with worst-sample RAM enforcem
 assert 'dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);' in home
 assert 'dialog.getWindow().setWindowAnimations(0);' in home
 print("[PASS] Constrained drawer avoids redundant dim and transition effects")
+
+# Root status is passed only from verified in-process authorization; the VM is
+# private and defaults to the lower budget. Never label the watchdog a hard
+# renderer cap. Preserve guest profile checks before allocation and restore.
+assert 'UNROOTED_BUDGET=300_000_000L,ROOTED_BUDGET=400_000_000L' in activity
+assert 'getBooleanExtra("root_budget_verified",false)' in activity
+assert 'putExtra("root_budget_verified",com.dedsec.fileexplorer.RootEntry.rootVerified())' in home
+assert components[".LinuxVirtualMachineActivity"].get(ns+"exported")=="false"
+assert 'maxGuestRam=rootBudget&&!lowRam?256:192' in vm
+assert vm.index('ram>maxGuestRam')<vm.index('new V86(options)')
+assert vm.index('console.log("DEDSEC_VM_RAM:"+ram)')<vm.index('let snapshot=saved?await getState():null')
+assert 'host+guestReservation+RENDERER_RESERVE' in activity
+assert 'estimate>=linuxBudget' in activity and 'host<=0' in activity
+assert 'stopBudgetSession()' in activity and 'budgetMonitor.shutdownNow()' in activity
+assert 'not a kernel cap' in vm
+print("[PASS] Fixed root-aware guest profiles and fail-closed estimated Linux memory safeguard")
