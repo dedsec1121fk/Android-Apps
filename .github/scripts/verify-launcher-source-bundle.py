@@ -39,8 +39,10 @@ with zipfile.ZipFile(apk) as z:
     for name, metadata in companions.items():
         path = f"assets/companions/{name}.apk"
         expected_apks.add(path)
+        assert z.getinfo(path).file_size == metadata["size"], "Bundled APK size mismatch: " + path
         with z.open(path) as stream:
             assert hashlib.file_digest(stream, "sha256").hexdigest() == metadata["sha256"], path
+        print(f"[PASS] Physical offline APK: {path} · {metadata['versionName']} ({metadata['versionCode']}) · {metadata['size']} bytes")
     assert len(nested) == len(expected_apks) and set(nested) == expected_apks, nested
     for name in nested:
         with zipfile.ZipFile(io.BytesIO(z.read(name))) as installer:
