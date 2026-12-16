@@ -53,7 +53,7 @@ drawer=home.split("private void showDrawer()",1)[1].split("private void showCata
 assert 'drawerSettings=button("⚙")' in drawer
 assert "dp(52),dp(52)" in drawer
 assert "permission_dashboard_3_3_16_seen" in home
-assert "startActivity(new Intent(this,LauncherPermissionsActivity.class).putExtra(\"first_run_review\",true))" in home
+assert "startActivity(localActivity(\"com.dedsec.applauncher.LauncherPermissionsActivity\").putExtra(\"first_run_review\",true))" in home
 assert "requestCommon()" in perms or "this::requestCommon" in perms
 assert "restrictedGuide()" in perms or "this::restrictedGuide" in perms
 assert "Settings.ACTION_APPLICATION_DETAILS_SETTINGS" in perms
@@ -99,7 +99,7 @@ assert 'if(!entry.pkg.startsWith("folder:"))return false;' in classification
 assert 'if(!pkg.startsWith("embedded:"))return false;' in classification
 assert 'members==null||members.isEmpty()' in classification
 assert 'text("DedSec Project"' in home
-assert 'LinuxVirtualMachineActivity.class' in home
+assert 'com.dedsec.applauncher.LinuxVirtualMachineActivity' in home
 mascot=read("ButterflyWidget.java")
 assert 'drawWing(canvas, flap,' in mascot and 'drawWing(canvas, -flap,' in mascot
 assert 'canvas.drawPath(body, ink)' in mascot
