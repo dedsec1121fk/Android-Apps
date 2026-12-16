@@ -58,9 +58,16 @@ def check_drawer():
     search("Unstoppable Wallet", 1)
 
 
+def package_present(pkg):
+    # pm path exits nonzero for an absent package on Android 11. Listing
+    # installed packages succeeds for both present and absent cases, while
+    # genuine adb/PackageManager failures still propagate.
+    return ("package:" + pkg) in shell("pm list packages --user 0 " + shlex.quote(pkg)).splitlines()
+
+
 def check_wallet_offline_install():
     wallet = companions["UnstoppableWallet.apk"]
-    assert not shell("pm path " + wallet).startswith("package:"), "Wallet already installed before offline test"
+    assert not package_present(wallet), "Wallet already installed before offline test"
     shell("appops set " + package + " REQUEST_INSTALL_PACKAGES allow")
     wifi = shell("settings get global wifi_on")
     data = shell("settings get global mobile_data")
@@ -83,7 +90,7 @@ def check_wallet_offline_install():
         tap(install)
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
-            if shell("pm path " + wallet).startswith("package:"):
+            if package_present(wallet):
                 print("[PASS] Wallet installed through launcher with Wi-Fi and mobile data disabled")
                 return
             time.sleep(2)
@@ -160,7 +167,7 @@ def main(apk):
                 assert hashlib.file_digest(stream, "sha256").hexdigest() == meta["sha256"]
             assert "Success" in qa["adb"]("install", "-r", str(path), timeout=180), name
             assert f"versionCode={meta['versionCode']} " in shell("dumpsys package " + pkg), pkg
-            assert shell("pm path " + pkg).startswith("package:"), pkg
+            assert package_present(pkg), pkg
 
     # Check incremental PACKAGE_ADDED discovery while the drawer stays open.
     check_drawer()
