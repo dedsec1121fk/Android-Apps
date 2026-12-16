@@ -1,6 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
-const params=new URLSearchParams(location.search),greek=params.get("lang")==="el",custom=params.get("custom")||"",lowRam=params.get("low")==="1";
+const params=new URLSearchParams(location.search),greek=params.get("lang")==="el",custom=params.get("custom")||"",lowRam=params.get("low")==="1",rootBudget=params.get("rootBudget")==="1";
+const maxGuestRam=rootBudget&&!lowRam?256:192;
 const t=(en,el)=>greek?el:en;
 let vm=null,ready=false,running=false,busy=false,pausedByActivity=false,buffer="",flushScheduled=false,sessionKey="",generation=0,activeDistro="tinycore",screenWidth=640,screenHeight=480,activityHidden=false;
 if(/^[a-f0-9]{64}$/.test(custom))for(const option of $("distro").options)if(option.value.startsWith("custom"))option.disabled=false;
@@ -11,7 +12,7 @@ $("settings-toggle").textContent=t("Settings","Ρυθμίσεις");
 $("desktop-settings").textContent=t("Settings","Ρυθμίσεις");
 $("desktop-save").textContent=t("Save","Αποθήκευση");
 $("desktop-pause").textContent=t("Pause","Παύση");
-$("backend").textContent=t("Independent Linux VM · Root not required","Ανεξάρτητη εικονική μηχανή Linux · Χωρίς root");
+$("backend").textContent=t("Independent Linux VM · "+(rootBudget?"400":"300")+" MB monitored target (not a kernel cap)","Ανεξάρτητη εικονική μηχανή Linux · στόχος "+(rootBudget?"400":"300")+" MB (όχι όριο πυρήνα)");
 $("settings-toggle").onclick=()=>setSetup(setup.hidden);
 $("desktop-settings").onclick=()=>{if(document.body.classList.contains("expanded")){window.setVmExpanded(false);console.log("DEDSEC_VM_EXIT");}setSetup(setup.hidden);};
 $("desktop-save").onclick=()=>$("save").click();
@@ -26,7 +27,7 @@ internetButton.onclick=()=>{relay.value="wss://relay.widgetry.org/";};
 offlineButton.onclick=()=>{relay.value="";localStorage.removeItem("guest-relay");};
 const ramProfiles=new Set([128,192,256]);
 if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Γραφικά (λιγότερη RAM)","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
-function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||(lowRam&&o.value==="256");if(graphical&&($("ram").value==="128"||lowRam))$("ram").value="192";else if(lowRam&&$("ram").value==="256")$("ram").value="128";}
+function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||Number(o.value)>maxGuestRam;if(graphical&&(Number($("ram").value)<192||Number($("ram").value)>maxGuestRam))$("ram").value="192";else if(Number($("ram").value)>maxGuestRam)$("ram").value="128";}
 $("distro").addEventListener("change",selectProfile);selectProfile();
 $("boot-desktop").textContent=t("Start graphical desktop","Εκκίνηση γραφικού περιβάλλοντος");
 $("boot-terminal").textContent=t("Start terminal only","Εκκίνηση μόνο τερματικού");
@@ -77,9 +78,10 @@ function controls(){$("desktop-save").disabled=$("desktop-pause").disabled=!read
 async function start(saved,offlineOnce=false){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
+  const ram=Number($("ram").value);if(!ramProfiles.has(ram)||ram>maxGuestRam||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
+  console.log("DEDSEC_VM_RAM:"+ram);
   let snapshot=saved?await getState():null;
-  if(saved&&!snapshot){status(t("No saved session for this profile. Older guest snapshots are retained but may be incompatible.","Δεν υπάρχει αποθήκευση για αυτό το προφίλ. Οι παλιές συνεδρίες διατηρούνται αλλά ίσως δεν είναι συμβατές."));busy=false;controls();return;}
-  const ram=Number($("ram").value);if(!ramProfiles.has(ram)||(lowRam&&ram>192)||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
+  if(saved&&!snapshot){status(t("No saved session for this profile. Older guest snapshots are retained but may be incompatible.","Δεν υπάρχει αποθήκευση για αυτό το προφίλ. Οι παλιές συνεδρίες διατηρούνται αλλά ίσως δεν είναι συμβατές."));console.log("DEDSEC_VM_RAM:0");busy=false;controls();return;}
   const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram===192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
   const address=offlineOnce?"":relay.value.trim();
   if(address){
@@ -103,7 +105,7 @@ async function start(saved,offlineOnce=false){
   vm.add_listener("screen-set-size",size=>{if(token!==generation)return;screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);screenHeight=size[2]?size[1]:Math.max(200,size[1]*16);if(size[2]&&activeDistro==="tinycore"&&ready&&running)status(t("Graphical display active","Γραφική οθόνη ενεργή"));setTimeout(scheduleFit,100);});
   vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot){try{await vm.restore_state(snapshot);}finally{snapshot=null;}}if(token!==generation)return;ready=true;document.body.classList.add("desktop-active");setSetup(false);if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(activeDistro==="tinycore"?t("Starting graphical desktop · please allow guest boot","Εκκίνηση γραφικού περιβάλλοντος"):t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));}controls();scheduleFit();}catch(e){status(String(e));}});
   vm.add_listener("download-error",e=>status(t("Boot asset error","Σφάλμα εικόνας")+": "+String(e)));
- }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}busy=false;controls();}
+ }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}console.log("DEDSEC_VM_RAM:0");busy=false;controls();}
 }
 $("boot").onclick=()=>start(false);$("restore").onclick=()=>start(true);
 $("save").onclick=async()=>{if(!ready||busy)return;busy=true;controls();const was=running;try{await vm.stop();running=false;status(t("Saving session…","Αποθήκευση…"));const state=await vm.save_state();if(state.byteLength>Math.min(600,Number($("ram").value)*2)*1024*1024)throw new Error(t("Session is too large","Η συνεδρία είναι πολύ μεγάλη"));await putState(state);status(t("Session saved for this profile","Η συνεδρία αποθηκεύτηκε"));}catch(e){status(String(e));}finally{if(was&&!activityHidden){await vm.run();running=true;}else if(was){pausedByActivity=true;}busy=false;controls();}};
@@ -123,7 +125,7 @@ for(const button of document.querySelectorAll("[data-key]"))button.onclick=()=>{
 $("enter").onclick=()=>key([28,156],"\n");$("backspace").onclick=()=>key([14,142],"\x7f");
 $("toggle-terminal").onclick=()=>{$("terminal").hidden=!$("terminal").hidden;};
 $("fit").onclick=fitScreen;
-$("stop").onclick=async()=>{if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(_){}vm=null;busy=false;buffer="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));document.body.classList.remove("desktop-active");setSetup(true);status(t("Ready to boot","Έτοιμο"));controls();};
+$("stop").onclick=async()=>{if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(_){}vm=null;console.log("DEDSEC_VM_RAM:0");busy=false;buffer="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));document.body.classList.remove("desktop-active");setSetup(true);status(t("Ready to boot","Έτοιμο"));controls();};
 $("clear").onclick=async()=>{if(vm||busy||!confirm(t("Delete the saved session?","Διαγραφή αποθηκευμένης συνεδρίας;")))return;try{const d=await db(),tx=d.transaction("sessions","readwrite");tx.objectStore("sessions").delete(keyForSelection());tx.oncomplete=()=>{d.close();status(t("Saved session deleted","Η αποθήκευση διαγράφηκε"));};}catch(e){status(String(e));}};
 let activityTransition=Promise.resolve();
 function reconcileActivity(){
