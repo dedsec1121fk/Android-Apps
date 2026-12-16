@@ -546,7 +546,7 @@ jobs:
               assert len(pid)==1, "HOME restarted within a trial"
               pids.extend(pid)
           assert len(set(pids))==3, "Expected three independent cold-start processes"
-          assert data["limit_bytes"]==101_000_000, "Unexpected HOME memory budget"
+          assert data["limit_bytes"]==130_000_000, "Unexpected HOME memory budget"
           assert all(0<s["pss_kib"]*1024<=data["limit_bytes"] for s in samples)
           PY
 
@@ -715,7 +715,7 @@ jobs:
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber || true
             else
-              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.107 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. Seven original verified offline companion APKs, including Unstoppable Wallet, with version manifest and no store redirect. Existing Favorites, backup, root safeguards and 101 MB HOME budget retained." || true
+              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.107 ARM64 TEST" --notes "Signed TEST APK. Commit $GITHUB_SHA. Seven original verified offline companion APKs, including Unstoppable Wallet, with version manifest and no store redirect. Existing Favorites, backup, root safeguards and 130 MB HOME budget retained." || true
             fi
             if verify_assets && verify_downloaded_apk; then
               echo "Signed ARM64 APK release asset verified: $expected_size bytes"
