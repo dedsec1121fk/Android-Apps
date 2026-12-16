@@ -727,23 +727,26 @@ def main():
         # discard an unfavorable result. The first run keeps all existing
         # navigation, placement, and wallpaper checks.
         previous_pids={records[0]["pid"]}
+        print(f"[COLD RAM] Trial 1 peak {max(row['pss_kib']*1024 for row in records)/1e6:.2f} MB",flush=True)
         for trial in (2,3):
             fixture()
             wait_home()
             cold=[]
             for i in range(3):
                 wait_home()
-                cold.append(sample(f"cold-{trial}-idle-{i+1}"))
+                row=sample(f"cold-{trial}-idle-{i+1}")
+                cold.append(row);records.append(row)
                 time.sleep(4)
             open_drawer()
             time.sleep(4)
             wait_nodes(drawer_search,"Repeated cold-start drawer lost focus")
-            cold.append(sample(f"cold-{trial}-drawer"))
+            row=sample(f"cold-{trial}-drawer")
+            cold.append(row);records.append(row)
             shell("input keyevent KEYCODE_BACK")
             wait_home()
             time.sleep(5)
-            cold.append(sample(f"cold-{trial}-home-after-drawer"))
-            records.extend(cold)
+            row=sample(f"cold-{trial}-home-after-drawer")
+            cold.append(row);records.append(row)
             pids={row["pid"] for row in cold}
             assert len(pids)==1 and not (pids & previous_pids),"Expected independent cold HOME process without mid-test restart"
             previous_pids.update(pids)
