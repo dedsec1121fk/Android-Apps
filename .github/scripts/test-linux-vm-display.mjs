@@ -39,6 +39,7 @@ window.V86=class {
 const server=http.createServer((req,res)=>{
  const name=new URL(req.url,"http://localhost").pathname.slice(1)||"index.html";
  if(name==="libv86.js"){res.setHeader("Content-Type","application/javascript");res.end(fake);return;}
+ if(name==="guest-manifest.json"){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(Object.fromEntries(["seabios.bin","vgabios.bin","buildroot.bin","tinycore.iso"].map((n,i)=>[n,{sha256:String(i+1).repeat(64)}]))));return;}
  if(!["index.html","vm.js","vm.css"].includes(name)){res.writeHead(404);res.end();return;}
  res.setHeader("Content-Type",name.endsWith(".js")?"application/javascript":name.endsWith(".css")?"text/css":"text/html");
  res.end(fs.readFileSync(path.join(root,name)));
@@ -110,5 +111,35 @@ try{
  if(!(await terminal.locator("#terminal").isVisible()))throw Error("Terminal profile hidden");
  await terminal.close();
  console.log("[PASS] Native graphical default and explicit terminal profile");
+ const portable=await browser.newPage();
+ portable.on("pageerror",e=>errors.push(String(e)));
+ portable.on("dialog",dialog=>dialog.accept());
+ await portable.goto("http://127.0.0.1:"+server.address().port+"/?desktop=0&low=1");
+ const exported=await portable.evaluate(async()=>{
+  $("distro").value="buildroot";selectProfile();$("ram").value="128";
+  const state=new Uint8Array([0,5,255,42,99]).buffer,key=keyForSelection();
+  await putState(state,key);
+  const chunks=[];let finished=false;
+  window.DedSecSnapshot={write(token,encoded,last){if(token!=="fixture")return false;if(last){finished=true;return true;}chunks.push(...Array.from(atob(encoded),c=>c.charCodeAt(0)));return true;},abort(){throw Error("Export failed");}};
+  $("snapshot-export").click();await window.dedsecExportSnapshot("fixture");
+  if(!finished)throw Error("No finalized export");
+  const file=new Blob([new Uint8Array(chunks)]);
+  const identity=await snapshotIdentity();
+  const recovered=await readPortableSnapshot(file,key,identity);
+  if(String(new Uint8Array(recovered))!=="0,5,255,42,99")throw Error("Snapshot bytes changed");
+  async function reject(blob,k,i){let rejected=false;try{await readPortableSnapshot(blob,k,i);}catch(e){rejected=true;}if(!rejected)throw Error("Invalid snapshot accepted");}
+  await reject(file,key+"bad",identity);
+  await reject(file,key,identity+"bad");
+  await reject(file.slice(0,file.size-1),key,identity);
+  const corrupt=new Uint8Array(chunks);corrupt[corrupt.length-1]^=1;
+  await reject(new Blob([corrupt]),key,identity);
+  await putState(new Uint8Array([9]).buffer,key);
+  return chunks;
+ });
+ await portable.locator("#snapshot-file").setInputFiles({name:"fixture.snapshot",mimeType:"application/octet-stream",buffer:Buffer.from(exported)});
+ await portable.waitForFunction(()=>document.getElementById("status").textContent.includes("Snapshot imported"));
+ if(await portable.evaluate(async()=>String(new Uint8Array(await getState(keyForSelection()))))!=="0,5,255,42,99")throw Error("Imported snapshot not saved");
+ await portable.close();
+ console.log("[PASS] Portable snapshot envelope, streamed export, IndexedDB import, wrong profile/guest, truncated and corrupted payload rejection");
  if(errors.length)throw Error(errors.join("\n"));
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
