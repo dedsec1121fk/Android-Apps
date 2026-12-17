@@ -44,7 +44,7 @@ final class LauncherUpdateManager {
     static final String STATUS_PERMISSION="com.dedsec.applauncher.permission.INTERNAL_UPDATE_STATUS";
     private static final String TAG="DedSecUpdates";
     private static final int MAX_METADATA=32768;
-    private static final long MIN_BYTES=30000L, MAX_BYTES=800L*1024*1024;
+    private static final long MIN_BYTES=30000L, MAX_BYTES=1536L*1024*1024;
 
     private LauncherUpdateManager(){}
 
@@ -182,8 +182,9 @@ final class LauncherUpdateManager {
             File dir=target.getParentFile();
             if(!dir.exists()&&!dir.mkdirs())throw new IllegalStateException("Unable to prepare download folder");
             StatFs space=new StatFs(dir.getAbsolutePath());
-            if(space.getAvailableBytes()<bytes+32L*1024*1024)
-                throw new IllegalStateException("Not enough storage for offline launcher update");
+            // Keep space for the downloaded APK and a second copy for package installation.
+            if(space.getAvailableBytes()<2*bytes+128L*1024*1024)
+                throw new IllegalStateException("Not enough storage for download and APK installation");
             if(target.exists()&&!target.delete())
                 throw new IllegalStateException("Unable to replace pending download");
             String notesEn=notes(m.optJSONArray("changes_en"));
