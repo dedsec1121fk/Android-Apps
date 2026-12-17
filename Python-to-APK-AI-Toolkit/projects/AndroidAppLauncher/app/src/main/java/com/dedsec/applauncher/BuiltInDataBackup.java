@@ -12,7 +12,7 @@ final class BuiltInDataBackup implements AutoCloseable {
     static final long MAX_BYTES = 2L * 1024 * 1024 * 1024;
     static final int MAX_FILES = 12000;
     private static final String[] ROOTS = {
-        "original_scripts", "dedsec-os/workspace", "linux-vm-custom.img",
+        "original_scripts", "dedsec-os/workspace", "linux-vm-custom.img", "dedsec-os/loading-screen.json",
         ".offline_survival_project/user_state.json",
         ".offline_survival_project/user_state.previous.json"
     };
@@ -64,6 +64,7 @@ final class BuiltInDataBackup implements AutoCloseable {
                     String name = base.relativize(file).toString();
                     if (!info.isRegularFile() || !allowed(name)) return FileVisitResult.CONTINUE;
                     if (++count[0] > MAX_FILES) throw new IOException("Too many built-in data files");
+                    checkEntrySize(name, info.size());
                     zip.putNextEntry(new ZipEntry(PREFIX + name));
                     try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
                         bytes[0] += copy(input, zip, MAX_BYTES - bytes[0]);
@@ -83,10 +84,15 @@ final class BuiltInDataBackup implements AutoCloseable {
         try (OutputStream output = Files.newOutputStream(incoming, StandardOpenOption.CREATE_NEW)) {
             size += copy(input, output, MAX_BYTES - size);
         }
-        if (name.equals("linux-vm-custom.img") && Files.size(incoming) > 128L * 1024 * 1024) {
-            throw new IOException("Linux image exceeds 128 MiB");
-        }
+        checkEntrySize(name, Files.size(incoming));
         entries.add(name);
+    }
+
+    private static void checkEntrySize(String name, long bytes) throws IOException {
+        if (name.equals("linux-vm-custom.img") && bytes > 128L * 1024 * 1024)
+            throw new IOException("Linux image exceeds 128 MiB");
+        if (name.equals("dedsec-os/loading-screen.json") && bytes > 48000)
+            throw new IOException("Loading screen configuration exceeds 48000 bytes");
     }
 
     int count() { return entries.size(); }
