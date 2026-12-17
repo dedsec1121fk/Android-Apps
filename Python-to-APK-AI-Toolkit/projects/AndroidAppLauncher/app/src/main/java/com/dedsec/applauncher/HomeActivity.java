@@ -3055,8 +3055,6 @@ public final class HomeActivity extends Activity {
         grid.setClipToPadding(false);
         grid.setPadding(0,0,0,dp(64));
         final ArrayList<LaunchEntry> matches=new ArrayList<>();
-        for(LaunchEntry entry:installed)if(!hidden.contains(entry.pkg))matches.add(entry);
-        sortDrawer(matches);
         // Keep a small bounded item-view cache. GridView rebinds existing
         // rows when scrolling; recreated icons would otherwise redraw many
         // expensive bitmap/vector resources on low-end devices.
@@ -3084,7 +3082,7 @@ public final class HomeActivity extends Activity {
             }
         };
         grid.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        grid.setAdapter(adapter);
+        // Attach only the selected presentation after its data is ready.
         final java.util.function.Consumer<LaunchEntry> launchFromDrawer=entry->{
             // Release the search IME before starting the selected Activity.
             // An open IME could intercept first-row taps after filtering.
@@ -3153,7 +3151,6 @@ public final class HomeActivity extends Activity {
                 return line;
             }
         };
-        sectionList.setAdapter(sectionAdapter);
         final ArrayList<LaunchEntry> allMatches=new ArrayList<>();
         final int[] drawerPage={0};
         LinearLayout pageBar=new LinearLayout(this);
@@ -3188,14 +3185,24 @@ public final class HomeActivity extends Activity {
             sectionList.setVisibility(sections?View.VISIBLE:View.GONE);
             grid.setVisibility(sections?View.GONE:View.VISIBLE);
             if(sections){
+                // The hidden GridView must not retain a second catalog of tile views.
+                if(grid.getAdapter()!=null)grid.setAdapter(null);
+                viewCache.clear();
                 sectionRows.clear();
                 ArrayList<LaunchEntry> pre=new ArrayList<>(),user=new ArrayList<>();
                 for(LaunchEntry entry:allMatches)(preInstalled(entry)?pre:user).add(entry);
                 addDrawerSection(sectionRows,greek()?"Προεγκατεστημένες εφαρμογές":"Pre-Installed Apps",pre);
                 addDrawerSection(sectionRows,greek()?"Εφαρμογές χρήστη":"User Installed Apps",user);
-                sectionAdapter.notifyDataSetChanged();
+                if(sectionList.getAdapter()!=sectionAdapter)sectionList.setAdapter(sectionAdapter);
+                else sectionAdapter.notifyDataSetChanged();
                 sectionList.setSelectionFromTop(Math.max(0,Math.min(sectionPosition,sectionRows.size()-1)),sectionOffset);
+                pageBar.setVisibility(View.GONE);
+                return;
             }
+            // Flat and paged modes likewise own only one live adapter.
+            if(sectionList.getAdapter()!=null)sectionList.setAdapter(null);
+            sectionCache.clear();
+            sectionRows.clear();
             if(drawerScrollMode==1){
                 int perPage=Math.max(drawerColumns*3,drawerColumns*4);
                 int total=Math.max(1,(count+perPage-1)/perPage);
@@ -3210,7 +3217,8 @@ public final class HomeActivity extends Activity {
                 matches.addAll(allMatches);
                 pageBar.setVisibility(View.GONE);
             }
-            adapter.notifyDataSetChanged();
+            if(grid.getAdapter()!=adapter)grid.setAdapter(adapter);
+            else adapter.notifyDataSetChanged();
             grid.setSelection(Math.max(0,Math.min(gridPosition,matches.size()-1)));
         };
         previousPage.setOnClickListener(v->{
