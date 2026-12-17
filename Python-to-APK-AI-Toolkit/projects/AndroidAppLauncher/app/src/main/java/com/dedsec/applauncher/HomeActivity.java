@@ -3419,9 +3419,9 @@ public final class HomeActivity extends Activity {
         // The drawer already paints its own full-screen wallpaper and dim.
         // On constrained devices avoid a second compositor dim layer and
         // window transition surfaces behind this opaque full-screen drawer.
-        if(memoryConstrained){
+        {
             dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            dialog.getWindow().setWindowAnimations(0);
+            if(memoryConstrained||config.getBoolean("performance_mode",memoryConstrained))dialog.getWindow().setWindowAnimations(0);
             dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(backgroundColor));
         }
         dialog.setContentView(drawerBackground);
@@ -4790,7 +4790,7 @@ public final class HomeActivity extends Activity {
                 if(res!=0){
                     // Canvas performs the final scale directly from the sampled JPEG.
                     // Do not allocate a second intermediate, resized wallpaper bitmap.
-                    logo=decodeLogo(res,memoryConstrained?1600:2880);
+                    logo=decodeLogo(res,Math.max(width,height));
                     if(logo==null)throw new IllegalStateException("Wallpaper image unavailable");
                     int fit=config.getInt("wallpaper_scale",0);
                     float sx=width/(float)logo.getWidth(),sy=height/(float)logo.getHeight();
