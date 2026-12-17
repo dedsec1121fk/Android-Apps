@@ -294,6 +294,26 @@ def main():
         except Exception as exc:
             print("[WEBSITE] live baseline unavailable:",type(exc).__name__,flush=True)
         (publish/".dedsec-source.json").write_text(json.dumps({"revision":website_revision,"liveVersionAtBuild":live_version}),encoding="utf-8")
+        # Search only public static HTML shipped in the signed offline publication.
+        # Do not index account data, scripts, databases or a live website.
+        import html
+        rows=[]
+        for page in sorted(publish.rglob("*.html")):
+            rel=page.relative_to(publish).as_posix()
+            if not re.fullmatch(r"[A-Za-z0-9_./-]{1,240}\\.html?",rel):continue
+            if any(part.lower() in {"account","accounts","admin","login","register","profile","dashboard","forum"} for part in page.relative_to(publish).parts):continue
+            if re.search(r"(?i)(?:^|[/_-])(account|login|register|profile|password|admin|forum)(?:[/_.-]|$)",rel):continue
+            if page.stat().st_size>2*1024*1024:continue
+            markup=page.read_text(encoding="utf-8",errors="replace")
+            match=re.search(r"(?is)<h1\\b[^>]*>(.*?)</h1>",markup) or re.search(r"(?is)<title\\b[^>]*>(.*?)</title>",markup)
+            if not match:continue
+            title=" ".join(html.unescape(re.sub(r"<[^>]*>"," ",match.group(1))).split())[:180]
+            if title:rows.append({"title":title,"path":rel})
+            if len(rows)>=5000:break
+        index=json.dumps(rows,ensure_ascii=False,separators=(",",":")).encode("utf-8")
+        if not rows or len(index)>1024*1024:raise RuntimeError("Offline search index absent or oversized")
+        (DEST / "offline-page-search.json").write_bytes(index)
+        print(f"[PASS] Bounded static offline page search index: {len(rows)} entries",flush=True)
         pack(publish, DEST / "dedsec_website_snapshot.zip")
 
         survival_revision=revision(REPOSITORIES["survival"])
