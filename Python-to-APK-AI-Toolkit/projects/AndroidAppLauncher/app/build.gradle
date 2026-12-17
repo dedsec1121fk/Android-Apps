@@ -34,12 +34,12 @@ android {
     }
 
     packaging {
-        // Trial 292 showed repeatable 120-125 MB peaks dominated by mapped
-        // APK pages. Let ART use its conventional compressed DEX installation
-        // path instead of direct APK mappings. Runtime PSS must still pass all
-        // three independent cold-start tests; minSdk and code remain unchanged.
+        // Trial 303 showed 25 MiB private-dirty DEX mappings on cold starts
+        // in addition to mapped APK pages. Use aligned uncompressed DEX so
+        // ART can map code directly rather than retaining inflated copies.
+        // Keep the full cold-start PSS gate and signed upgrade verification.
         dex {
-            useLegacyPackaging = true
+            useLegacyPackaging = false
         }
         resources {
             excludes += ["/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES"]
