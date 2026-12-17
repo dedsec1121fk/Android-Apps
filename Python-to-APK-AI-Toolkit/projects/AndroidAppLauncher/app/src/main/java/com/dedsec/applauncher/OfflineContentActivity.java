@@ -288,7 +288,11 @@ public final class OfflineContentActivity extends Activity {
                 runOnUiThread(()->{
                     if(closing || browser==null)return;
                     loading.setText("Loading the offline DedSec Project website…");
-                    browser.loadUrl("https://"+HOST+"/index.html");
+                    String requested=getIntent().getStringExtra("offline_search_path");
+                    getIntent().removeExtra("offline_search_path");
+                    String destination="index.html";
+                    if(UniversalSearchData.safePage(requested)&&!GhostAppLock.isLocked(this,"embedded:com.dedsec.projectwebsite")&&opened.getEntry(requested)!=null)destination=requested;
+                    browser.loadUrl("https://"+HOST+"/"+destination);
                 });
                 return;
             }
