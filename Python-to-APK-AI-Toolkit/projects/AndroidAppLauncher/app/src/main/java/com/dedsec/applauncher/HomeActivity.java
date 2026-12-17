@@ -2098,23 +2098,75 @@ public final class HomeActivity extends Activity {
         }catch(java.io.IOException error){Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean BUNDLED_INSTALL_BUSY=new java.util.concurrent.atomic.AtomicBoolean();
+    private static final long INSTALL_CACHE_AGE=24L*60*60*1000;
+    private static long cleanOldInstallerCache(java.io.File directory){
+        long removed=0;java.io.File[] files=directory.listFiles();if(files==null)return 0;
+        long now=System.currentTimeMillis();
+        for(java.io.File f:files){
+            if(!f.isFile()||!f.getName().matches("[A-Za-z]+[.]apk|install[0-9]+[.]tmp"))continue;
+            if(now-f.lastModified()<INSTALL_CACHE_AGE)continue;
+            long length=f.length();if(f.delete())removed+=length;
+        }
+        return removed;
+    }
     private void installBundledApk(String area,String name){
+        if(!("restore".equals(area)||"companions".equals(area))||!name.matches("[A-Za-z]+[.]apk"))return;
+        if(!BUNDLED_INSTALL_BUSY.compareAndSet(false,true)){
+            Toast.makeText(this,greek()?"Προετοιμάζεται ήδη μια εγκατάσταση":"An installation is already being prepared",Toast.LENGTH_SHORT).show();return;
+        }
+        final android.app.ProgressDialog progress=new android.app.ProgressDialog(this);
+        progress.setMessage(greek()?"Προετοιμασία APK…":"Preparing offline APK…");progress.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        progress.setIndeterminate(true);progress.setCancelable(false);progress.show();
         new Thread(()->{
-                    try{
-                        java.io.File dir=new java.io.File(getCacheDir(),"restore");dir.mkdirs();
-                        java.io.File tmp=java.io.File.createTempFile("install",".tmp",dir);
-                        try{
-                            try(java.io.InputStream in=getAssets().open(area+"/"+name);java.io.OutputStream out=new java.io.FileOutputStream(tmp)){
-                                byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+            try{
+                java.io.File dir=new java.io.File(getCacheDir(),"restore");
+                if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException("Installer cache unavailable");
+                cleanOldInstallerCache(dir);
+                long expected=-1;String expectedHash="";
+                if("companions".equals(area)){
+                    try(java.io.InputStream manifest=getAssets().open("companions/manifest.json");
+                        java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream()){
+                        byte[] buffer=new byte[4096];int n;while((n=manifest.read(buffer))!=-1){if(data.size()+n>65536)throw new java.io.IOException("Companion manifest too large");data.write(buffer,0,n);}
+                        org.json.JSONObject record=new org.json.JSONObject(data.toString("UTF-8")).getJSONObject("apps").getJSONObject(name.substring(0,name.length()-4));
+                        expected=record.getLong("size");expectedHash=record.getString("sha256");
+                    }
+                    if(expected<=0||expected>300L*1024*1024||!expectedHash.matches("[0-9a-f]{64}"))throw new java.io.IOException("Invalid companion manifest");
+                }
+                final long required=expected;final long reserve=128L*1024*1024;
+                android.os.StatFs space=new android.os.StatFs(dir.getAbsolutePath());
+                if(space.getAvailableBytes()<(required>0?required*2+reserve:reserve))throw new java.io.IOException(greek()?"Ανεπαρκής χώρος για εγκατάσταση":"Not enough storage for APK and installation");
+                java.io.File tmp=java.io.File.createTempFile("install",".tmp",dir);
+                try{
+                    java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+                    long copied=0,lastUpdate=0;
+                    try(java.io.InputStream in=getAssets().open(area+"/"+name);java.io.OutputStream out=new java.io.FileOutputStream(tmp)){
+                        byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){
+                            if(required>0&&copied+n>required)throw new java.io.IOException("APK exceeds manifest size");
+                            out.write(buf,0,n);digest.update(buf,0,n);copied+=n;
+                            if(copied-lastUpdate>=2L*1024*1024){
+                                space.restat(dir.getAbsolutePath());
+                                if(space.getAvailableBytes()<reserve+(required>0?required:0))throw new java.io.IOException("Not enough installation storage");
+                                lastUpdate=copied;
+                                if(required>0){final int percent=(int)(copied*100/required);runOnUiThread(()->{if(!isDestroyed()){progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(percent);}});}
                             }
-                            java.nio.file.Files.move(tmp.toPath(),new java.io.File(dir,name).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                        }finally{tmp.delete();}
-                        runOnUiThread(()->{
-                            if(isDestroyed()||isFinishing())return;
-                            try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(OfflineApkProvider.uriForRestore(name),"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
-                            catch(Exception error){Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
-                        });
-                    }catch(Exception error){runOnUiThread(()->Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show());}
+                        }
+                    }
+                    if(required>0){
+                        StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
+                        if(copied!=required||!expectedHash.equals(hash.toString()))throw new java.io.IOException("Embedded APK integrity check failed");
+                    }
+                    java.io.File destination=new java.io.File(dir,name);
+                    java.nio.file.Files.move(tmp.toPath(),destination.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    destination.setLastModified(System.currentTimeMillis());
+                }finally{tmp.delete();}
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing())return;
+                    try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(OfflineApkProvider.uriForRestore(name),"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
+                    catch(Exception error){Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
+                });
+            }catch(Exception error){runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();});}
+            finally{BUNDLED_INSTALL_BUSY.set(false);runOnUiThread(()->{if(progress.isShowing())progress.dismiss();});}
         },"BundledApkInstaller").start();
     }
 
