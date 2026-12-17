@@ -269,7 +269,49 @@ def pack(source, output):
         raise RuntimeError("Incomplete offline content package")
     print(f"[OFFLINE CONTENT] {output.name}: {files} files, {output.stat().st_size} bytes")
 
+def offline_search_index(publish):
+    """Build the public static page index; bound actual encoded bytes."""
+    import html
+    rows=[]
+    for page in sorted(publish.rglob("*.html")):
+        rel=page.relative_to(publish).as_posix()
+        if not re.fullmatch(r"[A-Za-z0-9_./-]{1,240}\.html?",rel):continue
+        if any(part.lower() in {"account","accounts","admin","login","register","profile","dashboard","forum"} for part in page.relative_to(publish).parts):continue
+        if re.search(r"(?i)(?:^|[/_-])(account|login|register|profile|password|admin|forum)(?:[/_.-]|$)",rel):continue
+        if page.stat().st_size>2*1024*1024:continue
+        markup=page.read_text(encoding="utf-8",errors="replace")
+        match=re.search(r"(?is)<h1\b[^>]*>(.*?)</h1>",markup) or re.search(r"(?is)<title\b[^>]*>(.*?)</title>",markup)
+        if not match:continue
+        title=" ".join(html.unescape(re.sub(r"<[^>]*>"," ",match.group(1))).split())[:180]
+        if title:rows.append({"title":title,"path":rel})
+    index=json.dumps(rows,ensure_ascii=False,separators=(",",":")).encode("utf-8")
+    if not rows or len(rows)>5000 or len(index)>1024*1024:
+        raise RuntimeError(f"Offline search index invalid: {len(rows)} entries, {len(index)} bytes")
+    return index,len(rows)
+
+def test_offline_search_index():
+    with tempfile.TemporaryDirectory(prefix="offline-search-fixture-") as directory:
+        root=Path(directory)
+        fixtures={
+            "en/lesson-1.html":"<html><title>Fallback</title><h1>English &amp; lesson</h1></html>",
+            "el/lesson-1.html":"<html><title>Ελληνικό μάθημα</title></html>",
+            "en/account.html":"<h1>Private account</h1>",
+            "admin/index.html":"<title>Private admin</title>",
+            "en/no-heading.html":"<p>No heading</p>",
+        }
+        for name,markup in fixtures.items():
+            dest=root/name
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text(markup,encoding="utf-8")
+        payload,count=offline_search_index(root)
+        assert count==2 and json.loads(payload)==[
+            {"title":"Ελληνικό μάθημα","path":"el/lesson-1.html"},
+            {"title":"English & lesson","path":"en/lesson-1.html"},
+        ],"Offline search extraction or exclusion failed"
+    print("[PASS] Offline search index bilingual extraction and private path exclusion",flush=True)
+
 def main():
+    test_offline_search_index()
     DEST.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="dedsec-android-content-") as temp:
         scratch = Path(temp)
@@ -294,26 +336,9 @@ def main():
         except Exception as exc:
             print("[WEBSITE] live baseline unavailable:",type(exc).__name__,flush=True)
         (publish/".dedsec-source.json").write_text(json.dumps({"revision":website_revision,"liveVersionAtBuild":live_version}),encoding="utf-8")
-        # Search only public static HTML shipped in the signed offline publication.
-        # Do not index account data, scripts, databases or a live website.
-        import html
-        rows=[]
-        for page in sorted(publish.rglob("*.html")):
-            rel=page.relative_to(publish).as_posix()
-            if not re.fullmatch(r"[A-Za-z0-9_./-]{1,240}\\.html?",rel):continue
-            if any(part.lower() in {"account","accounts","admin","login","register","profile","dashboard","forum"} for part in page.relative_to(publish).parts):continue
-            if re.search(r"(?i)(?:^|[/_-])(account|login|register|profile|password|admin|forum)(?:[/_.-]|$)",rel):continue
-            if page.stat().st_size>2*1024*1024:continue
-            markup=page.read_text(encoding="utf-8",errors="replace")
-            match=re.search(r"(?is)<h1\\b[^>]*>(.*?)</h1>",markup) or re.search(r"(?is)<title\\b[^>]*>(.*?)</title>",markup)
-            if not match:continue
-            title=" ".join(html.unescape(re.sub(r"<[^>]*>"," ",match.group(1))).split())[:180]
-            if title:rows.append({"title":title,"path":rel})
-            if len(rows)>=5000:break
-        index=json.dumps(rows,ensure_ascii=False,separators=(",",":")).encode("utf-8")
-        if not rows or len(index)>1024*1024:raise RuntimeError("Offline search index absent or oversized")
+        index,count=offline_search_index(publish)
         (DEST / "offline-page-search.json").write_bytes(index)
-        print(f"[PASS] Bounded static offline page search index: {len(rows)} entries",flush=True)
+        print(f"[PASS] Bounded static offline page search index: {count} entries, {len(index)} bytes",flush=True)
         pack(publish, DEST / "dedsec_website_snapshot.zip")
 
         survival_revision=revision(REPOSITORIES["survival"])
