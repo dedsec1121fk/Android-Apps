@@ -33,6 +33,7 @@ final class GhostAppLock {
         e.setHint(t(a,"PIN (4–12 digits)","PIN (4–12 ψηφία)"));return e;
     }
     private static boolean configured(Activity a){return prefs(a).contains("hash")&&prefs(a).contains("salt");}
+    static boolean isLocked(Activity a,String key){return prefs(a).getStringSet("apps",Collections.emptySet()).contains(key);}
     static boolean protect(Activity a,String key,Runnable action){
         if(!configured(a)||!prefs(a).getStringSet("apps",Collections.emptySet()).contains(key))return false;
         authenticate(a,action);return true;
