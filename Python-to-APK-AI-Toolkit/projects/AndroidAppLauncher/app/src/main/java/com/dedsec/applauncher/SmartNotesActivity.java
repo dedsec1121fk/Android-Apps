@@ -165,6 +165,7 @@ public final class SmartNotesActivity extends Activity {
             |WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         load();
         build();
+        openSearchNote(getIntent());
     }
 
     @Override protected void onResume(){
@@ -178,10 +179,19 @@ public final class SmartNotesActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         setIntent(intent);
-        if(editing)return;
+        if(editing){intent.removeExtra("universal_note_query");return;}
         lang=selectedLanguage();
         load();
         build();
+        openSearchNote(intent);
+    }
+    private void openSearchNote(Intent intent){
+        if(intent==null)return;
+        String title=intent.getStringExtra("universal_note_query");intent.removeExtra("universal_note_query");
+        if(title==null||title.startsWith("_")||!readable||!(data.opt(title) instanceof String))return;
+        android.app.KeyguardManager manager=getSystemService(android.app.KeyguardManager.class);
+        if(manager==null||manager.isDeviceLocked()||manager.isKeyguardLocked()||GhostAppLock.isLocked(this,"embedded:script.smartnotes"))return;
+        reminders=false;filterDate=null;editor(title);
     }
 
     @Override protected void onSaveInstanceState(Bundle state){
