@@ -494,3 +494,48 @@ assert 'estimate>=linuxBudget' in activity and 'host<=0' in activity
 assert 'stopBudgetSession()' in activity and 'budgetMonitor.shutdownNow()' in activity
 assert 'not a kernel cap' in vm
 print("[PASS] Fixed root-aware guest profiles and fail-closed estimated Linux memory safeguard")
+
+# Exercise the exact editor delta history on the JVM before emulator UI tests.
+notes=(java/"SmartNotesActivity.java").read_text()
+assert 'new SmartNotesEditHistory()' in notes and 'new RuledNoteField()' in notes
+assert 'undo.setContentDescription(t("Undo edit","Αναίρεση επεξεργασίας"))' in notes
+assert 'redo.setContentDescription(t("Redo edit","Επανάληψη επεξεργασίας"))' in notes
+assert 'text.replace(edit.start,end,replacement)' in notes
+assert 'if(applying[0])return;' in notes
+assert 'undoLastAction()' in notes and 'undoFile()' in notes
+with tempfile.TemporaryDirectory() as tmp:
+    test=Path(tmp)/"NotesHistoryTest.java"
+    test.write_text('''package com.dedsec.applauncher;
+class NotesHistoryTest {
+    static SmartNotesEditHistory.Edit e(int field,int start,String removed,String inserted,long time){
+        return new SmartNotesEditHistory.Edit(field,start,removed,inserted,start,start+removed.length(),time);
+    }
+    static void check(boolean ok){if(!ok)throw new AssertionError();}
+    public static void main(String[] args){
+        SmartNotesEditHistory h=new SmartNotesEditHistory();
+        check(!h.canUndo()&&!h.canRedo());
+        h.record(e(1,0,"","a",0));h.record(e(1,1,"","b",100));
+        SmartNotesEditHistory.Edit merged=h.takeUndo();
+        check(merged.field==1&&merged.start==0&&merged.inserted.equals("ab")&&merged.removed.isEmpty());
+        check(!h.canUndo()&&h.canRedo()&&h.takeRedo()==merged);
+        h.record(e(0,0,"","Title",200));h.record(e(1,0,"ab","replacement",300));
+        SmartNotesEditHistory.Edit replacement=h.takeUndo();
+        check(replacement.removed.equals("ab")&&replacement.inserted.equals("replacement"));
+        check(h.takeUndo().field==0&&h.canRedo());
+        h.record(e(1,1,"b","",500));
+        check(!h.canRedo()&&h.takeUndo().removed.equals("b"));
+        h.clear();
+        for(int i=0;i<105;i++)h.record(e(1,i,"","x",i*1000L));
+        int count=0;while(h.takeUndo()!=null)count++;
+        check(count==100);
+        h.clear();h.record(e(1,0,"","first",0));h.breakGroup();
+        h.record(e(1,5,"","second",1));check(h.takeUndo().inserted.equals("second")&&h.takeUndo().inserted.equals("first"));
+        h.clear();h.record(e(1,0,"","abc",0));
+        h.record(e(1,3,"","z".repeat(600000),1000));
+        check(h.takeUndo().inserted.length()==600000&&!h.canUndo());
+        System.out.println("[PASS] Editor history grouping, field switching, replacement, deletion, redo invalidation and bounded history");
+    }
+}
+''')
+    subprocess.run(["javac","-d",tmp,str(java/"SmartNotesEditHistory.java"),str(test)],check=True,timeout=30)
+    subprocess.run(["java","-cp",tmp,"com.dedsec.applauncher.NotesHistoryTest"],check=True,timeout=20)
