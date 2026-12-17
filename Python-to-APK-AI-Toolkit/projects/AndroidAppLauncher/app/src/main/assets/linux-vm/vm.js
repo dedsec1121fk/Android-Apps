@@ -72,9 +72,9 @@ $("keyboard").onclick=()=>{const form=$("input-form"),show=!form.classList.conta
 function flush(){flushScheduled=false;const term=$("terminal");term.textContent=(term.textContent+buffer).slice(-60000);buffer="";term.scrollTop=term.scrollHeight;}
 function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(buffer.length>60000)buffer=buffer.slice(-30000);if(!flushScheduled){flushScheduled=true;setTimeout(flush,60);}}
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("dedsec-linux-vm-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("sessions");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-async function getState(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(sessionKey);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();});}
-async function putState(state){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,sessionKey);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
-function controls(){$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
+async function getState(key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();});}
+async function putState(state,key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,key);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
+function controls(){$("snapshot-export").disabled=$("snapshot-import").disabled=!!vm||busy;$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
 async function start(saved,offlineOnce=false){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
@@ -127,6 +127,60 @@ $("toggle-terminal").onclick=()=>{$("terminal").hidden=!$("terminal").hidden;};
 $("fit").onclick=fitScreen;
 $("stop").onclick=async()=>{if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(_){}vm=null;console.log("DEDSEC_VM_RAM:0");busy=false;buffer="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));document.body.classList.remove("desktop-active");setSetup(true);status(t("Ready to boot","Έτοιμο"));controls();};
 $("clear").onclick=async()=>{if(vm||busy||!confirm(t("Delete the saved session?","Διαγραφή αποθηκευμένης συνεδρίας;")))return;try{const d=await db(),tx=d.transaction("sessions","readwrite");tx.objectStore("sessions").delete(keyForSelection());tx.oncomplete=()=>{d.close();status(t("Saved session deleted","Η αποθήκευση διαγράφηκε"));};}catch(e){status(String(e));}};
+// Explicit portable snapshots use a bounded, versioned envelope, never a copy
+// of the live IndexedDB database. The selected boot profile must match exactly.
+const PORTABLE_LIMIT=64*1024*1024, SNAPSHOT_MAGIC="DedSecLinuxSnapshot/1";
+async function snapshotIdentity(){
+ const response=await fetch("guest-manifest.json",{cache:"no-store"});
+ if(!response.ok)throw Error("Guest manifest unavailable");
+ const manifest=await response.json(),distro=$("distro").value;
+ const hashes=["seabios.bin","vgabios.bin",...(distro==="tinycore"?["tinycore.iso"]:distro==="buildroot"?["buildroot.bin"]:[])].map(name=>manifest[name]?.sha256);
+ if(hashes.some(hash=>!(/^[a-f0-9]{64}$/.test(hash))))throw Error("Guest identity unavailable");
+ return "v86-0.5.476:"+hashes.join(":");
+}
+async function snapshotDigest(state){
+ const hash=await crypto.subtle.digest("SHA-256",state);
+ return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+}
+async function snapshotHeader(state,key,identity){
+ if(!state||!Number.isInteger(state.byteLength)||state.byteLength<1||state.byteLength>PORTABLE_LIMIT)throw Error(t("Portable snapshot exceeds 64 MiB or is empty","Το στιγμιότυπο υπερβαίνει τα 64 MiB ή είναι κενό"));
+ return new TextEncoder().encode(JSON.stringify({format:SNAPSHOT_MAGIC,key,identity,bytes:state.byteLength,sha256:await snapshotDigest(state)})+"\n");
+}
+async function readPortableSnapshot(file,key,identity){
+ if(file.size<2||file.size>PORTABLE_LIMIT+1024)throw Error("Invalid portable snapshot size");
+ const prefix=new Uint8Array(await file.slice(0,1024).arrayBuffer()),end=prefix.indexOf(10);
+ if(end<1)throw Error("Invalid snapshot header");
+ const header=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(prefix.subarray(0,end)));
+ if(header.format!==SNAPSHOT_MAGIC||header.key!==key||header.identity!==identity||!Number.isInteger(header.bytes)||header.bytes<1||header.bytes>PORTABLE_LIMIT||file.size!==end+1+header.bytes||!(/^[a-f0-9]{64}$/.test(header.sha256)))throw Error(t("Incompatible or invalid snapshot; choose the original guest profile","Μη συμβατό ή άκυρο στιγμιότυπο. Επίλεξε το αρχικό προφίλ."));
+ const state=await file.slice(end+1).arrayBuffer();
+ if(await snapshotDigest(state)!==header.sha256)throw Error("Snapshot checksum mismatch");
+ return state;
+}
+$("snapshot-export").textContent=t("Export saved snapshot (64 MiB max)","Εξαγωγή στιγμιοτύπου (έως 64 MiB)");
+$("snapshot-import").textContent=t("Import saved snapshot","Εισαγωγή στιγμιοτύπου");
+$("snapshot-export").onclick=()=>{if(vm||busy)return;if(!confirm(t("Exported snapshots may contain private guest data. Save only to a trusted location.","Τα στιγμιότυπα μπορεί να περιέχουν ιδιωτικά δεδομένα του guest. Αποθήκευσε μόνο σε ασφαλή θέση.")))return;busy=true;controls();console.log("DEDSEC_SNAPSHOT_EXPORT");};
+window.dedsecSnapshotCancelled=()=>{busy=false;controls();status(t("Snapshot export cancelled","Η εξαγωγή ακυρώθηκε"));};
+window.dedsecExportSnapshot=async token=>{
+ try{
+  if(vm||!busy||!window.DedSecSnapshot)throw Error("Snapshot export unavailable");
+  const key=keyForSelection(),state=await getState(key),header=await snapshotHeader(state,key,await snapshotIdentity());
+  const write=bytes=>{if(!window.DedSecSnapshot.write(token,btoa(String.fromCharCode.apply(null,bytes)),false))throw Error("Snapshot write failed");};
+  write(header);const bytes=new Uint8Array(state);
+  for(let offset=0;offset<bytes.length;offset+=32768){write(bytes.subarray(offset,offset+32768));if(offset%(32768*16)===0)await new Promise(resolve=>setTimeout(resolve,0));}
+  if(!window.DedSecSnapshot.write(token,"",true))throw Error("Snapshot finalization failed");
+  status(t("Portable snapshot exported","Το στιγμιότυπο εξήχθη"));
+ }catch(e){if(window.DedSecSnapshot)window.DedSecSnapshot.abort(token);status(String(e));}finally{busy=false;controls();}
+};
+$("snapshot-import").onclick=()=>{if(!vm&&!busy)$("snapshot-file").click();};
+$("snapshot-file").onchange=async()=>{
+ const input=$("snapshot-file"),file=input.files[0];input.value="";if(!file||vm||busy)return;
+ busy=true;controls();
+ try{
+  const key=keyForSelection(),state=await readPortableSnapshot(file,key,await snapshotIdentity());
+  if(!confirm(t("Replace the saved session for this profile?","Αντικατάσταση αποθηκευμένης συνεδρίας για αυτό το προφίλ;")))return;
+  await putState(state,key);status(t("Snapshot imported; use Restore session","Το στιγμιότυπο εισήχθη. Επίλεξε Επαναφορά."));
+ }catch(e){status(String(e));}finally{busy=false;controls();}
+};
 let activityTransition=Promise.resolve();
 function reconcileActivity(){
  activityTransition=activityTransition.catch(()=>{}).then(async()=>{
