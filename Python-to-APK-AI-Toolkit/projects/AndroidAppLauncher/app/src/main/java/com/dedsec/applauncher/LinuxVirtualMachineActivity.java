@@ -25,6 +25,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         "index.html","vm.js","vm.css","libv86.js","v86.wasm","v86-fallback.wasm",
         "seabios.bin","vgabios.bin","buildroot.bin","tinycore.iso","LICENSE.txt","SOURCES.txt","guest-manifest.json"));
     private boolean autoDesktop;
+    private String customImageHash="";
     private LinearLayout body,bar;private boolean expanded;private WebView web;private Button importButton;private File customImage;
     private static final int PICK_IMAGE=7621;private static final long MAX_IMAGE=128L*1024*1024;
     private volatile boolean disposed;private boolean greek;private boolean foreground;
@@ -120,8 +121,27 @@ public final class LinuxVirtualMachineActivity extends Activity {
         importButton=new Button(this);importButton.setAllCaps(false);importButton.setText(t("Import x86 Linux ISO / IMG (max 128 MiB)","Εισαγωγή x86 Linux ISO / IMG (έως 128 MiB)"));importButton.setOnClickListener(v->confirmImport());body.addView(importButton,new LinearLayout.LayoutParams(-1,-2));
         LauncherSafeInsets.apply(body);setContentView(body);
         if(!hasHeadroom()){Toast.makeText(this,t("Not enough free RAM. Close other apps and reopen DedSec Linux.","Ανεπαρκής RAM. Κλείσε άλλες εφαρμογές και άνοιξε ξανά το DedSec Linux."),Toast.LENGTH_LONG).show();finish();return;}
-        openVm();
         startBudgetMonitor();
+        // A portable backup can replace the image without restoring local preferences.
+        // Derive its actual identity off the UI thread before exposing saved guest profiles.
+        if(!customImage.isFile()){openVm();return;}
+        importButton.setEnabled(false);
+        new Thread(()->{
+            try{
+                String hash=hashCustomImage(customImage);
+                runOnUiThread(()->{if(disposed||isFinishing())return;customImageHash=hash;importButton.setEnabled(true);openVm();});
+            }catch(Exception e){runOnUiThread(()->{if(disposed||isFinishing())return;importButton.setEnabled(true);Toast.makeText(this,t("Cannot verify custom Linux image. Import a valid image to continue.","Δεν επαληθεύτηκε η εικόνα Linux. Εισήγαγε έγκυρη εικόνα."),Toast.LENGTH_LONG).show();});}
+        },"dedsec-linux-image-identity").start();
+    }
+    private static String hashCustomImage(File image)throws Exception{
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");long size=0;
+        try(InputStream in=new FileInputStream(image)){
+            byte[] buffer=new byte[32768];int n;
+            while((n=in.read(buffer))!=-1){size+=n;if(size>MAX_IMAGE)throw new IOException("Image exceeds 128 MiB");digest.update(buffer,0,n);}
+        }
+        if(size<32768)throw new IOException("Image too small");
+        StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
+        return hash.toString();
     }
     private void setExpanded(boolean value){
         expanded=value;bar.setVisibility(value?android.view.View.GONE:android.view.View.VISIBLE);importButton.setVisibility(value?android.view.View.GONE:android.view.View.VISIBLE);
@@ -156,7 +176,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 try{
                     InputStream in;
                     if(ASSETS.contains(name))in=getAssets().open("linux-vm/"+name);
-                    else if("custom.img".equals(name)&&customImage.isFile()&&customImage.length()<=MAX_IMAGE)in=new FileInputStream(customImage);
+                    else if("custom.img".equals(name)&&!customImageHash.isEmpty()&&customImage.isFile()&&customImage.length()<=MAX_IMAGE)in=new FileInputStream(customImage);
                     else return denied();
                     String mime=name.endsWith(".html")?"text/html":name.endsWith(".js")?"application/javascript":name.endsWith(".css")?"text/css":name.endsWith(".wasm")?"application/wasm":name.endsWith(".txt")?"text/plain":"application/octet-stream";
                     Map<String,String> headers=new HashMap<>();headers.put("X-Content-Type-Options","nosniff");headers.put("Cache-Control","no-store");
@@ -164,7 +184,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 }catch(Exception e){return denied();}
             }
         });
-        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&low="+(constrainedDevice()?"1":"0")+"&rootBudget="+(verifiedRootBudget?"1":"0")+"&custom="+(customImage.isFile()?getPreferences(MODE_PRIVATE).getString("custom_sha",""):"")+"&desktop="+(autoDesktop?"1":"0"));
+        body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&low="+(constrainedDevice()?"1":"0")+"&rootBudget="+(verifiedRootBudget?"1":"0")+"&custom="+customImageHash+"&desktop="+(autoDesktop?"1":"0"));
     }
     private void confirmImport(){
         new android.app.AlertDialog.Builder(this).setTitle(t("Replace custom Linux image?","Αντικατάσταση εικόνας Linux;"))
@@ -195,7 +215,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
                 if(!temp.renameTo(customImage))throw new IOException("Could not replace image");
                 getPreferences(MODE_PRIVATE).edit().putString("custom_sha",hash.toString()).apply();
-                runOnUiThread(()->{if(disposed)return;autoDesktop=false;if(web!=null){budgetActive=false;guestReservation=0;body.removeView(web);web.destroy();web=null;}openVm();importButton.setEnabled(true);Toast.makeText(this,t("Custom Linux imported","Η εικόνα Linux εισήχθη"),Toast.LENGTH_SHORT).show();});
+                runOnUiThread(()->{if(disposed)return;customImageHash=hash.toString();autoDesktop=false;if(web!=null){budgetActive=false;guestReservation=0;body.removeView(web);web.destroy();web=null;}openVm();importButton.setEnabled(true);Toast.makeText(this,t("Custom Linux imported","Η εικόνα Linux εισήχθη"),Toast.LENGTH_SHORT).show();});
             }catch(Exception e){runOnUiThread(()->{if(!disposed){importButton.setEnabled(true);Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}});}
             finally{temp.delete();}
         },"dedsec-linux-import").start();
