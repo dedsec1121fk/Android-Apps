@@ -494,6 +494,34 @@ def check_smart_notes():
     open_built_in("Smart Notes")
     tap_text("CI_Note")
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("class")=="android.widget.EditText" and n.get("text")=="Mobile_test"),None),"Reopened note content differs")
+    # Editor-local history must work before saving and be distinct from the
+    # list-level persistent undo for a saved/deleted note.
+    def has_edit(value):
+        return lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.EditText" and n.get("text")==value),None)
+    def editor_action(name,enabled):
+        return lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("content-desc")==name and n.get("enabled")==enabled),None)
+    wait_nodes(editor_action("Undo edit","false"),"Fresh editor undo must be disabled")
+    wait_nodes(editor_action("Redo edit","false"),"Fresh editor redo must be disabled")
+    body=wait_nodes(has_edit("Mobile_test"),"Missing note content")
+    x,y=visible_center(body);shell(f"input tap {x} {y}")
+    shell("input keyevent KEYCODE_MOVE_END")
+    shell("input text X")
+    wait_nodes(has_edit("Mobile_testX"),"New editor text not entered")
+    tap_description("Undo edit")
+    wait_nodes(has_edit("Mobile_test"),"Editor undo did not reverse insertion")
+    tap_description("Redo edit")
+    wait_nodes(has_edit("Mobile_testX"),"Editor redo did not restore insertion")
+    tap_description("Undo edit")
+    wait_nodes(has_edit("Mobile_test"),"Second editor undo did not reverse insertion")
+    shell("input keyevent KEYCODE_MOVE_END")
+    shell("input keyevent KEYCODE_DEL")
+    wait_nodes(has_edit("Mobile_tes"),"Editor deletion not applied")
+    wait_nodes(editor_action("Redo edit","false"),"New edit must invalidate redo")
+    tap_description("Undo edit")
+    wait_nodes(has_edit("Mobile_test"),"Editor undo did not restore deleted character")
+    # Leave existing note text unchanged; editor undo has not changed disk.
+    assert json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))["CI_Note"]=="Mobile_test"
+    print("[PASS] Smart Notes in-editor undo/redo, insertion, deletion and redo invalidation",flush=True)
     tap_text("Delete")
     wait_nodes(lambda nodes: any(n.get("text")=="Delete this note?" for n in nodes),"Delete note confirmation")
     confirmation=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG
