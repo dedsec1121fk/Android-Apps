@@ -282,7 +282,7 @@ public final class HomeActivity extends Activity {
         }
     }
     private void warmChangedArtwork(){
-        if(firstLoad||isDestroyed()||originalIcons==null||memoryConstrained)return;
+        if(firstLoad||isDestroyed()||originalIcons==null||memoryConstrained||config.getInt("performance_profile",1)==0)return;
         final String style=artworkStyleSignature();
         if(style.equals(warmedArtworkSignature))return;
         warmedArtworkSignature=style;
@@ -3732,6 +3732,76 @@ public final class HomeActivity extends Activity {
         return false;
     }
 
+    private void showLauncherHealth(){
+        android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
+        if(am!=null)am.getMemoryInfo(info);
+        long cache=0;java.io.File[] files=new java.io.File(getCacheDir(),"restore").listFiles();
+        if(files!=null)for(java.io.File f:files)if(f.isFile())cache+=f.length();
+        String version="";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
+        String report=(greek()?"Έκδοση: ":"Version: ")+version+"\n"+
+            (greek()?"Προεπιλεγμένος launcher: ":"Default launcher: ")+(defaultHomeActive()?(greek()?"Ναι":"Yes"):(greek()?"Όχι":"No"))+"\n"+
+            com.dedsec.fileexplorer.RootEntry.rootStatus(greek())+"\n"+
+            (greek()?"RAM διεργασίας PSS: ":"Current process PSS: ")+String.format(Locale.ROOT,"%.1f MB",android.os.Debug.getPss()*1024.0/1e6)+"\n"+
+            (greek()?"Διαθέσιμη RAM συσκευής: ":"Available device RAM: ")+String.format(Locale.ROOT,"%.0f MB",info.availMem/1e6)+"\n"+
+            (greek()?"Ελεύθερος χώρος: ":"Free internal storage: ")+String.format(Locale.ROOT,"%.2f GB",new android.os.StatFs(getFilesDir().getAbsolutePath()).getAvailableBytes()/1e9)+"\n"+
+            (greek()?"Cache εγκατάστασης: ":"Installer cache: ")+String.format(Locale.ROOT,"%.1f MB",cache/1e6)+"\n"+
+            (greek()?"Εγκατάσταση APK επιτρέπεται: ":"APK installation allowed: ")+(getPackageManager().canRequestPackageInstalls()?(greek()?"Ναι":"Yes"):(greek()?"Όχι":"No"))+"\n\n"+
+            LauncherUpdateManager.describe(this)+"\n\n"+
+            (greek()?"Η PSS είναι στιγμιαία μέτρηση, όχι πιστοποίηση ή πλήρης έλεγχος αντιγράφων.":"PSS is a live snapshot, not certification or a full backup integrity check.");
+        new AlertDialog.Builder(this).setTitle(greek()?"Υγεία Launcher":"Launcher Health Center").setMessage(report)
+            .setPositiveButton(greek()?"Άδειες":"Permissions",(d,w)->startActivity(localActivity("com.dedsec.applauncher.LauncherPermissionsActivity")))
+            .setNeutralButton(greek()?"Παλιό cache":"Clean aged cache",(d,w)->{
+                if(!BUNDLED_INSTALL_BUSY.compareAndSet(false,true)){Toast.makeText(this,greek()?"Εγκατάσταση σε εξέλιξη":"Installation in progress",Toast.LENGTH_SHORT).show();return;}
+                new Thread(()->{
+                    long removed;
+                    try{removed=cleanOldInstallerCache(new java.io.File(getCacheDir(),"restore"));}
+                    finally{BUNDLED_INSTALL_BUSY.set(false);}
+                    final long total=removed;runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,String.format(Locale.ROOT,"%.1f MB",total/1e6),Toast.LENGTH_LONG).show();});
+                },"dedsec-cache-cleanup").start();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void showCompanionVersions(){
+        ArrayList<String> labels=new ArrayList<>(),names=new ArrayList<>();
+        try(java.io.InputStream in=getAssets().open("companions/manifest.json");java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
+            byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(bytes.size()+n>65536)throw new java.io.IOException("Manifest too large");bytes.write(b,0,n);}
+            org.json.JSONObject apps=new org.json.JSONObject(bytes.toString("UTF-8")).getJSONObject("apps");
+            ArrayList<String> keys=new ArrayList<>();for(Iterator<String> it=apps.keys();it.hasNext();)keys.add(it.next());Collections.sort(keys);
+            for(String key:keys){
+                org.json.JSONObject rec=apps.getJSONObject(key);
+                String installedVersion=greek()?"Δεν εγκαταστάθηκε":"Not installed";
+                try{android.content.pm.PackageInfo installed=getPackageManager().getPackageInfo(rec.getString("package"),0);
+                    long code=Build.VERSION.SDK_INT>=28?installed.getLongVersionCode():installed.versionCode;
+                    installedVersion=installed.versionName+" ("+code+")";
+                    if(code<rec.getLong("versionCode"))installedVersion+=" · "+(greek()?"Νεότερο ενσωματωμένο APK":"Newer bundled APK");
+                    else if(code>rec.getLong("versionCode"))installedVersion+=" · "+(greek()?"Νεότερη εγκατεστημένη έκδοση":"Installed version is newer");
+                }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+                labels.add(key+" · "+rec.getString("versionName")+" ("+String.format(Locale.ROOT,"%.1f MB",rec.getLong("size")/1e6)+")\n"+(greek()?"Εγκατεστημένο: ":"Installed: ")+installedVersion);
+                names.add(key+".apk");
+            }
+        }catch(Exception e){Toast.makeText(this,e.getLocalizedMessage(),Toast.LENGTH_LONG).show();return;}
+        new AlertDialog.Builder(this).setTitle(greek()?"Ενσωματωμένα APK":"Bundled app versions")
+            .setItems(labels.toArray(new String[0]),(d,i)->new AlertDialog.Builder(this)
+                .setMessage(labels.get(i)+"\n"+(greek()?"Εγκατάσταση του ενσωματωμένου APK;":"Install the bundled APK? Android may reject a downgrade or signer mismatch."))
+                .setPositiveButton(greek()?"Εγκατάσταση":"Install",(x,y)->installBundledApk("companions",names.get(i)))
+                .setNegativeButton(android.R.string.cancel,null).show()).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void showPerformanceProfiles(){
+        String[] names=greek()?new String[]{"Εξοικονόμηση","Ισορροπημένο","Απόδοση"}:new String[]{"Battery Saver","Balanced","Performance"};
+        int selected=config.getInt("performance_profile",1);
+        new AlertDialog.Builder(this).setTitle(greek()?"Προφίλ απόδοσης":"Performance profiles")
+            .setSingleChoiceItems(names,Math.max(0,Math.min(2,selected)),(dialog,index)->{
+                dialog.dismiss();
+                config.edit().putInt("performance_profile",index)
+                    .putBoolean("performance_mode",index!=2&& (index==0||memoryConstrained))
+                    .putBoolean("drawer_animations",index!=0)
+                    .putBoolean("continuous_butterfly_animation",false).apply();
+                // Low-memory device restrictions are never bypassed by a profile.
+                trimArtwork();buildHome();showHomeApps();renderDock();
+                if(settingsDialog!=null)settingsDialog.dismiss();showSettings();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
     private void showSettings(){
         if(drawer!=null)drawer.dismiss();
         if(settingsDialog!=null && settingsDialog.isShowing())settingsDialog.dismiss();
@@ -3763,6 +3833,9 @@ public final class HomeActivity extends Activity {
         permissionSetup.setOnClickListener(v->
             startActivity(localActivity("com.dedsec.applauncher.LauncherPermissionsActivity")));
         body.addView(permissionSetup,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button health=button(greek()?"Υγεία Launcher":"Launcher Health Center");health.setOnClickListener(v->showLauncherHealth());body.addView(health);
+        Button versions=button(greek()?"Εκδόσεις ενσωματωμένων APK":"Bundled app versions");versions.setOnClickListener(v->showCompanionVersions());body.addView(versions);
+        Button profiles=button(greek()?"Προφίλ απόδοσης":"Performance profiles");profiles.setOnClickListener(v->showPerformanceProfiles());body.addView(profiles);
         rootSettingsButtons.clear();
         rootSettingsStatus=text("",14,false);
         rootSettingsStatus.setTextColor(hintTextColor);
