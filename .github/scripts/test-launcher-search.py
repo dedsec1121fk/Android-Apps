@@ -24,6 +24,14 @@ public final class SearchSmoke {
     expect("not a calculator",null);
     expect("9999999999999999999999999999+1",null);
     System.out.println("[PASS] Micro-results calculations and unit conversions");
+    if(!UniversalSearchData.matches("ρυθμισεις", "Ρυθμίσεις") || !UniversalSearchData.matches("phone specs","Specs for Phone") || UniversalSearchData.matches("x","xyz"))throw new AssertionError("Universal matching");
+    if(!UniversalSearchData.safePage("en/lesson-1.html"))throw new AssertionError("Local page rejected");
+    for(String path:new String[]{"../index.html","a/../b.html","https://example.com/a.html","a//b.html","a%2fb.html","/index.html"})if(UniversalSearchData.safePage(path))throw new AssertionError("Unsafe path "+path);
+    for(int bits=0;bits<32;bits++){
+      boolean allowed=UniversalSearchData.privateSearchAllowed((bits&1)!=0,(bits&2)!=0,(bits&4)!=0,(bits&8)!=0,(bits&16)!=0);
+      if(allowed!=(bits==1))throw new AssertionError("Private search policy "+bits);
+    }
+    System.out.println("[PASS] Universal search accent matching, local path validation and all 32 private-search policy cases");
   }
 }
 '''
@@ -35,7 +43,7 @@ def main():
         package=tmp/"com/dedsec/applauncher"
         package.mkdir(parents=True)
         (package/"SearchSmoke.java").write_text(TEST,encoding="utf-8")
-        subprocess.run(["javac","-d",str(tmp),str(SOURCE),str(package/"SearchSmoke.java")],check=True,timeout=35)
+        subprocess.run(["javac","-d",str(tmp),str(SOURCE),str(SOURCE.with_name("UniversalSearchData.java")),str(package/"SearchSmoke.java")],check=True,timeout=35)
         subprocess.run(["java","-cp",str(tmp),"com.dedsec.applauncher.SearchSmoke"],check=True,timeout=20)
 if __name__=="__main__":
     main()
