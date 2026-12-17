@@ -426,7 +426,8 @@ assert 'pending.getExtras().getBoolean("catch_up",false)' in update_jobs
 assert 'checkOnce(a.getApplicationContext(),true)' in update_manager
 assert 'updateHandler.removeCallbacks(bootstrapUpdates)' in home
 wallpaper_worker=home.split('private void applySystemWallpaper(boolean explicit,boolean nativePicker)',1)[1]
-assert 'logo=decodeLogo(res,memoryConstrained?1600:2880)' in wallpaper_worker
+assert 'logo=decodeLogo(res,Math.max(width,height))' in wallpaper_worker
+assert 'dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)' in home
 assert 'logo.recycle();logo=null;' in wallpaper_worker
 assert wallpaper_worker.index('logo.recycle();logo=null;')<wallpaper_worker.index('bitmap.compress(Bitmap.CompressFormat.PNG')
 assert 'canvas.setBitmap(null)' in wallpaper_worker
