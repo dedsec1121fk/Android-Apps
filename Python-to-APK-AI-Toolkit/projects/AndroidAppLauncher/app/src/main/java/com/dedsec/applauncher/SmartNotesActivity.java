@@ -190,7 +190,7 @@ public final class SmartNotesActivity extends Activity {
     }
 
     private void build(){
-        editing=false;
+        editing=false;editorExit=null;
         String selected=selectedLanguage();
         if(!lang.equals(selected)){
             lang=selected;
@@ -241,18 +241,148 @@ public final class SmartNotesActivity extends Activity {
         if(total==0){TextView empty=label(reminders?t("No reminders here. Add one with the button below.","Δεν υπάρχουν υπενθυμίσεις εδώ. Πρόσθεσε μία παρακάτω."):t("No matching notes. Create a note or change your search.","Δεν βρέθηκαν σημειώσεις. Δημιούργησε μία ή άλλαξε αναζήτηση."),16,MUTED);empty.setPadding(dp(8),dp(24),dp(8),0);items.addView(empty);}
     }
     private void hideKeyboard(){View v=getCurrentFocus();if(v!=null){InputMethodManager manager=getSystemService(InputMethodManager.class);if(manager!=null)manager.hideSoftInputFromWindow(v.getWindowToken(),0);}}
+    /** Notebook rules are drawn behind the native editable text, including
+     * wrapped lines, selection, cursor and scrolling. No HTML editor required. */
+    private final class RuledNoteField extends EditText {
+        private final android.graphics.Paint rule=new android.graphics.Paint();
+        RuledNoteField(){
+            super(SmartNotesActivity.this);
+            setHint(t("Write your note…","Γράψε τη σημείωση…"));
+            setTextColor(FG);setHintTextColor(MUTED);setTextSize(17);
+            setBackgroundColor(Color.TRANSPARENT);setPadding(dp(16),dp(10),dp(16),dp(12));
+            setGravity(Gravity.TOP|Gravity.START);
+            setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            setLineSpacing(dp(7),1f);setHorizontallyScrolling(false);
+            setVerticalScrollBarEnabled(true);
+            rule.setColor(0x356D5285);rule.setStrokeWidth(Math.max(1,dp(1)));
+        }
+        @Override protected void onDraw(android.graphics.Canvas canvas){
+            int saved=canvas.save();
+            canvas.clipRect(getScrollX()+getTotalPaddingLeft(),getScrollY(),getScrollX()+getWidth()-getTotalPaddingRight(),getScrollY()+getHeight());
+            android.text.Layout layout=getLayout();
+            int left=getScrollX()+getTotalPaddingLeft(),right=getScrollX()+getWidth()-getTotalPaddingRight();
+            int top=getTotalPaddingTop(),bottom=getScrollY()+getHeight(),step=Math.max(1,getLineHeight());
+            int y=top+step;
+            if(layout!=null&&layout.getLineCount()>0){
+                int first=layout.getLineForVertical(Math.max(0,getScrollY()-top));
+                for(int line=first;line<layout.getLineCount();line++){
+                    y=top+layout.getLineBottom(line);
+                    if(y>bottom)break;
+                    canvas.drawLine(left,y,right,y,rule);
+                }
+                y=top+layout.getLineBottom(layout.getLineCount()-1)+step;
+            }
+            if(y<getScrollY())y+=(getScrollY()-y)/step*step;
+            for(;y<=bottom;y+=step)canvas.drawLine(left,y,right,y,rule);
+            canvas.restoreToCount(saved);super.onDraw(canvas);
+        }
+    }
+
+    private Runnable editorExit;
     private void editor(String old){
-        hideKeyboard();LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(BG);page.setPadding(dp(16),dp(8),dp(16),dp(12));
-        EditText title=field(t("Title","Τίτλος"),false);EditText body=field(t("Write your note…","Γράψε τη σημείωση…"),true);
-        title.setText(old==null?"":old);body.setText(old==null?"":data.optString(old,""));
-        LinearLayout head=new LinearLayout(this);weight(head,btn(t("Cancel","Άκυρο"),()->new AlertDialog.Builder(this).setMessage(t("Discard unsaved changes?","Απόρριψη μη αποθηκευμένων αλλαγών;")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->build()).show()));
-        Button save=btn(t("Save","Αποθήκευση"),()->{String k=title.getText().toString().trim();if(k.isEmpty()||"_reminders".equals(k)){title.setError(t("Choose a valid title","Επίλεξε έγκυρο τίτλο"));return;}if(!k.equals(old)&&data.has(k)){title.setError(t("Title already exists","Ο τίτλος υπάρχει ήδη"));return;}try{JSONObject n=copy();if(old!=null&&!old.equals(k))n.remove(old);n.put(k,body.getText().toString());if(save(n)){hideKeyboard();build();}}catch(JSONException e){toast(t("Save failed","Αποτυχία αποθήκευσης"));}});save.setTextColor(ACCENT);weight(head,save);page.addView(head);
-        page.addView(title,new LinearLayout.LayoutParams(-1,-2));LinearLayout.LayoutParams bodyParams=new LinearLayout.LayoutParams(-1,0,1);bodyParams.topMargin=dp(10);page.addView(body,bodyParams);
-        if(old!=null){LinearLayout actions=new LinearLayout(this);weight(actions,btn(t("Share text","Κοινοποίηση"),()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT,title.getText().toString()).putExtra(Intent.EXTRA_TEXT,body.getText().toString()),null))));weight(actions,btn(t("Delete","Διαγραφή"),()->new AlertDialog.Builder(this).setMessage(t("Delete this note?","Διαγραφή σημείωσης;")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(t("Delete","Διαγραφή"),(d,w)->{try{JSONObject n=copy();n.remove(old);if(save(n)){hideKeyboard();build();}}catch(JSONException e){toast(t("Delete failed","Αποτυχία διαγραφής"));}}).show()));page.addView(actions);}
+        hideKeyboard();
+        final String originalTitle=old==null?"":old,originalBody=old==null?"":data.optString(old,"");
+        LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(BG);
+        page.setPadding(dp(10),dp(6),dp(10),dp(8));
+        EditText title=field(t("Title","Τίτλος"),false);
+        title.setBackgroundColor(Color.TRANSPARENT);title.setTextSize(24);title.setTypeface(null,Typeface.BOLD);
+        title.setPadding(dp(16),dp(12),dp(16),dp(10));
+        EditText body=new RuledNoteField();
+        title.setText(originalTitle);body.setText(originalBody);
+        final EditText[] fields={title,body};
+        final SmartNotesEditHistory history=new SmartNotesEditHistory();
+        final boolean[] applying={false};
+        Button undo=btn("↶",()->{}),redo=btn("↷",()->{});
+        undo.setContentDescription(t("Undo edit","Αναίρεση επεξεργασίας"));
+        redo.setContentDescription(t("Redo edit","Επανάληψη επεξεργασίας"));
+        undo.setTextSize(25);redo.setTextSize(25);
+        Runnable updateHistory=()->{
+            undo.setEnabled(history.canUndo());redo.setEnabled(history.canRedo());
+            undo.setAlpha(history.canUndo()?1f:.38f);redo.setAlpha(history.canRedo()?1f:.38f);
+        };
+        java.util.function.Consumer<Boolean> replay=reverse->{
+            SmartNotesEditHistory.Edit edit=reverse?history.takeUndo():history.takeRedo();
+            if(edit==null)return;
+            EditText field=fields[edit.field];
+            String current=reverse?edit.inserted:edit.removed,replacement=reverse?edit.removed:edit.inserted;
+            Editable text=field.getText();int end=edit.start+current.length();
+            if(edit.start<0||end>text.length()||!current.contentEquals(text.subSequence(edit.start,end))){
+                history.clear();updateHistory.run();return;
+            }
+            applying[0]=true;
+            try{
+                text.replace(edit.start,end,replacement);
+                field.requestFocus();
+                int a=reverse?edit.selectionStart:edit.start+replacement.length();
+                int b=reverse?edit.selectionEnd:a;
+                field.setSelection(Math.max(0,Math.min(a,text.length())),Math.max(0,Math.min(b,text.length())));
+            }finally{applying[0]=false;updateHistory.run();}
+        };
+        undo.setOnClickListener(v->replay.accept(true));redo.setOnClickListener(v->replay.accept(false));
+        for(int index=0;index<fields.length;index++){
+            final int fieldIndex=index;EditText field=fields[index];
+            field.setOnFocusChangeListener((v,focused)->{if(!applying[0])history.breakGroup();});
+            field.addTextChangedListener(new TextWatcher(){
+                private String removed="";private int selStart,selEnd;
+                public void beforeTextChanged(CharSequence value,int start,int count,int after){
+                    if(applying[0])return;
+                    removed=value.subSequence(start,start+count).toString();
+                    selStart=field.getSelectionStart();selEnd=field.getSelectionEnd();
+                }
+                public void onTextChanged(CharSequence value,int start,int before,int count){
+                    if(applying[0])return;
+                    history.record(new SmartNotesEditHistory.Edit(fieldIndex,start,removed,
+                        value.subSequence(start,start+count).toString(),selStart,selEnd,SystemClock.elapsedRealtime()));
+                    updateHistory.run();
+                }
+                public void afterTextChanged(Editable value){}
+            });
+        }
+        updateHistory.run();
+        Runnable saveNote=()->{
+            String k=title.getText().toString().trim();
+            if(k.isEmpty()||"_reminders".equals(k)){title.requestFocus();title.setError(t("Choose a valid title","Επίλεξε έγκυρο τίτλο"));return;}
+            if(!k.equals(old)&&data.has(k)){title.requestFocus();title.setError(t("Title already exists","Ο τίτλος υπάρχει ήδη"));return;}
+            try{JSONObject next=copy();if(old!=null&&!old.equals(k))next.remove(old);
+                next.put(k,body.getText().toString());if(save(next)){hideKeyboard();build();}
+            }catch(JSONException failure){toast(t("Save failed","Αποτυχία αποθήκευσης"));}
+        };
+        editorExit=()->{
+            if(originalTitle.equals(title.getText().toString())&&originalBody.equals(body.getText().toString())){hideKeyboard();build();return;}
+            new AlertDialog.Builder(this).setTitle(t("Unsaved changes","Μη αποθηκευμένες αλλαγές"))
+                .setMessage(t("Save this note before leaving?","Αποθήκευση της σημείωσης πριν την έξοδο;"))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setNeutralButton(t("Discard","Απόρριψη"),(d,w)->{hideKeyboard();build();})
+                .setPositiveButton(t("Save","Αποθήκευση"),(d,w)->saveNote.run()).show();
+        };
+        LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
+        Button back=btn("‹",()->editorExit.run());back.setContentDescription(t("Back to notes","Πίσω στις σημειώσεις"));back.setTextSize(28);
+        head.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        TextView heading=label(old==null?t("New note","Νέα σημείωση"):t("Edit note","Επεξεργασία"),18,FG);heading.setTypeface(null,Typeface.BOLD);heading.setSingleLine(true);heading.setEllipsize(TextUtils.TruncateAt.END);heading.setPadding(dp(8),0,0,0);
+        head.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        Button done=btn(t("Save","Αποθήκευση"),saveNote);done.setTextColor(ACCENT);
+        head.addView(done,new LinearLayout.LayoutParams(-2,dp(48)));page.addView(head);
+        LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        weight(toolbar,undo);weight(toolbar,redo);
+        Button share=btn(t("Share","Κοινοποίηση"),()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT,title.getText().toString()).putExtra(Intent.EXTRA_TEXT,body.getText().toString()),null)));
+        share.setContentDescription(t("Share note text","Κοινοποίηση κειμένου"));weight(toolbar,share);
+        if(old!=null){
+            Button delete=btn(t("Delete","Διαγραφή"),()->new AlertDialog.Builder(this).setMessage(t("Delete this note?","Διαγραφή σημείωσης;")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(t("Delete","Διαγραφή"),(d,w)->{
+                try{JSONObject next=copy();next.remove(old);if(save(next)){hideKeyboard();build();}}
+                catch(JSONException e){toast(t("Delete failed","Αποτυχία διαγραφής"));}
+            }).show());weight(toolbar,delete);
+        }
+        page.addView(toolbar,new LinearLayout.LayoutParams(-1,dp(50)));
+        LinearLayout paper=new LinearLayout(this);paper.setOrientation(1);paper.setBackground(shape(CARD,16));
+        LinearLayout.LayoutParams paperParams=new LinearLayout.LayoutParams(-1,0,1);paperParams.topMargin=dp(6);
+        paper.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        View divider=new View(this);divider.setBackgroundColor(0x506D5285);
+        LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(-1,dp(1));dividerParams.setMargins(dp(16),0,dp(16),0);paper.addView(divider,dividerParams);
+        paper.addView(body,new LinearLayout.LayoutParams(-1,0,1));page.addView(paper,paperParams);
         LauncherSafeInsets.apply(page);setContentView(page);body.requestFocus();editing=true;
     }
     private boolean editing;
-    @Override public void onBackPressed(){if(editing){new AlertDialog.Builder(this).setMessage(t("Discard unsaved changes?","Απόρριψη μη αποθηκευμένων αλλαγών;")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{hideKeyboard();editing=false;build();}).show();}else super.onBackPressed();}
+    @Override public void onBackPressed(){if(editing&&editorExit!=null)editorExit.run();else super.onBackPressed();}
     private void chooseFilter(){LocalDate d=filterDate==null?LocalDate.now():filterDate;new DatePickerDialog(this,(v,y,m,day)->{filterDate=LocalDate.of(y,m+1,day);build();},d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show();}
     private ZoneId zone(){try{File f=new File(path().getParentFile(),".smart_notes_config.json");if(f.isFile()&&f.length()<65536){JSONObject cfg=new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8));String z=cfg.optString("timezone");if(!z.isEmpty())return ZoneId.of(z);}}catch(Exception ignored){}return ZoneId.systemDefault();}
     private long timestamp(String iso){try{return OffsetDateTime.parse(iso).toInstant().toEpochMilli();}catch(Exception e){try{return LocalDateTime.parse(iso).atZone(zone()).toInstant().toEpochMilli();}catch(Exception ignored){return Long.MAX_VALUE;}}}
