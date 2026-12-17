@@ -16,7 +16,7 @@ import java.security.MessageDigest;
 import java.util.*;
 
 /** Isolated user-space x86 machine with its own guest kernel. No Termux, root,
- * Android JavaScript bridge, or mandatory remote service. All guest assets are packaged in the APK and served locally. */
+ * mandatory remote service. The local snapshot bridge writes only to an explicitly selected document. All guest assets are packaged in the APK and served locally. */
 public final class LinuxVirtualMachineActivity extends Activity {
     @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(LauncherLanguage.wrap(base));}
 
@@ -24,6 +24,11 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private static final Set<String> ASSETS=new HashSet<>(Arrays.asList(
         "index.html","vm.js","vm.css","libv86.js","v86.wasm","v86-fallback.wasm",
         "seabios.bin","vgabios.bin","buildroot.bin","tinycore.iso","LICENSE.txt","SOURCES.txt","guest-manifest.json"));
+    private static final int EXPORT_SNAPSHOT=7622, IMPORT_SNAPSHOT=7623;
+    private static final long SNAPSHOT_MAX=64L*1024*1024+1024;
+    private final SnapshotBridge snapshotBridge=new SnapshotBridge();
+    private ValueCallback<Uri[]> snapshotPicker;
+    private boolean exportPicker;
     private boolean autoDesktop;
     private String customImageHash="";
     private LinearLayout body,bar;private boolean expanded;private WebView web;private Button importButton;private File customImage;
@@ -61,9 +66,13 @@ public final class LinuxVirtualMachineActivity extends Activity {
             }
         },0,1,java.util.concurrent.TimeUnit.SECONDS);
     }
+    private void cancelSnapshotTransfer(){
+        snapshotBridge.cancel();exportPicker=false;
+        if(snapshotPicker!=null){snapshotPicker.onReceiveValue(null);snapshotPicker=null;}
+    }
     private void stopBudgetSession(){
         if(disposed||budgetTripped)return;
-        budgetTripped=true;budgetActive=false;guestReservation=0;
+        budgetTripped=true;budgetActive=false;guestReservation=0;cancelSnapshotTransfer();
         if(web!=null){web.stopLoading();body.removeView(web);web.destroy();web=null;}
         if(expanded)setExpanded(false);
         if(!isFinishing()&&!disposed)new android.app.AlertDialog.Builder(this)
@@ -158,11 +167,22 @@ public final class LinuxVirtualMachineActivity extends Activity {
         if(disposed||budgetTripped||web!=null)return;
         guestReservation=0;budgetActive=true;
         web=new WebView(this);web.setBackgroundColor(LauncherHardwareSkin.BLACK);
+        // This WebView is restricted to bundled local pages and has no remote frames.
+        // The bridge accepts bounded data only for a native document-picker grant.
+        web.addJavascriptInterface(snapshotBridge,"DedSecSnapshot");
         if(android.os.Build.VERSION.SDK_INT>=26)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,true);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);
-        web.setWebChromeClient(new WebChromeClient(){ @Override public boolean onConsoleMessage(ConsoleMessage m){if(recordGuestReservation(m.message()))return true;if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}if("DEDSEC_VM_ROTATE".equals(m.message())){rotateGuest();return true;}return super.onConsoleMessage(m);} });
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
+                if(view!=web||!localSnapshotPage()||snapshotPicker!=null||exportPicker){callback.onReceiveValue(null);return true;}
+                snapshotPicker=callback;
+                try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),IMPORT_SNAPSHOT);}
+                catch(RuntimeException e){snapshotPicker=null;callback.onReceiveValue(null);}
+                return true;
+            }
+            @Override public boolean onConsoleMessage(ConsoleMessage m){if("DEDSEC_SNAPSHOT_EXPORT".equals(m.message())){if(localSnapshotPage())chooseSnapshotExport();return true;}if(recordGuestReservation(m.message()))return true;if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}if("DEDSEC_VM_ROTATE".equals(m.message())){rotateGuest();return true;}return super.onConsoleMessage(m);} });
         web.setWebViewClient(new WebViewClient(){
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){if(v==web){budgetActive=false;guestReservation=0;body.removeView(v);v.destroy();web=null;}if(!disposed&&!budgetTripped&&!isFinishing())new android.app.AlertDialog.Builder(LinuxVirtualMachineActivity.this)
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){if(v==web){budgetActive=false;guestReservation=0;cancelSnapshotTransfer();body.removeView(v);v.destroy();web=null;}if(!disposed&&!budgetTripped&&!isFinishing())new android.app.AlertDialog.Builder(LinuxVirtualMachineActivity.this)
                 .setTitle(t("Linux renderer stopped","Το Linux σταμάτησε"))
                 .setMessage(t(detail.didCrash()?"The renderer crashed. Unsaved changes may be lost. Reopen to restore a saved session.":"Android reclaimed the renderer. Unsaved changes may be lost. Close other apps and reopen to restore a saved session.","Ο renderer σταμάτησε. Μη αποθηκευμένες αλλαγές μπορεί να χαθούν. Άνοιξε ξανά για επαναφορά."))
                 .setPositiveButton(t("Reopen","Άνοιγμα"),(d,w)->{if(hasHeadroom()){openVm();if(expanded)setExpanded(false);}else finish();})
@@ -186,6 +206,54 @@ public final class LinuxVirtualMachineActivity extends Activity {
         });
         body.addView(web,new LinearLayout.LayoutParams(-1,0,1));web.loadUrl(ORIGIN+"index.html?lang="+(greek?"el":"en")+"&low="+(constrainedDevice()?"1":"0")+"&rootBudget="+(verifiedRootBudget?"1":"0")+"&custom="+customImageHash+"&desktop="+(autoDesktop?"1":"0"));
     }
+    private boolean localSnapshotPage(){
+        if(web==null||disposed)return false;
+        String url=web.getUrl();return url!=null&&(url.equals(ORIGIN+"index.html")||url.startsWith(ORIGIN+"index.html?"));
+    }
+    private void chooseSnapshotExport(){
+        if(exportPicker||snapshotPicker!=null||snapshotBridge.active())return;
+        exportPicker=true;
+        try{
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream");
+            i.putExtra(Intent.EXTRA_TITLE,"DedSec-Linux.snapshot");startActivityForResult(i,EXPORT_SNAPSHOT);
+        }catch(RuntimeException e){exportPicker=false;if(web!=null)web.evaluateJavascript("window.dedsecSnapshotCancelled()",null);}
+    }
+    // A private staged file prevents incomplete JS transfers from overwriting the
+    // selected document. A provider failure can still leave an incomplete export.
+    public final class SnapshotBridge {
+        private File temp;private FileOutputStream out;private Uri target;private String token;private long bytes;
+        synchronized boolean active(){return token!=null;}
+        synchronized String begin(Uri uri)throws IOException{
+            cancel();
+            if(disposed||!"content".equals(uri.getScheme()))throw new IOException("Invalid snapshot destination");
+            if(new StatFs(getCacheDir().getPath()).getAvailableBytes()<SNAPSHOT_MAX+8L*1024*1024)throw new IOException("Not enough space for snapshot");
+            temp=File.createTempFile("linux-snapshot-",".part",getCacheDir());
+            try{out=new FileOutputStream(temp);}catch(IOException e){cancel();throw e;}
+            target=uri;token=UUID.randomUUID().toString();bytes=0;return token;
+        }
+        @JavascriptInterface public synchronized boolean write(String supplied,String encoded,boolean last){
+            if(disposed||token==null||!token.equals(supplied)||encoded==null||encoded.length()>44000)return false;
+            try{
+                if(!last){
+                    byte[] data=android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP);
+                    if(data.length<1||data.length>32768||bytes+data.length>SNAPSHOT_MAX)throw new IOException("Snapshot size limit");
+                    out.write(data);bytes+=data.length;return true;
+                }
+                if(!encoded.isEmpty()||bytes<2)throw new IOException("Empty snapshot");
+                out.getFD().sync();out.close();out=null;
+                try(InputStream input=new FileInputStream(temp);OutputStream destination=getContentResolver().openOutputStream(target,"wt")){
+                    if(destination==null)throw new IOException("Cannot open snapshot destination");
+                    byte[] buffer=new byte[32768];int n;while((n=input.read(buffer))!=-1)destination.write(buffer,0,n);destination.flush();
+                }
+                cancel();return true;
+            }catch(Exception e){cancel();return false;}
+        }
+        @JavascriptInterface public synchronized void abort(String supplied){if(token!=null&&token.equals(supplied))cancel();}
+        synchronized void cancel(){
+            if(out!=null)try{out.close();}catch(IOException ignored){}
+            if(temp!=null)temp.delete();temp=null;out=null;target=null;token=null;bytes=0;
+        }
+    }
     private void confirmImport(){
         new android.app.AlertDialog.Builder(this).setTitle(t("Replace custom Linux image?","Αντικατάσταση εικόνας Linux;"))
           .setMessage(t("Save and stop Linux first. Select a bootable 32-bit x86 BIOS ISO or raw disk image up to 128 MiB. One custom image is kept. Compatibility is not guaranteed. Networking remains optional.","Αποθήκευσε και σταμάτησε πρώτα το Linux. Επίλεξε εικόνα x86 32-bit BIOS έως 128 MiB. Διατηρείται μία εικόνα. Η δικτύωση είναι προαιρετική."))
@@ -195,6 +263,18 @@ public final class LinuxVirtualMachineActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==IMPORT_SNAPSHOT){
+            ValueCallback<Uri[]> callback=snapshotPicker;snapshotPicker=null;
+            Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
+            if(callback!=null)callback.onReceiveValue(uri!=null&&"content".equals(uri.getScheme())?new Uri[]{uri}:null);
+            return;
+        }
+        if(request==EXPORT_SNAPSHOT){
+            exportPicker=false;Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
+            if(!localSnapshotPage())return;
+            if(uri!=null)try{String token=snapshotBridge.begin(uri);web.evaluateJavascript("window.dedsecExportSnapshot("+org.json.JSONObject.quote(token)+")",null);return;}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
+            web.evaluateJavascript("window.dedsecSnapshotCancelled()",null);return;
+        }
         if(request!=PICK_IMAGE||result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();importButton.setEnabled(false);
         new Thread(()->{
@@ -215,7 +295,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
                 if(!temp.renameTo(customImage))throw new IOException("Could not replace image");
                 getPreferences(MODE_PRIVATE).edit().putString("custom_sha",hash.toString()).apply();
-                runOnUiThread(()->{if(disposed)return;customImageHash=hash.toString();autoDesktop=false;if(web!=null){budgetActive=false;guestReservation=0;body.removeView(web);web.destroy();web=null;}openVm();importButton.setEnabled(true);Toast.makeText(this,t("Custom Linux imported","Η εικόνα Linux εισήχθη"),Toast.LENGTH_SHORT).show();});
+                runOnUiThread(()->{if(disposed)return;customImageHash=hash.toString();autoDesktop=false;cancelSnapshotTransfer();if(web!=null){budgetActive=false;guestReservation=0;body.removeView(web);web.destroy();web=null;}openVm();importButton.setEnabled(true);Toast.makeText(this,t("Custom Linux imported","Η εικόνα Linux εισήχθη"),Toast.LENGTH_SHORT).show();});
             }catch(Exception e){runOnUiThread(()->{if(!disposed){importButton.setEnabled(true);Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}});}
             finally{temp.delete();}
         },"dedsec-linux-import").start();
@@ -224,5 +304,5 @@ public final class LinuxVirtualMachineActivity extends Activity {
     @Override protected void onResume(){super.onResume();foreground=true;if(web!=null){web.onResume();web.evaluateJavascript("window.dedsecResume && window.dedsecResume()",null);}}
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level==ComponentCallbacks2.TRIM_MEMORY_COMPLETE||(!foreground&&level==ComponentCallbacks2.TRIM_MEMORY_MODERATE))handleMemoryPressure();}
     @Override public void onLowMemory(){super.onLowMemory();handleMemoryPressure();}
-    @Override protected void onDestroy(){disposed=true;budgetActive=false;guestReservation=0;if(budgetMonitor!=null)budgetMonitor.shutdownNow();if(web!=null){web.stopLoading();body.removeView(web);web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){disposed=true;cancelSnapshotTransfer();budgetActive=false;guestReservation=0;if(budgetMonitor!=null)budgetMonitor.shutdownNow();if(web!=null){web.stopLoading();body.removeView(web);web.destroy();web=null;}super.onDestroy();}
 }
