@@ -167,9 +167,9 @@ final class LauncherPortableBackup {
         for(Map.Entry<String,ModuleApplication.Status> entry:ModuleApplication.snapshot(a).entrySet()){
             String key=entry.getKey();
             if(entry.getValue().active()&&(key.startsWith("script.")||key.equals("com.dedsec.offlinesurvival")
-                ||key.equals("com.dedsec.linuxenvironment"))){
-                throw new IOException(t(a,"Close Smart Notes, script tools, Offline Survival and Linux workspaces in App Monitor before restoring.",
-                    "Κλείσε τις Σημειώσεις, τα εργαλεία σεναρίων, το Offline Survival και το Linux από την Παρακολούθηση εφαρμογών."));
+                ||key.equals("com.dedsec.linuxenvironment")||key.equals("com.dedsec.fileexplorer"))){
+                throw new IOException(t(a,"Close Smart Notes, script tools, Offline Survival, File Explorer and Linux workspaces in App Monitor before exporting or restoring.",
+                    "Κλείσε τις Σημειώσεις, τα εργαλεία σεναρίων, το Offline Survival, την Εξερεύνηση Αρχείων και το Linux από την Παρακολούθηση εφαρμογών."));
             }
         }
     }
@@ -289,7 +289,8 @@ final class LauncherPortableBackup {
                         String key=it.next();
                         if(!explorerPreference(key,explorer.get(key)))throw new IOException("Invalid Explorer setting");
                     }
-                    if(ModuleApplication.snapshot(a).get("com.dedsec.fileexplorer").active())
+                    ModuleApplication.Status explorerStatus=ModuleApplication.snapshot(a).get("com.dedsec.fileexplorer");
+                    if(explorerStatus!=null&&explorerStatus.active())
                         throw new IOException(t(a,"Close File Explorer in App Monitor before restoring.","Κλείσε την Εξερεύνηση Αρχείων από την Παρακολούθηση εφαρμογών."));
                 }
                 JSONObject prefs=manifest.getJSONObject("preferences"),icons=manifest.getJSONObject("icons");
