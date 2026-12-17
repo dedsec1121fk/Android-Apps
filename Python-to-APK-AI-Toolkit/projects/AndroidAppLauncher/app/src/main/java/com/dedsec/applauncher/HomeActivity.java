@@ -128,6 +128,7 @@ public final class HomeActivity extends Activity {
     private View movingGhost;
     private long lastDragPageChange;
     private AlertDialog settingsDialog;
+    private AlertDialog universalSearchDialog;
     private TextView updateSummary, updateNotes;
     private Button updateInstall, updateDiscard;
     private boolean updateReceiverRegistered=false;
@@ -3002,7 +3003,10 @@ public final class HomeActivity extends Activity {
         searchRow.addView(find,new LinearLayout.LayoutParams(0,dp(55),1));
         Button clearSearch=button("×");clearSearch.setContentDescription(greek()?"Εκκαθάριση αναζήτησης":"Clear search");
         clearSearch.setOnClickListener(v->{if(find.length()>0)find.setText("");});
-        searchRow.addView(clearSearch,new LinearLayout.LayoutParams(dp(44),dp(48)));root.addView(searchRow,new LinearLayout.LayoutParams(-1,dp(55)));
+        searchRow.addView(clearSearch,new LinearLayout.LayoutParams(dp(44),dp(48)));
+        Button universal=button("⌕");universal.setContentDescription(greek()?"Καθολική αναζήτηση":"Universal search");
+        universal.setOnClickListener(v->showUniversalSearch(find.getText().toString()));
+        searchRow.addView(universal,new LinearLayout.LayoutParams(dp(44),dp(48)));root.addView(searchRow,new LinearLayout.LayoutParams(-1,dp(55)));
         searchRow.setVisibility(config.getBoolean("drawer_show_search",true)?
             View.VISIBLE:View.GONE);
         // A direct native action stays reachable above the grid/keyboard when
@@ -3795,6 +3799,106 @@ public final class HomeActivity extends Activity {
                 .setPositiveButton(greek()?"Εγκατάσταση":"Install",(x,y)->installBundledApk("companions",names.get(i)))
                 .setNegativeButton(android.R.string.cancel,null).show()).setNegativeButton(android.R.string.cancel,null).show();
     }
+    private boolean searchDeviceLocked(){
+        android.app.KeyguardManager manager=getSystemService(android.app.KeyguardManager.class);
+        return manager==null||manager.isDeviceLocked()||manager.isKeyguardLocked();
+    }
+    private boolean searchModuleVisible(String module){
+        return !searchDeviceLocked()&&!moduleRemoved(module)&&!hidden.contains("embedded:"+module)
+            &&!GhostAppLock.isLocked(this,"embedded:"+module);
+    }
+    private boolean privateNoteSearchAllowed(boolean optedIn){
+        String module="script.smartnotes";
+        return UniversalSearchData.privateSearchAllowed(optedIn,searchDeviceLocked(),
+            GhostAppLock.isLocked(this,"embedded:"+module),hidden.contains("embedded:"+module),moduleRemoved(module));
+    }
+    private void showUniversalSearch(String initial){
+        if(searchDeviceLocked()||isFinishing()||isDestroyed())return;
+        if(universalSearchDialog!=null)universalSearchDialog.dismiss();
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(12),dp(16),dp(12));
+        EditText query=new EditText(this);query.setSingleLine(true);query.setHint(greek()?"Εφαρμογές, ρυθμίσεις, σημειώσεις, μαθήματα":"Apps, settings, notes, lessons");
+        query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(UniversalSearchData.QUERY_MAX)});
+        query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        query.setText(initial);panel.addView(query);
+        CheckBox includeNotes=new CheckBox(this);includeNotes.setText(greek()?"Αναζήτηση τίτλων σημειώσεων (μόνο εδώ)":"Include note titles (this search only)");
+        includeNotes.setEnabled(privateNoteSearchAllowed(true));panel.addView(includeNotes);
+        Button run=button(greek()?"Αναζήτηση":"Search all");panel.addView(run);
+        TextView message=text("",13,false);panel.addView(message);
+        ScrollView scroll=new ScrollView(this);LinearLayout results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(results);panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(340)));
+        final AlertDialog dialog=new AlertDialog.Builder(this).setTitle(greek()?"Καθολική αναζήτηση":"Universal search")
+            .setView(panel).setNegativeButton(android.R.string.cancel,null).create();
+        universalSearchDialog=dialog;
+        final int[] generation={0};
+        final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+        final java.util.concurrent.Future<?>[] job={null};
+        Runnable clear=()->{generation[0]++;if(job[0]!=null)job[0].cancel(true);results.removeAllViews();run.setEnabled(true);message.setText("");};
+        dialog.setOnDismissListener(d->{clear.run();worker.shutdownNow();if(universalSearchDialog==dialog)universalSearchDialog=null;});
+        query.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){clear.run();}public void afterTextChanged(Editable e){}});
+        includeNotes.setOnCheckedChangeListener((v,on)->clear.run());
+        java.util.function.BiConsumer<String,Runnable> add=(label,action)->{
+            Button row=button(label);row.setAllCaps(false);row.setOnClickListener(v->{dialog.dismiss();if(!searchDeviceLocked())action.run();});results.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        };
+        run.setOnClickListener(v->{
+            clear.run();if(searchDeviceLocked()){dialog.dismiss();return;}
+            final String term=query.getText().toString().trim();if(term.length()<2){message.setText(greek()?"Τουλάχιστον 2 χαρακτήρες":"Enter at least 2 characters");return;}
+            final int request=generation[0];final boolean notes=privateNoteSearchAllowed(includeNotes.isChecked()),pages=searchModuleVisible("com.dedsec.projectwebsite");
+            int count=0;for(LaunchEntry entry:installed){
+                if(count>=UniversalSearchData.LIMIT)break;
+                if(hidden.contains(entry.pkg)||GhostAppLock.isLocked(this,entry.pkg))continue;
+                if(entry.pkg.startsWith("embedded:")&&moduleRemoved(entry.pkg.substring(9)))continue;
+                String label=LauncherAdvanced.customLabel(this,entry.pkg,entry.label);
+                if(UniversalSearchData.matches(term,label+" "+entry.pkg)){count++;add.accept((greek()?"Εφαρμογή · ":"App · ")+label,()->{if(!hidden.contains(entry.pkg)&&!GhostAppLock.isLocked(this,entry.pkg))open(entry);});}
+            }
+            add.accept((greek()?"Ρυθμίσεις · Αναζήτηση ":"Settings · Search ")+term,()->showSettings(term));
+            message.setText(greek()?"Αναζήτηση τοπικών δεδομένων…":"Searching local data…");run.setEnabled(false);
+            final String lang=greek()?"el":"en";
+            job[0]=worker.submit(()->{
+                ArrayList<String> noteTitles=new ArrayList<>(),pageTitles=new ArrayList<>(),pagePaths=new ArrayList<>();
+                if(notes&&!Thread.currentThread().isInterrupted())try{
+                    java.io.File file=new java.io.File(getFilesDir(),"original_scripts/smartnotes/"+lang+"/.smart_notes.json");
+                    // Only the legacy string-valued notes are eligible. Unknown future
+                    // structured/protected records and reminders are never disclosed.
+                    if(file.isFile()&&file.length()<=UniversalSearchData.NOTES_MAX&&!new java.io.File(file.getPath()+".bak").exists()){
+                        byte[] bytes;try(java.io.InputStream in=new java.io.FileInputStream(file)){bytes=UniversalSearchData.readBounded(in,UniversalSearchData.NOTES_MAX);}
+                        org.json.JSONObject data=new org.json.JSONObject(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
+                        for(Iterator<String> it=data.keys();it.hasNext()&&noteTitles.size()<UniversalSearchData.LIMIT;){
+                            String title=it.next();if(!title.startsWith("_")&&data.opt(title) instanceof String&&UniversalSearchData.matches(term,title))noteTitles.add(title);
+                        }
+                    }
+                }catch(Exception ignored){}
+                if(pages&&!Thread.currentThread().isInterrupted())try(java.io.InputStream in=getAssets().open("offline-page-search.json")){
+                    org.json.JSONArray index=new org.json.JSONArray(new String(UniversalSearchData.readBounded(in,1024*1024),java.nio.charset.StandardCharsets.UTF_8));
+                    for(int i=0;i<index.length()&&pageTitles.size()<UniversalSearchData.LIMIT;i++){
+                        if(Thread.currentThread().isInterrupted())return;
+                        org.json.JSONObject row=index.getJSONObject(i);String title=row.getString("title"),path=row.getString("path");
+                        if(UniversalSearchData.safePage(path)&&UniversalSearchData.matches(term,title+" "+path)){pageTitles.add(title);pagePaths.add(path);}
+                    }
+                }catch(Exception ignored){}
+                runOnUiThread(()->{
+                    if(!dialog.isShowing()||request!=generation[0]||isDestroyed())return;
+                    if(searchDeviceLocked()){dialog.dismiss();return;}
+                    if(privateNoteSearchAllowed(includeNotes.isChecked()))for(String title:noteTitles)
+                        add.accept((greek()?"Σημείωση · ":"Note · ")+title,()->{
+                            if(privateNoteSearchAllowed(true))startModule(localActivity("com.dedsec.applauncher.SmartNotesActivity").putExtra("universal_note_query",title));
+                        });
+                    if(searchModuleVisible("com.dedsec.projectwebsite"))for(int i=0;i<pageTitles.size();i++){
+                        String path=pagePaths.get(i);add.accept((greek()?"Εκτός σύνδεσης · ":"Offline · ")+pageTitles.get(i),()->{
+                            if(searchModuleVisible("com.dedsec.projectwebsite")){
+                                Intent content=localActivity("com.dedsec.applauncher.OfflineContentActivity").putExtra("mode","website").putExtra("offline_search_path",path);
+                                content.setData(Uri.parse("dedsec-module:com.dedsec.projectwebsite")).addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);startModule(content);
+                            }
+                        });
+                    }
+                    message.setText(greek()?"Έως 20 αποτελέσματα ανά κατηγορία":"Up to 20 results per category");run.setEnabled(true);
+                });
+            });
+        });
+        query.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){run.performClick();return true;}return false;});
+        dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+        if(initial.trim().length()>=2)run.performClick();
+    }
     private void showPerformanceProfiles(){
         String[] names=greek()?new String[]{"Εξοικονόμηση","Ισορροπημένο","Απόδοση"}:new String[]{"Battery Saver","Balanced","Performance"};
         int selected=config.getInt("performance_profile",1);
@@ -3811,7 +3915,8 @@ public final class HomeActivity extends Activity {
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
-    private void showSettings(){
+    private void showSettings(){showSettings("");}
+    private void showSettings(String initialSearch){
         if(drawer!=null)drawer.dismiss();
         if(settingsDialog!=null && settingsDialog.isShowing())settingsDialog.dismiss();
         ScrollView scroller=new ScrollView(this);
@@ -4574,6 +4679,7 @@ public final class HomeActivity extends Activity {
             return true;
         });
         currentSettings.show();
+        if(!initialSearch.isEmpty())settingsSearch.setText(initialSearch);
         if(currentSettings.getWindow()!=null){
             currentSettings.getWindow().setSoftInputMode(
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -5334,6 +5440,7 @@ public final class HomeActivity extends Activity {
         else wallpaperHandler.removeCallbacks(automaticWallpaper);
     }
     @Override protected void onPause(){
+        if(universalSearchDialog!=null)universalSearchDialog.dismiss();
         updateHandler.removeCallbacks(bootstrapUpdates);
         geometryHandler.removeCallbacks(stableHomeGeometry);
         badgeHandler.removeCallbacks(ownBadgeTick);
