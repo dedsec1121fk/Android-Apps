@@ -159,6 +159,17 @@ notes_path="files/original_scripts/smartnotes/en/.smart_notes.json"
 notes=json.dumps({"Offline note":"Saved without root"},ensure_ascii=False)
 shell(f"run-as {pkg} mkdir -p files/original_scripts/smartnotes/en")
 shell(f"run-as {pkg} sh -c 'cat > {notes_path}'",data=notes)
+loading_path="files/dedsec-os/loading-screen.json"
+loading=json.dumps({"art":"DedSec backup fixture","delay":7})
+linux_path="files/linux-vm-custom.img"
+# Byte fixture only: exercises portable image preservation, not guest boot.
+linux_image=bytearray(32768)
+linux_image[510:512]=b"\x55\xaa"
+linux_image[1024:1040]=b"DedSecBackupTest"
+linux_image=bytes(linux_image)
+shell(f"run-as {pkg} mkdir -p files/dedsec-os")
+shell(f"run-as {pkg} sh -c 'cat > {loading_path}'",data=loading)
+shell(f"run-as {pkg} sh -c 'base64 -d > {linux_path}'",data=base64.b64encode(linux_image).decode())
 explorer_prefs="shared_prefs/com.dedsec.fileexplorer.ExplorerActivity.xml"
 explorer_xml='<map><boolean name="show_by_grid" value="true"/><int name="file_sort" value="2"/><boolean name="reverse_sort" value="true"/></map>'
 shell(f"run-as {pkg} sh -c 'cat > {explorer_prefs}'",data=explorer_xml)
@@ -181,6 +192,8 @@ for _ in range(30):
                     assert manifest["schema"]==3
                     assert json.loads(z.read("built-in/original_scripts/smartnotes/en/.smart_notes.json"))==json.loads(notes)
                     assert z.read(manifest["icons"]["custom_icon_"+spec])==image
+                    assert json.loads(z.read("built-in/dedsec-os/loading-screen.json"))==json.loads(loading)
+                    assert z.read("built-in/linux-vm-custom.img")==linux_image
                     assert manifest["explorer_display"]=={"show_by_grid":True,"file_sort":2,"reverse_sort":True}
                 break
         except (OSError,zipfile.BadZipFile):pass
@@ -195,7 +208,7 @@ restore_name=name
 shell("am force-stop "+pkg)
 seed({"home_refresh_v334":True,"theme_wallpaper_default_v1":True,"columns":3,"rows":6,"theme_mode":0,"wallpaper":0,"wallpaper_follow_theme":True,"root_review_v386":True,"performance_mode":True})
 shell("run-as "+pkg+" rm -rf "+root)
-shell(f"run-as {pkg} rm {notes_path} {explorer_prefs}")
+shell(f"run-as {pkg} rm {notes_path} {explorer_prefs} {loading_path} {linux_path}")
 launch_home()
 backup_page("Restore layout (ZIP or JSON)")
 qa["wait_nodes"](lambda ns:any("documentsui" in n.get("package","") for n in ns),"Android restore picker")
@@ -203,6 +216,9 @@ tap(pick_restore_archive())
 tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").casefold()=="ok"),None) if any(n.get("text")=="Layout restored" for n in ns) else None,"Restore completion",timeout=60))
 assert json.loads(shell(f"run-as {pkg} cat {notes_path}"))==json.loads(notes)
 print("[PASS] Built-in Smart Notes file restored without root",flush=True)
+assert json.loads(shell(f"run-as {pkg} cat {loading_path}"))==json.loads(loading)
+assert base64.b64decode(shell(f"run-as {pkg} base64 {linux_path}"))==linux_image
+print("[PASS] Terminal loading screen and custom Linux image restored byte-for-byte without root",flush=True)
 restored_explorer={n.get("name"):n.get("value") for n in ET.fromstring(shell(f"run-as {pkg} cat {explorer_prefs}"))}
 assert restored_explorer.get("show_by_grid")=="true" and restored_explorer.get("file_sort")=="2" and restored_explorer.get("reverse_sort")=="true"
 print("[PASS] File Explorer display settings restored without root",flush=True)
