@@ -539,3 +539,18 @@ class NotesHistoryTest {
 ''')
     subprocess.run(["javac","-d",tmp,str(java/"SmartNotesEditHistory.java"),str(test)],check=True,timeout=30)
     subprocess.run(["java","-cp",tmp,"com.dedsec.applauncher.NotesHistoryTest"],check=True,timeout=20)
+
+# Reliability batch: retain signed update checks and streaming offline installer.
+assert 'MAX_BYTES=1536L*1024*1024' in updater
+assert '2*bytes+128L*1024*1024' in updater
+assert 'BUNDLED_INSTALL_BUSY.compareAndSet(false,true)' in home
+assert 'cleanOldInstallerCache(dir)' in home
+assert 'INSTALL_CACHE_AGE=24L*60*60*1000' in home
+assert 'copied!=required||!expectedHash.equals(hash.toString())' in home
+assert 'progress.setProgress(percent)' in home
+assert 'showLauncherHealth()' in home and 'android.os.Debug.getPss()' in home
+assert 'showCompanionVersions()' in home and 'Newer bundled APK' in home
+assert 'showPerformanceProfiles()' in home and 'index==0||memoryConstrained' in home
+assert 'performance_profile' in portable and 'continuous_butterfly_animation' in portable
+assert 'private static String write(Activity a,Uri target)throws Exception{\n        requireClosedDataModules(a);' in portable
+print("[PASS] Large signed update storage guard, offline APK integrity and progress, diagnostics, profiles and backup settings")
