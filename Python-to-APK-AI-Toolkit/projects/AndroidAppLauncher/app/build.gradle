@@ -34,9 +34,10 @@ android {
     }
 
     packaging {
-        // Keep conventional compressed DEX packaging required by validation.
+        // Direct aligned DEX mapping avoids private inflated code copies.
+        // Validate actual ZIP alignment and retain the full runtime PSS gate.
         dex {
-            useLegacyPackaging = true
+            useLegacyPackaging = false
         }
         resources {
             excludes += ["/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES"]
