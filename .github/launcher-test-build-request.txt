@@ -109,3 +109,5 @@ Request v3.3.117 code 137 consolidated TEST: updated offline Reader and Android 
 Revalidate unpublished v3.3.117 TEST after #315 encountered Android's system HOME chooser on Reader return. Verify emulator default HOME resolution, preserve same-PID and HOME controls checks. Repeat all gates including Ghost and signed upgrade from #314.
 
 Verify v3.3.117 TEST after #316 failed before sampling on transient Android RoleManager assignment. Require default HOME readback and all existing device, upgrade, companion and signed publication checks.
+
+Verify corrected unpublished v3.3.117 TEST after #317 exposed a hidden touch-blocking drawer on fast HOME. Park the window before launching modules, retain the existing hierarchy and test Back and HOME. Repeat all unchanged validation gates from #314.
