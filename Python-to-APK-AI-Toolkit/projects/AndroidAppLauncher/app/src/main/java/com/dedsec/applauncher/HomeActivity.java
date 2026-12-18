@@ -252,8 +252,8 @@ public final class HomeActivity extends Activity {
     private android.util.LruCache<String,Bitmap> originalIcons;
     private static final int ORIGINAL_ICON_BUDGET=6*1024*1024;
     private static final int MAX_ICON_EDGE=104;
-    private static final int LOW_RAM_ICON_EDGE=80;
-    private static final int LOW_RAM_ICON_BUDGET=3*1024*1024;
+    private static final int LOW_RAM_ICON_EDGE=64;
+    private static final int LOW_RAM_ICON_BUDGET=1536*1024;
     private final android.util.LruCache<String,Bitmap> logoPreviews=new android.util.LruCache<String,Bitmap>(768*1024){
         @Override protected int sizeOf(String key,Bitmap image){return image.getAllocationByteCount();}
     };
