@@ -485,9 +485,16 @@ def check_smart_notes():
     x,y=visible_center(editors[1])
     shell(f"input tap {x} {y}")
     shell("input text Mobile_test")
+    folder="files/original_scripts/smartnotes/en"
+    time.sleep(2)
+    draft_names=shell(f"run-as {PKG} ls -a {folder}").splitlines()
+    drafts=[n.strip() for n in draft_names if re.fullmatch(r"[.]draft-[0-9a-f-]{36}[.]json",n.strip())]
+    assert any(json.loads(shell(f"run-as {PKG} cat {folder}/{n}")).get("body")=="Mobile_test" for n in drafts),"Missing autosaved draft"
     tap_text("Save")
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("text")=="CI_Note"),None),"Saved Smart Notes card not visible")
     data=json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))
+    assert not set(drafts).intersection(shell(f"run-as {PKG} ls -a {folder}").splitlines()),"Saved draft not retired"
+    print("[PASS] Smart Notes draft autosave and retirement",flush=True)
     assert data.get("CI_Note")=="Mobile_test", "Native note not persisted in legacy storage format"
     shell("input keyevent KEYCODE_HOME")
     wait_home()
