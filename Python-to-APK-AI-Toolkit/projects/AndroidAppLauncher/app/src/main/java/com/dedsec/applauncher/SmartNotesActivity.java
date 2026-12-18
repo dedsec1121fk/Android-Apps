@@ -200,6 +200,7 @@ public final class SmartNotesActivity extends Activity {
     }
 
     private void build(){
+        flushDraft();pendingDraft=null;draftPath=null;
         editing=false;editorExit=null;
         String selected=selectedLanguage();
         if(!lang.equals(selected)){
@@ -222,7 +223,8 @@ public final class SmartNotesActivity extends Activity {
         if(reminders){LinearLayout filters=new LinearLayout(this);weight(filters,btn(filterDate==null?t("Calendar","Ημερολόγιο"):filterDate.toString(),this::chooseFilter));weight(filters,btn(t("All dates","Όλες οι ημερομηνίες"),()->{filterDate=null;build();}));root.addView(filters);}
         if(!reminders){
             LinearLayout actions=new LinearLayout(this);
-            actions.addView(label(t("Hold a note to organize","Πατήστε παρατεταμένα για οργάνωση"),12,MUTED),new LinearLayout.LayoutParams(0,-2,1));
+            weight(actions,btn(t("Drafts","Πρόχειρα"),this::drafts));
+            weight(actions,btn(t("Private","Ιδιωτικά"),this::vault));
             actions.addView(btn(t("Trash","Κάδος"),this::showTrash));root.addView(actions);
         }
         count=label("",13,MUTED);count.setPadding(0,dp(12),0,dp(6));root.addView(count);
@@ -401,7 +403,9 @@ public final class SmartNotesActivity extends Activity {
         title.setBackgroundColor(Color.TRANSPARENT);title.setTextSize(24);title.setTypeface(null,Typeface.BOLD);
         title.setPadding(dp(16),dp(12),dp(16),dp(10));
         EditText body=new RuledNoteField();
-        title.setText(originalTitle);body.setText(originalBody);
+        title.setText(recovering==null?originalTitle:recovering.optString("title"));
+        body.setText(recovering==null?originalBody:recovering.optString("body"));
+        recovering=null;watchDraft(title,body,old,originalTitle,originalBody);
         final EditText[] fields={title,body};
         final SmartNotesEditHistory history=new SmartNotesEditHistory();
         final boolean[] applying={false};
@@ -462,7 +466,7 @@ public final class SmartNotesActivity extends Activity {
                     if(map!=null&&map.has(old))map.put(k,map.remove(old));
                     next.remove(old);
                 }
-                next.put(k,body.getText().toString());if(save(next)){hideKeyboard();build();}
+                next.put(k,body.getText().toString());if(save(next)){finishDraft();hideKeyboard();build();}
             }catch(JSONException failure){toast(t("Save failed","Αποτυχία αποθήκευσης"));}
         };
         editorExit=()->{
@@ -470,7 +474,7 @@ public final class SmartNotesActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(t("Unsaved changes","Μη αποθηκευμένες αλλαγές"))
                 .setMessage(t("Save this note before leaving?","Αποθήκευση της σημείωσης πριν την έξοδο;"))
                 .setNegativeButton(android.R.string.cancel,null)
-                .setNeutralButton(t("Discard","Απόρριψη"),(d,w)->{hideKeyboard();build();})
+                .setNeutralButton(t("Discard","Απόρριψη"),(d,w)->{finishDraft();hideKeyboard();build();})
                 .setPositiveButton(t("Save","Αποθήκευση"),(d,w)->saveNote.run()).show();
         };
         LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
@@ -492,7 +496,7 @@ public final class SmartNotesActivity extends Activity {
                     if(map!=null&&map.has(old))item.put("options",map.remove(old));
                     if(!root.has("trash"))root.put("trash",new JSONArray());
                     root.getJSONArray("trash").put(item);
-                    next.remove(old);if(save(next)){hideKeyboard();build();}}
+                    next.remove(old);if(save(next)){finishDraft();hideKeyboard();build();}}
                 catch(JSONException e){toast(t("Delete failed","Αποτυχία διαγραφής"));}
             }).show());weight(toolbar,delete);
         }
@@ -509,6 +513,156 @@ public final class SmartNotesActivity extends Activity {
         paper.addView(body,new LinearLayout.LayoutParams(-1,0,1));page.addView(paper,paperParams);
         LauncherSafeInsets.apply(page);setContentView(page);body.requestFocus();editing=true;
     }
+    private final Handler draftHandler=new Handler(Looper.getMainLooper());
+    private Runnable pendingDraft;
+    private File draftPath;
+    private JSONObject recovering;
+    private File notesFolder(){return path().getParentFile();}
+    private void flushDraft(){
+        if(pendingDraft!=null){draftHandler.removeCallbacks(pendingDraft);pendingDraft.run();}
+    }
+    private void finishDraft(){
+        if(pendingDraft!=null)draftHandler.removeCallbacks(pendingDraft);
+        pendingDraft=null;
+        if(draftPath!=null)new android.util.AtomicFile(draftPath).delete();
+        draftPath=null;
+    }
+    private void watchDraft(EditText title,EditText body,String old,String initialTitle,String initialBody){
+        if(draftPath==null)draftPath=new File(notesFolder(),".draft-"+UUID.randomUUID()+".json");
+        final File target=draftPath;
+        Runnable persist=()->{
+            String name=title.getText().toString(),text=body.getText().toString();
+            if(initialTitle.equals(name)&&initialBody.equals(text)){new android.util.AtomicFile(target).delete();return;}
+            try{
+                notesFolder().mkdirs();
+                byte[] bytes=encode(new JSONObject().put("title",name).put("body",text).put("old",old)
+                    .put("base",android.util.Base64.encodeToString(digest(data),android.util.Base64.NO_WRAP)));
+                if(bytes.length>MAX_BYTES)throw new IOException();
+                writeFile(new android.util.AtomicFile(target),bytes);
+            }catch(Exception ex){toast(t("Draft not saved","Το πρόχειρο δεν αποθηκεύτηκε"));}
+        };
+        TextWatcher watcher=new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(Editable e){
+                draftHandler.removeCallbacks(persist);pendingDraft=persist;draftHandler.postDelayed(persist,1200);
+            }
+        };
+        title.addTextChangedListener(watcher);body.addTextChangedListener(watcher);
+    }
+    private void drafts(){
+        File[] files=notesFolder().listFiles((dir,n)->n.matches("[.]draft-[0-9a-f-]{36}[.]json([.]bak)?"));
+        if(files==null||files.length==0){toast(t("No drafts","Δεν υπάρχουν πρόχειρα"));return;}
+        LinkedHashSet<File> unique=new LinkedHashSet<>();
+        for(File f:files)unique.add(new File(f.getPath().replaceFirst("[.]bak$","")));
+        File[] choices=unique.toArray(new File[0]);
+        Arrays.sort(choices,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
+        String[] times=new String[choices.length];
+        for(int i=0;i<times.length;i++)times[i]=java.text.DateFormat.getDateTimeInstance().format(new Date(choices[i].lastModified()));
+        new AlertDialog.Builder(this).setTitle(t("Drafts","Πρόχειρα")).setItems(times,(d,i)->{
+            File selected=choices[i];android.util.AtomicFile file=new android.util.AtomicFile(selected);
+            try{
+                byte[] raw;
+                try(InputStream in=file.openRead()){raw=UniversalSearchData.readBounded(in,MAX_BYTES);}
+                JSONObject draft=new JSONObject(new String(raw,StandardCharsets.UTF_8));
+                String base=android.util.Base64.encodeToString(digest(data),android.util.Base64.NO_WRAP);
+                String old=base.equals(draft.optString("base"))?draft.optString("old",null):null;
+                new AlertDialog.Builder(this).setTitle(draft.getString("title")).setMessage(draft.getString("body"))
+                    .setPositiveButton(t("Resume","Συνέχεια"),(a,w)->{draftPath=selected;recovering=draft;editor(old);})
+                    .setNegativeButton(android.R.string.cancel,null)
+                    .setNeutralButton(t("Discard","Απόρριψη"),(a,w)->file.delete()).show();
+            }catch(Exception ex){toast(t("Cannot open draft","Αδυναμία ανάγνωσης προχείρου"));}
+        }).show();
+    }
+
+    private AlertDialog secretDialog;
+    private int vaultSession;
+    @Override protected void onPause(){
+        flushDraft();
+        vaultSession++;
+        if(secretDialog!=null){secretDialog.dismiss();secretDialog=null;}
+        super.onPause();
+    }
+    private void vault(){
+        final int session=++vaultSession;
+        File target=new File(notesFolder(),".private-notes-v1");
+        boolean existing=target.exists()||new File(target+".bak").exists();
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);
+        EditText pass=field(t("Passphrase","Συνθηματικό"),false),again=field(t("Repeat passphrase","Επανάληψη"),false);
+        for(EditText e:new EditText[]{pass,again}){e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);e.setSaveEnabled(false);}
+        form.addView(pass);if(!existing)form.addView(again);
+        AlertDialog prompt=new AlertDialog.Builder(this).setTitle(t("Private notes","Ιδιωτικές σημειώσεις"))
+            .setMessage(existing?t("Unlock with your passphrase","Εισάγετε το συνθηματικό"):
+                t("Use 12+ characters. No password recovery. Only notes created here are encrypted.","Τουλάχιστον 12 χαρακτήρες. Χωρίς ανάκτηση. Κρυπτογραφούνται μόνο οι σημειώσεις εδώ."))
+            .setView(form).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).create();
+        secretDialog=prompt;prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);prompt.show();
+        prompt.getButton(-1).setOnClickListener(v->{
+            if(pass.length()<12||(!existing&&!TextUtils.equals(pass.getText(),again.getText()))){pass.setError(t("Check passphrase","Ελέγξτε το συνθηματικό"));return;}
+            char[] chars=new char[pass.length()];pass.getText().getChars(0,chars.length,chars,0);
+            pass.setText("");again.setText("");prompt.dismiss();
+            new Thread(()->{
+                try{
+                    byte[] salt=new byte[16];byte[] prior=null;
+                    if(existing){
+                        try(InputStream in=new android.util.AtomicFile(target).openRead()){prior=UniversalSearchData.readBounded(in,MAX_BYTES);}
+                        if(prior.length<44)throw new IOException();
+                        System.arraycopy(prior,0,salt,0,16);
+                    }else new java.security.SecureRandom().nextBytes(salt);
+                    javax.crypto.spec.PBEKeySpec spec=new javax.crypto.spec.PBEKeySpec(chars,salt,600000,256);
+                    javax.crypto.SecretKey key;
+                    try{key=new javax.crypto.spec.SecretKeySpec(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded(),"AES");}
+                    finally{spec.clearPassword();}
+                    JSONObject notes=new JSONObject();
+                    if(existing){
+                        javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                        cipher.init(javax.crypto.Cipher.DECRYPT_MODE,key,new javax.crypto.spec.GCMParameterSpec(128,prior,16,12));
+                        notes=new JSONObject(new String(cipher.doFinal(prior,28,prior.length-28),StandardCharsets.UTF_8));
+                    }
+                    JSONObject opened=notes;byte[] original=prior;
+                    runOnUiThread(()->{if(session==vaultSession&&!isFinishing()&&!isDestroyed())privateList(target,salt,key,opened,original);});
+                }catch(Exception e){runOnUiThread(()->{if(session==vaultSession)toast(t("Cannot unlock private notes","Αδυναμία ξεκλειδώματος"));});}
+                finally{Arrays.fill(chars,'\0');}
+            },"notes-unlock").start();
+        });
+    }
+    private void privateList(File target,byte[] salt,javax.crypto.SecretKey key,JSONObject notes,byte[] original){
+        ArrayList<String> names=new ArrayList<>();names.add(t("+ New private note","+ Νέα ιδιωτική σημείωση"));
+        for(Iterator<String> it=notes.keys();it.hasNext();)names.add(it.next());
+        secretDialog=new AlertDialog.Builder(this).setTitle(t("Private notes","Ιδιωτικές σημειώσεις"))
+            .setItems(names.toArray(new String[0]),(d,i)->{
+                String old=i==0?null:names.get(i);
+                EditText title=field(t("Title","Τίτλος"),false),body=field(t("Private text","Ιδιωτικό κείμενο"),true);
+                LinearLayout form=new LinearLayout(this);form.setOrientation(1);
+                for(EditText e:new EditText[]{title,body}){e.setSaveEnabled(false);e.setImeOptions(e.getImeOptions()|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);form.addView(e);}
+                if(old!=null){title.setText(old);body.setText(notes.optString(old));}
+                AlertDialog edit=new AlertDialog.Builder(this).setView(form).setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(t("Save","Αποθήκευση"),null).create();
+                secretDialog=edit;edit.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);edit.show();
+                edit.getButton(-1).setOnClickListener(v->{
+                    String name=title.getText().toString().trim();
+                    if(name.isEmpty()||(!name.equals(old)&&notes.has(name))){title.setError(t("Choose a unique title","Επιλέξτε μοναδικό τίτλο"));return;}
+                    try{
+                        JSONObject next=new JSONObject(notes.toString());if(old!=null)next.remove(old);
+                        next.put(name,body.getText().toString());
+                        byte[] clear=encode(next);if(clear.length>MAX_BYTES-44)throw new IOException();
+                        javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,key);
+                        if(cipher.getIV().length!=12)throw new IOException();
+                        ByteArrayOutputStream out=new ByteArrayOutputStream();out.write(salt);out.write(cipher.getIV());out.write(cipher.doFinal(clear));
+                        notesFolder().mkdirs();
+                        synchronized(SmartNotesActivity.class){
+                            android.util.AtomicFile file=new android.util.AtomicFile(target);
+                            if(original==null){if(target.exists()||new File(target+".bak").exists())throw new IOException();}
+                            else try(InputStream in=file.openRead()){if(!Arrays.equals(original,UniversalSearchData.readBounded(in,MAX_BYTES)))throw new IOException();}
+                            writeFile(file,out.toByteArray());
+                        }
+                        edit.dismiss();secretDialog=null;toast(t("Saved and locked","Αποθηκεύτηκε και κλειδώθηκε"));
+                    }catch(Exception ex){toast(t("Save failed","Αποτυχία αποθήκευσης"));}
+                });
+            }).create();
+        secretDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);secretDialog.show();
+    }
+
     private boolean editing;
     @Override public void onBackPressed(){if(editing&&editorExit!=null)editorExit.run();else super.onBackPressed();}
     private void chooseFilter(){LocalDate d=filterDate==null?LocalDate.now():filterDate;new DatePickerDialog(this,(v,y,m,day)->{filterDate=LocalDate.of(y,m+1,day);build();},d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show();}
