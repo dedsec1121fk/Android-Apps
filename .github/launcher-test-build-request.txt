@@ -101,3 +101,5 @@ Request v3.3.114 code 134 consolidated TEST: draft autosave, encrypted private n
 Request v3.3.115 code 135 TEST: retain drawer content through module switches, exercise repeated Phone Specs Back and HOME transitions. Upgrade from #311 v3.3.114. Preserve all existing release checks.
 
 Verify v3.3.115 after #312 confirmed retained drawer. Assert Smart Notes Back restores query, then Back reaches HOME. Keep all existing tests and memory samples.
+
+Request v3.3.116 code 136 consolidated TEST: reduce unnecessary icon decoding, stale cache files and offline ZIP copies. Upgrade from #313 v3.3.115. All release and memory checks retained.
