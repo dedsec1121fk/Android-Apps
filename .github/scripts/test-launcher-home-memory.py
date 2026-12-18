@@ -358,6 +358,19 @@ def check_monitor():
     # is no asynchronous role/wallpaper transition between placement and search.
     shell("input keyevent KEYCODE_HOME")
     wait_home()
+    # Back should resume the originating drawer without rebuilding HOME.
+    before_pid=shell("pidof "+PKG)
+    open_built_in("Phone Specs")
+    def draw_counts():
+        logs=shell("logcat -d -s DedSecLayout:I DedSecDrawer:I")
+        return tuple(logs.count(label) for label in ("Created drawer views","Disposed drawer views","Home layout render","Drawer data render","Catalog changed:"))
+    baseline=draw_counts()
+    shell("input keyevent KEYCODE_BACK")
+    search=wait_nodes(drawer_search,"Back from Phone Specs lost the originating drawer")
+    assert search.get("text")=="Phone Specs","Back lost drawer search"
+    assert draw_counts()==baseline,"Back caused HOME/drawer reconstruction"
+    shell("input keyevent KEYCODE_BACK")
+    wait_home()
     open_built_in("Phone Specs")
     shell("input keyevent KEYCODE_HOME")
     wait_home()
@@ -365,7 +378,11 @@ def check_monitor():
     assert re.search(r"dedsec-module:[^\s]*PhoneSpecsActivity",recent) or re.search(r"com\\.dedsec\\.applauncher/\\.PhoneSpecsActivity",recent),"Phone Specs task missing from Android Recents after HOME"
     print("[PASS] Phone Specs remains an Android recent task after HOME",flush=True)
     # Isolate real module-to-HOME input before invoking the platform overview.
-    open_drawer()
+    search=open_drawer()
+    assert search.get("text")=="Phone Specs","HOME lost drawer query"
+    assert shell("pidof "+PKG)==before_pid,"HOME restarted during built-in navigation"
+    assert draw_counts()==baseline,"Repeated launch rebuilt HOME or drawer"
+    print("[PASS] Two Phone Specs launches, Back and HOME retained drawer query, views and HOME process",flush=True)
     shell("input keyevent KEYCODE_BACK")
     wait_home()
     print("[PASS] Drawer opens after ordinary module-to-HOME return",flush=True)
