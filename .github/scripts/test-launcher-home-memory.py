@@ -519,6 +519,9 @@ def check_smart_notes():
     wait_nodes(editor_action("Redo edit","false"),"New edit must invalidate redo")
     tap_description("Undo edit")
     wait_nodes(has_edit("Mobile_test"),"Editor undo did not restore deleted character")
+    for expected in ("[ ] Mobile_test","[x] Mobile_test","Mobile_test"):
+        tap_description("Toggle checklist item")
+        wait_nodes(has_edit(expected),"Checklist toggle failed: "+expected)
     # Leave existing note text unchanged; editor undo has not changed disk.
     assert json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))["CI_Note"]=="Mobile_test"
     print("[PASS] Smart Notes in-editor undo/redo, insertion, deletion and redo invalidation",flush=True)
@@ -538,6 +541,27 @@ def check_smart_notes():
     tap_text("Undo")
     wait_nodes(lambda nodes: any(n.get("text")=="CI_Note" for n in nodes),"Undo restored note")
     assert json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))["CI_Note"]=="Mobile_test"
+    x,y=center_of("CI_Note","text")
+    shell(f"input swipe {x} {y} {x} {y} 850")
+    tap_text("Pin to top")
+    apply_button=wait_nodes(lambda nodes: next((n for n in nodes if n.get("resource-id")=="android:id/button1"),None),"Apply pin")
+    x,y=visible_center(apply_button)
+    shell(f"input tap {x} {y}")
+    wait_nodes(lambda nodes:any("★" in (n.get("text") or "") for n in nodes),"Pinned note badge")
+    tap_text("CI_Note")
+    tap_text("Delete")
+    confirm=wait_nodes(lambda nodes: next((n for n in nodes if n.get("resource-id")=="android:id/button1"),None),"Confirm move to trash")
+    x,y=visible_center(confirm)
+    shell(f"input tap {x} {y}")
+    tap_text("Trash")
+    tap_text("CI_Note")
+    restore=wait_nodes(lambda nodes: next((n for n in nodes if n.get("resource-id")=="android:id/button1" and (n.get("text") or "").casefold()=="restore"),None),"Restore note")
+    x,y=visible_center(restore)
+    shell(f"input tap {x} {y}")
+    wait_nodes(lambda nodes:any("★" in (n.get("text") or "") for n in nodes),"Restored pin")
+    restored=json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))
+    assert restored["CI_Note"]=="Mobile_test"
+    print("[PASS] Smart Notes checklist, pin and trash restore",flush=True)
     shell("input keyevent KEYCODE_HOME")
     wait_home()
     print("[PASS] Smart Notes native editing, persisted delete and undo, launcher-only language",flush=True)
