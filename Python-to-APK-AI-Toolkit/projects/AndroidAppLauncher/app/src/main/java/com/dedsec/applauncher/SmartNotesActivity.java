@@ -220,6 +220,11 @@ public final class SmartNotesActivity extends Activity {
         search=field(t("Search title or content","Αναζήτηση τίτλου ή κειμένου"),false);search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);root.addView(search,new LinearLayout.LayoutParams(-1,dp(52)));
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){render();}public void afterTextChanged(Editable e){}});
         if(reminders){LinearLayout filters=new LinearLayout(this);weight(filters,btn(filterDate==null?t("Calendar","Ημερολόγιο"):filterDate.toString(),this::chooseFilter));weight(filters,btn(t("All dates","Όλες οι ημερομηνίες"),()->{filterDate=null;build();}));root.addView(filters);}
+        if(!reminders){
+            LinearLayout actions=new LinearLayout(this);
+            actions.addView(label(t("Hold a note to organize","Πατήστε παρατεταμένα για οργάνωση"),12,MUTED),new LinearLayout.LayoutParams(0,-2,1));
+            actions.addView(btn(t("Trash","Κάδος"),this::showTrash));root.addView(actions);
+        }
         count=label("",13,MUTED);count.setPadding(0,dp(12),0,dp(6));root.addView(count);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);items=new LinearLayout(this);items.setOrientation(1);scroll.addView(items,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         Button add=btn(reminders?t("+ New reminder","+ Νέα υπενθύμιση"):t("+ New note","+ Νέα σημείωση"),()->{if(reminders)reminderEditor();else editor(null);});add.setTextColor(BG);add.setBackgroundTintList(ColorStateList.valueOf(ACCENT));add.setEnabled(readable);root.addView(add,new LinearLayout.LayoutParams(-1,dp(56)));
@@ -234,12 +239,110 @@ public final class SmartNotesActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);items.addView(v,lp);return v;
     }
     private JSONArray listReminders(){JSONArray a=data.optJSONArray("_reminders");return a==null?new JSONArray():a;}
+    // Keep note bodies as legacy strings. Never replace a same-named legacy note.
+    private String metaKey(JSONObject db){
+        String k="_dedsec_notes_v1";
+        for(Iterator<String> it=db.keys();it.hasNext();){
+            String key=it.next();
+            if(key.startsWith(k)&&db.optJSONObject(key)!=null&&db.optJSONObject(key).optBoolean("organizerV1"))return key;
+        }
+        while(db.has(k))k+="_";
+        return k;
+    }
+    private JSONObject metadata(JSONObject db)throws JSONException{
+        String k=metaKey(db);
+        if(!db.has(k))db.put(k,new JSONObject().put("organizerV1",true));
+        return db.getJSONObject(k);
+    }
+    private JSONObject options(JSONObject root,String title){
+        JSONObject map=root==null?null:root.optJSONObject("options");
+        JSONObject info=map==null?null:map.optJSONObject(title);
+        return info==null?new JSONObject():info;
+    }
+    private void organize(String title){
+        JSONObject info=options(data.optJSONObject(metaKey(data)),title);
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(20),dp(10),dp(20),0);
+        CheckBox pin=new CheckBox(this);pin.setText(t("Pin to top","Καρφίτσωμα στην κορυφή"));pin.setChecked(info.optBoolean("pin"));form.addView(pin);
+        EditText category=field(t("Category","Κατηγορία"),false);category.setText(info.optString("category"));form.addView(category);
+        Spinner colors=new Spinner(this);
+        String[] names={t("Default","Προεπιλογή"),t("Lavender","Λεβάντα"),t("Ocean","Ωκεανός"),t("Forest","Δάσος")};
+        colors.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names));
+        colors.setSelection(Math.max(0,Math.min(3,info.optInt("color"))));form.addView(colors,-1,dp(52));
+        new AlertDialog.Builder(this).setTitle(title).setView(form).setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Apply","Εφαρμογή"),(d,w)->{
+                try{
+                    JSONObject next=copy(),root=metadata(next);
+                    if(!root.has("options"))root.put("options",new JSONObject());
+                    root.getJSONObject("options").put(title,new JSONObject().put("pin",pin.isChecked())
+                        .put("category",category.getText().toString().trim()).put("color",colors.getSelectedItemPosition()));
+                    if(save(next))render();
+                }catch(JSONException e){toast(t("Save failed","Αποτυχία αποθήκευσης"));}
+            }).show();
+    }
+    private void showTrash(){
+        JSONObject root=data.optJSONObject(metaKey(data));
+        JSONArray trash=root==null?null:root.optJSONArray("trash");
+        if(trash==null||trash.length()==0){toast(t("Trash is empty","Ο κάδος είναι άδειος"));return;}
+        String[] names=new String[trash.length()];
+        for(int i=0;i<names.length;i++)names[i]=trash.optJSONObject(i)==null?"?":trash.optJSONObject(i).optString("title");
+        new AlertDialog.Builder(this).setTitle(t("Trash","Κάδος")).setItems(names,(dialog,index)->{
+            new AlertDialog.Builder(this).setTitle(names[index]).setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(t("Restore","Επαναφορά"),(d,w)->changeTrash(index,true))
+                .setNeutralButton(t("Remove","Αφαίρεση"),(d,w)->new AlertDialog.Builder(this)
+                    .setMessage(t("Remove from trash?","Αφαίρεση από τον κάδο;")).setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(android.R.string.ok,(a,b)->changeTrash(index,false)).show()).show();
+        }).show();
+    }
+    private void changeTrash(int index,boolean restore){
+        try{
+            JSONObject next=copy(),root=metadata(next);
+            JSONArray trash=root.getJSONArray("trash");
+            JSONObject item=trash.getJSONObject(index);
+            if(restore){
+                String original=item.getString("title"),name=original;
+                for(int n=2;next.has(name);n++)name=original+" ("+n+")";
+                next.put(name,item.getString("body"));
+                if(item.has("options")){
+                    if(!root.has("options"))root.put("options",new JSONObject());
+                    root.getJSONObject("options").put(name,item.getJSONObject("options"));
+                }
+            }
+            trash.remove(index);
+            if(save(next))render();
+        }catch(JSONException e){toast(t("Change failed","Η αλλαγή απέτυχε"));}
+    }
+    private void toggleTask(EditText body){
+        Editable value=body.getText();
+        int at=Math.max(0,body.getSelectionStart());
+        int start=value.toString().lastIndexOf('\n',at-1)+1;
+        String prefix=value.subSequence(start,Math.min(value.length(),start+4)).toString();
+        if(prefix.equals("[ ] "))value.replace(start,start+4,"[x] ");
+        else if(prefix.equalsIgnoreCase("[x] "))value.delete(start,start+4);
+        else value.insert(start,"[ ] ");
+        body.requestFocus();
+    }
     private void render(){
         if(items==null||count==null)return;items.removeAllViews();int total=0;
         if(!readable){count.setText(t("Storage error","Σφάλμα αποθήκευσης"));return;}
         if(!reminders){
-            ArrayList<String> keys=new ArrayList<>();Iterator<String> it=data.keys();while(it.hasNext()){String k=it.next();if(!"_reminders".equals(k))keys.add(k);}Collections.sort(keys,String.CASE_INSENSITIVE_ORDER);
-            for(String k:keys){String value=data.optString(k,"");if(!match(k,value))continue;total++;card(k,value.isEmpty()?t("Empty note","Κενή σημείωση"):value,()->editor(k));}
+            ArrayList<String> keys=new ArrayList<>();
+            for(Iterator<String> it=data.keys();it.hasNext();){String k=it.next();if(!"_reminders".equals(k)&&data.opt(k) instanceof String)keys.add(k);}
+            JSONObject organizer=data.optJSONObject(metaKey(data));
+            keys.sort((a,b)->{
+                int order=Boolean.compare(options(organizer,b).optBoolean("pin"),options(organizer,a).optBoolean("pin"));
+                return order!=0?order:a.compareToIgnoreCase(b);
+            });
+            int[] palette={CARD,0xff39294d,0xff16374a,0xff173e35};
+            for(String k:keys){
+                JSONObject info=options(organizer,k);
+                String value=data.optString(k,""),category=info.optString("category");
+                if(!match(k+" "+category,value))continue;
+                total++;
+                String badge=(info.optBoolean("pin")?"★ ":"")+category;
+                LinearLayout tile=card(k,(badge.isEmpty()?"":badge+"\n")+(value.isEmpty()?t("Empty note","Κενή σημείωση"):value),()->editor(k));
+                tile.setBackground(shape(palette[Math.max(0,Math.min(3,info.optInt("color")))],14));
+                tile.setOnLongClickListener(v->{organize(k);return true;});
+            }
         }else{
             JSONArray a=listReminders();ArrayList<Integer> indexes=new ArrayList<>();for(int i=0;i<a.length();i++)if(a.optJSONObject(i)!=null)indexes.add(i);
             indexes.sort(Comparator.comparingLong(i->timestamp(a.optJSONObject(i).optString("datetime"))));
@@ -353,7 +456,12 @@ public final class SmartNotesActivity extends Activity {
             String k=title.getText().toString().trim();
             if(k.isEmpty()||"_reminders".equals(k)){title.requestFocus();title.setError(t("Choose a valid title","Επίλεξε έγκυρο τίτλο"));return;}
             if(!k.equals(old)&&data.has(k)){title.requestFocus();title.setError(t("Title already exists","Ο τίτλος υπάρχει ήδη"));return;}
-            try{JSONObject next=copy();if(old!=null&&!old.equals(k))next.remove(old);
+            try{JSONObject next=copy();if(old!=null&&!old.equals(k)){
+                    JSONObject root=next.optJSONObject(metaKey(next));
+                    JSONObject map=root==null?null:root.optJSONObject("options");
+                    if(map!=null&&map.has(old))map.put(k,map.remove(old));
+                    next.remove(old);
+                }
                 next.put(k,body.getText().toString());if(save(next)){hideKeyboard();build();}
             }catch(JSONException failure){toast(t("Save failed","Αποτυχία αποθήκευσης"));}
         };
@@ -378,10 +486,20 @@ public final class SmartNotesActivity extends Activity {
         share.setContentDescription(t("Share note text","Κοινοποίηση κειμένου"));weight(toolbar,share);
         if(old!=null){
             Button delete=btn(t("Delete","Διαγραφή"),()->new AlertDialog.Builder(this).setMessage(t("Delete this note?","Διαγραφή σημείωσης;")).setNegativeButton(android.R.string.cancel,null).setPositiveButton(t("Delete","Διαγραφή"),(d,w)->{
-                try{JSONObject next=copy();next.remove(old);if(save(next)){hideKeyboard();build();}}
+                try{JSONObject next=copy(),root=metadata(next);
+                    JSONObject item=new JSONObject().put("title",old).put("body",next.getString(old));
+                    JSONObject map=root.optJSONObject("options");
+                    if(map!=null&&map.has(old))item.put("options",map.remove(old));
+                    if(!root.has("trash"))root.put("trash",new JSONArray());
+                    root.getJSONArray("trash").put(item);
+                    next.remove(old);if(save(next)){hideKeyboard();build();}}
                 catch(JSONException e){toast(t("Delete failed","Αποτυχία διαγραφής"));}
             }).show());weight(toolbar,delete);
         }
+        Button task=btn("☑",()->toggleTask(body));
+        task.setPadding(0,0,0,0);
+        task.setContentDescription(t("Toggle checklist item","Εναλλαγή στοιχείου λίστας"));
+        toolbar.addView(task,new LinearLayout.LayoutParams(dp(48),dp(48)));
         page.addView(toolbar,new LinearLayout.LayoutParams(-1,dp(50)));
         LinearLayout paper=new LinearLayout(this);paper.setOrientation(1);paper.setBackground(shape(CARD,16));
         LinearLayout.LayoutParams paperParams=new LinearLayout.LayoutParams(-1,0,1);paperParams.topMargin=dp(6);
