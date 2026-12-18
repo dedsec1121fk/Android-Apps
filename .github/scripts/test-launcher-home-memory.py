@@ -108,7 +108,8 @@ def shell(command, data=None):
 def fixture():
     assert shell("getprop ro.kernel.qemu")=="1","Use only a disposable emulator for seeded preferences"
     shell("am force-stop "+PKG)
-    shell(f"run-as {PKG} mkdir -p shared_prefs")
+    shell(f"run-as {PKG} mkdir -p shared_prefs cache")
+    shell(f"run-as {PKG} touch cache/1-dedsec_website_snapshot.zip cache/1-dedsec_survival_snapshot.zip cache/tile-v1-icon-com.dedsec.absentfixture cache/keep-fixture.txt")
     for name, xml in {
         "ui":'<map><string name="language">en</string><boolean name="permission_review_v2_complete" value="true"/></map>',
         "launcher":'<map><boolean name="root_review_v386" value="true"/><boolean name="performance_mode" value="true"/><boolean name="home_refresh_v334" value="true"/><boolean name="drawer" value="true"/><boolean name="show_dock" value="true"/><string name="dock_apps">embedded:com.dedsec.phonespecs</string><boolean name="show_drawer_button" value="true"/><boolean name="dashboard_butterfly" value="true"/></map>',
@@ -611,6 +612,8 @@ def check_survival_navigation():
         print(shell("logcat -d -t 2000 -s DedSecOffline:V AndroidRuntime:E python:V chromium:W || true"),flush=True)
         print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true"),flush=True)
         raise AssertionError("Offline Survival navigation did not become ready")
+    assert not any(n.endswith("-dedsec_survival_snapshot.zip") for n in shell(f"run-as {PKG} ls cache").splitlines()),"Unnecessary Survival ZIP copy"
+    print("[PASS] Offline Survival streamed without a cached ZIP",flush=True)
     # Actual screen tap: verify the Search page becomes active using its input.
     x,y=center_of("Search everything","text",timeout=60)
     shell(f"input tap {x} {y}")
@@ -797,6 +800,9 @@ def main():
             time.sleep(5)
             wait_home()
             records.append(sample(f"home-after-drawer-{cycle+1}"))
+        cache=set(shell(f"run-as {PKG} ls cache").splitlines())
+        assert 'keep-fixture.txt' in cache and not cache.intersection({'1-dedsec_website_snapshot.zip','1-dedsec_survival_snapshot.zip','tile-v1-icon-com.dedsec.absentfixture'}),"Cache cleanup missed stale entries or removed unrelated data"
+        print("[PASS] Scoped launcher cache cleanup",flush=True)
         layout_logs=shell("logcat -d -s DedSecLayout:I")
         print("[Catalog refresh evidence]",layout_logs,flush=True)
         assert baseline is not None and layout_logs.count("Catalog changed:")==baseline,"Catalog refreshed without installed-app changes during navigation"
