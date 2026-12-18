@@ -89,6 +89,12 @@ final class BuiltInDataBackup implements AutoCloseable {
     }
 
     private static void checkEntrySize(String name, long bytes) throws IOException {
+        if (name.startsWith("original_scripts/smartnotes/")) {
+            String leaf=name.substring(name.lastIndexOf('/')+1);
+            if ((leaf.equals(".private-notes-v1") || leaf.startsWith(".draft-") || leaf.equals(".smart_notes.json"))
+                    && bytes>8L*1024*1024) throw new IOException("Smart Notes entry too large");
+            if (leaf.equals(".private-notes-v1") && bytes<44) throw new IOException("Truncated private notebook");
+        }
         if (name.equals("linux-vm-custom.img") && bytes > 128L * 1024 * 1024)
             throw new IOException("Linux image exceeds 128 MiB");
         if (name.equals("dedsec-os/loading-screen.json") && bytes > 48000)
@@ -107,6 +113,13 @@ final class BuiltInDataBackup implements AutoCloseable {
             Path previous = null;
             if (Files.exists(destination)) {
                 if (!Files.isRegularFile(destination)) throw new IOException("Restore path is occupied");
+                if(name.startsWith("original_scripts/smartnotes/")&&name.endsWith("/.private-notes-v1")){
+                    Path incoming=stage.resolve("incoming").resolve(name);
+                    if(Files.size(destination)!=Files.size(incoming)||
+                        !java.util.Arrays.equals(Files.readAllBytes(destination),Files.readAllBytes(incoming)))
+                        throw new IOException("Restore would overwrite a different private notebook");
+                    continue;
+                }
                 previous = stage.resolve("previous").resolve(name);
                 Files.createDirectories(previous.getParent());
                 Files.move(destination, previous, StandardCopyOption.ATOMIC_MOVE);
