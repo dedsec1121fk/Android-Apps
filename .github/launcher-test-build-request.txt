@@ -97,3 +97,5 @@ Retry v3.3.112 code 132 after #308 peaks 84.07/135.66/134.88 MB. Reuse package-v
 Request v3.3.113 code 133 TEST: Smart Notes organization, checklist, trash and restore. Verify upgrade from #309 v3.3.112 and all existing checks. No production publication.
 
 Request v3.3.114 code 134 consolidated TEST: draft autosave, encrypted private notebook, backup conflict safeguards, display rollback, low-memory cache trim and Linux admission guard. Upgrade from #310 v3.3.113. Keep all HOME, companion and exact signed APK verification. No production release.
+
+Request v3.3.115 code 135 TEST: retain drawer content through module switches, exercise repeated Phone Specs Back and HOME transitions. Upgrade from #311 v3.3.114. Preserve all existing release checks.
