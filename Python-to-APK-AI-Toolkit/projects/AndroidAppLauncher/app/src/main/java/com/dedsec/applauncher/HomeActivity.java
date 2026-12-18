@@ -109,7 +109,22 @@ public final class HomeActivity extends Activity {
     private DrawerDialog drawer;
 
     private class DrawerDialog extends Dialog {
-        Runnable releaseViews;
+        Runnable releaseViews,rememberPosition,restorePosition;
+        boolean resumeAfterModule;
+        // Release the task window without clearing the adapters or icon views.
+        void parkWindow(){
+            if(getWindow()==null||!getWindow().getDecorView().isAttachedToWindow())return;
+            if(rememberPosition!=null)rememberPosition.run();
+            super.dismiss();
+            android.util.Log.i("DedSecDrawer","Parked drawer window");
+        }
+        void reattach(){
+            View decor=getWindow().getDecorView();
+            boolean detached=!decor.isAttachedToWindow();
+            if(detached)decor.setVisibility(View.VISIBLE);
+            show();
+            if(detached&&restorePosition!=null)restorePosition.run();
+        }
         DrawerDialog(){super(HomeActivity.this,android.R.style.Theme_Material_NoActionBar);}
         @Override public void dismiss(){
             super.dismiss();
@@ -2117,9 +2132,7 @@ public final class HomeActivity extends Activity {
             }
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
                 Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            // A hidden Dialog window can outlive HOME's task focus. Release it
-            // before starting another task; the app catalog and artwork caches stay intact.
-            disposeDrawerForTaskTransition();
+            // Let Android cover HOME before detaching the drawer to avoid a flash.
             returningFromApp=true;
             startActivity(launch);
             recordOpened(e.pkg);
@@ -2149,9 +2162,15 @@ public final class HomeActivity extends Activity {
         // concurrent script activities which would overwrite its bridge.
         if(!component.getClassName().equals("com.dedsec.applauncher.OriginalScriptActivity"))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
-        disposeDrawerForTaskTransition();
+        DrawerDialog source=drawer;
+        if(source!=null)source.resumeAfterModule=source.isShowing()
+            &&source.getWindow().getDecorView().getVisibility()==View.VISIBLE;
         returningFromApp=true;
-        try{startActivity(intent);}catch(RuntimeException error){returningFromApp=false;throw error;}
+        try{startActivity(intent);}catch(RuntimeException error){
+            returningFromApp=false;
+            if(source!=null)source.resumeAfterModule=false;
+            throw error;
+        }
     }
 
     private boolean moduleRemoved(String pkg){
@@ -2956,6 +2975,7 @@ public final class HomeActivity extends Activity {
         return pinned.toString()+"|"+hidden.toString()+"|"+LauncherFolders.read(this).toString();
     }
     private void hideDrawer(){
+        if(drawer!=null)drawer.resumeAfterModule=false;
         if(drawer!=null&&drawer.isShowing()){
             drawer.hide();
             // Keep the filter and existing icon views until the user edits the search.
@@ -3001,7 +3021,7 @@ public final class HomeActivity extends Activity {
             // A Dialog hidden with hide() can retain a WindowManager record
             // across task transitions. Explicitly show it; don't rely on the
             // framework's logical isShowing() flag as proof of visibility.
-            drawer.show();
+            drawer.reattach();
             if(drawerShown!=null)drawerShown.run();
             refreshVisibleBadges();
             android.util.Log.i("DedSecDrawer","Reused drawer views");
@@ -3456,7 +3476,26 @@ public final class HomeActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable s){}
         });
-        drawerShown=()->{if(drawerTab[0]==DRAWER_RECENTS)refreshFiltered.run();};
+        final int[] anchor={-1,0,0};
+        dialog.rememberPosition=()->{
+            android.widget.AbsListView list=sectionList.getVisibility()==View.VISIBLE?sectionList:grid;
+            View first=list.getChildAt(0);
+            anchor[0]=first==null?-1:list.getFirstVisiblePosition();
+            anchor[1]=first==null?0:first.getTop()-list.getListPaddingTop();
+            anchor[2]=presentationRevision[0];
+        };
+        dialog.restorePosition=()->{
+            android.widget.AbsListView list=sectionList.getVisibility()==View.VISIBLE?sectionList:grid;
+            if(anchor[2]==presentationRevision[0]&&anchor[0]>=0&&anchor[0]<list.getCount())
+                list.setSelectionFromTop(anchor[0],anchor[1]);
+            anchor[0]=-1;
+        };
+        drawerShown=()->{
+            if(drawerTab[0]==DRAWER_RECENTS||drawerSort==3||drawerSort==6){
+                preserveDrawerPosition[0]=true;
+                try{refreshFiltered.run();}finally{preserveDrawerPosition[0]=false;}
+            }
+        };
         drawerHomeState=drawerMembershipState();
         drawerCatalogChanged=()->{
             android.util.Log.i("DedSecLayout","Drawer catalog render");
@@ -5177,9 +5216,8 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onStop(){
         if(widgetHost!=null)widgetHost.stopListening();
-        // A stopped HOME must not leave a cached dialog attached to the old
-        // task window. Ordinary drawer close/reopen does not stop HOME.
-        disposeDrawerForTaskTransition();
+        // A hidden attached dialog can steal focus after Recents.
+        if(drawer!=null)drawer.parkWindow();
         // Bounded app/artwork caches survive ordinary app switches.
         super.onStop();
     }
@@ -5196,7 +5234,7 @@ public final class HomeActivity extends Activity {
             if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&memoryConstrained&&originalIcons!=null)
                 originalIcons.trimToSize(artworkBudget/2);
             // Ordinary background trim callbacks must not evict visible icon artwork.
-            if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!fkWakeResumed&&!returningFromApp&&drawer!=null&&!drawer.isShowing()){
+            if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!fkWakeResumed&&drawer!=null&&!drawer.isShowing()){
                 android.util.Log.i("DedSecDrawer","Disposing hidden drawer while backgrounded at critical memory pressure");
                 drawer.dismiss();
             }
@@ -5464,8 +5502,11 @@ public final class HomeActivity extends Activity {
         super.onResume();
         if(languageRequired)return;
         android.util.Log.i("DedSecLifecycle","HOME resumed, return="+returningFromApp);
+        boolean resumeDrawer=returningFromApp&&drawer!=null&&drawer.resumeAfterModule;
+        if(drawer!=null)drawer.resumeAfterModule=false;
         returningFromApp=false;
         fkWakeResumed=true;
+        if(resumeDrawer&&!isFinishing()&&!isDestroyed())showDrawer();
         warmChangedArtwork();
         scheduleHomeGeometry();
         FKWakeSession.setHomeVisible(hasWindowFocus());
@@ -5488,8 +5529,10 @@ public final class HomeActivity extends Activity {
             else registerReceiver(dotReceiver,dotFilter);
             dotReceiverRegistered=true;
         }
-        refreshUpdateSettings();
-        refreshRootSettings();
+        if(settingsDialog!=null&&settingsDialog.isShowing()){
+            refreshUpdateSettings();
+            refreshRootSettings();
+        }
         if(defaultHomeStatus!=null)defaultHomeStatus.setText(getString(
             defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
         refreshVisibleBadges();
