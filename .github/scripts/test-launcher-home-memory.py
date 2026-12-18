@@ -122,9 +122,10 @@ def fixture():
         assert saved.tag=="map","Invalid fixture preferences: "+name
     shell("input keyevent KEYCODE_WAKEUP")
     shell("wm dismiss-keyguard")
-    print("[HOME role]",shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity"),flush=True)
+    assign_emulator_home()
     print("[HOME launch]",shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {PKG}/.HomeActivity"),flush=True)
     wait_nodes(home_ready,"HOME startup did not reach butterfly and drawer",timeout=90)
+    verify_emulator_default()
 
 def layout():
     # A failed UIAutomator dump can return success while leaving an old XML
@@ -758,6 +759,23 @@ def test_home_chooser():
     assert not is_home_chooser([dict(n, package=PKG) for n in nodes])
     print("[PASS] System HOME chooser distinguished from launcher and other dialogs")
 
+def assign_emulator_home():
+    # RoleManager may still be processing PACKAGE_ADDED after ADB reports success.
+    # Retry only this transient assignment error. Never retry an app or a sample.
+    assert shell("getprop ro.kernel.qemu")=="1"
+    for attempt in range(5):
+        try:
+            result = shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity")
+        except RuntimeError as error:
+            if "Failed to set default home" not in str(error) or attempt == 4:
+                raise
+            print("[HOME role] Waiting for Android RoleManager:", error, flush=True)
+            time.sleep(3)
+            continue
+        assert "Success" in result, result
+        print("[HOME role]", result, flush=True)
+        return
+
 def verify_emulator_default():
     assert shell("getprop ro.kernel.qemu")=="1"
     command = "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
@@ -769,8 +787,7 @@ def verify_emulator_default():
     if current in target:
         return
     print("[Emulator HOME role] resolver before assignment:",current,flush=True)
-    result = shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity")
-    assert "Success" in result, result
+    assign_emulator_home()
     for _ in range(20):
         if resolved() in target:
             return
