@@ -297,13 +297,16 @@ def open_built_in(name):
         shell("input text "+name.replace(" ","%s"))
     # Use the explicit unique-result launch action, not a possibly obscured tile.
     result=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")==name),None),"Search did not yield unique result: "+name)
-    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity","Pet Friends":"OriginalScriptActivity","Offline Survival Project":"OfflineContentActivity","Smart Notes":"SmartNotesActivity"}[name]
+    expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity","Pet Friends":"OriginalScriptActivity","Offline Survival Project":"OfflineContentActivity","Smart Notes":"SmartNotesActivity",
+              "Ghost-Mode":"GhostModeActivity","Android Savior":"com.dedsec.androidsavior.SaviorActivity",
+              "DedSec Scripts Reader":"com.dedsec.scriptsreader.ReaderActivity"}[name]
     def foreground():
         # Android versions differ in how ActivityTaskManager labels the
         # resumed activity. WindowManager also provides the focused window.
         activities=shell("dumpsys activity activities | grep -iE 'topResumedActivity|mResumedActivity|ResumedActivity:' || true")
         windows=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")
-        component=re.compile(re.escape(PKG)+r"/(?:\."+expected+"|"+re.escape(PKG)+"\."+expected+r")(?![\w.$])")
+        target = re.escape(expected) if "." in expected else r"(?:" + re.escape(PKG) + r")?\." + re.escape(expected)
+        component = re.compile(re.escape(PKG) + "/" + target + r"(?![\w.$])")
         return bool(component.search(activities) or any(component.search(line) for line in windows.splitlines() if "mCurrentFocus" in line))
     def wait_foreground(seconds):
         deadline=time.monotonic()+seconds
@@ -744,6 +747,37 @@ def sample(label):
         print("[HOME activity records]",shell("dumpsys activity activities | grep -E 'com.dedsec.applauncher|mResumedActivity' | tail -n 40 || true"),flush=True)
     return record
 
+def check_reader_savior_ghost():
+    pid = shell("pidof " + PKG)
+    for name in ("DedSec Scripts Reader", "Android Savior", "Ghost-Mode"):
+        open_built_in(name)
+        def content(nodes):
+            return next((n for n in nodes if n.get("package")==PKG and
+                         (n.get("class")=="android.webkit.WebView" if name=="DedSec Scripts Reader"
+                          else bool(n.get("text")))), None)
+        wait_nodes(content, "Missing module content: " + name, timeout=45)
+        shell("input keyevent KEYCODE_HOME")
+        wait_home()
+        assert shell("pidof " + PKG)==pid, "HOME restarted on return from " + name
+        print("[PASS] Opened module and returned to existing HOME:", name, flush=True)
+
+def idle_cpu():
+    # Android /proc uses USER_HZ. Record raw ticks for comparison, never infer battery percentage.
+    pid = shell("pidof " + PKG)
+    assert pid.isdecimal()
+    def ticks():
+        stat = shell(f"run-as {PKG} cat /proc/{pid}/stat")
+        fields = stat.rsplit(") ", 1)[1].split()
+        return int(fields[11]) + int(fields[12])
+    start = ticks()
+    before = time.monotonic()
+    time.sleep(10)
+    end = ticks()
+    elapsed = time.monotonic() - before
+    assert end >= start and shell("pidof " + PKG)==pid
+    print("[IDLE CPU] HOME emulator user + kernel ticks",end-start,"seconds",round(elapsed,2),flush=True)
+    return {"pid": int(pid), "ticks": end-start, "seconds": round(elapsed,2)}
+
 def main():
     test_stop_confirmation_selector()
     test_platform_anr_classifier()
@@ -772,6 +806,7 @@ def main():
                 assert entry.file_size==entry.compress_size and entry.file_size>0, "Invalid stored DEX size"
         print("[PASS] All launcher DEX entries stored and aligned; total bytes="+str(sum(entry.file_size for entry in dex)),flush=True)
     records=[]
+    idle=None
     SYSTEM_UI_FAILURE.unlink(missing_ok=True)
     try:
         wait_android_ready()
@@ -851,18 +886,20 @@ def main():
         peak=max(x["pss_kib"]*1024 for x in records)
         assert peak<=LIMIT_BYTES,f"Launcher peak PSS {peak/1e6:.2f} MB exceeds {LIMIT_BYTES/1e6:.0f} MB"
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
+        idle=idle_cpu()
         check_monitor()
         check_terminal_resize()
         check_smart_notes()
         check_dock_move()
         check_survival_navigation()
+        check_reader_savior_ghost()
     except SystemUiNotResponding as error:
         if all(record["pss_kib"]*1024<=LIMIT_BYTES for record in records):
             SYSTEM_UI_FAILURE.write_text(json.dumps({"reason":str(error),"samples":records},indent=2))
         print(shell("logcat -b events -d -t 1500 | grep -E 'am_anr|am_crash' || true"),flush=True)
         raise
     finally:
-        RESULT.write_text(json.dumps({"limit_bytes":LIMIT_BYTES,"samples":records,
+        RESULT.write_text(json.dumps({"limit_bytes":LIMIT_BYTES,"samples":records,"idle_cpu":idle,
             "cold_start_trials":3,"metric":"PSS, default HOME process only", "device":"Android emulator, not physical phone"},indent=2))
         shell("rm -f /sdcard/dedsec-memory-window.xml")
 if __name__=="__main__":main()
