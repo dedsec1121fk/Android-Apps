@@ -112,19 +112,77 @@ LESSON_TOPICS = {
     "Συλλογή Προσωπικών Πληροφοριών": "Personal Information Capture",
 }
 
+GUIDES = {
+    "Settings": [
+        "Back up your preferences before changing desktop or shell settings. Test a single change and confirm that you can restore it.",
+        "Κράτησε αντίγραφο των ρυθμίσεων πριν αλλάξεις την επιφάνεια εργασίας ή το κέλυφος. Δοκίμασε μία αλλαγή και έλεγξε την επαναφορά."
+    ],
+    "Trojan": [
+        "Check app publishers and permissions. If a device may be compromised, disconnect it and secure accounts from a trusted device.",
+        "Έλεγξε εκδότες και δικαιώματα εφαρμογών. Αν υποψιάζεσαι μόλυνση, αποσύνδεσε τη συσκευή και ασφάλισε τους λογαριασμούς από αξιόπιστη συσκευή."
+    ],
+    "Free Internet": [
+        "Check who operates a network before joining. Avoid installing certificates from unknown hotspots and disable automatic reconnection.",
+        "Έλεγξε τον πάροχο του δικτύου. Απόφυγε πιστοποιητικά από άγνωστα σημεία πρόσβασης και απενεργοποίησε την αυτόματη επανασύνδεση."
+    ],
+    "Bug Hunter": [
+        "Keep a record of affected versions, observed behavior and fixes. Remove secrets and personal data before reporting a bug privately.",
+        "Κατέγραψε εκδόσεις, συμπτώματα και διορθώσεις. Αφαίρεσε μυστικά και προσωπικά δεδομένα πριν αναφέρεις ιδιωτικά το σφάλμα."
+    ],
+    "Dark": [
+        "Treat unfamiliar downloads as untrusted. Keep your browser updated and avoid opening unexpected attachments.",
+        "Αντιμετώπισε άγνωστες λήψεις με προσοχή. Ενημέρωσε τον περιηγητή και απόφυγε απρόσμενα συνημμένα."
+    ],
+    "DedSec's Network": [
+        "Review the devices on your router using its administration page. Update firmware and remove obsolete permissions.",
+        "Έλεγξε τις συσκευές στη σελίδα διαχείρισης του δρομολογητή. Ενημέρωσε το υλικολογισμικό και αφαίρεσε περιττά δικαιώματα."
+    ],
+    "Digital Footprint Finder": [
+        "Review your own public profiles while signed out. Remove old contact details and request deletion of accounts you no longer use.",
+        "Έλεγξε τα δημόσια προφίλ σου χωρίς σύνδεση. Αφαίρεσε παλιά στοιχεία επικοινωνίας και ζήτησε διαγραφή ανενεργών λογαριασμών."
+    ],
+    "Masker": [
+        "Short links hide their destination. For account alerts, open the official app directly instead of following the link.",
+        "Οι σύντομοι σύνδεσμοι κρύβουν τον προορισμό. Για ειδοποιήσεις λογαριασμού άνοιξε απευθείας την επίσημη εφαρμογή."
+    ],
+    "Sod": [
+        "If service availability drops, check the provider status page and record times and error messages for support.",
+        "Αν υπάρχουν διακοπές υπηρεσίας, έλεγξε τη σελίδα κατάστασης του παρόχου και σημείωσε ώρες και μηνύματα σφάλματος για την υποστήριξη."
+    ]
+}
+
 def build(destination, checkout=None):
     catalog = json.loads(Path(__file__).with_name("catalog.json").read_text())
     folder = destination / "reader"
     folder.mkdir(parents=True, exist_ok=True)
     groups = defaultdict(list)
     lesson_pages = {}
-    for i, record in enumerate(catalog["scripts"]):
+    sources = {}
+    records = catalog["scripts"]
+    names = {r["path"] for r in records}
+    if len(names) != len(records):
+        raise ValueError("Duplicate reader paths")
+    savior = Path(__file__).resolve().parents[4] / "Android Savior.py"
+    if savior.is_file():
+        records.append({"path": "Scripts/Android Savior.py", "local": savior})
+    for i, record in enumerate(records):
         name = record["path"]
         path = Path(name)
         group = str(path.parent.relative_to("Scripts"))
         links = groups[group]
         topic = LESSON_TOPICS.get(path.parent.name, path.parent.name)
-        if record.get("blob"):
+        if "local" in record:
+            page = "savior.html"
+            data = record["local"].read_text(encoding="utf-8-sig")
+            (folder/page).write_text(script_page(data, path.name), encoding="utf-8")
+            links.append(f'<li><a href="{page}">{esc(path.name)}</a></li>')
+        elif topic in DEFENSIVE_LESSONS and record.get("blob"):
+            raise ValueError("Lesson-only entry: " + name)
+        elif record.get("blob"):
+            if record["blob"] in sources:
+                page = sources[record["blob"]]
+                links.append(f'<li><a href="{page}">{esc(path.name)}</a></li>')
+                continue
             if checkout:
                 data = (checkout / name).read_bytes()
             else:
@@ -134,7 +192,8 @@ def build(destination, checkout=None):
             if hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest() != record["blob"]:
                 raise ValueError("Source revision mismatch: " + name)
             page = f"s{i}.html"
-            (folder/page).write_text(script_page(data.decode("utf-8-sig"), name), encoding="utf-8")
+            sources[record["blob"]] = page
+            (folder/page).write_text(script_page(data.decode("utf-8-sig"), path.name), encoding="utf-8")
             links.append(f'<li><a href="{page}">{esc(path.name)}</a></li>')
         elif topic in DEFENSIVE_LESSONS:
             if topic not in lesson_pages:
@@ -149,15 +208,22 @@ def build(destination, checkout=None):
             links.append(f'<li>{esc(path.name)} · <a href="{lesson_pages[topic]}">'
                          'Defensive lesson / Μάθημα προστασίας</a></li>')
         else:
-            links.append("<li>" + esc(path.name) + " · Catalog only / Μόνο κατάλογος</li>")
+            english, greek = GUIDES[path.stem]
+            page = f"guide-{i}.html"
+            (folder/page).write_text(
+                STYLE + "<a href='index.html'>‹ Scripts / Σενάρια</a>"
+                + f"<h1>{esc(path.name)}</h1><p lang='en'>{esc(english)}</p><p lang='el'>{esc(greek)}</p>",
+                encoding="utf-8",
+            )
+            links.append(f'<li><a href="{page}">{esc(path.name)}</a> · Guide / Οδηγός</li>')
     sections = []
     for group, links in groups.items():
         heading = "Project scripts / Σενάρια έργου" if group == "." else esc(group)
         sections.append(f"<details><summary>{heading}</summary><ul>{''.join(links)}</ul></details>")
     total = len(catalog["scripts"])
-    offline = sum(bool(record.get("blob")) for record in catalog["scripts"])
-    intro = (f"<h1>DedSec Scripts Reader</h1><p>{total} indexed · {offline} with offline source"
-             f"<br>{total} στον κατάλογο · {offline} με πηγαίο κώδικα εκτός σύνδεσης</p>"
+    offline = sum(bool(record.get("blob") or record.get("local")) for record in records)
+    intro = (f"<h1>DedSec Scripts Reader</h1><p>{total} indexed · {offline} with offline source · {total-offline} guides"
+             f"<br>{total} στον κατάλογο · {offline} με πηγαίο κώδικα εκτός σύνδεσης · {total-offline} οδηγοί</p>"
              "<label for='query'>Search scripts / Αναζήτηση σεναρίων</label>"
              "<input id='query' type='search' autocomplete='off'>"
              "<p id='count' aria-live='polite'></p>")
