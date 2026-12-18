@@ -275,7 +275,15 @@ public final class HomeActivity extends Activity {
     private volatile int artworkEdge=96;
     private volatile int artworkBudget=ORIGINAL_ICON_BUDGET;
     private volatile int artworkRevision=0;
-    private String warmedArtworkSignature="";
+    private volatile String warmedArtworkSignature="";
+    private boolean preloadIcons(){
+        return !memoryConstrained&&config.getInt("performance_profile",1)==2;
+    }
+    private int iconBudgetForProfile(){
+        if(memoryConstrained)return LOW_RAM_ICON_BUDGET;
+        int mode=config.getInt("performance_profile",1);
+        return mode==2?ORIGINAL_ICON_BUDGET*2:mode==0?ORIGINAL_ICON_BUDGET/2:ORIGINAL_ICON_BUDGET;
+    }
     private final java.util.concurrent.ExecutorService artworkWarmWorker=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"launcher-artwork-warm");t.setDaemon(true);return t;});
     private volatile int artworkWarmRequest=0;
     static int chooseArtworkEdge(int budget,int count,int preferred){
@@ -299,7 +307,7 @@ public final class HomeActivity extends Activity {
         }
     }
     private void warmChangedArtwork(){
-        if(firstLoad||isDestroyed()||originalIcons==null||memoryConstrained||config.getInt("performance_profile",1)==0)return;
+        if(firstLoad||isDestroyed()||originalIcons==null||!preloadIcons())return;
         final String style=artworkStyleSignature();
         if(style.equals(warmedArtworkSignature))return;
         warmedArtworkSignature=style;
@@ -319,27 +327,49 @@ public final class HomeActivity extends Activity {
         return config.getString("icon_pack","").isEmpty()&&!config.getBoolean(LauncherThemeIconGenerator.ENABLED,false);
     }
     private void bindDefaultIcon(ImageView view,LaunchEntry entry){
+        requestedIcons.remove(view);
         if(entry.icon!=null){view.setImageDrawable(entry.icon);return;}
         if(entry.launcherClass==null){view.setImageResource(android.R.drawable.sym_def_app_icon);return;}
         String key=iconCacheKey(entry,artworkStyleSignature());
         Bitmap cached=originalIcons.get(key);
         if(cached!=null){view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),cached));return;}
+        requestedIcons.put(view,key);
         loadDefaultIcon(view,entry,key,0);
     }
+    // Multiple visible surfaces often request the same image on the same frame.
+    // The main thread owns subscriptions. Pending work never holds detached tiles alive.
+    private final HashMap<String,ArrayList<java.lang.ref.WeakReference<ImageView>>> iconWaiters=new HashMap<>();
+    private final java.util.WeakHashMap<ImageView,String> requestedIcons=new java.util.WeakHashMap<>();
     private void loadDefaultIcon(ImageView view,LaunchEntry entry,String key,int attempt){
+        if(isDestroyed()||!key.equals(requestedIcons.get(view)))return;
+        ArrayList<java.lang.ref.WeakReference<ImageView>> pending=iconWaiters.get(key);
+        if(pending!=null){pending.add(new java.lang.ref.WeakReference<>(view));return;}
+        pending=new ArrayList<>();
+        pending.add(new java.lang.ref.WeakReference<>(view));
+        iconWaiters.put(key,pending);
         try{
             iconLoader.execute(()->{
                 Bitmap loaded=null;
                 try{loaded=compactIcon(entry,key);}catch(RuntimeException ignored){}
                 final Bitmap ready=loaded;
                 runOnUiThread(()->{
-                    if(isDestroyed()||!key.equals(iconCacheKey(entry,artworkStyleSignature())))return;
-                    if(ready!=null)view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),ready));
-                    else view.setImageResource(android.R.drawable.sym_def_app_icon);
+                    ArrayList<java.lang.ref.WeakReference<ImageView>> targets=iconWaiters.remove(key);
+                    if(targets==null||isDestroyed()||!key.equals(iconCacheKey(entry,artworkStyleSignature())))return;
+                    for(java.lang.ref.WeakReference<ImageView> ref:targets){
+                        ImageView target=ref.get();
+                        if(target==null||!key.equals(requestedIcons.get(target)))continue;
+                        requestedIcons.remove(target);
+                        if(ready!=null)target.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),ready));
+                        else target.setImageResource(android.R.drawable.sym_def_app_icon);
+                    }
                 });
             });
         }catch(java.util.concurrent.RejectedExecutionException ignored){
-            if(attempt<8&&!isDestroyed())view.postDelayed(()->{if(view.isAttachedToWindow())loadDefaultIcon(view,entry,key,attempt+1);},120);
+            iconWaiters.remove(key);
+            if(attempt<8&&!isDestroyed())view.postDelayed(()->{
+                if(view.isAttachedToWindow())loadDefaultIcon(view,entry,key,attempt+1);
+            },120);
+            else if(!isDestroyed())view.setImageResource(android.R.drawable.sym_def_app_icon);
         }
     }
 
@@ -525,7 +555,7 @@ public final class HomeActivity extends Activity {
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(am!=null)am.getMemoryInfo(memory);
         memoryConstrained=am!=null&&(am.isLowRamDevice()||memory.totalMem<5L*1024*1024*1024);
-        artworkBudget=memoryConstrained?LOW_RAM_ICON_BUDGET:ORIGINAL_ICON_BUDGET*2;
+        artworkBudget=iconBudgetForProfile();
         artworkEdge=memoryConstrained?LOW_RAM_ICON_EDGE:96;
         originalIcons=new android.util.LruCache<String,Bitmap>(artworkBudget){
             @Override protected int sizeOf(String key,Bitmap icon){return icon.getAllocationByteCount();}
@@ -1874,15 +1904,19 @@ public final class HomeActivity extends Activity {
                 for(String pkg:previous.keySet())if(!catalog.containsKey(pkg))changedPackages.add(pkg);
                 final boolean changed=initial||!changedPackages.isEmpty()||previous.size()!=found.size();
                 if(changed){
-                    for(String key:originalIcons.snapshot().keySet())
-                        for(String pkg:changedPackages)if(key.startsWith(pkg+"/")){originalIcons.remove(key);break;}
+                    if(!initial)for(String key:originalIcons.snapshot().keySet()){
+                        int end=key.indexOf('/');
+                        if(end>0&&changedPackages.contains(key.substring(0,end)))originalIcons.remove(key);
+                    }
                     int externalCount=0;
                     for(LaunchEntry entry:found)if(entry.launcherClass!=null)externalCount++;
                     int nextEdge=chooseArtworkEdge(artworkBudget,externalCount,memoryConstrained?LOW_RAM_ICON_EDGE:MAX_ICON_EDGE);
                     boolean resize=nextEdge!=artworkEdge;
                     if(resize){artworkEdge=nextEdge;originalIcons.evictAll();}
-                    // Complete the warm pass on the existing discovery worker before publishing rows.
-                    if(!memoryConstrained)warmArtwork(found,changedPackages,initial||resize,artworkStyleSignature());
+                    // Publish the first catalog immediately. Performance mode preloads
+                    // in the background after publication. Only warm incremental updates here.
+                    if(!initial&&!resize&&preloadIcons())
+                        warmArtwork(found,changedPackages,initial||resize,artworkStyleSignature());
                 }
                 runOnUiThread(()->{
                     appRefreshRunning=false;
@@ -1902,6 +1936,7 @@ public final class HomeActivity extends Activity {
                     showHomeApps();
                     if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
                 });
+                if(initial)pruneLauncherCache(catalog.keySet());
             }catch(Exception e){runOnUiThread(()->{appRefreshRunning=false;if(isDestroyed())return;dirtyPackages.addAll(affected);Toast.makeText(this,
                 getString(R.string.error,e.getMessage()),Toast.LENGTH_LONG).show();});}
         },"launcher-app-discovery").start();
@@ -2188,6 +2223,28 @@ public final class HomeActivity extends Activity {
 
     private static final java.util.concurrent.atomic.AtomicBoolean BUNDLED_INSTALL_BUSY=new java.util.concurrent.atomic.AtomicBoolean();
     private static final long INSTALL_CACHE_AGE=24L*60*60*1000;
+    // Discovery worker only. Restrict cleanup to launcher-generated cache entries.
+    private void pruneLauncherCache(java.util.Set<String> packages){
+        try{
+            java.io.File cache=getCacheDir();
+            long stamp=getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
+            java.io.File[] files=cache.listFiles();
+            if(files!=null)for(java.io.File f:files){
+                if(!f.isFile())continue;
+                String name=f.getName();
+                if(name.startsWith("site-copy-")&&name.endsWith(".partial")&&System.currentTimeMillis()-f.lastModified()>INSTALL_CACHE_AGE)f.delete();
+                else if(name.startsWith("tile-v1-icon-")||name.startsWith("tile-v1-label-")){
+                    String pkg=name.substring(name.indexOf('-',8)+1);
+                    if(!packages.contains(pkg)&&!name.endsWith(".new")&&!name.endsWith(".bak"))f.delete();
+                }else if(name.matches("[0-9]+-dedsec_(survival|website)_snapshot[.]zip([.]partial)?")
+                    &&(name.contains("_survival_")||!name.startsWith(stamp+"-")))f.delete();
+            }
+            if(BUNDLED_INSTALL_BUSY.compareAndSet(false,true)){
+                try{cleanOldInstallerCache(new java.io.File(cache,"restore"));}
+                finally{BUNDLED_INSTALL_BUSY.set(false);}
+            }
+        }catch(Exception ignored){/* A cache failure must never block app discovery. */}
+    }
     private static long cleanOldInstallerCache(java.io.File directory){
         long removed=0;java.io.File[] files=directory.listFiles();if(files==null)return 0;
         long now=System.currentTimeMillis();
@@ -2197,6 +2254,20 @@ public final class HomeActivity extends Activity {
             long length=f.length();if(f.delete())removed+=length;
         }
         return removed;
+    }
+    private static boolean verifiedInstaller(java.io.File file,long expected,String expectedHash){
+        if(expected<=0||!file.isFile()||file.length()!=expected)return false;
+        try(java.io.InputStream input=new java.io.BufferedInputStream(new java.io.FileInputStream(file))){
+            java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer=new byte[65536];int n;long read=0;
+            while((n=input.read(buffer))!=-1){
+                read+=n;if(read>expected)return false;
+                digest.update(buffer,0,n);
+            }
+            StringBuilder hash=new StringBuilder();
+            for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
+            return read==expected&&expectedHash.equals(hash.toString());
+        }catch(Exception invalid){return false;}
     }
     private void installBundledApk(String area,String name){
         if(!("restore".equals(area)||"companions".equals(area))||!name.matches("[A-Za-z]+[.]apk"))return;
@@ -2223,31 +2294,37 @@ public final class HomeActivity extends Activity {
                 }
                 final long required=expected;final long reserve=128L*1024*1024;
                 android.os.StatFs space=new android.os.StatFs(dir.getAbsolutePath());
-                if(space.getAvailableBytes()<(required>0?required*2+reserve:reserve))throw new java.io.IOException(greek()?"Ανεπαρκής χώρος για εγκατάσταση":"Not enough storage for APK and installation");
-                java.io.File tmp=java.io.File.createTempFile("install",".tmp",dir);
-                try{
-                    java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
-                    long copied=0,lastUpdate=0;
-                    try(java.io.InputStream in=getAssets().open(area+"/"+name);java.io.OutputStream out=new java.io.FileOutputStream(tmp)){
-                        byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){
-                            if(required>0&&copied+n>required)throw new java.io.IOException("APK exceeds manifest size");
-                            out.write(buf,0,n);digest.update(buf,0,n);copied+=n;
-                            if(copied-lastUpdate>=2L*1024*1024){
-                                space.restat(dir.getAbsolutePath());
-                                if(space.getAvailableBytes()<reserve+(required>0?required:0))throw new java.io.IOException("Not enough installation storage");
-                                lastUpdate=copied;
-                                if(required>0){final int percent=(int)(copied*100/required);runOnUiThread(()->{if(!isDestroyed()){progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(percent);}});}
+                java.io.File destination=new java.io.File(dir,name);
+                if(verifiedInstaller(destination,required,expectedHash)){
+                    space.restat(dir.getAbsolutePath());
+                    if(space.getAvailableBytes()<required+reserve)throw new java.io.IOException(greek()?"Ανεπαρκής χώρος για εγκατάσταση":"Not enough installation storage");
+                    destination.setLastModified(System.currentTimeMillis());
+                }else{
+                    if(space.getAvailableBytes()<(required>0?required*2+reserve:reserve))throw new java.io.IOException(greek()?"Ανεπαρκής χώρος για εγκατάσταση":"Not enough storage for APK and installation");
+                    java.io.File tmp=java.io.File.createTempFile("install",".tmp",dir);
+                    try{
+                        java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+                        long copied=0,lastUpdate=0;
+                        try(java.io.InputStream in=getAssets().open(area+"/"+name);java.io.OutputStream out=new java.io.FileOutputStream(tmp)){
+                            byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){
+                                if(required>0&&copied+n>required)throw new java.io.IOException("APK exceeds manifest size");
+                                out.write(buf,0,n);digest.update(buf,0,n);copied+=n;
+                                if(copied-lastUpdate>=2L*1024*1024){
+                                    space.restat(dir.getAbsolutePath());
+                                    if(space.getAvailableBytes()<reserve+(required>0?required:0))throw new java.io.IOException("Not enough installation storage");
+                                    lastUpdate=copied;
+                                    if(required>0){final int percent=(int)(copied*100/required);runOnUiThread(()->{if(!isDestroyed()){progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(percent);}});}
+                                }
                             }
                         }
-                    }
-                    if(required>0){
-                        StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
-                        if(copied!=required||!expectedHash.equals(hash.toString()))throw new java.io.IOException("Embedded APK integrity check failed");
-                    }
-                    java.io.File destination=new java.io.File(dir,name);
-                    java.nio.file.Files.move(tmp.toPath(),destination.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    destination.setLastModified(System.currentTimeMillis());
-                }finally{tmp.delete();}
+                        if(required>0){
+                            StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
+                            if(copied!=required||!expectedHash.equals(hash.toString()))throw new java.io.IOException("Embedded APK integrity check failed");
+                        }
+                        java.nio.file.Files.move(tmp.toPath(),destination.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        destination.setLastModified(System.currentTimeMillis());
+                    }finally{tmp.delete();}
+                }
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing())return;
                     try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(OfflineApkProvider.uriForRestore(name),"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
@@ -4016,6 +4093,11 @@ public final class HomeActivity extends Activity {
                     .putBoolean("drawer_animations",index!=0)
                     .putBoolean("continuous_butterfly_animation",false).apply();
                 // Low-memory device restrictions are never bypassed by a profile.
+                artworkBudget=iconBudgetForProfile();
+                originalIcons.resize(artworkBudget);
+                int external=0;
+                for(LaunchEntry entry:installed)if(entry.launcherClass!=null)external++;
+                artworkEdge=chooseArtworkEdge(artworkBudget,external,memoryConstrained?LOW_RAM_ICON_EDGE:MAX_ICON_EDGE);
                 trimArtwork();buildHome();showHomeApps();renderDock();
                 if(settingsDialog!=null)settingsDialog.dismiss();showSettings();
             }).setNegativeButton(android.R.string.cancel,null).show();
@@ -5249,7 +5331,7 @@ public final class HomeActivity extends Activity {
         refreshGeneration++;
         packageHandler.removeCallbacksAndMessages(null);
         if(packageReceiverRegistered){unregisterReceiver(packageReceiver);packageReceiverRegistered=false;}
-        iconLoader.shutdownNow();artworkWarmWorker.shutdownNow();
+        iconWaiters.clear();requestedIcons.clear();iconLoader.shutdownNow();artworkWarmWorker.shutdownNow();
         homeEditHandler.removeCallbacksAndMessages(null);
         searchRenderHandler.removeCallbacksAndMessages(null);
         if(drawer!=null)drawer.dismiss();
