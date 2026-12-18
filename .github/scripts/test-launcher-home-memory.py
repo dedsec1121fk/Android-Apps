@@ -559,7 +559,11 @@ def check_smart_notes():
     wait_nodes(lambda nodes: next((n for n in nodes if n.get("text")=="Undo" and n.get("enabled")=="true"),None),"Undo enabled after delete")
     assert "CI_Note" not in json.loads(shell(f"run-as {PKG} cat files/original_scripts/smartnotes/en/.smart_notes.json"))
     tap_description("Back")
+    returned=wait_nodes(drawer_search,"Smart Notes Back failed to restore the drawer")
+    assert returned.get("text")=="Smart Notes","Smart Notes Back lost the active search"
+    shell("input keyevent KEYCODE_BACK")
     wait_home()
+    print("[PASS] Smart Notes Back restored search, second Back reached HOME",flush=True)
     open_built_in("Smart Notes")
     wait_nodes(lambda nodes: any(n.get("text")=="Undo" and n.get("enabled")=="true" for n in nodes),"Undo survives closing and reopening Notes")
     tap_text("Undo")
