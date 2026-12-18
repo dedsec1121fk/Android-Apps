@@ -219,11 +219,12 @@ public final class OfflineContentActivity extends Activity {
             || (!path.endsWith("/")&&!path.substring(path.lastIndexOf('/')+1).contains(".")&&(archive.getEntry(path+"/index.html")!=null||archive.getEntry(path+".html")!=null));
     }
 
-    private File copyArchive(String name)throws Exception {
+    private synchronized File copyArchive(String name)throws Exception {
         long stamp=getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
         File output=new File(getCacheDir(),stamp+"-"+name);
         if(output.length()>1024)return output;
-        File partial=new File(getCacheDir(),stamp+"-"+name+".partial");
+        File partial=File.createTempFile("site-copy-",".partial",getCacheDir());
+        try{
         try(InputStream input=getAssets().open(name);
             FileOutputStream stream=new FileOutputStream(partial)) {
             byte[] data=new byte[65536];int read;
@@ -231,14 +232,15 @@ public final class OfflineContentActivity extends Activity {
         }
         if(!partial.renameTo(output))throw new IllegalStateException("Cannot prepare offline snapshot");
         return output;
+        }finally{partial.delete();}
     }
 
-    private void unpack(File archive,File root)throws Exception {
+    private void unpack(File root)throws Exception {
         File marker=new File(root,".dedsec-ready");
         if(marker.exists())return;
         root.mkdirs();
         long total=0;
-        try(ZipInputStream zip=new ZipInputStream(new FileInputStream(archive))) {
+        try(ZipInputStream zip=new ZipInputStream(new java.io.BufferedInputStream(getAssets().open("dedsec_survival_snapshot.zip",android.content.res.AssetManager.ACCESS_STREAMING),65536))) {
             ZipEntry entry;byte[] bytes=new byte[65536];
             while((entry=zip.getNextEntry())!=null) {
                 File file=new File(root,entry.getName());
@@ -265,8 +267,8 @@ public final class OfflineContentActivity extends Activity {
 
     private void prepare() {
         try {
-            File archive=copyArchive(survival?"dedsec_survival_snapshot.zip":"dedsec_website_snapshot.zip");
             if(!survival) {
+                File archive=null;
                 File refreshed=OfflineContentUpdates.websiteCache(this);
                 long installedAt=getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
                 if(refreshed.isFile()&&refreshed.lastModified()>=installedAt){
@@ -274,6 +276,7 @@ public final class OfflineContentActivity extends Activity {
                         if(candidate.getEntry("index.html")!=null&&candidate.getEntry(".dedsec-source.json")!=null)archive=refreshed;
                     }catch(Exception ignored){/* Fall back to the signed APK copy. */}
                 }
+                if(archive==null)archive=copyArchive("dedsec_website_snapshot.zip");
                 ZipFile opened=new ZipFile(archive);
                 if(opened.getEntry("index.html")==null){
                     opened.close();
@@ -298,7 +301,7 @@ public final class OfflineContentActivity extends Activity {
             }
             int version=getPackageManager().getPackageInfo(getPackageName(),0).versionCode;
             File data=new File(getFilesDir(),"embedded_survival_v"+version);
-            unpack(archive,data);
+            unpack(data);
             survivalRoot=data;
             try(InputStream in=new FileInputStream(new File(data,".dedsec-source.json"))){
                 bundledSource=OfflineContentUpdates.object(OfflineContentUpdates.read(in,32768));
