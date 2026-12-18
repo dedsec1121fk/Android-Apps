@@ -96,7 +96,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         guestReservation=(ram+8L)*MIB;
         return true;
     }
-    private boolean constrainedDevice(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return am.isLowRamDevice()||info.totalMem<5L*1024*MIB;}
+    private boolean constrainedDevice(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return false;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return am.isLowRamDevice()||info.totalMem<5L*1024*MIB;}
     private boolean hasHeadroom(){ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null)return true;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);return !info.lowMemory && info.availMem>=Math.max(Math.max(350*MIB,linuxBudget+64*MIB),info.threshold+128*MIB);}
     private long lastMemoryWarning;
     private void handleMemoryPressure(){
