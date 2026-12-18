@@ -105,3 +105,5 @@ Verify v3.3.115 after #312 confirmed retained drawer. Assert Smart Notes Back re
 Request v3.3.116 code 136 consolidated TEST: reduce unnecessary icon decoding, stale cache files and offline ZIP copies. Upgrade from #313 v3.3.115. All release and memory checks retained.
 
 Request v3.3.117 code 137 consolidated TEST: updated offline Reader and Android Savior, enforce signed asset checks, exercise Ghost Quick Settings restoration, sensor and mock GPS controls, module return and idle CPU evidence. Upgrade from #314 v3.3.116. Retain all HOME memory, companion and exact release checks. No production publication.
+
+Revalidate unpublished v3.3.117 TEST after #315 encountered Android's system HOME chooser on Reader return. Verify emulator default HOME resolution, preserve same-PID and HOME controls checks. Repeat all gates including Ghost and signed upgrade from #314.
