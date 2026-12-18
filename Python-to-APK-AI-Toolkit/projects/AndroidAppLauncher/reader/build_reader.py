@@ -65,9 +65,38 @@ def describe(node):
     return type(node).__name__, []
 
 def script_page(raw, name):
-    lines = raw.splitlines()
-    nodes = ast.parse(raw).body
+    lines = raw.split("\n")
     parts = [STYLE, "<a href='index.html'>‹ Scripts / Σενάρια</a><h1>" + esc(name) + "</h1>"]
+    parts.append("""<style>button{padding:.7rem;background:#d8b8ff;color:#211b2a;border:0;border-radius:.5rem}
+    .continuous details>summary,.continuous details>p,.continuous details:not(.code){display:none}
+    .continuous pre{margin:0;padding:0;overflow:visible}
+    .continuous{overflow:auto;background:#211b2a;padding:1rem}
+    .continuous code:empty:after{content:"\\00a0"}</style>
+    <button id="whole" aria-pressed="false" hidden>Full source / Πλήρης κώδικας</button>
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const button = document.getElementById('whole');
+      const view = document.getElementById('sections');
+      button.hidden = false;
+      button.onclick = () => {
+        const full = view.classList.toggle('continuous');
+        button.setAttribute('aria-pressed', String(full));
+        button.textContent = full ? 'Sections / Ενότητες' : 'Full source / Πλήρης κώδικας';
+        for (const section of view.querySelectorAll('details.code')) {
+          if (full) section.dataset.wasOpen = String(section.open);
+          section.open = full || section.dataset.wasOpen === 'true';
+        }
+      };
+    });
+    </script><div id="sections">""")
+    # Keep large files readable without building a huge annotated syntax tree.
+    nodes = ast.parse(raw).body if len(raw) < 1_000_000 else []
+    if not nodes:
+        for i in range(0, len(lines), 300):
+            end = min(i+300, len(lines))
+            content = esc("\n".join(lines[i:end]))
+            parts.append(f'<details class="code"><summary>{i+1}–{end}</summary><pre><code>{content}</code></pre></details>')
+        return "".join(parts) + "</div>"
     definitions = [(i, node.name) for i, node in enumerate(nodes)
                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
     if definitions:
@@ -76,13 +105,15 @@ def script_page(raw, name):
     start = 0
     for i, node in enumerate(nodes):
         end = len(lines) if i == len(nodes)-1 else node.end_lineno
+        if end <= start:
+            continue
         title, notes = describe(node)
         content = "\n".join(lines[start:end])
-        parts.append(f'<a id="section-{i}"></a><details><summary>{start+1}–{end} · {esc(title)}</summary>')
+        parts.append(f'<a id="section-{i}"></a><details class="code"><summary>{start+1}–{end} · {esc(title)}</summary>')
         parts.extend("<p>" + esc(note) + "</p>" for note in notes)
         parts.append("<pre><code>" + esc(content) + "</code></pre></details>")
         start = end
-    return "".join(parts)
+    return "".join(parts) + "</div>"
 
 
 # Catalog entries in these folders share an offline defensive lesson.
@@ -175,13 +206,13 @@ def build(destination, checkout=None):
             page = "savior.html"
             data = record["local"].read_text(encoding="utf-8-sig")
             (folder/page).write_text(script_page(data, path.name), encoding="utf-8")
-            links.append(f'<li><a href="{page}">{esc(path.name)}</a></li>')
+            links.append(f'<li data-source="yes"><a href="{page}">{esc(path.name)}</a></li>')
         elif topic in DEFENSIVE_LESSONS and record.get("blob"):
             raise ValueError("Lesson-only entry: " + name)
         elif record.get("blob"):
             if record["blob"] in sources:
                 page = sources[record["blob"]]
-                links.append(f'<li><a href="{page}">{esc(path.name)}</a></li>')
+                links.append(f'<li data-source="yes"><a href="{page}">{esc(path.name)}</a></li>')
                 continue
             if checkout:
                 data = (checkout / name).read_bytes()
@@ -194,7 +225,7 @@ def build(destination, checkout=None):
             page = f"s{i}.html"
             sources[record["blob"]] = page
             (folder/page).write_text(script_page(data.decode("utf-8-sig"), path.name), encoding="utf-8")
-            links.append(f'<li><a href="{page}">{esc(path.name)}</a></li>')
+            links.append(f'<li data-source="yes"><a href="{page}">{esc(path.name)}</a></li>')
         elif topic in DEFENSIVE_LESSONS:
             if topic not in lesson_pages:
                 page = f"lesson-{len(lesson_pages)}.html"
@@ -226,27 +257,32 @@ def build(destination, checkout=None):
              f"<br>{total} στον κατάλογο · {offline} με πηγαίο κώδικα εκτός σύνδεσης · {total-offline} οδηγοί</p>"
              "<label for='query'>Search scripts / Αναζήτηση σεναρίων</label>"
              "<input id='query' type='search' autocomplete='off'>"
+             "<label><input id='onlySource' type='checkbox' style='width:auto'> Full source only / Μόνο πλήρης κώδικας</label>"
              "<p id='count' aria-live='polite'></p>")
     filter_script = """<script>
     const query = document.getElementById('query');
     const groups = document.querySelectorAll('details');
-    query.addEventListener('input', () => {
+    const onlySource = document.getElementById('onlySource');
+    function filterRows() {
       const term = query.value.trim().toLocaleLowerCase();
       let count = 0;
       for (const group of groups) {
         const heading = group.querySelector('summary').textContent.toLocaleLowerCase();
         let hits = 0;
         for (const row of group.querySelectorAll('li')) {
-          const match = !term || (heading + ' ' + row.textContent.toLocaleLowerCase()).includes(term);
+          const match = (!onlySource.checked || row.dataset.source === 'yes') &&
+            (!term || (heading + ' ' + row.textContent.toLocaleLowerCase()).includes(term));
           row.hidden = !match;
           if (match) hits++;
         }
         group.hidden = hits === 0;
-        group.open = Boolean(term);
+        group.open = Boolean(term) || onlySource.checked;
         count += hits;
       }
-      document.getElementById('count').textContent = term ? count + ' results / αποτελέσματα' : '';
-    });
+      document.getElementById('count').textContent = term || onlySource.checked ? count + ' results / αποτελέσματα' : '';
+    }
+    query.addEventListener('input', filterRows);
+    onlySource.addEventListener('change', filterRows);
     </script>"""
     (folder/"index.html").write_text(STYLE+intro+"".join(sections)+filter_script, encoding="utf-8")
 
