@@ -8,6 +8,24 @@ A job runs on the phone or computer that owns those files.
 `termux-setup-storage`. Επίλεξε προορισμό έξω από τους φακέλους πηγής.
 Η εργασία εκτελείται στη συσκευή που περιέχει τα αρχεία.
 
+## Launcher ZIP / Αντίγραφο εκκινητή
+
+In DedSec Launcher, export a layout ZIP to Downloads. Use the actual filename if Android has renamed it. Each command below works independently. Use a new destination for each extraction or backup.
+
+Στον DedSec Launcher εξήγαγε το ZIP διάταξης στις Λήψεις. Αν το Android άλλαξε το όνομα, χρησιμοποίησε το πραγματικό όνομα. Οι εντολές εκτελούνται ανεξάρτητα. Για κάθε εξαγωγή ή αντίγραφο επίλεξε νέο προορισμό.
+
+```sh
+layout="$HOME/storage/downloads/DedSecLauncher-Layout.zip"
+python "Android Savior.py" launcher "$layout"
+python "Android Savior.py" launcher "$layout" --extract "$HOME/launcher-review"
+python "Android Savior.py" backup "$HOME/launcher-backup.zip" --launcher "$layout"
+python "Android Savior.py" verify "$HOME/launcher-backup.zip"
+```
+
+The launcher command checks paths, sizes, layout structure and ZIP CRCs for schemas 2 and 3. It cannot authenticate the source or test the private notebook passphrase. Use trusted exports. Extracted ordinary notes and drafts are readable. The private notebook stays encrypted. To apply settings, use Launcher Import with the original inner layout ZIP. This does not read other apps’ private data.
+
+Η εντολή launcher ελέγχει διαδρομές, μεγέθη, δομή και CRC για τις εκδόσεις 2 και 3 του ZIP. Δεν πιστοποιεί την προέλευση ούτε ελέγχει το συνθηματικό. Χρησιμοποίησε αξιόπιστα αντίγραφα. Οι κανονικές σημειώσεις και τα πρόχειρα διαβάζονται μετά την εξαγωγή. Το ιδιωτικό σημειωματάριο παραμένει κρυπτογραφημένο. Για επαναφορά χρησιμοποίησε την εισαγωγή στον εκκινητή με το αρχικό εσωτερικό ZIP. Δεν διαβάζονται ιδιωτικά δεδομένα άλλων εφαρμογών.
+
 ## Local / Τοπικά
 
 ```sh
