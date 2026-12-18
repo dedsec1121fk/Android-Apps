@@ -1,17 +1,21 @@
 {
-  "revision": "00c14dbce76937ec170e179fb65027b0e5d8e384",
+  "revision": "2762eb1866fe7999fbad0687157906a34f67d7d1",
   "scripts": [
     {
-      "path": "Scripts/ButSystem.py"
+      "path": "Scripts/ButSystem.py",
+      "blob": "a47300c8c5ac3d44560ba810737ebf9caf697f71"
     },
     {
-      "path": "Scripts/DedSec Market.py"
+      "path": "Scripts/DedSec Market.py",
+      "blob": "6455fd34761df9a3d5a8efd21409eab6005f12c6"
     },
     {
-      "path": "Scripts/Developer Base/Dead Man's Switch.py"
+      "path": "Scripts/Developer Base/Dead Man's Switch.py",
+      "blob": "40024d461b187e505196ed2d1c6d2aaf23adf255"
     },
     {
-      "path": "Scripts/Developer Base/DedSec's Server.py"
+      "path": "Scripts/Developer Base/DedSec's Server.py",
+      "blob": "d5009c647c92f23ef6c630319a90228164a8d4ca"
     },
     {
       "path": "Scripts/Developer Base/Devices Finder.py",
@@ -42,7 +46,7 @@
     },
     {
       "path": "Scripts/Developer Base/Smart Notes.py",
-      "blob": "4ca0fb61ad66cf4458ce52276896ae3548bc7b6a"
+      "blob": "b4d99ae4dc3b4fb0ab2d830c5b648fe0d40c721b"
     },
     {
       "path": "Scripts/Developer Base/Tree Explorer.py",
@@ -135,7 +139,8 @@
       "blob": "f82404c42f86b59991068020f436f8522f910a19"
     },
     {
-      "path": "Scripts/Games/CTF God.py"
+      "path": "Scripts/Games/CTF God.py",
+      "blob": "2fe7500c01833bd54472e427cb17aff4873e16c9"
     },
     {
       "path": "Scripts/Games/Detective.py",
@@ -157,7 +162,8 @@
       "path": "Scripts/Network Tools/Bug Hunter.py"
     },
     {
-      "path": "Scripts/Network Tools/Connections.py"
+      "path": "Scripts/Network Tools/Connections.py",
+      "blob": "a8677999689bbfcb53177acd6f6a2fee159ca08a"
     },
     {
       "path": "Scripts/Network Tools/Dark.py"
@@ -183,11 +189,12 @@
       "path": "Scripts/Network Tools/Sod.py"
     },
     {
-      "path": "Scripts/Network Tools/Store Scrapper.py"
+      "path": "Scripts/Network Tools/Store Scrapper.py",
+      "blob": "1b4e13b80734f112351aab37155eda751bab3625"
     },
     {
       "path": "Scripts/Other Tools/Android App Launcher.py",
-      "blob": "edffbd85652c8322df7460ef796f9279cb2a0de7"
+      "blob": "d785ce74e1282f30242d3371c23654bfae533755"
     },
     {
       "path": "Scripts/Other Tools/Loading Screen.py",
@@ -199,7 +206,7 @@
     },
     {
       "path": "Scripts/Other Tools/Termux Backup Restore.py",
-      "blob": "11ef9dc5dc3edce8c24a38f1a5a274269bd740ee"
+      "blob": "18dfc3bd588fc0ba65de84f8f90c98a72dc269f7"
     },
     {
       "path": "Scripts/Other Tools/Termux Repair Wizard.py",
@@ -260,10 +267,12 @@
       "path": "Scripts/Settings.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/ButSystem.py"
+      "path": "Scripts/Ελληνική Έκδοση/ButSystem.py",
+      "blob": "a47300c8c5ac3d44560ba810737ebf9caf697f71"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/DedSec Market.py"
+      "path": "Scripts/Ελληνική Έκδοση/DedSec Market.py",
+      "blob": "a886e5c77a22624af9597f27efe35cc78f4601e5"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Extra Content.py",
@@ -274,7 +283,7 @@
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Android App Launcher.py",
-      "blob": "9484faee3cedbade5a568d3c495303914bca2d0c"
+      "blob": "f9f578bdffd7d525ef096ea5d067a47e356aede2"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Loading Screen.py",
@@ -286,17 +295,19 @@
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Termux Backup Restore.py",
-      "blob": "6ea0a20e07cceef01b2fd73449a1fea70bf5dd81"
+      "blob": "68b48a339b11ed1148c2cd5cb85eb6bf035756b9"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Άλλα Εργαλεία/Termux Repair Wizard.py",
       "blob": "69fd1eb9dbc000dd2f0e7b52aa7e8b9e470c03b6"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Dead Man's Switch.py"
+      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Dead Man's Switch.py",
+      "blob": "3dfce99c7da6f260dfff1a14a9789606152a83fe"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/DedSec's Server.py"
+      "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/DedSec's Server.py",
+      "blob": "e34977eaadab25f97760e57f108b2c9a7815ec54"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Devices Finder.py",
@@ -327,7 +338,7 @@
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Smart Notes.py",
-      "blob": "754755c0cc07dd8480c8180995805b955a960eab"
+      "blob": "30f69629d52a19fb651c1de988f34abac6b5c687"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Βάση Προγραμματιστή/Tree Explorer.py",
@@ -340,7 +351,8 @@
       "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Bug Hunter.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Connections.py"
+      "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Connections.py",
+      "blob": "966d5af53554278f9b8098634c7a08a842f53ef5"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Dark.py"
@@ -366,14 +378,16 @@
       "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Sod.py"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Store Scrapper.py"
+      "path": "Scripts/Ελληνική Έκδοση/Εργαλεία Δικτύου/Store Scrapper.py",
+      "blob": "de13ed179b81c5f99d178059894f325673d05129"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Παιχνίδια/Buzz.py",
       "blob": "9ad1dc212e184b0fb84f10375a07e76bd6067add"
     },
     {
-      "path": "Scripts/Ελληνική Έκδοση/Παιχνίδια/CTF God.py"
+      "path": "Scripts/Ελληνική Έκδοση/Παιχνίδια/CTF God.py",
+      "blob": "2be6233ff4b0c9ef6361f95a01a4069dc0354c30"
     },
     {
       "path": "Scripts/Ελληνική Έκδοση/Παιχνίδια/Detective.py",
