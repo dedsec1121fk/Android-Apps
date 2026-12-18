@@ -18,13 +18,30 @@ public final class ReaderActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view,android.webkit.WebResourceRequest request){
                 android.net.Uri uri=request.getUrl();
                 String path=uri.getPath();
-                return !"file".equals(uri.getScheme())||uri.getAuthority()!=null
-                    ||path==null||!path.matches("/android_asset/reader/(index|s[0-9]+|lesson-[0-9]+)\\.html");
+                return !"file".equals(uri.getScheme())||!android.text.TextUtils.isEmpty(uri.getAuthority())
+                    ||path==null||!path.matches("/android_asset/reader/(index|savior|s[0-9]+|guide-[0-9]+|lesson-[0-9]+)\\.html");
             }
         });
         setContentView(reader);
         if (state == null || reader.restoreState(state) == null)
             reader.loadUrl("file:///android_asset/reader/index.html");
+    }
+
+    @Override protected void onPause() {
+        reader.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        reader.onResume();
+    }
+
+    @Override protected void onDestroy() {
+        if (reader.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup) reader.getParent()).removeView(reader);
+        reader.destroy();
+        super.onDestroy();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
