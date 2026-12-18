@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Android Savior v0.4: portable backups and encrypted backup workflows."""
+"""Android Savior v0.5: portable backups and encrypted backup workflows."""
 import io
 import argparse, datetime, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, tempfile, zipfile
 from pathlib import Path, PurePosixPath
@@ -379,10 +379,92 @@ def download(remote, destination):
     return destination
 
 
+def launcher_backup(archive, destination=None):
+    """Check a user-exported launcher ZIP. Never write into live app data."""
+    mib = 1024**2
+    roots = {"linux-vm-custom.img", "dedsec-os/loading-screen.json",
+             ".offline_survival_project/user_state.json",
+             ".offline_survival_project/user_state.previous.json"}
+    with zipfile.ZipFile(Path(archive).expanduser()) as z:
+        files = z.infolist()
+        if len(files) > 12501 or len(set(z.namelist())) != len(files):
+            raise ValueError("Duplicate or too many launcher entries")
+        if "layout.json" not in z.namelist() or z.getinfo("layout.json").file_size > mib:
+            raise ValueError("Missing or oversized layout.json")
+        layout = json.loads(z.read("layout.json"))
+        if (not isinstance(layout, dict) or layout.get("format") != "dedsec-launcher-layout"
+                or layout.get("schema") not in (2, 3) or not isinstance(layout.get("preferences"), dict)
+                or not isinstance(layout.get("icons"), dict) or not isinstance(layout.get("widgets", []), list)):
+            raise ValueError("Unsupported launcher layout")
+        if (layout.get("language") not in ("en","el","") or layout.get("launcher_icon") not in range(4)
+                or len(layout["preferences"])>4000 or len(layout.get("widgets",[]))>6 or "widgets" not in layout
+                or (layout["schema"]==3 and (not isinstance(layout.get("terminal_display"),dict)
+                                              or len(layout["terminal_display"])>500))):
+            raise ValueError("Invalid launcher settings")
+        icons, built, total, images = set(), 0, 0, 0
+        for item in files:
+            name, size = item.filename, item.file_size
+            path = safe_name(name)
+            if (item.is_dir() or stat.S_ISLNK(item.external_attr >> 16) or item.flag_bits & 1
+                    or any(ord(c)<32 or 127<=ord(c)<=159 for c in name)):
+                raise ValueError("Invalid launcher entry")
+            if name == "layout.json":
+                continue
+            if re.fullmatch(r"icons/[1-9][0-9]{0,2}\.img", name):
+                icons.add(name)
+                images += size
+                if size > 8*mib or images > 64*mib or len(icons)>500:
+                    raise ValueError("Launcher image limits exceeded")
+                continue
+            rel = name.removeprefix("built-in/")
+            if (rel == name or len(rel)>900 or "__pycache__" in path.parts
+                    or any(p.endswith((".bak", ".new")) for p in path.parts)
+                    or not (rel in roots or rel.startswith("dedsec-os/workspace/")
+                            or re.fullmatch(r"original_scripts/[a-z0-9_]+/(en|el)/.+", rel))):
+                raise ValueError("Unexpected launcher path: "+repr(name))
+            built += 1
+            total += size
+            if built>12000 or total>2048*mib or (rel=="linux-vm-custom.img" and size>128*mib) or (
+                    rel=="dedsec-os/loading-screen.json" and size>48000):
+                raise ValueError("Launcher data limits exceeded")
+            if rel.startswith("original_scripts/smartnotes/"):
+                leaf = path.name
+                if leaf == ".private-notes-v1" and not 44<=size<=8*mib:
+                    raise ValueError("Invalid private notebook size")
+                if leaf == ".smart_notes.json" or leaf.startswith(".draft-"):
+                    if size>8*mib or not isinstance(json.loads(z.read(item)), dict):
+                        raise ValueError("Invalid Smart Notes data")
+        if ((layout["schema"]==2 and built) or built!=layout.get("built_in_files",0) or any(not isinstance(v,str) for v in layout["icons"].values())
+                or len(layout["icons"])!=len(icons) or set(layout["icons"].values())!=icons):
+            raise ValueError("Launcher manifest mismatch")
+        if z.testzip() is not None:
+            raise ValueError("Launcher CRC failure")
+        if destination is not None:
+            dest = Path(destination).expanduser()
+            dest.mkdir(mode=0o700,parents=True,exist_ok=False)
+            try:
+                for item in files:
+                    target = dest.joinpath(*safe_name(item.filename).parts)
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    with z.open(item) as src, target.open("xb") as out:
+                        shutil.copyfileobj(src,out,CHUNK)
+            except BaseException:
+                shutil.rmtree(dest)
+                raise
+        report = {"schema":layout["schema"], "icons":len(icons), "widgets":len(layout.get("widgets",[])),
+                  "built_in_files":built,"built_in_bytes":total,"crc":"passed"}
+        print(json.dumps(report))
+        return report
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
     b=sub.add_parser("backup"); b.add_argument("archive"); b.add_argument("sources",nargs="*"); b.add_argument("--apks",action="store_true"); b.add_argument("--root",action="store_true",help="Root-assisted APK and OBB export plus module inventory")
+    b.add_argument("--launcher", metavar="LAYOUT_ZIP", help="Check and include an exported DedSec Launcher ZIP intact")
+    layout=sub.add_parser("launcher", help="Check launcher ZIP structure and CRC, optionally extract a separate copy")
+    layout.add_argument("archive")
+    layout.add_argument("--extract", metavar="NEW_DIRECTORY", help="Write a private staging copy. Use Launcher Import to apply settings.")
     v=sub.add_parser("verify"); v.add_argument("archive")
     r=sub.add_parser("restore"); r.add_argument("archive"); r.add_argument("destination")
     save = sub.add_parser("create-workflow", help="Save a reusable device backup job")
@@ -415,12 +497,17 @@ def main():
     download_parser.add_argument("remote")
     download_parser.add_argument("destination")
     a=parser.parse_args()
+    if a.action=="launcher":
+        return launcher_backup(a.archive,a.extract)
     if a.action=="combine":
         return combine(a.destination,a.archives)
     if a.action=="download":
         return download(a.remote,a.destination)
     if a.action=="backup":
         print("Local unencrypted ZIP. Select only ordinary files; do not include credentials.")
+        if a.launcher:
+            launcher_backup(a.launcher)
+            a.sources.append(a.launcher)
         backup(a.archive,a.sources,a.apks,a.root)
     elif a.action=="create-workflow":
         if a.provider == "rclone" and not a.remote:
