@@ -93,3 +93,5 @@ Retry v3.3.112 code 132 after #306 cold-start PSS 104.19/136.43/135.89 MB. Retai
 Retry v3.3.112 after #307 peaks 117.94/126.17/134.69 MB. Retain aligned DEX, use density-appropriate external icon decoding on constrained devices with original fallback. All runtime gates unchanged.
 
 Retry v3.3.112 code 132 after #308 peaks 84.07/135.66/134.88 MB. Reuse package-versioned labels and compact default artwork. Preserve all HOME, upgrade, companion and published TEST round-trip checks. No production publication.
+
+Request v3.3.113 code 133 TEST: Smart Notes organization, checklist, trash and restore. Verify upgrade from #309 v3.3.112 and all existing checks. No production publication.
