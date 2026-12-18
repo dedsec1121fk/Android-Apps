@@ -505,6 +505,7 @@ public final class HomeActivity extends Activity {
         super.onCreate(saved);
         android.util.Log.i("DedSecLifecycle","HOME created; restored="+(saved!=null));
         config=getSharedPreferences(PREF, MODE_PRIVATE);
+        boolean restoringDisplay=applyDisplayRestore();
         android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
         if(am!=null)am.getMemoryInfo(memory);
@@ -589,6 +590,10 @@ public final class HomeActivity extends Activity {
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
         buildHome();
+        if(restoringDisplay)getWindow().getDecorView().postDelayed(()->{
+            if(!isDestroyed()&&!isFinishing()&&getWindow().getDecorView().isShown())
+                checkpoint("guard").edit().clear().apply();
+        },5000);
         observePackages();
         refreshApps();
         processFkNavigation(getIntent());
@@ -4590,6 +4595,15 @@ public final class HomeActivity extends Activity {
         TextView backupNote=text(getString(R.string.layout_backup_note),12,false);
         backupNote.setTextColor(hintTextColor);
         body.addView(backupNote);
+        Button saveDisplay=button(greek()?"Αποθήκευση εμφάνισης":"Save display checkpoint");
+        saveDisplay.setOnClickListener(v->{
+            boolean ok=copyDisplay(config,checkpoint("saved"),true);
+            android.widget.Toast.makeText(this,ok?(greek()?"Αποθηκεύτηκε":"Display saved"):(greek()?"Αποτυχία":"Save failed"),0).show();
+        });
+        body.addView(saveDisplay,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button restoreDisplay=button(greek()?"Επαναφορά εμφάνισης":"Restore display checkpoint");
+        restoreDisplay.setOnClickListener(v->beginDisplayRestore());
+        body.addView(restoreDisplay,new LinearLayout.LayoutParams(-1,dp(48)));
         Button exportLayout=button(getString(R.string.layout_export));
         exportLayout.setOnClickListener(v->LauncherPortableBackup.export(this));
         body.addView(exportLayout,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -5047,6 +5061,48 @@ public final class HomeActivity extends Activity {
         }
         startHomeSettings();
     }
+    // Only visual preferences. Never roll back locks, permissions, widget IDs or user data.
+    private static final String[] DISPLAY_KEYS={"columns","rows","text","wallpaper","icon_size","grid_gap",
+        "drawer_columns","drawer_icon_size","drawer","show_clock","show_search","icon_pack","theme_mode",
+        "accent_preset","generated_icon_shape","icon_artwork_style","hardware_skin","performance_profile"};
+    private SharedPreferences checkpoint(String slot){return getSharedPreferences("home_display_"+slot,MODE_PRIVATE);}
+    private static boolean copyDisplay(SharedPreferences source,SharedPreferences target,boolean snapshot){
+        Map<String,?> values=source.getAll();
+        SharedPreferences.Editor change=target.edit();
+        if(snapshot)change.clear().putBoolean("present",true);
+        for(String k:DISPLAY_KEYS){
+            Object v=values.get(k);
+            if(v==null)change.remove(k);
+            else if(v instanceof Integer)change.putInt(k,(Integer)v);
+            else if(v instanceof Boolean)change.putBoolean(k,(Boolean)v);
+            else if(v instanceof String)change.putString(k,(String)v);
+            else return false;
+        }
+        return change.commit();
+    }
+    private void beginDisplayRestore(){
+        SharedPreferences saved=checkpoint("saved"),guard=checkpoint("guard");
+        if(!saved.getBoolean("present",false)){
+            android.widget.Toast.makeText(this,greek()?"Δεν υπάρχει αντίγραφο":"No display checkpoint yet",1).show();return;
+        }
+        new AlertDialog.Builder(this).setMessage(greek()?"Επαναφορά εμφάνισης και πλέγματος;":"Restore the saved appearance and grid?")
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{
+                if(guard.getBoolean("present",false)||!copyDisplay(config,guard,true)
+                    ||!guard.edit().putBoolean("requested",true).commit()){
+                    android.widget.Toast.makeText(this,greek()?"Η επαναφορά απέτυχε":"Restore unavailable",1).show();return;
+                }
+                reloadAfterBackupRestore();
+            }).show();
+    }
+    private boolean applyDisplayRestore(){
+        SharedPreferences guard=checkpoint("guard");
+        if(!guard.getBoolean("present",false))return false;
+        if(guard.getBoolean("requested",false)&&guard.edit().remove("requested").commit()
+            &&checkpoint("saved").getBoolean("present",false)&&copyDisplay(checkpoint("saved"),config,false))return true;
+        // A previous restore did not reach a stable HOME. Revert on the next launch.
+        if(copyDisplay(guard,config,false))guard.edit().clear().commit();
+        return false;
+    }
     void reloadAfterBackupRestore(){
         if(settingsDialog!=null){
             settingsDialog.dismiss();
@@ -5137,6 +5193,8 @@ public final class HomeActivity extends Activity {
             // tile views. Do not destroy the drawer just because Android reports
             // transient low memory while switching its window.
             if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE){trimArtwork();homeTileCache.clear();}
+            if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&memoryConstrained&&originalIcons!=null)
+                originalIcons.trimToSize(artworkBudget/2);
             // Ordinary background trim callbacks must not evict visible icon artwork.
             if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE&&!fkWakeResumed&&!returningFromApp&&drawer!=null&&!drawer.isShowing()){
                 android.util.Log.i("DedSecDrawer","Disposing hidden drawer while backgrounded at critical memory pressure");
