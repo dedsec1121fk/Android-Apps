@@ -87,3 +87,5 @@ Retry v3.3.112 code 132 after #303 HOME peaks 86.82/143.77/143.32 MB; cold-start
 Retry v3.3.112 code 132 after #304 packaging assertion: restore compressed DEX, reduce constrained device icon cache to 1.5 MiB and decode edge to 64. Preserve all validation gates and previous signed baseline; retain #303 adverse measurements. No production publication.
 
 Retry v3.3.112 after #305 source contract mismatch: assert exact tighter 1536 KiB / 64 px low-memory icon settings. Preserve all runtime PSS samples and 130000000 byte ceiling, signed upgrade and release round-trip. No production publication.
+
+Retry v3.3.112 code 132 after #306 cold-start PSS 104.19/136.43/135.89 MB. Retain smaller icon cache. Validate direct stored aligned DEX packaging (previous #304 stopped at old compressed-only guard before runtime). All 20 PSS samples, 130000000 byte limit, signed upgrade and release round-trip unchanged.
