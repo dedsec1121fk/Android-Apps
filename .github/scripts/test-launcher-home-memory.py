@@ -747,18 +747,63 @@ def sample(label):
         print("[HOME activity records]",shell("dumpsys activity activities | grep -E 'com.dedsec.applauncher|mResumedActivity' | tail -n 40 || true"),flush=True)
     return record
 
+def is_home_chooser(nodes):
+    labels = {n.get("text") for n in nodes if n.get("package") == "android"}
+    return {"Select a Home app", "DedSec Launcher", "Just once", "Always"} <= labels
+
+def test_home_chooser():
+    nodes = [{"package":"android", "text":label} for label in
+             ("Select a Home app", "DedSec Launcher", "Just once", "Always")]
+    assert is_home_chooser(nodes) and not is_home_chooser(nodes[1:])
+    assert not is_home_chooser([dict(n, package=PKG) for n in nodes])
+    print("[PASS] System HOME chooser distinguished from launcher and other dialogs")
+
+def verify_emulator_default():
+    assert shell("getprop ro.kernel.qemu")=="1"
+    command = "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
+    def resolved():
+        value = shell(command)
+        return value.splitlines()[-1].strip() if value else ""
+    target = {PKG+"/.HomeActivity", PKG+"/"+PKG+".HomeActivity"}
+    current = resolved()
+    if current in target:
+        return
+    print("[Emulator HOME role] resolver before assignment:",current,flush=True)
+    result = shell(f"cmd package set-home-activity --user 0 {PKG}/.HomeActivity")
+    assert "Success" in result, result
+    for _ in range(20):
+        if resolved() in target:
+            return
+        time.sleep(.5)
+    raise AssertionError("Emulator default HOME did not resolve to DedSec: "+resolved())
+
+def return_from_module(pid, name):
+    shell("input keyevent KEYCODE_HOME")
+    result = wait_nodes(lambda ns: "chooser" if is_home_chooser(ns) else home_ready(ns),
+                        "HOME missing after "+name, timeout=45)
+    if result == "chooser":
+        assert shell("getprop ro.kernel.qemu")=="1"
+        assert shell("pidof "+PKG)==pid, "HOME restarted before chooser"
+        focus=shell("dumpsys window | grep mCurrentFocus || true")
+        assert "android/com.android.internal.app.ResolverActivity" in focus, focus
+        print("[Emulator HOME role] Android chooser on return from", name,flush=True)
+        shell("input keyevent KEYCODE_BACK")
+        verify_emulator_default()
+        shell("input keyevent KEYCODE_HOME")
+        wait_home()
+    assert shell("pidof "+PKG)==pid, "HOME restarted on return from "+name
+
 def check_reader_savior_ghost():
     pid = shell("pidof " + PKG)
     for name in ("DedSec Scripts Reader", "Android Savior", "Ghost-Mode"):
+        verify_emulator_default()
         open_built_in(name)
         def content(nodes):
             return next((n for n in nodes if n.get("package")==PKG and
                          (n.get("class")=="android.webkit.WebView" if name=="DedSec Scripts Reader"
                           else bool(n.get("text")))), None)
         wait_nodes(content, "Missing module content: " + name, timeout=45)
-        shell("input keyevent KEYCODE_HOME")
-        wait_home()
-        assert shell("pidof " + PKG)==pid, "HOME restarted on return from " + name
+        return_from_module(pid, name)
         print("[PASS] Opened module and returned to existing HOME:", name, flush=True)
 
 def idle_cpu():
@@ -780,6 +825,7 @@ def idle_cpu():
 
 def main():
     test_stop_confirmation_selector()
+    test_home_chooser()
     test_platform_anr_classifier()
     test_dock_move_selector()
     if sys.argv[1:]==["--self-test"]:
