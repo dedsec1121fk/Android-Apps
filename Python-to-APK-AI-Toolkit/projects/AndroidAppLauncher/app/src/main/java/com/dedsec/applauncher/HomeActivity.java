@@ -354,13 +354,47 @@ public final class HomeActivity extends Activity {
     }
     // Default external icons retain their colors and aspect ratio. Keep only
     // display-sized bitmaps; do not retain arbitrary third-party bitmap resources.
+    // Private, evictable disk cache. One slot per package and resource type.
+    private String resourceStamp(String component,long updated){
+        android.content.res.Configuration c=getResources().getConfiguration();
+        return android.os.Build.FINGERPRINT+":"+component+":"+updated+":"+c.getLocales().toLanguageTags()+":"+c.uiMode+":"+c.densityDpi;
+    }
+    private java.io.DataInputStream readTile(String pkg,String type)throws java.io.IOException{
+        return new java.io.DataInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(
+            new java.io.File(getCacheDir(),"tile-v1-"+type+"-"+pkg))));
+    }
+    private void writeTile(String pkg,String type,String stamp,String label,Bitmap icon){
+        try{
+            android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getCacheDir(),"tile-v1-"+type+"-"+pkg));
+            java.io.FileOutputStream stream=file.startWrite();
+            try{
+                java.io.DataOutputStream out=new java.io.DataOutputStream(new java.io.BufferedOutputStream(stream));
+                out.writeUTF(stamp);
+                if(icon==null)out.writeUTF(label);
+                else if(!icon.compress(Bitmap.CompressFormat.PNG,100,out))throw new java.io.IOException();
+                out.flush();
+                file.finishWrite(stream);
+            }catch(java.io.IOException|RuntimeException failed){file.failWrite(stream);}
+        }catch(java.io.IOException|RuntimeException ignored){}
+    }
     private synchronized Bitmap compactIcon(LaunchEntry entry,String key){
         Bitmap cached=originalIcons.get(key);
         if(cached!=null)return cached;
         if(android.util.Log.isLoggable("DedSecIconDecode",android.util.Log.DEBUG))android.util.Log.d("DedSecIconDecode",entry.pkg);
         Drawable raw=LauncherIconOverrides.load(this,entry.pkg);
+        String stamp=null;
+        if(raw==null&&memoryConstrained&&defaultArtwork()&&entry.updatedAt>0){
+            stamp=resourceStamp(entry.launcherClass,entry.updatedAt)+":"+entry.artworkBinding()+":"+artworkEdge;
+            try(java.io.DataInputStream in=readTile(entry.pkg,"icon")){
+                if(stamp.equals(in.readUTF())){
+                    Bitmap saved=BitmapFactory.decodeStream(in);
+                    if(saved!=null){originalIcons.put(key,saved);return saved;}
+                }
+            }catch(java.io.IOException|RuntimeException ignored){}
+        }
         if(raw==null){
             Drawable original=originalIcon(entry);
+            if(original==null)stamp=null;
             if(!defaultArtwork()){
                 raw=LauncherBuiltInIconStyles.wrap(config.getString("icon_pack",""),entry.pkg,original);
                 LauncherIconPacks manager=iconPackManager;
@@ -379,10 +413,12 @@ public final class HomeActivity extends Activity {
         Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
         try{raw.setBounds(0,0,width,height);raw.draw(new Canvas(image));}
         catch(RuntimeException badArtwork){
+            stamp=null;
             Drawable fallback=getDrawable(android.R.drawable.sym_def_app_icon);
             if(fallback==null)return null;
             fallback.setBounds(0,0,width,height);fallback.draw(new Canvas(image));
         }
+        if(stamp!=null)writeTile(entry.pkg,"icon",stamp,null,image);
         originalIcons.put(key,image);
         return image;
     }
@@ -1858,15 +1894,25 @@ public final class HomeActivity extends Activity {
         // These packages use the bundled catalog tile before and after install.
         // Fall back to the ordinary Android tile if the user removes the module.
         if(isCompanionPackage(pkg)&&!moduleRemoved("bundle."+pkg))return;
-        CharSequence label="com.dedsec.fileexplorer".equals(pkg)?(greek()?"File Explorer (αυτόνομο)":"File Explorer (standalone)"):result.loadLabel(pm);
-        LaunchEntry entry=new LaunchEntry(label==null?pkg:label.toString(),pkg,null,result.activityInfo.name);
-        try{
-            android.content.pm.PackageInfo metadata=pm.getPackageInfo(pkg,0);
-            entry.installedAt=metadata.firstInstallTime;
-            entry.updatedAt=metadata.lastUpdateTime;
-        }catch(PackageManager.NameNotFoundException ignored){
-            return;
+        android.content.pm.PackageInfo metadata;
+        try{metadata=pm.getPackageInfo(pkg,0);}
+        catch(PackageManager.NameNotFoundException ignored){return;}
+        String stamp=resourceStamp(result.activityInfo.name,metadata.lastUpdateTime)+":"+result.labelRes;
+        String label=null;
+        if("com.dedsec.fileexplorer".equals(pkg))label=greek()?"File Explorer (αυτόνομο)":"File Explorer (standalone)";
+        else if(memoryConstrained){
+            try(java.io.DataInputStream in=readTile(pkg,"label")){
+                if(stamp.equals(in.readUTF()))label=in.readUTF();
+            }catch(java.io.IOException|RuntimeException ignored){}
         }
+        if(label==null){
+            CharSequence actual=result.loadLabel(pm);
+            label=actual==null?pkg:actual.toString();
+            if(memoryConstrained&&actual!=null)writeTile(pkg,"label",stamp,label,null);
+        }
+        LaunchEntry entry=new LaunchEntry(label,pkg,null,result.activityInfo.name);
+        entry.installedAt=metadata.firstInstallTime;
+        entry.updatedAt=metadata.lastUpdateTime;
         entry.iconResource=result.getIconResource();
         entry.applicationIconResource=result.activityInfo.applicationInfo.icon;
         catalog.put(pkg,entry);
