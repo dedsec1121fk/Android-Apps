@@ -704,8 +704,18 @@ def main():
     import zipfile
     with zipfile.ZipFile(apk) as archive:
         dex=[entry for entry in archive.infolist() if re.fullmatch(r"classes(?:[0-9]+)?\.dex",entry.filename)]
-        assert dex and all(entry.compress_type==zipfile.ZIP_DEFLATED for entry in dex), "Expected conventional compressed APK DEX packaging"
-        print("[PASS] All launcher DEX entries compressed; total uncompressed bytes="+str(sum(entry.file_size for entry in dex)),flush=True)
+        assert dex and all(entry.compress_type==zipfile.ZIP_STORED for entry in dex), "Expected direct-mapped uncompressed APK DEX packaging"
+        import struct
+        with apk.open("rb") as raw:
+            for entry in dex:
+                raw.seek(entry.header_offset)
+                header=raw.read(30)
+                assert len(header)==30 and header[:4]==b"PK\x03\x04", "Invalid DEX ZIP local header"
+                name_length,extra_length=struct.unpack_from("<HH",header,26)
+                offset=entry.header_offset+30+name_length+extra_length
+                assert offset%4==0, "DEX data must be aligned for direct mapping"
+                assert entry.file_size==entry.compress_size and entry.file_size>0, "Invalid stored DEX size"
+        print("[PASS] All launcher DEX entries stored and aligned; total bytes="+str(sum(entry.file_size for entry in dex)),flush=True)
     records=[]
     SYSTEM_UI_FAILURE.unlink(missing_ok=True)
     try:
