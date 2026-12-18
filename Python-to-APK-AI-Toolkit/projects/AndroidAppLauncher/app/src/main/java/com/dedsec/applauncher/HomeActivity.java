@@ -111,6 +111,10 @@ public final class HomeActivity extends Activity {
     private class DrawerDialog extends Dialog {
         Runnable releaseViews,rememberPosition,restorePosition;
         boolean resumeAfterModule;
+        // A fast HOME press can skip onStop entirely. Dialog.hide() alone
+        // leaves its full-screen input window attached above the HOME dock.
+        // Use the same detachable window path for Back, HOME and task switches.
+        @Override public void hide(){parkWindow();}
         // Release the task window without clearing the adapters or icon views.
         void parkWindow(){
             if(getWindow()==null||!getWindow().getDecorView().isAttachedToWindow())return;
@@ -2200,10 +2204,15 @@ public final class HomeActivity extends Activity {
         DrawerDialog source=drawer;
         if(source!=null)source.resumeAfterModule=source.isShowing()
             &&source.getWindow().getDecorView().getVisibility()==View.VISIBLE;
+        // Detach before the external task takes focus, including a fast
+        // launch -> HOME transition where onStop may never be delivered.
+        boolean fromDrawer=source!=null&&source.resumeAfterModule;
+        if(fromDrawer)source.parkWindow();
         returningFromApp=true;
         try{startActivity(intent);}catch(RuntimeException error){
             returningFromApp=false;
             if(source!=null)source.resumeAfterModule=false;
+            if(fromDrawer&&drawer==source&&!isFinishing()&&!isDestroyed())source.reattach();
             throw error;
         }
     }
