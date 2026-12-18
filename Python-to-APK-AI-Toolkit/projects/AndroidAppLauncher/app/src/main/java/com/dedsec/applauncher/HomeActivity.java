@@ -333,7 +333,23 @@ public final class HomeActivity extends Activity {
         if(entry.launcherClass==null||entry.pkg.startsWith("embedded:"))return null;
         String key=entry.pkg+"/"+entry.launcherClass;
         try{
-            return getPackageManager().getActivityIcon(new ComponentName(entry.pkg,entry.launcherClass));
+            PackageManager pm=getPackageManager();
+            ComponentName component=new ComponentName(entry.pkg,entry.launcherClass);
+            // Request a density-appropriate source on constrained devices before
+            // rasterizing into the small cache. Avoid decoding xxxhdpi artwork
+            // merely to shrink it to a 64-pixel tile.
+            if(memoryConstrained){
+                try{
+                    android.content.pm.ActivityInfo info=pm.getActivityInfo(component,0);
+                    int resource=info.getIconResource();
+                    if(resource!=0){
+                        android.content.res.Resources resources=pm.getResourcesForApplication(info.applicationInfo);
+                        Drawable icon=resources.getDrawableForDensity(resource,DisplayMetrics.DENSITY_MEDIUM,null);
+                        if(icon!=null)return icon;
+                    }
+                }catch(PackageManager.NameNotFoundException|RuntimeException ignored){}
+            }
+            return pm.getActivityIcon(component);
         }catch(PackageManager.NameNotFoundException|RuntimeException ignored){return null;}
     }
     // Default external icons retain their colors and aspect ratio. Keep only
