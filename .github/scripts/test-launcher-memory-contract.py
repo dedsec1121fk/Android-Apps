@@ -18,7 +18,7 @@ assert "LauncherIconOverrides.clearCache()" in home
 assert "2*1024*1024" in (java/"LauncherIconOverrides.java").read_text()
 assert "memoryConstrained?12:24" in home and "memoryConstrained?7:10" in home
 assert "homeTileCache.put(binding,result)" in home and "size()>(memoryConstrained?16:32)" in home
-assert "LOW_RAM_ICON_BUDGET=3*1024*1024" in home and "LOW_RAM_ICON_EDGE=80" in home
+assert "LOW_RAM_ICON_BUDGET=1536*1024" in home and "LOW_RAM_ICON_EDGE=64" in home
 assert "logoPreviews.get(key)" in home and "logoPreviews.evictAll()" in home
 assert "bitmap.recycle();bitmap=null;" in home
 assert "geometryHandler.postDelayed(stableHomeGeometry,300)" in home
