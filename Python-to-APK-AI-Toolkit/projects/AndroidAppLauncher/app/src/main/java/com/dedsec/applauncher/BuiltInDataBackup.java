@@ -103,7 +103,75 @@ final class BuiltInDataBackup implements AutoCloseable {
 
     int count() { return entries.size(); }
 
+    static final String COMMIT_KEY="built_in_restore_id_v1";
+    private static final String JOURNAL=".built-in-restore.pending";
+    private static Path active;
+    String transaction(){return stage.getFileName().toString();}
+
+    // One writer in the HOME process. Publish a complete plan before the first
+    // rename. The launcher preference commit records the same transaction ID.
+    private void prepareJournal() throws IOException {
+        synchronized(BuiltInDataBackup.class){
+            if(active!=null||Files.exists(files.resolve(JOURNAL),LinkOption.NOFOLLOW_LINKS))
+                throw new IOException("Previous restore still pending");
+            Path plan=stage.resolve("plan");
+            try(FileOutputStream file=new FileOutputStream(plan.toFile());
+                DataOutputStream out=new DataOutputStream(new BufferedOutputStream(file))){
+                out.writeUTF(transaction());
+                out.writeInt(entries.size());
+                for(String name:entries){
+                    Path path=files.resolve(name);
+                    checkPath(files,path);
+                    out.writeUTF(name);
+                    out.writeBoolean(Files.exists(path,LinkOption.NOFOLLOW_LINKS));
+                }
+                out.flush();
+                file.getFD().sync();
+            }
+            Files.move(plan,files.resolve(JOURNAL),StandardCopyOption.ATOMIC_MOVE);
+            active=stage;
+        }
+    }
+
+    private static void checkPath(Path base,Path path)throws IOException{
+        for(Path p=path;!p.equals(base);p=p.getParent())
+            if(Files.isSymbolicLink(p))throw new IOException("Linked restore path");
+    }
+
+    static synchronized void recover(File directory,String lastCommit)throws IOException{
+        if(active!=null)return;
+        Path root=directory.toPath().toRealPath(), journal=root.resolve(JOURNAL);
+        if(!Files.exists(journal,LinkOption.NOFOLLOW_LINKS))return;
+        Path work;
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(
+                Files.newInputStream(journal,LinkOption.NOFOLLOW_LINKS)))){
+            String id=in.readUTF();
+            if(!id.matches("[.]module-restore-[a-zA-Z0-9_-]+"))throw new IOException("Invalid restore ID");
+            work=root.resolve(id);
+            if(!Files.isDirectory(work,LinkOption.NOFOLLOW_LINKS))throw new IOException("Restore data missing");
+            int count=in.readInt();
+            if(count<0||count>MAX_FILES)throw new IOException("Invalid recovery count");
+            if(!id.equals(lastCommit)){
+                for(int i=0;i<count;i++){
+                    String name=in.readUTF();
+                    boolean existed=in.readBoolean();
+                    if(!allowed(name))throw new IOException("Invalid recovery entry");
+                    Path dest=root.resolve(name), old=work.resolve("previous").resolve(name);
+                    Path incoming=work.resolve("incoming").resolve(name);
+                    checkPath(root,dest);checkPath(root,old);checkPath(root,incoming);
+                    if(existed&&Files.isRegularFile(old,LinkOption.NOFOLLOW_LINKS))
+                        Files.move(old,dest,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                    else if(!existed&&!Files.exists(incoming,LinkOption.NOFOLLOW_LINKS)
+                            &&Files.isRegularFile(dest,LinkOption.NOFOLLOW_LINKS))Files.delete(dest);
+                }
+            }
+        }
+        Files.delete(journal);
+        clean(work);
+    }
+
     void apply() throws IOException {
+        prepareJournal();
         for (String name : entries) {
             Path destination = files.resolve(name);
             for (Path path = destination; !path.equals(files); path = path.getParent()) {
@@ -134,6 +202,7 @@ final class BuiltInDataBackup implements AutoCloseable {
     void commit() { committed = true; }
 
     @Override public void close() throws IOException {
+        try{
         if (!committed) {
             for (int i = changes.size() - 1; i >= 0; i--) {
                 Change change = changes.get(i);
@@ -143,6 +212,16 @@ final class BuiltInDataBackup implements AutoCloseable {
                 }
             }
         }
+        synchronized(BuiltInDataBackup.class){
+            if(stage.equals(active))Files.deleteIfExists(files.resolve(JOURNAL));
+        }
+        }finally{
+            synchronized(BuiltInDataBackup.class){if(stage.equals(active))active=null;}
+        }
+        clean(stage);
+    }
+
+    private static void clean(Path stage)throws IOException{
         Files.walkFileTree(stage, new SimpleFileVisitor<Path>() {
             @Override public FileVisitResult visitFile(Path file, BasicFileAttributes info) throws IOException {
                 Files.delete(file);
