@@ -12,7 +12,7 @@ LIMIT_BYTES=130_000_000
 RESULT=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"launcher-home-memory.json"
 SYSTEM_UI_FAILURE=RESULT.with_name("launcher-system-ui-failure.json")
 
-def expected_builtin_packages():
+def catalog_labels():
     # The fresh emulator has no removed or hidden modules. Read the actual
     # source catalog, not a stale release-specific count or the rendered UI.
     catalog = Path(__file__).resolve().parents[2] / (
@@ -25,7 +25,12 @@ def expected_builtin_packages():
                           catalog.read_text(encoding="utf-8"), re.M)
     assert packages, "No built-in packages found in the source catalog"
     assert len(packages) == len(set(packages)), "Duplicate built-in package IDs"
-    return {"embedded:" + package for package in packages}
+    labels={key:name for name,key in re.findall(r'^\s*new Item\("([^"\n]+)",\s*"([^"]+)"',catalog.read_text(encoding="utf-8"),re.M)}
+    assert set(labels)==set(packages) and len(set(labels.values()))==len(packages)
+    return labels
+
+def expected_builtin_packages():
+    return {"embedded:" + package for package in catalog_labels()}
 
 def check_builtin_drawer_count():
     expected = expected_builtin_packages()
@@ -105,14 +110,14 @@ def adb(*args, data=None, timeout=90):
 def shell(command, data=None):
     return adb("shell",command,data=data)
 
-def fixture():
+def fixture(extra=''):
     assert shell("getprop ro.kernel.qemu")=="1","Use only a disposable emulator for seeded preferences"
     shell("am force-stop "+PKG)
     shell(f"run-as {PKG} mkdir -p shared_prefs cache")
     shell(f"run-as {PKG} touch cache/1-dedsec_website_snapshot.zip cache/1-dedsec_survival_snapshot.zip cache/tile-v1-icon-com.dedsec.absentfixture cache/keep-fixture.txt")
     for name, xml in {
         "ui":'<map><string name="language">en</string><boolean name="permission_review_v2_complete" value="true"/></map>',
-        "launcher":'<map><boolean name="root_review_v386" value="true"/><boolean name="performance_mode" value="true"/><boolean name="home_refresh_v334" value="true"/><boolean name="drawer" value="true"/><boolean name="show_dock" value="true"/><string name="dock_apps">embedded:com.dedsec.phonespecs</string><boolean name="show_drawer_button" value="true"/><boolean name="dashboard_butterfly" value="true"/></map>',
+        "launcher":'<map><boolean name="root_review_v386" value="true"/><boolean name="performance_mode" value="true"/><boolean name="home_refresh_v334" value="true"/><boolean name="drawer" value="true"/><boolean name="show_dock" value="true"/><string name="dock_apps">embedded:com.dedsec.phonespecs</string><boolean name="show_drawer_button" value="true"/><boolean name="dashboard_butterfly" value="true"/>'+extra+'</map>',
     }.items():
         shell(f"run-as {PKG} sh -c 'cat > shared_prefs/{name}.xml'",data='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>'+xml)
     # Verify the seeded files before the first Activity creates its own
@@ -909,6 +914,71 @@ def check_reader_savior_ghost():
         return_from_module(pid, name)
         print("[PASS] Opened module and returned to existing HOME:", name, flush=True)
 
+def check_favorite_upgrade():
+    all_keys=expected_builtin_packages()
+    manual="embedded:script.smartnotes"
+    unpinned="embedded:com.dedsec.phonespecs"
+    hidden="embedded:script.tree"
+    removed="embedded:script.qr"
+    outside="embedded:com.dedsec.fileexplorer"
+    termux="embedded:bundle.com.termux"
+    game="embedded:script.petfriends"
+    old=["external.one",manual]
+    groups={"Custom":[manual],"Games":[],"Termux Family":[]}
+    def install(enabled):
+        extra=(f'<boolean name="auto_builtin_favorites" value="{enabled}"/>'
+               '<boolean name="repository_folders_v1" value="true"/><boolean name="termux_family_v1" value="true"/>'
+               '<boolean name="embedded_favorites_v334" value="true"/><boolean name="removed_module_script.qr" value="true"/>'
+               f'<string name="hidden">{hidden}</string><string name="folders">{json.dumps(groups)}</string>'
+               f'<string name="pinned">{"|".join(old)}</string><string name="builtin_favorites_seen">{manual}|{unpinned}</string>')
+        fixture(extra)
+        wait_home()
+        prefs=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
+        data={n.get("name"):n.text for n in prefs}
+        return data["pinned"].split("|"),data["builtin_favorites_seen"].split("|"),json.loads(data["folders"])
+    assert install("false")== (old,[manual,unpinned],groups), "Disabled sync changed the layout"
+    pins,seen,folders=install("true")
+    assert pins[:2]==old and len(set(pins))==len(pins)
+    assert set(pins)==(all_keys-{unpinned,hidden,removed})|set(old),pins
+    assert set(seen)==all_keys-{hidden,removed}
+    assert folders.keys()==groups.keys() and folders["Custom"]==[manual]
+    assert game in folders["Games"] and termux in folders["Termux Family"]
+    members=[key for values in folders.values() for key in values]
+    assert len(set(members))==len(members) and outside in pins and outside not in members
+    print("[PASS] Favorites upgrade across",len(all_keys),"IDs: off/on, standalone, groups, custom order, hidden, removed and unpinned",flush=True)
+
+def check_other_modules():
+    # The other nine have dedicated interactive checks above. Companion APKs
+    # run through separate installation checks on the signed ARM64 build.
+    covered={"com.dedsec."+k for k in ("phonespecs","monitor","offlinesurvival","fileexplorer",
+             "scriptsreader","androidsavior","ghostmode")}|{"script.smartnotes","script.petfriends"}
+    targets={k[9:] for k in expected_builtin_packages() if not k.startswith("embedded:bundle.")}
+    assert covered<=targets
+    shell("setprop log.tag.DedSecRecents DEBUG")
+    labels=catalog_labels()
+    for key in sorted(targets-covered):
+        assert re.fullmatch(r"[a-z0-9._]+",key)
+        # Isolate single-interpreter sessions without accepting discard dialogs.
+        if key.startswith("script."):
+            shell(f"am force-stop {PKG}")
+        shell(f"am start -W -n {PKG}/.HomeActivity --es fk_open_embedded {key}")
+        label=labels[key]
+        deadline=time.monotonic()+35
+        while time.monotonic()<deadline:
+            evidence=shell("logcat -d -s DedSecRecents:D")
+            if "Task label="+label+" icon=" in evidence:break
+            time.sleep(.6)
+        else:
+            print(shell("dumpsys window | grep mCurrentFocus || true"),evidence,flush=True)
+            raise AssertionError("Missing Recents identity for "+key)
+        time.sleep(1)
+        resumed=shell("dumpsys activity activities | grep -iE 'topResumedActivity|mResumedActivity|ResumedActivity:' || true")
+        focus=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")
+        assert any(PKG+"/" in line and ".HomeActivity" not in line for line in (resumed+"\n"+focus).splitlines()),(key,resumed,focus)
+        pid=shell("pidof "+PKG)
+        return_from_module(pid,label)
+        print("[PASS] Module launch, Recents identity and HOME return:",label,flush=True)
+
 def idle_cpu():
     # Android /proc uses USER_HZ. Record raw ticks for comparison, never infer battery percentage.
     pid = shell("pidof " + PKG)
@@ -1043,6 +1113,8 @@ def main():
         check_survival_navigation()
         try:
             check_reader_savior_ghost()
+            check_favorite_upgrade()
+            check_other_modules()
         except Exception:
             print(shell("logcat -b crash -d -t 100 || true"), flush=True)
             print(shell("logcat -b events -d -t 2000 | grep -E 'am_crash|am_kill|am_proc_died|am_anr' | tail -40 || true"), flush=True)
