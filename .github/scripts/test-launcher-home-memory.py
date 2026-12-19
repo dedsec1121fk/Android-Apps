@@ -955,7 +955,12 @@ def main():
         check_smart_notes()
         check_dock_move()
         check_survival_navigation()
-        check_reader_savior_ghost()
+        try:
+            check_reader_savior_ghost()
+        except Exception:
+            print(shell("logcat -b crash -d -t 100 || true"), flush=True)
+            print(shell("logcat -b events -d -t 2000 | grep -E 'am_crash|am_kill|am_proc_died|am_anr' | tail -40 || true"), flush=True)
+            raise
     except SystemUiNotResponding as error:
         if all(record["pss_kib"]*1024<=LIMIT_BYTES for record in records):
             SYSTEM_UI_FAILURE.write_text(json.dumps({"reason":str(error),"samples":records},indent=2))
