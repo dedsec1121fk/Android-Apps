@@ -80,7 +80,7 @@ manifest=ET.parse(main/"AndroidManifest.xml")
 ns="{http://schemas.android.com/apk/res/android}"
 application=manifest.getroot().find("application")
 components={node.get(ns+"name"):node for node in application}
-for name in (".OfflineContentActivity",".LinuxVirtualMachineActivity",
+for name in ("com.dedsec.scriptsreader.ReaderActivity",".OfflineContentActivity",".LinuxVirtualMachineActivity",
              "com.dedsec.network.MainActivity","com.dedsec.devicesfinder.MainActivity",
              "com.dedsec.webcreator.MainActivity","com.dedsec.connections.MainActivity",
              "com.dedsec.server.MainActivity","com.dedsec.digitalfootprint.MainActivity",
