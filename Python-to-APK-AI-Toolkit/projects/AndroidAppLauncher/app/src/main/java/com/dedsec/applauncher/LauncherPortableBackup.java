@@ -350,6 +350,7 @@ final class LauncherPortableBackup {
                 editor.putString("widget_ids",android.text.TextUtils.join(",",selected));
                 try{
                     builtIns.apply();
+                    editor.putString(BuiltInDataBackup.COMMIT_KEY,builtIns.transaction());
                     if(!editor.commit())throw new IOException("Could not save layout settings");
                     builtIns.commit();
                 }catch(Exception failure){
