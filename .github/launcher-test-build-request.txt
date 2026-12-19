@@ -119,3 +119,5 @@ Request v3.3.118 TEST code 138. Give built-in Recents cards their catalog name a
 Request v3.3.119 code 139 consolidated TEST. Exercise built-in file recovery across process death, search privacy, idle badge backoff, VM memory admission and snapshot export verification. Preserve all Recents, Ghost, HOME memory, companion, v3.3.118 #320 upgrade and exact signed APK gates. No production publication.
 
 Verify v3.3.119 TEST after #321 timed out capturing the live Pet Friends toolbar. Use fresh Android accessibility nodes and preserve real resize, persistence, Ghost, HOME, v3.3.118 upgrade, companion and signed publication checks.
+
+Request v3.3.120 code 140 consolidated TEST upgrade from #322 v3.3.119. Check opt-in/out, grouped and standalone favorites upgrades, backups, native and script launches, Recents, companions, HOME memory and exact signed APK. No production publication.
