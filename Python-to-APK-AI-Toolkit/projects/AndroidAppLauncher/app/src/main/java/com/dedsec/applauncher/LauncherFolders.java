@@ -35,13 +35,14 @@ final class LauncherFolders {
     // Group the supported catalog, not unported repository scripts.
     static void seedRepositoryFolders(Context c){
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+        if(!p.getBoolean(LauncherFavorites.AUTO,true))return;
         if(!p.getBoolean("termux_family_v1",false)){
             LinkedHashMap<String,LinkedHashSet<String>> existing=read(c);
             if(existing.containsKey("Termux Family")||existing.size()<MAX_FOLDERS){
                 LinkedHashSet<String> family=existing.computeIfAbsent("Termux Family",k->new LinkedHashSet<>());
                 for(DedSecCatalog.Item app:DedSecCatalog.APPS)
                     if(app.packageName.startsWith("bundle.com.termux")&&family.size()<MAX_MEMBERS)
-                        family.add("embedded:"+app.packageName);
+                        LauncherFavorites.place(existing,"embedded:"+app.packageName,"Termux Family",MAX_MEMBERS);
                 save(c,existing);
                 p.edit().putBoolean("termux_family_v1",true).apply();
             }
@@ -155,8 +156,21 @@ final class LauncherFolders {
         }catch(Exception ignored){}
         return result;
     }
-    static void save(Context c,Map<String,LinkedHashSet<String>> folders){
-        try{
+    // Only touch newly pinned IDs. Deleted/full groups fall back to standalone tiles.
+    static void stageAdditions(Context c,SharedPreferences.Editor edit,LinkedHashSet<String> added){
+        if(added.isEmpty()||!c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getBoolean("repository_folders_v1",false))return;
+        LinkedHashMap<String,LinkedHashSet<String>> folders=read(c);
+        boolean changed=false;
+        for(String key:added){
+            String pkg=key.substring("embedded:".length());
+            if("com.dedsec.fileexplorer".equals(pkg))continue;
+            String group=pkg.startsWith("bundle.com.termux")?"Termux Family":repositoryFolder(pkg);
+            changed|=LauncherFavorites.place(folders,key,group,MAX_MEMBERS);
+        }
+        if(changed)try{edit.putString(KEY,encode(folders));}
+        catch(Exception error){android.util.Log.w("DedSecLayout","Keeping new favorites standalone",error);}
+    }
+    private static String encode(Map<String,LinkedHashSet<String>> folders)throws Exception{
             JSONObject object=new JSONObject();
             int count=0;
             for(Map.Entry<String,LinkedHashSet<String>> item:folders.entrySet()){
@@ -167,7 +181,11 @@ final class LauncherFolders {
             }
             String json=object.toString();
             if(json.length()>24000)throw new IllegalArgumentException("Folder layout too large");
-            c.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().putString(KEY,json).apply();
+            return json;
+    }
+    static void save(Context c,Map<String,LinkedHashSet<String>> folders){
+        try{
+            c.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().putString(KEY,encode(folders)).apply();
         }catch(Exception error){Toast.makeText(c,"Cannot save folders: "+error.getMessage(),Toast.LENGTH_LONG).show();}
     }
     static void create(Activity a,List<HomeActivity.LaunchEntry> apps,Runnable refresh){
