@@ -399,6 +399,14 @@ class FavoritesTest {
         if(pins.contains("embedded:a"))throw new AssertionError("unpin lost");
         LauncherFavorites.reconcile(pins,seen,List.of("embedded:a","embedded:b","embedded:c"),false);
         if(!pins.contains("embedded:c")||pins.contains("embedded:a"))throw new AssertionError("upgrade defaults");
+        var folders=new LinkedHashMap<String,LinkedHashSet<String>>();
+        folders.put("Custom",LauncherFavorites.parse("embedded:moved"));
+        folders.put("Games",LauncherFavorites.parse("embedded:old"));
+        if(LauncherFavorites.place(folders,"embedded:moved","Games",2))throw new AssertionError("manual move lost");
+        if(LauncherFavorites.place(folders,"embedded:c","Deleted",2))throw new AssertionError("deleted group recreated");
+        if(!LauncherFavorites.place(folders,"embedded:c","Games",2))throw new AssertionError("new group entry");
+        if(LauncherFavorites.place(folders,"embedded:d","Games",2))throw new AssertionError("capacity");
+        if(!LauncherFavorites.reconcile(pins,seen,catalog,false).isEmpty())throw new AssertionError("repeated upgrade");
         var legacy=LauncherFavorites.parse("embedded:b");
         var oldSeen=LauncherFavorites.parse("");
         LauncherFavorites.reconcile(legacy,oldSeen,catalog,true);
