@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
- <application android:allowBackup="false" android:label="Anti-Virus" android:theme="@android:style/Theme.Material.NoActionBar">
+ <application android:icon="@drawable/dedsec_antivirus_icon" android:roundIcon="@drawable/dedsec_antivirus_icon" android:allowBackup="false" android:label="Anti-Virus" android:theme="@android:style/Theme.Material.NoActionBar">
  <activity android:name=".AntiVirusActivity" android:exported="true">
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  </activity></application>
