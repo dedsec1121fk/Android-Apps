@@ -2478,18 +2478,25 @@ public final class HomeActivity extends Activity {
     }
 
     private void reconcileBuiltInFavorites(){
+        if(!config.getBoolean(LauncherFavorites.AUTO,true))return;
         LinkedHashSet<String> seen=LauncherFavorites.parse(config.getString(LauncherFavorites.SEEN,""));
         ArrayList<String> catalog=new ArrayList<>();
-        for(DedSecCatalog.Item item:DedSecCatalog.APPS)catalog.add("embedded:"+item.packageName);
+        for(DedSecCatalog.Item item:DedSecCatalog.APPS){
+            String key="embedded:"+item.packageName;
+            if(!hidden.contains(key)&&!moduleRemoved(item.packageName))catalog.add(key);
+        }
         boolean legacy=!config.contains(LauncherFavorites.SEEN)&&config.getBoolean("embedded_favorites_v334",false);
         String before=TextUtils.join("|",pinned);
         String oldSeen=TextUtils.join("|",seen);
-        LauncherFavorites.reconcile(pinned,seen,catalog,legacy);
+        LinkedHashSet<String> added=LauncherFavorites.reconcile(pinned,seen,catalog,legacy);
         String after=TextUtils.join("|",pinned), nextSeen=TextUtils.join("|",seen);
-        if(!before.equals(after)||!oldSeen.equals(nextSeen)||!config.contains(LauncherFavorites.SEEN))
-            config.edit().putString("pinned",after).putString(LauncherFavorites.SEEN,nextSeen)
+        if(!before.equals(after)||!oldSeen.equals(nextSeen)||!config.contains(LauncherFavorites.SEEN)){
+            android.content.SharedPreferences.Editor edit=config.edit();
+            LauncherFolders.stageAdditions(this,edit,added);
+            edit.putString("pinned",after).putString(LauncherFavorites.SEEN,nextSeen)
                 .putBoolean("embedded_favorites_v334",true).putBoolean("explorer_favorite_v386",true)
                 .putBoolean("preservation_favorite_seeded",true).putBoolean("monitor_favorite_seeded",true).apply();
+        }
     }
 
     private void savePins() {
@@ -4590,6 +4597,17 @@ public final class HomeActivity extends Activity {
         Button addWidgets=button(getString(R.string.add_widget));
         addWidgets.setOnClickListener(v->addWidget());
         body.addView(addWidgets,new LinearLayout.LayoutParams(-1,dp(48)));
+        CheckBox autoFavorites=new CheckBox(this);
+        autoFavorites.setText(greek()?"Αυτόματη προσθήκη νέων ενσωματωμένων εφαρμογών στα Αγαπημένα και στους υπάρχοντες φακέλους":
+            "Automatically add new built-in apps to Favorites and existing folders");
+        autoFavorites.setTextColor(foregroundColor);
+        autoFavorites.setTextSize(14);
+        autoFavorites.setChecked(config.getBoolean(LauncherFavorites.AUTO,true));
+        autoFavorites.setOnCheckedChangeListener((box,enabled)->{
+            config.edit().putBoolean(LauncherFavorites.AUTO,enabled).apply();
+            if(enabled){reconcileBuiltInFavorites();refreshFolderLayout();}
+        });
+        settingRow(body,autoFavorites,()->autoFavorites.setChecked(true));
         Button chooseFavorites=button(getString(R.string.manage_favorites));
         chooseFavorites.setOnClickListener(v->showFavoritePicker());
         body.addView(chooseFavorites,new LinearLayout.LayoutParams(-1,dp(48)));
