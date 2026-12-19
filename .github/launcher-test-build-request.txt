@@ -115,3 +115,5 @@ Verify corrected unpublished v3.3.117 TEST after #317 exposed a hidden touch-blo
 Verify v3.3.117 TEST with Reader in the existing offline WebView workspace after #318 lost HOME on Reader launch. Require the same PID and all release checks.
 
 Request v3.3.118 TEST code 138. Give built-in Recents cards their catalog name and icon and verify File Explorer task metadata on Android. Upgrade from #319 v3.3.117. Preserve all HOME, Ghost, companion and signed asset gates.
+
+Request v3.3.119 code 139 consolidated TEST. Exercise built-in file recovery across process death, search privacy, idle badge backoff, VM memory admission and snapshot export verification. Preserve all Recents, Ghost, HOME memory, companion, v3.3.118 #320 upgrade and exact signed APK gates. No production publication.
