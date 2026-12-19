@@ -117,6 +117,7 @@ final class LauncherLayoutTransfer {
                 j.put("home_label_lines",bounded(p.getInt("home_label_lines",2),1,3,"home label lines"));
                 j.put("drawer_label_lines",bounded(p.getInt("drawer_label_lines",2),1,3,"drawer label lines"));
                 j.put("pinned",safePinned(p.getString("pinned","")));
+                j.put(LauncherFavorites.AUTO,p.getBoolean(LauncherFavorites.AUTO,true));
                 if(p.contains(LauncherFavorites.SEEN))j.put(LauncherFavorites.SEEN,safePinned(p.getString(LauncherFavorites.SEEN,"")));
                 j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
                 j.put("grid_gap",bounded(p.getInt("grid_gap",5),2,16,"grid gap"));
@@ -221,6 +222,7 @@ final class LauncherLayoutTransfer {
                 int homeLabelLines=bounded(j.optInt("home_label_lines",2),1,3,"home label lines");
                 int drawerLabelLines=bounded(j.optInt("drawer_label_lines",2),1,3,"drawer label lines");
                 String pinned=safePinned(j.getString("pinned"));
+                Boolean autoFavorites=j.has(LauncherFavorites.AUTO)?j.getBoolean(LauncherFavorites.AUTO):null;
                 String seen=j.has(LauncherFavorites.SEEN)?safePinned(j.getString(LauncherFavorites.SEEN)):null;
                 int iconSize=bounded(j.optInt("icon_size",54),32,76,"icon size");
                 int gridGap=bounded(j.optInt("grid_gap",5),2,16,"grid gap");
@@ -278,7 +280,7 @@ final class LauncherLayoutTransfer {
                     .putString("icon_pack",iconPack)
                     .putBoolean(LauncherThemeIconGenerator.ENABLED,autoThemeIcons)
                     .putString("folders",folders)
-                    .putBoolean("repository_folders_v1",true)
+                    .putBoolean("repository_folders_v1",true).putBoolean("termux_family_v1",true)
                     .putBoolean("home_refresh_v334",true).putBoolean("theme_wallpaper_default_v1",true)
                     .putBoolean("explorer_visible_v386",true).putBoolean("explorer_favorite_v386",true)
                     .putBoolean("embedded_favorites_v334",true).putBoolean("preservation_favorite_seeded",true).putBoolean("monitor_favorite_seeded",true)
@@ -297,6 +299,7 @@ final class LauncherLayoutTransfer {
                     .putString("hidden",hidden).apply();
                 SharedPreferences.Editor gestureEditor=
                     a.getSharedPreferences("launcher",Activity.MODE_PRIVATE).edit();
+                if(autoFavorites!=null)gestureEditor.putBoolean(LauncherFavorites.AUTO,autoFavorites);
                 if(seen==null)gestureEditor.remove(LauncherFavorites.SEEN);else gestureEditor.putString(LauncherFavorites.SEEN,seen);
                 for(java.util.Map.Entry<String,Integer> gesture:gestures.entrySet())
                     gestureEditor.putInt(gesture.getKey(),gesture.getValue());
