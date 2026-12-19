@@ -31,38 +31,53 @@ final class LauncherFolders {
     private static final int MAX_FOLDERS=20, MAX_MEMBERS=100;
     private LauncherFolders(){}
 
-    // Seed only once; deleting a folder deliberately never recreates it.
-    // Group the supported catalog, not unported repository scripts.
+    private static final String MIGRATED="builtin_groups_v2";
+    static final String FDROID="F-Droid Apps";
+    static boolean standalone(String pkg){
+        return "com.dedsec.fileexplorer".equals(pkg)||"com.dedsec.butsystem".equals(pkg)
+            ||"bundle.io.horizontalsystems.bankwallet".equals(pkg);
+    }
+    // Move only managed tiles. Custom folders and non-catalog packages are never reset.
     static void seedRepositoryFolders(Context c){
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
-        if(!p.getBoolean(LauncherFavorites.AUTO,true))return;
-        if(!p.getBoolean("termux_family_v1",false)){
-            LinkedHashMap<String,LinkedHashSet<String>> existing=read(c);
-            if(existing.containsKey("Termux Family")||existing.size()<MAX_FOLDERS){
-                LinkedHashSet<String> family=existing.computeIfAbsent("Termux Family",k->new LinkedHashSet<>());
-                for(DedSecCatalog.Item app:DedSecCatalog.APPS)
-                    if(app.packageName.startsWith("bundle.com.termux")&&family.size()<MAX_MEMBERS)
-                        LauncherFavorites.place(existing,"embedded:"+app.packageName,"Termux Family",MAX_MEMBERS);
-                save(c,existing);
-                p.edit().putBoolean("termux_family_v1",true).apply();
-            }
-        }
-        if(p.getBoolean("repository_folders_v1",false))return;
+        if(!p.getBoolean(LauncherFavorites.AUTO,true)||p.getBoolean(MIGRATED,false))return;
         LinkedHashMap<String,LinkedHashSet<String>> folders=read(c);
-        LinkedHashSet<String> assigned=new LinkedHashSet<>();
-        for(LinkedHashSet<String> values:folders.values())assigned.addAll(values);
+        boolean fresh=!p.getBoolean("repository_folders_v1",false);
+        LinkedHashSet<String> pins=LauncherFavorites.parse(p.getString("pinned",""));
+        LinkedHashSet<String> hidden=LauncherFavorites.parse(p.getString("hidden",""));
+        migrate(folders,pins,hidden,fresh);
+        try{
+            p.edit().putString(KEY,encode(folders)).putBoolean("repository_folders_v1",true)
+                .putBoolean("termux_family_v1",true).putBoolean(MIGRATED,true).apply();
+        }catch(Exception error){android.util.Log.w("DedSecLayout","Preserving existing folder layout",error);}
+    }
+    static void migrate(LinkedHashMap<String,LinkedHashSet<String>> folders,LinkedHashSet<String> pins,
+                        LinkedHashSet<String> hidden,boolean fresh){
+        LinkedHashSet<String> managed=new LinkedHashSet<>(java.util.Arrays.asList(
+            "DedSec Tools","Termux Family",FDROID,"Developer Base","Games","Network Tools","Other Tools"));
         for(DedSecCatalog.Item item:DedSecCatalog.APPS){
-            if("com.dedsec.fileexplorer".equals(item.packageName))continue;
-            String key="embedded:"+item.packageName;
-            if(assigned.contains(key))continue;
-            String name=repositoryFolder(item.packageName);
-            if(!folders.containsKey(name)&&folders.size()>=MAX_FOLDERS)continue;
-            LinkedHashSet<String> members=folders.computeIfAbsent(name,k->new LinkedHashSet<>());
+            String pkg=item.packageName,key="embedded:"+pkg;
+            if(hidden.contains(key))continue;
+            String target=repositoryFolder(pkg);
+            boolean assigned=false;
+            for(Map.Entry<String,LinkedHashSet<String>> group:folders.entrySet()){
+                if(!group.getValue().contains(key))continue;
+                if(managed.contains(group.getKey()) && (standalone(pkg)||
+                        (pkg.startsWith("bundle.")&&!FDROID.equals(group.getKey())&&pins.contains(key))))
+                    group.getValue().remove(key);
+                else assigned=true;
+            }
+            if(assigned||standalone(pkg)||!pins.contains(key))continue;
+            if(!fresh&&!pkg.startsWith("bundle."))target="DedSec Tools";
+            if(!folders.containsKey(target)&&folders.size()>=MAX_FOLDERS)continue;
+            LinkedHashSet<String> members=folders.computeIfAbsent(target,k->new LinkedHashSet<>());
             if(members.size()<MAX_MEMBERS)members.add(key);
         }
-        save(c,folders);p.edit().putBoolean("repository_folders_v1",true).apply();
+        LinkedHashSet<String> old=folders.get("Termux Family");
+        if(old!=null&&old.isEmpty())folders.remove("Termux Family");
     }
     static String repositoryFolder(String pkg){
+        if(pkg.startsWith("bundle."))return FDROID;
         switch(pkg){
             case "com.dedsec.deadmansswitch":case "com.dedsec.server":case "com.dedsec.devicesfinder":
             case "com.dedsec.webcreator":case "script.fileconverter":case "script.filetype":case "script.smartnotes":case "script.tree":
@@ -163,8 +178,8 @@ final class LauncherFolders {
         boolean changed=false;
         for(String key:added){
             String pkg=key.substring("embedded:".length());
-            if("com.dedsec.fileexplorer".equals(pkg))continue;
-            String group=pkg.startsWith("bundle.com.termux")?"Termux Family":repositoryFolder(pkg);
+            if(standalone(pkg))continue;
+            String group=repositoryFolder(pkg);
             changed|=LauncherFavorites.place(folders,key,group,MAX_MEMBERS);
         }
         if(changed)try{edit.putString(KEY,encode(folders));}

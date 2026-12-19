@@ -31,12 +31,14 @@ with zipfile.ZipFile(apk) as z:
     assert manifest["policySha256"] == hashlib.sha256((project / "companion-apks.json").read_bytes()).hexdigest()
     assert manifest["repositorySigner"] == "43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab"
     companions = manifest["apps"]
-    assert set(companions) == set(policy) and len(companions) == 7
+    assert set(companions) == set(policy) and len(companions) == 8
     for name, metadata in companions.items():
         assert metadata["package"] == policy[name]["package"] and metadata["versionCode"] >= policy[name]["minVersionCode"]
-    print("[PASS] All seven offline companion versions and verified manifest present")
+    print("[PASS] All eight offline companion versions and verified manifest present")
     expected_apks = {f"assets/restore/{n}.apk" for n in restore_names}
     for name, metadata in companions.items():
+        image = z.read(f"assets/companion-icons/{name}.img")
+        assert image.startswith((b"\x89PNG",b"RIFF",b"\xff\xd8")),name
         path = f"assets/companions/{name}.apk"
         expected_apks.add(path)
         assert z.getinfo(path).file_size == metadata["size"], "Bundled APK size mismatch: " + path

@@ -34,6 +34,7 @@ expected={
     "show_dock_apps":True,"show_fk_bar":False,"show_embedded_notification_dots":False,
     "home_outer_margin":20,"home_vertical_margin":8,"icon_label_gap":7,
     "drawer":True,"free_layout":True,"workspace_pages":2,
+    "auto_builtin_favorites":False,"builtin_groups_v2":True,
     "pinned":spec+"|"+explorer,
     "builtin_favorites_seen":"|".join(sorted(qa["expected_builtin_packages"]())),
     "folders":json.dumps({"My test folder":["embedded:com.dedsec.network"]},separators=(",",":")),

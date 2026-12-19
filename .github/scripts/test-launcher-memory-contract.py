@@ -464,7 +464,7 @@ companion_open=home.split("private void openCompanion(String pkg)",1)[1].split("
 assert 'installBundledApk("companions",installer)' in companion_open
 assert 'f-droid.org' not in companion_open and 'market://' not in companion_open and 'https://' not in companion_open
 assert 'getAssets().open(area+"/"+name)' in home
-print("[PASS] All seven companion tiles install actual embedded APK bytes without a store redirect")
+print("[PASS] All eight companion tiles install actual embedded APK bytes without a store redirect")
 
 # Verify lazy activity routes are still explicit and declared in the manifest.
 import re

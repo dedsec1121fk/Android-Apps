@@ -43,12 +43,10 @@ def check_builtin_drawer_count():
     folders = json.loads(next(n.text for n in prefs if n.get("name") == "folders"))
     members = [pkg for values in folders.values() for pkg in values]
     assert len(members) == len(set(members)), "Duplicate seeded folder membership"
-    # File Explorer deliberately remains a standalone tile on fresh HOME.
-    assert set(members) == expected - {"embedded:com.dedsec.fileexplorer"}, (
-        f"Seeded folder membership differs from catalog: "
-        f"missing={sorted(expected - set(members) - {'embedded:com.dedsec.fileexplorer'})}, "
-        f"unexpected={sorted(set(members) - expected)}"
-    )
+    standalone={"embedded:com.dedsec.fileexplorer","embedded:com.dedsec.butsystem","embedded:bundle.io.horizontalsystems.bankwallet"}
+    assert set(members)==expected-standalone, (expected-set(members), set(members)-expected)
+    assert set(folders["F-Droid Apps"])=={k for k in expected-standalone if k.startswith("embedded:bundle.")}
+    assert "Termux Family" not in folders
     label = f"Pre-Installed Apps · {len(expected)}"
     wait_nodes(lambda nodes: next((n for n in nodes
         if n.get("package") == PKG and n.get("text") == label), None),
@@ -924,7 +922,7 @@ def check_favorite_upgrade():
     termux="embedded:bundle.com.termux"
     game="embedded:script.petfriends"
     old=["external.one",manual]
-    groups={"Custom":[manual],"Games":[],"Termux Family":[]}
+    groups={"Custom":[manual],"Games":[],"Termux Family":[termux],"DedSec Tools":["embedded:com.dedsec.butsystem","embedded:bundle.io.horizontalsystems.bankwallet"]}
     def install(enabled):
         extra=(f'<boolean name="auto_builtin_favorites" value="{enabled}"/>'
                '<boolean name="repository_folders_v1" value="true"/><boolean name="termux_family_v1" value="true"/>'
@@ -941,8 +939,12 @@ def check_favorite_upgrade():
     assert pins[:2]==old and len(set(pins))==len(pins)
     assert set(pins)==(all_keys-{unpinned,hidden,removed})|set(old),pins
     assert set(seen)==all_keys-{hidden,removed}
-    assert folders.keys()==groups.keys() and folders["Custom"]==[manual]
-    assert game in folders["Games"] and termux in folders["Termux Family"]
+    assert "Termux Family" not in folders and folders["Custom"]==[manual]
+    assert game in folders["Games"] and termux in folders["F-Droid Apps"]
+    assert "embedded:bundle.net.thunderbird.android" in folders["F-Droid Apps"]
+    assert "embedded:com.dedsec.androidsavior" in folders["DedSec Tools"]
+    assert "embedded:com.dedsec.butsystem" not in folders["DedSec Tools"]
+    assert "embedded:bundle.io.horizontalsystems.bankwallet" not in folders["DedSec Tools"]
     members=[key for values in folders.values() for key in values]
     assert len(set(members))==len(members) and outside in pins and outside not in members
     print("[PASS] Favorites upgrade across",len(all_keys),"IDs: off/on, standalone, groups, custom order, hidden, removed and unpinned",flush=True)

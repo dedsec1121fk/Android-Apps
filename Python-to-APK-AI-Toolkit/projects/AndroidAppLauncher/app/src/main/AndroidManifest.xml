@@ -53,6 +53,7 @@
         <package android:name="com.termux.widget" />
         <package android:name="com.termux.window" />
         <package android:name="org.fdroid.fdroid" />
+        <package android:name="net.thunderbird.android" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

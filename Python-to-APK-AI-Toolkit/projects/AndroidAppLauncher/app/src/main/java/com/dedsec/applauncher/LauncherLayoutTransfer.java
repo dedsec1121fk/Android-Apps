@@ -117,6 +117,7 @@ final class LauncherLayoutTransfer {
                 j.put("home_label_lines",bounded(p.getInt("home_label_lines",2),1,3,"home label lines"));
                 j.put("drawer_label_lines",bounded(p.getInt("drawer_label_lines",2),1,3,"drawer label lines"));
                 j.put("pinned",safePinned(p.getString("pinned","")));
+                j.put("builtin_groups_v2",p.getBoolean("builtin_groups_v2",false));
                 j.put(LauncherFavorites.AUTO,p.getBoolean(LauncherFavorites.AUTO,true));
                 if(p.contains(LauncherFavorites.SEEN))j.put(LauncherFavorites.SEEN,safePinned(p.getString(LauncherFavorites.SEEN,"")));
                 j.put("icon_size",bounded(p.getInt("icon_size",54),32,76,"icon size"));
@@ -280,6 +281,7 @@ final class LauncherLayoutTransfer {
                     .putString("icon_pack",iconPack)
                     .putBoolean(LauncherThemeIconGenerator.ENABLED,autoThemeIcons)
                     .putString("folders",folders)
+                    .putBoolean("builtin_groups_v2",j.optBoolean("builtin_groups_v2",false))
                     .putBoolean("repository_folders_v1",true).putBoolean("termux_family_v1",true)
                     .putBoolean("home_refresh_v334",true).putBoolean("theme_wallpaper_default_v1",true)
                     .putBoolean("explorer_visible_v386",true).putBoolean("explorer_favorite_v386",true)

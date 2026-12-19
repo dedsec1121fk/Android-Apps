@@ -77,6 +77,7 @@ final class DedSecCatalog {
         new Item("Termux:Styling", "bundle.com.termux.styling", "Open or install the bundled APK offline", "Άνοιγμα ή εγκατάσταση εκτός σύνδεσης από το ενσωματωμένο APK", "APK", 0xFFC99EF1, 36),
         new Item("Termux:Widget", "bundle.com.termux.widget", "Open or install the bundled APK offline", "Άνοιγμα ή εγκατάσταση εκτός σύνδεσης από το ενσωματωμένο APK", "APK", 0xFFC99EF1, 37),
         new Item("Termux:Float", "bundle.com.termux.window", "Open or install the bundled APK offline", "Άνοιγμα ή εγκατάσταση εκτός σύνδεσης από το ενσωματωμένο APK", "APK", 0xFFC99EF1, 38),
+        new Item("Thunderbird", "bundle.net.thunderbird.android", "Email client with offline installer", "Εφαρμογή email με εγκατάσταση εκτός σύνδεσης", "MAIL", 0xFFC99EF1, 43),
         new Item("F-Droid", "bundle.org.fdroid.fdroid", "Open or install the bundled APK offline", "Άνοιγμα ή εγκατάσταση εκτός σύνδεσης από το ενσωματωμένο APK", "APK", 0xFFC99EF1, 39),
         new Item("DedSec Scripts Reader", "com.dedsec.scriptsreader", "Read project source by section", "Ανάγνωση πηγαίου κώδικα ανά ενότητα", "READ", 0xFFC99EF1, 40),
         new Item("Android Savior", "com.dedsec.androidsavior", "Portable file and APK backups; account migration guide", "Φορητά αντίγραφα αρχείων και APK· οδηγός μεταφοράς λογαριασμών", "SAVE", 0xFFC99EF1, 33),

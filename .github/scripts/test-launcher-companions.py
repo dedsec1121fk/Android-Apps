@@ -20,6 +20,7 @@ companions = {
     "TermuxStyling.apk": "com.termux.styling",
     "TermuxWidget.apk": "com.termux.widget",
     "TermuxFloat.apk": "com.termux.window",
+    "Thunderbird.apk": "net.thunderbird.android",
     "FDroid.apk": "org.fdroid.fdroid",
     "UnstoppableWallet.apk": "io.horizontalsystems.bankwallet",
 }
@@ -53,6 +54,7 @@ def search(name, count):
 
 
 def check_drawer():
+    search("Thunderbird", 1)
     search("Termux", 5)
     search("F-Droid", 1)
     search("Unstoppable Wallet", 1)
@@ -179,6 +181,7 @@ def main(apk):
         assert set(manifest) == {Path(name).stem for name in companions}
         for name, pkg in companions.items():
             path = Path(work) / name
+            assert archive.getinfo("assets/companion-icons/"+Path(name).stem+".img").file_size > 32
             with archive.open("assets/companions/" + name) as source, path.open("wb") as target:
                 shutil.copyfileobj(source, target)
             meta = manifest[Path(name).stem]
@@ -208,7 +211,7 @@ def main(apk):
     tap(button)
     qa["wait_nodes"](lambda nodes: any(n.get("package") == "org.fdroid.fdroid" for n in nodes),
                      "F-Droid must open from its pre-installed tile", timeout=40)
-    print("[PASS] All seven companions remain in Pre-Installed Apps before and after install")
+    print("[PASS] All eight companions remain in Pre-Installed Apps before and after install")
 
 
 if __name__ == "__main__":

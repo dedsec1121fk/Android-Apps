@@ -1086,7 +1086,8 @@ public final class HomeActivity extends Activity {
     }
 
     private View builtInIcon(DedSecCatalog.Item item,int iconSizeDp){
-        // Fixed two-color artwork for first-party apps; user-installed icons remain unchanged.
+        LaunchEntry app=installedByPackage.get("embedded:"+item.packageName);
+        if(app!=null)return folderMemberArtwork(app);
         return new DedSecIconView(this,item.iconId,LauncherHardwareSkin.LAVENDER,
             hardware(),false,config.getBoolean("hardware_tile_frames",true));
     }
@@ -1639,6 +1640,14 @@ public final class HomeActivity extends Activity {
         Drawable chosen=LauncherIconOverrides.load(this,app.pkg);
         if(app.pkg.startsWith("folder:")){
             content=LauncherFolders.icon(this,app.pkg.substring(7));
+        }else if(chosen==null && item!=null && defaultArtwork() && LauncherAdvanced.iconColor(this,app.pkg,0)==0){
+            if(app.icon!=null){
+                ImageView image=new ImageView(this);
+                image.setImageDrawable(app.icon.getConstantState()==null?app.icon:app.icon.getConstantState().newDrawable(getResources()));
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                return image;
+            }
+            content=new DedSecIconView(this,item.iconId,item.accent);
         }else if(chosen==null && item!=null){
             int tint=LauncherAdvanced.iconColor(this,app.pkg,LauncherHardwareSkin.LAVENDER);
             content=new DedSecIconView(this,item.iconId,tint,hardware(),false,
@@ -1851,6 +1860,44 @@ public final class HomeActivity extends Activity {
         if(pages>1)dockContent.addView(right,new LinearLayout.LayoutParams(dp(25),dp(50)));
     }
 
+    // Called on the discovery worker. Never inflate an entire companion APK on HOME.
+    private LaunchEntry embeddedEntry(PackageManager pm,DedSecCatalog.Item item){
+        Drawable icon=null;
+        long revision=0;
+        if(item.packageName.startsWith("bundle.")){
+            String pkg=item.packageName.substring(7);
+            int edge=memoryConstrained?LOW_RAM_ICON_EDGE:MAX_ICON_EDGE;
+            try{
+                android.content.pm.PackageInfo info=pm.getPackageInfo(pkg,0);
+                Drawable source=pm.getApplicationIcon(info.applicationInfo);
+                Bitmap image=Bitmap.createBitmap(edge,edge,Bitmap.Config.ARGB_8888);
+                source.setBounds(0,0,edge,edge);
+                source.draw(new Canvas(image));
+                icon=new android.graphics.drawable.BitmapDrawable(getResources(),image);
+                revision=info.lastUpdateTime;
+            }catch(PackageManager.NameNotFoundException|RuntimeException missing){
+                String file=companionInstaller(pkg);
+                if(file!=null){
+                    String path="companion-icons/"+file.replace(".apk",".img");
+                    try{
+                        android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
+                        opts.inJustDecodeBounds=true;
+                        try(java.io.InputStream in=getAssets().open(path)){android.graphics.BitmapFactory.decodeStream(in,null,opts);}
+                        opts.inJustDecodeBounds=false;
+                        opts.inSampleSize=1;
+                        while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>edge*2)opts.inSampleSize*=2;
+                        try(java.io.InputStream in=getAssets().open(path)){
+                            Bitmap bitmap=android.graphics.BitmapFactory.decodeStream(in,null,opts);
+                            if(bitmap!=null)icon=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);
+                        }
+                    }catch(java.io.IOException ignored){}
+                }
+            }
+        }
+        LaunchEntry entry=new LaunchEntry(item.name,"embedded:"+item.packageName,icon);
+        entry.updatedAt=revision;
+        return entry;
+    }
     private void refreshApps(){
         if(appRefreshRunning||(!firstLoad&&dirtyPackages.isEmpty()))return;
         appRefreshRunning=true;
@@ -1858,6 +1905,7 @@ public final class HomeActivity extends Activity {
         // Changing a bundled entry also changes whether its installed copy
         // belongs in the user-installed section.
         for(String key:dirtyPackages){
+            if(isCompanionPackage(key))affected.add("embedded:bundle."+key);
             if(!key.startsWith("embedded:bundle."))continue;
             String packageName=key.substring("embedded:bundle.".length());
             if(isCompanionPackage(packageName))affected.add(packageName);
@@ -1884,7 +1932,7 @@ public final class HomeActivity extends Activity {
                     catch(PackageManager.NameNotFoundException ignored){}
                     for(DedSecCatalog.Item item:DedSecCatalog.APPS){
                         if(moduleRemoved(item.packageName))continue;
-                        LaunchEntry entry=new LaunchEntry(item.name,"embedded:"+item.packageName,null);
+                        LaunchEntry entry=embeddedEntry(pm,item);
                         entry.installedAt=launcherInstalled;
                         catalog.put(entry.pkg,entry);
                     }
@@ -1895,7 +1943,7 @@ public final class HomeActivity extends Activity {
                             String key=pkg.substring(9);
                             DedSecCatalog.Item item=DedSecCatalog.byPackage(key);
                             if(item!=null&&!moduleRemoved(key)){
-                                LaunchEntry entry=new LaunchEntry(item.name,pkg,null);
+                                LaunchEntry entry=embeddedEntry(pm,item);
                                 entry.installedAt=pm.getPackageInfo(getPackageName(),0).firstInstallTime;
                                 catalog.put(pkg,entry);
                             }
@@ -2368,6 +2416,7 @@ public final class HomeActivity extends Activity {
             case "com.termux.styling":return "TermuxStyling.apk";
             case "com.termux.widget":return "TermuxWidget.apk";
             case "com.termux.window":return "TermuxFloat.apk";
+            case "net.thunderbird.android":return "Thunderbird.apk";
             case "org.fdroid.fdroid":return "FDroid.apk";
             case WALLET_PACKAGE:return "UnstoppableWallet.apk";
             default:return null;
@@ -2395,7 +2444,7 @@ public final class HomeActivity extends Activity {
         items.removeIf(i->"com.dedsec.archive".equals(i.packageName));
         String[] names=new String[items.size()];boolean[] enabled=new boolean[items.size()];
         for(int i=0;i<items.size();i++){names[i]=items.get(i).name;enabled[i]=!moduleRemoved(items.get(i).packageName);}
-        new AlertDialog.Builder(this).setTitle(greek()?"Εγκατεστημένες ενσωματωμένες εφαρμογές":"Installed built-in apps")
+        new AlertDialog.Builder(this).setTitle(greek()?"Επιλογή για επαναφορά · Αποεπιλογή για αφαίρεση":"Check to restore · Uncheck to remove")
             .setMultiChoiceItems(names,enabled,(dialog,i,on)->enabled[i]=on)
             .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.save,(dialog,w)->{
                 SharedPreferences.Editor change=config.edit();
@@ -2969,8 +3018,9 @@ public final class HomeActivity extends Activity {
                 getString(R.string.place_on_home),greek()?"Χρώμα εικονιδίου":"Icon color",
                 greek()?"Επαναφορά ονόματος":"Reset name"};
             if(e.pkg.startsWith("embedded:bundle.")){
-                String[] extended=java.util.Arrays.copyOf(actions,actions.length+2);
+                String[] extended=java.util.Arrays.copyOf(actions,actions.length+3);
                 extended[actions.length]=greek()?"Αφαίρεση με διατήρηση δεδομένων":"Remove and keep data";
+                extended[actions.length+2]=greek()?"Απεγκατάσταση αντιγράφου Android":"Uninstall installed Android copy";
                 extended[actions.length+1]=greek()?"Εγκατάσταση ενσωματωμένου APK":"Install bundled APK";
                 actions=extended;
             }else if(!"embedded:com.dedsec.archive".equals(e.pkg)){
@@ -2993,9 +3043,15 @@ public final class HomeActivity extends Activity {
                     String installer=companionInstaller(e.pkg.substring("embedded:bundle.".length()));
                     if(installer!=null)installBundledApk("companions",installer);
                 }
-                else if(n==12){
-                    config.edit().putBoolean("removed_module_"+e.pkg.substring(9),true).apply();
-                    dirtyPackages.add(e.pkg);refreshApps();
+                else if(n==12)quickUninstall(e);
+                else if(n==14&&e.pkg.startsWith("embedded:bundle.")){
+                    String pkg=e.pkg.substring("embedded:bundle.".length());
+                    try{
+                        getPackageManager().getApplicationInfo(pkg,0);
+                        startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+pkg)));
+                    }catch(Exception missing){
+                        Toast.makeText(this,greek()?"Δεν υπάρχει εγκατεστημένο αντίγραφο":"No installed copy available",Toast.LENGTH_SHORT).show();
+                    }
                 }
                 else{
                     if(isPinned)pinned.remove(e.pkg);else pinned.add(e.pkg);
@@ -3470,6 +3526,7 @@ public final class HomeActivity extends Activity {
             }
             if(drawerTab[0]==0 || drawerTab[0]==2 || drawerTab[0]==3){
                 for(String name:LauncherFolders.read(this).keySet()){
+                    if(!query.isEmpty()&&name.equals(LauncherFolders.FDROID)&&allMatches.stream().anyMatch(a->a.pkg.startsWith("embedded:bundle.")))continue;
                     if(!query.isEmpty()&&!LauncherAdvanced.customLabel(this,"folder:"+name,name)
                             .toLowerCase(Locale.ROOT).contains(query))continue;
                     LaunchEntry folder=new LaunchEntry(name,"folder:"+name,getDrawable(android.R.drawable.ic_menu_agenda));
@@ -4605,7 +4662,7 @@ public final class HomeActivity extends Activity {
         autoFavorites.setChecked(config.getBoolean(LauncherFavorites.AUTO,true));
         autoFavorites.setOnCheckedChangeListener((box,enabled)->{
             config.edit().putBoolean(LauncherFavorites.AUTO,enabled).apply();
-            if(enabled){reconcileBuiltInFavorites();refreshFolderLayout();}
+            if(enabled){reconcileBuiltInFavorites();LauncherFolders.seedRepositoryFolders(this);refreshFolderLayout();}
         });
         settingRow(body,autoFavorites,()->autoFavorites.setChecked(true));
         Button chooseFavorites=button(getString(R.string.manage_favorites));

@@ -50,5 +50,9 @@
   "UnstoppableWallet": {
     "package": "io.horizontalsystems.bankwallet",
     "minVersionCode": 186
+  },
+  "Thunderbird": {
+    "package": "net.thunderbird.android",
+    "minVersionCode": 33
   }
 }

@@ -23,11 +23,11 @@ perms=read("LauncherPermissionsActivity.java")
 # All built-ins have unique first-party icon IDs; never display a legacy
 # signed APK's duplicate bundled artwork instead.
 entries=re.findall(r'new Item\("([^"]+)",\s*"([^"]+)"[\s\S]*?0xFF[0-9A-Fa-f]{6},\s*(\d+)\)',catalog)
-assert len(entries)==42,f"Catalog unexpectedly contains {len(entries)} icon entries"
+assert len(entries)==43,f"Catalog unexpectedly contains {len(entries)} icon entries"
 ids=[int(entry[2]) for entry in entries]
-assert sorted(ids)==[i for i in range(43) if i!=14], f"Built-in icon IDs are duplicated: {ids}"
+assert sorted(ids)==[i for i in range(44) if i!=14], f"Built-in icon IDs are duplicated: {ids}"
 cases=[int(number) for number in re.findall(r'case\s+(\d+)\s*:',icons)]
-assert sorted(cases)==list(range(43)),f"Missing original glyphs: {cases}"
+assert sorted(cases)==list(range(44)),f"Missing original glyphs: {cases}"
 
 # The current frame must use original artwork and must not start bitmap
 # scans on the UI thread, which caused plain violet squares and stutter.
@@ -131,7 +131,10 @@ assert icons.count('p.setColor(0xFF000000)')==2
 assert 'paint.setColor(0xff000000)' in preview
 for project in ('ButSystem','Connections','DeadMansSwitch','DedSecsNetwork','DedSecsServer','DevicesFinder','DigitalFootprintFinder','PhoneSpecs','SimpleWebsitesCreator'):
     art=ROOT/'Python-to-APK-AI-Toolkit/projects'/project/'branding/dedsec_fixed_icon.xml'
-    assert '#000000' in art.read_text() and '#C99EF1' in art.read_text() and '#29292B' not in art.read_text(), project
+    assert '#FFFFFF' in art.read_text() and '#000000"' not in art.read_text() and 'android:pathData=' in art.read_text(), project
+assert "if(fullColor)" in icons and "COLORS[iconId]" in icons
+assert 'pm.getApplicationIcon(info.applicationInfo)' in home and 'companion-icons/' in home
+assert 'if(chosen==null && item!=null && defaultArtwork()' in home
 
 # Shape changes preserve the original icon extent instead of scaling it down.
 frame=home.split("private final class BadgeFrame",1)[1].split("private void refreshBadgeTree",1)[0]

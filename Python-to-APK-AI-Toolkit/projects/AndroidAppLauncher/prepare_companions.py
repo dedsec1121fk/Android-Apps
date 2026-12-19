@@ -1,4 +1,5 @@
 """Bundle the latest stable F-Droid releases from the signed v2 index, not store redirects."""
+import zipfile
 import hashlib
 import json
 import os
@@ -104,15 +105,44 @@ def verify_apk(path, rec):
     if certs != [rec["signer"]]:
         raise ValueError("APK signing certificate mismatch: " + rec["package"])
 
+def companion_icon(apk, path, metadata):
+    # Prefer the official raster for this package from the signed F-Droid index.
+    icons = metadata.get("icon") or {}
+    icon = icons.get("en-US") or next(iter(icons.values()), None)
+    if isinstance(icon, dict):
+        name = icon["name"].lstrip("/")
+        if (re.fullmatch(r"[a-zA-Z0-9._+/-]+", name) and ".." not in name.split("/")
+                and 0 < icon["size"] <= 4*1024**2):
+            try:
+                with urllib.request.urlopen(REPO + name, timeout=30) as src:
+                    data = src.read(icon["size"]+1)
+                if len(data)!=icon["size"] or hashlib.sha256(data).hexdigest()!=icon["sha256"]:
+                    raise ValueError("Signed icon checksum mismatch: "+name)
+                if data.startswith((b"\x89PNG",b"RIFF",b"\xff\xd8")):
+                    path.write_bytes(data)
+                    return
+            except OSError as error:
+                print("[ICON] Using verified APK fallback:",error,flush=True)
+    info = subprocess.check_output([android_tool("aapt"), "dump", "badging", str(apk)], text=True)
+    sources = re.findall(r"application-icon-(\d+):'([^']+)'", info)
+    with zipfile.ZipFile(apk) as archive:
+        for density, entry in sorted(sources,key=lambda item:abs(int(item[0])-320)):
+            if entry.endswith((".png",".webp")) and archive.getinfo(entry).file_size <= 4194304:
+                path.write_bytes(archive.read(entry))
+                return
+    raise ValueError("Missing original artwork: "+apk.name)
+
 def prepare(destination):
     folder = destination / "companions"
     folder.mkdir(parents=True, exist_ok=True)
     policy = json.loads((HERE / "companion-apks.json").read_text())
+    artwork = destination / "companion-icons"
+    artwork.mkdir(exist_ok=True)
     manifest = folder / "manifest.json"
     # Both ABI builds in one invocation should use identical bytes.
     if manifest.is_file() and time.time() - manifest.stat().st_mtime < 3600:
         cached = json.loads(manifest.read_text())
-        if cached.get("policySha256") == sha256(HERE / "companion-apks.json") and set(cached["apps"]) == set(policy):
+        if cached.get("policySha256") == sha256(HERE / "companion-apks.json") and set(cached["apps"]) == set(policy) and all((artwork/(alias+".img")).is_file() for alias in policy):
             for alias, rec in cached["apps"].items():
                 verify_apk(folder / (alias + ".apk"), rec)
             return
@@ -132,6 +162,7 @@ def prepare(destination):
                     tmp.unlink(missing_ok=True)
             else:
                 verify_apk(target, rec)
+            companion_icon(target,artwork/(alias+".img"),data["packages"][rec["package"]]["metadata"])
             print(f"[COMPANION] {alias} {rec['versionName']} ({rec['versionCode']}) verified", flush=True)
         result = {"repository": REPO, "repositorySigner": FINGERPRINT,
                   "indexTimestamp": data["repo"]["timestamp"],

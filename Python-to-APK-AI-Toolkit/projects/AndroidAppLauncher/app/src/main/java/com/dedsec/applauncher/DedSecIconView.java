@@ -12,10 +12,13 @@ import android.view.View;
 
 /** Distinct original scalable icons for every source-integrated module. */
 final class DedSecIconView extends View {
+    private static final int[] COLORS={0xff1664D9,0xff7650E3,0xff078C92,0xffCC304D,0xff315396,0xff10886D,0xff7040A0,0xff286CC9,0xff6042B9,0xff268154,0xff4F55B4,0xff00879D,0xff803ABB,0xff056B9B,0xff45516C,0xff233956,0xffB24B25,0xff6B4ED5,0xff415A86,0xffDE5071,0xffC04C13,0xff0E6774,0xff118756,0xffBF7414,0xff3C78B4,0xff303F79,0xff008E83,0xff8345B8,0xffF16A43,0xff7943DF,0xff1879CA,0xff138068,0xff246FDC,0xff7354CA,0xff34435B,0xff34435B,0xff34435B,0xff34435B,0xff34435B,0xff078258,0xff3C5197,0xff098964,0xff244CC9,0xff1966CC};
+    private boolean fullColor;
+    private LinearGradient surface;
     private final int iconId, accent;
     private final boolean hardware,light,borders,plateVisible;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    DedSecIconView(Context context, int id, int color) {this(context,id,color,false,false);}
+    DedSecIconView(Context context, int id, int color) {this(context,id,color,false,false);fullColor=true;}
     DedSecIconView(Context context, int id, int color,boolean hardware,boolean light) {
         this(context,id,color,hardware,light,true);
     }
@@ -25,12 +28,7 @@ final class DedSecIconView extends View {
     DedSecIconView(Context context,int id,int color,boolean hardware,boolean light,boolean borders,boolean plateVisible){
         super(context);
         iconId=id; accent=color;this.hardware=hardware;this.light=false;this.borders=borders;this.plateVisible=plateVisible;
-        String[] names={"DedSec's Network","ButSystem","Connections",
-            "Dead Man's Switch","DedSec's Server","Devices Finder",
-            "Digital Footprint Finder","Simple Websites Creator",
-            "DedSec Project Website","Offline Survival Project","Ghost-Mode",
-            "Phone Specs","FK","DedSec Transfer","DedSec OS","Linux Environment","Save DedSec Project","CTF God","Detective","Tamagotchi","Buzz","QR Code Generator","Link Shield","Tree Explorer","File Type Checker","Password Master","Smart Notes","File Converter","Pet Friends","Terminal Arcade","Loading Screen","App Monitor","File Explorer","Android Savior"};
-        setContentDescription(id>=0 && id<names.length?names[id]:"DedSec app");
+        for(DedSecCatalog.Item app:DedSecCatalog.APPS)if(app.iconId==id){setContentDescription(app.name);break;}
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -40,7 +38,18 @@ final class DedSecIconView extends View {
         canvas.translate((getWidth()-side)/2f,(getHeight()-side)/2f);
         canvas.scale(side/100f,side/100f);
         p.setStyle(Paint.Style.FILL);
-        if(plateVisible&&hardware){
+        if(fullColor){
+            int base=COLORS[iconId];
+            if(surface==null)surface=new LinearGradient(16,0,85,100,
+                android.graphics.Color.rgb((Color.red(base)*2+255)/3,(Color.green(base)*2+255)/3,(Color.blue(base)*2+255)/3),
+                base,Shader.TileMode.CLAMP);
+            p.setShader(surface);
+            canvas.drawRoundRect(1,1,99,99,24,24,p);
+            p.setShader(null);
+            p.setColor(0x20FFFFFF);
+            canvas.drawCircle(32,32,28,p);
+            canvas.scale(.88f,.88f,50,50);
+        }else if(plateVisible&&hardware){
             p.setShader(null);p.setColor(0xFF000000);
             Path plate=new Path();plate.moveTo(13,3);plate.lineTo(97,3);plate.lineTo(97,87);plate.lineTo(87,97);plate.lineTo(3,97);plate.lineTo(3,13);plate.close();
             canvas.drawPath(plate,p);if(borders){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent);canvas.drawPath(plate,p);}
@@ -48,7 +57,7 @@ final class DedSecIconView extends View {
             p.setShader(null);p.setColor(0xFF000000);
             canvas.drawRoundRect(new RectF(3,3,97,97),21,21,p);p.setShader(null);
         }
-        p.setColor(accent);
+        p.setColor(fullColor?Color.WHITE:accent);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(5);
         p.setStrokeJoin(Paint.Join.ROUND);
@@ -242,6 +251,9 @@ final class DedSecIconView extends View {
                 p.setTextAlign(Paint.Align.CENTER);p.setTextSize(28);
                 canvas.drawText(marks[iconId-34],50,60,p);
                 break;
+            case 43:
+                canvas.drawRoundRect(14,24,86,76,8,8,p);
+                canvas.drawLine(18,30,50,55,p);canvas.drawLine(50,55,82,30,p);break;
             case 42: // Wallet with a clasp.
                 canvas.drawRoundRect(new RectF(13,25,87,77),8,8,p);
                 canvas.drawLine(18,34,80,34,p);
