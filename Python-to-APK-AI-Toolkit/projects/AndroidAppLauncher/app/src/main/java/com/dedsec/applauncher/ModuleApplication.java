@@ -87,11 +87,61 @@ public final class ModuleApplication extends Application implements Application.
     }
     @Override public void onActivityCreated(Activity a,Bundle b){track(a,false);}
     @Override public void onActivityStarted(Activity a){track(a,true);}
-    @Override public void onActivityResumed(Activity a){if(sessions.containsKey(a)&&!Boolean.TRUE.equals(sessions.get(a)))track(a,true);}
+    // Task identity is separate from monitor registration. In particular, the
+    // monitor must never list itself as a stoppable module.
+    private static String taskKey(Activity a){
+        switch(a.getClass().getName()){
+            case "com.dedsec.applauncher.AppMonitorActivity": return "com.dedsec.monitor";
+            case "com.dedsec.scriptsreader.ReaderActivity": return "com.dedsec.scriptsreader";
+            case "com.dedsec.fileexplorer.RootToolsActivity": return "com.dedsec.fileexplorer";
+            case "com.dedsec.applauncher.FKPlanActivity": return "com.dedsec.fk";
+            default: return module(a);
+        }
+    }
+
+    private final IdentityHashMap<Activity,String> taskKeys=new IdentityHashMap<>();
+    @SuppressWarnings("deprecation") // Bitmap task icons also work on Android 8.
+    private void updateTask(Activity a){
+        String key=taskKey(a);
+        if(key==null||key.equals(taskKeys.get(a))||!a.isTaskRoot())return;
+        DedSecCatalog.Item item=DedSecCatalog.byPackage(key);
+        if(item==null)return;
+        try{
+            ActivityManager manager=a.getSystemService(ActivityManager.class);
+            int side=manager==null?96:Math.max(48,Math.min(144,manager.getLauncherLargeIconSize()));
+            android.graphics.Bitmap icon=android.graphics.Bitmap.createBitmap(
+                side,side,android.graphics.Bitmap.Config.ARGB_8888);
+            DedSecIconView tile=new DedSecIconView(a,item.iconId,item.accent);
+            int spec=android.view.View.MeasureSpec.makeMeasureSpec(side,android.view.View.MeasureSpec.EXACTLY);
+            tile.measure(spec,spec);
+            tile.layout(0,0,side,side);
+            tile.draw(new android.graphics.Canvas(icon));
+            a.setTaskDescription(new ActivityManager.TaskDescription(item.name,icon,0xFF16121C));
+            taskKeys.put(a,key);
+            // Only inspect our own task records when explicitly enabled by device QA.
+            if(manager!=null&&android.util.Log.isLoggable("DedSecRecents",android.util.Log.DEBUG)){
+                for(ActivityManager.AppTask task:manager.getAppTasks()){
+                    ActivityManager.RecentTaskInfo info=task.getTaskInfo();
+                    if(info!=null&&info.id==a.getTaskId()&&info.taskDescription!=null){
+                        android.util.Log.d("DedSecRecents","Task label="+info.taskDescription.getLabel()
+                            +" icon="+item.iconId+" size="+side);
+                        break;
+                    }
+                }
+            }
+        }catch(RuntimeException error){
+            android.util.Log.w("DedSecRecents","Could not set module task description",error);
+        }
+    }
+    @Override public void onActivityResumed(Activity a){
+        updateTask(a);
+        if(sessions.containsKey(a)&&!Boolean.TRUE.equals(sessions.get(a)))track(a,true);
+    }
     @Override public void onActivityPaused(Activity a){}
     @Override public void onActivityStopped(Activity a){if(sessions.containsKey(a))track(a,false);}
     @Override public void onActivitySaveInstanceState(Activity a,Bundle b){}
     @Override public void onActivityDestroyed(Activity a){
+        taskKeys.remove(a);
         if(sessions.remove(a)!=null){
             publish();
             if(sessions.isEmpty()&&listening){unregisterReceiver(stopReceiver);listening=false;}
