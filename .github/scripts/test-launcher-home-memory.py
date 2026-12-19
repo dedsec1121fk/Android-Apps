@@ -300,6 +300,7 @@ def open_built_in(name):
     result=wait_nodes(lambda nodes: next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")==name),None),"Search did not yield unique result: "+name)
     expected={"Phone Specs":"PhoneSpecsActivity","App Monitor":"AppMonitorActivity","Pet Friends":"OriginalScriptActivity","Offline Survival Project":"OfflineContentActivity","Smart Notes":"SmartNotesActivity",
               "Ghost-Mode":"GhostModeActivity","Android Savior":"com.dedsec.androidsavior.SaviorActivity",
+              "File Explorer":"com.dedsec.fileexplorer.ExplorerActivity",
               "DedSec Scripts Reader":"com.dedsec.scriptsreader.ReaderActivity"}[name]
     def foreground():
         # Android versions differ in how ActivityTaskManager labels the
@@ -812,7 +813,8 @@ def return_from_module(pid, name):
 
 def check_reader_savior_ghost():
     pid = shell("pidof " + PKG)
-    for name in ("DedSec Scripts Reader", "Android Savior", "Ghost-Mode"):
+    shell("setprop log.tag.DedSecRecents DEBUG")
+    for name in ("File Explorer", "DedSec Scripts Reader", "Android Savior", "Ghost-Mode"):
         verify_emulator_default()
         open_built_in(name)
         def content(nodes):
@@ -820,6 +822,10 @@ def check_reader_savior_ghost():
                          (n.get("class")=="android.webkit.WebView" if name=="DedSec Scripts Reader"
                           else bool(n.get("text")))), None)
         wait_nodes(content, "Missing module content: " + name, timeout=45)
+        if name=="File Explorer":
+            evidence=shell("logcat -d -s DedSecRecents:D")
+            print("[Recents task readback]",evidence,flush=True)
+            assert "Task label=File Explorer icon=32 size=" in evidence, "File Explorer task identity missing"
         return_from_module(pid, name)
         print("[PASS] Opened module and returned to existing HOME:", name, flush=True)
 
