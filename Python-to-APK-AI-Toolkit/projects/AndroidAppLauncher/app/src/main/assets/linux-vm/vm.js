@@ -79,6 +79,8 @@ async function start(saved,offlineOnce=false){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
   const ram=Number($("ram").value);if(!ramProfiles.has(ram)||ram>maxGuestRam||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
+  if(window.DedSecSnapshot && typeof window.DedSecSnapshot.admitGuest==="function" && !window.DedSecSnapshot.admitGuest(ram))
+    throw Error(t("Insufficient memory for this guest. Close other apps or choose a smaller profile.","Ανεπαρκής μνήμη. Κλείσε άλλες εφαρμογές ή επίλεξε μικρότερο προφίλ."));
   console.log("DEDSEC_VM_RAM:"+ram);
   let snapshot=saved?await getState():null;
   if(saved&&!snapshot){status(t("No saved session for this profile. Older guest snapshots are retained but may be incompatible.","Δεν υπάρχει αποθήκευση για αυτό το προφίλ. Οι παλιές συνεδρίες διατηρούνται αλλά ίσως δεν είναι συμβατές."));console.log("DEDSEC_VM_RAM:0");busy=false;controls();return;}
@@ -167,7 +169,7 @@ window.dedsecExportSnapshot=async token=>{
   const write=bytes=>{if(!window.DedSecSnapshot.write(token,btoa(String.fromCharCode.apply(null,bytes)),false))throw Error("Snapshot write failed");};
   write(header);const bytes=new Uint8Array(state);
   for(let offset=0;offset<bytes.length;offset+=32768){write(bytes.subarray(offset,offset+32768));if(offset%(32768*16)===0)await new Promise(resolve=>setTimeout(resolve,0));}
-  if(!window.DedSecSnapshot.write(token,"",true))throw Error("Snapshot finalization failed");
+  if(!window.DedSecSnapshot.write(token,"",true))throw Error(t("Snapshot write or verification failed. Keep the original session.","Αποτυχία εγγραφής ή επαλήθευσης. Κράτησε την αρχική συνεδρία."));
   status(t("Portable snapshot exported","Το στιγμιότυπο εξήχθη"));
  }catch(e){if(window.DedSecSnapshot)window.DedSecSnapshot.abort(token);status(String(e));}finally{busy=false;controls();}
 };
