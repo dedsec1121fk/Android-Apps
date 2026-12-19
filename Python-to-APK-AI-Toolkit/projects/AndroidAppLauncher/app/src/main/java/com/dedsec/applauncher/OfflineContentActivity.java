@@ -92,6 +92,12 @@ public final class OfflineContentActivity extends Activity {
         }
         root.addView(updates,new LinearLayout.LayoutParams(-1,-2));
         browser=new WebView(this);
+        // Keep the static offline site out of the GPU compositor on constrained devices.
+        android.app.ActivityManager am=getSystemService(android.app.ActivityManager.class);
+        android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
+        if(am!=null)am.getMemoryInfo(memory);
+        if(!survival && (memory.totalMem<=4L*1024*1024*1024 || (am!=null&&am.isLowRamDevice())))
+            browser.setLayerType(View.LAYER_TYPE_SOFTWARE,null);
         browser.setBackgroundColor(0xFF080812);
         WebSettings web=browser.getSettings();
         web.setJavaScriptEnabled(true);
@@ -518,11 +524,21 @@ public final class OfflineContentActivity extends Activity {
         if(browser!=null && browser.canGoBack())browser.goBack();
         else super.onBackPressed();
     }
+    @Override protected void onPause(){
+        if(browser!=null)browser.onPause();
+        super.onPause();
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(browser!=null)browser.onResume();
+    }
     @Override protected void onDestroy(){
         closing=true;
         if(pendingFile!=null){pendingFile.onReceiveValue(null);pendingFile=null;}
         if(browser!=null){
             browser.stopLoading();
+            if(browser.getParent() instanceof android.view.ViewGroup)
+                ((android.view.ViewGroup)browser.getParent()).removeView(browser);
             browser.destroy();
             browser=null;
         }

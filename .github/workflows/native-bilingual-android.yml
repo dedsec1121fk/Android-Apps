@@ -490,7 +490,7 @@ jobs:
           profile: pixel_2
           disk-size: 4G
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: >-
             bash -c 'status=0;
             python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" || status=$?;
@@ -527,7 +527,7 @@ jobs:
           profile: pixel_2
           disk-size: 4G
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: >-
             bash -c 'status=0;
             python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" || status=$?;
@@ -605,7 +605,7 @@ jobs:
           profile: pixel_2
           disk-size: 8G
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -memory 3072
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: >-
             EXPECTED_LAUNCHER_VERSION=3.3.121 EXPECTED_LAUNCHER_CODE=141 PREVIOUS_LAUNCHER_VERSION=3.3.119 bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk" "$RUNNER_TEMP/prior-launcher/DedSec-Launcher-3.3.119-ARM64-test.apk" &&
             python3 .github/scripts/test-launcher-companions.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"

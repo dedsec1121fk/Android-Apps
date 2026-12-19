@@ -974,7 +974,7 @@ def check_other_modules():
     assert covered<=targets
     shell("setprop log.tag.DedSecRecents DEBUG")
     labels=catalog_labels()
-    for key in sorted(targets-covered):
+    for key in sorted(targets-covered,key=lambda k:(k!="com.dedsec.projectwebsite",k)):
         assert re.fullmatch(r"[a-z0-9._]+",key)
         # Each launch gets an isolated process on this disposable AVD. Keep
         # preferences and app data. Verify the same HOME instance on return.
@@ -983,6 +983,7 @@ def check_other_modules():
         wait_home()
         pid=shell("pidof "+PKG)
         assert pid.isdecimal(),(key,pid)
+        print("[Device QA] Launching",key,flush=True)
         shell(f"am start -W -n {PKG}/.HomeActivity --es fk_open_embedded {key}")
         label=labels[key]
         deadline=time.monotonic()+35
@@ -994,6 +995,13 @@ def check_other_modules():
             print(shell("dumpsys window | grep mCurrentFocus || true"),evidence,flush=True)
             raise AssertionError("Missing Recents identity for "+key)
         time.sleep(1)
+        if key=="com.dedsec.projectwebsite":
+            deadline=time.monotonic()+60
+            while time.monotonic()<deadline:
+                if "WEBSITE_PAGE_READY" in shell("logcat -d -s DedSecOffline:I"):break
+                time.sleep(1)
+            else:raise AssertionError("Offline website homepage did not load")
+            print("[PASS] Offline website homepage ready",flush=True)
         for attempt in range(20):
             resumed=shell("dumpsys activity activities | grep -iE 'topResumedActivity|mResumedActivity|ResumedActivity:' || true")
             focus=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")

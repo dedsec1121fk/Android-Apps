@@ -129,3 +129,5 @@ Recheck v3.3.121 TEST with signed F-Droid filenames containing base64 padding, v
 Verify compiled vector and adaptive artwork resources for companions without F-Droid thumbnails after #325. Retain all v3.3.121 TEST gates.
 
 After #326 lost emulator-5554 during the multi-app sweep, isolate each extra module session and verify HOME PID before and after each. Repeat full v3.3.121 TEST on a fresh device.
+
+Exercise offline website startup first with constrained-device WebView rendering and verified page completion. Preserve complete v3.3.121 TEST validation after repeated AVD disconnects during website startup.
