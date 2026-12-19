@@ -121,3 +121,5 @@ Request v3.3.119 code 139 consolidated TEST. Exercise built-in file recovery acr
 Verify v3.3.119 TEST after #321 timed out capturing the live Pet Friends toolbar. Use fresh Android accessibility nodes and preserve real resize, persistence, Ghost, HOME, v3.3.118 upgrade, companion and signed publication checks.
 
 Request v3.3.120 code 140 consolidated TEST upgrade from #322 v3.3.119. Check opt-in/out, grouped and standalone favorites upgrades, backups, native and script launches, Recents, companions, HOME memory and exact signed APK. No production publication.
+
+Verify v3.3.121 code 141 TEST: all 43 built-ins, eight verified offline installers including Thunderbird, native icons, F-Droid Apps and standalone migration, favorites toggle and restore, Recents, HOME and signed upgrade from #322. No production publication.

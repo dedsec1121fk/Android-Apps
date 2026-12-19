@@ -990,9 +990,18 @@ def check_other_modules():
             print(shell("dumpsys window | grep mCurrentFocus || true"),evidence,flush=True)
             raise AssertionError("Missing Recents identity for "+key)
         time.sleep(1)
-        resumed=shell("dumpsys activity activities | grep -iE 'topResumedActivity|mResumedActivity|ResumedActivity:' || true")
-        focus=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")
-        assert any(PKG+"/" in line and ".HomeActivity" not in line for line in (resumed+"\n"+focus).splitlines()),(key,resumed,focus)
+        for attempt in range(20):
+            resumed=shell("dumpsys activity activities | grep -iE 'topResumedActivity|mResumedActivity|ResumedActivity:' || true")
+            focus=shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")
+            if "GrantPermissionsActivity" in focus:
+                if any("mCurrentFocus" in line and "GrantPermissionsActivity" in line for line in focus.splitlines()):
+                    print("[Device QA] Dismissing permission prompt for",key,flush=True)
+                    shell("input keyevent KEYCODE_BACK")
+                time.sleep(.8)
+                continue
+            if any(PKG+"/" in line and ".HomeActivity" not in line for line in (resumed+"\n"+focus).splitlines()):break
+            time.sleep(.5)
+        else:raise AssertionError((key,resumed,focus))
         pid=shell("pidof "+PKG)
         return_from_module(pid,label)
         print("[PASS] Module launch, Recents identity and HOME return:",label,flush=True)
