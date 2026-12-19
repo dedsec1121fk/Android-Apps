@@ -459,18 +459,98 @@ def check_monitor():
     assert shell("pidof "+PKG)==home_pid,"HOME process restarted after returning from monitor"
     print("[PASS] App Monitor lists retained built-in session and stops it without stopping HOME",flush=True)
 
+def terminal_probe():
+    """Install a disposable, self-targeted instrumentation outside the launcher.
+    Active games can redraw faster than uiautomator dump's idle requirement.
+    Read only the three visible toolbar nodes, without waiting for global idle.
+    """
+    import tempfile, zipfile
+    assert shell("getprop ro.kernel.qemu")=="1"
+    package="com.dedsec.toolbarqa"
+    source=r'''package com.dedsec.toolbarqa;
+import android.app.Instrumentation;
+import android.app.UiAutomation;
+import android.graphics.Rect;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.ArrayDeque;
+public final class Probe extends Instrumentation {
+    public void onCreate(Bundle b){super.onCreate(b);start();}
+    public void onStart(){
+        UiAutomation ui=getUiAutomation();
+        long deadline=SystemClock.elapsedRealtime()+25000;
+        while(SystemClock.elapsedRealtime()<deadline){
+            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            if(root!=null){
+                ArrayDeque<AccessibilityNodeInfo> q=new ArrayDeque<>();
+                q.add(root);
+                String minus=null, plus=null, size=null;
+                while(!q.isEmpty()){
+                    AccessibilityNodeInfo n=q.removeFirst();
+                    if(n.isVisibleToUser()&&"com.dedsec.applauncher".contentEquals(String.valueOf(n.getPackageName()))){
+                        Rect r=new Rect();n.getBoundsInScreen(r);
+                        String d=String.valueOf(n.getContentDescription()), t=String.valueOf(n.getText());
+                        if(!r.isEmpty()&&n.isEnabled()&&n.isClickable()){
+                            if("Decrease Terminal Size".equals(d))minus=r.centerX()+","+r.centerY();
+                            if("Increase Terminal Size".equals(d))plus=r.centerX()+","+r.centerY();
+                        }
+                        if(t.matches("[0-9]+ sp"))size=t;
+                    }
+                    for(int i=0;i<n.getChildCount();i++){
+                        AccessibilityNodeInfo c=n.getChild(i);if(c!=null)q.addLast(c);
+                    }
+                }
+                if(minus!=null&&plus!=null&&size!=null){
+                    Bundle out=new Bundle();out.putString("toolbar",minus+","+plus+","+size);
+                    finish(-1,out);return;
+                }
+            }
+            SystemClock.sleep(300);
+        }
+        finish(0,new Bundle());
+    }
+}'''
+    with tempfile.TemporaryDirectory() as tmp:
+        base=Path(tmp)
+        sdk=Path(os.environ["ANDROID_HOME"])
+        tools=sdk/"build-tools/36.0.0"
+        jar=sdk/"platforms/android-36/android.jar"
+        def run(*cmd):
+            subprocess.run(cmd,cwd=base,check=True,timeout=60)
+        (base/"Probe.java").write_text(source)
+        (base/"AndroidManifest.xml").write_text(
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="'+package+'">'
+            '<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>'
+            '<application/><instrumentation android:name=".Probe" android:targetPackage="'+package+'"/></manifest>')
+        run("javac","--release","8","-cp",jar,"Probe.java")
+        run(tools/"d8","--min-api","26","--lib",jar,"--output",base,"Probe.class")
+        run(tools/"aapt2","link","-I",jar,"--manifest","AndroidManifest.xml","-o","raw.apk")
+        with zipfile.ZipFile(base/"raw.apk","a") as z:z.write(base/"classes.dex","classes.dex")
+        run(tools/"zipalign","-f","4","raw.apk","probe.apk")
+        run("keytool","-genkeypair","-alias","probe","-keyalg","RSA","-keystore","qa.p12",
+            "-storepass","temporary","-keypass","temporary","-dname","CN=Disposable emulator QA","-validity","1")
+        run(tools/"apksigner","sign","--ks","qa.p12","--ks-pass","pass:temporary","probe.apk")
+        adb("install",str(base/"probe.apk"))
+    return package
+
+def probe_toolbar(package):
+    result=shell("am instrument -w -r "+package+"/.Probe")
+    match=re.search(r"toolbar=(\d+),(\d+),(\d+),(\d+),(\d+) sp",result)
+    assert match, "Live Pet Friends toolbar unavailable: "+result[-1000:]
+    x,y,u,v,size=map(int,match.groups())
+    assert min(x,y,u,v,size)>0 and (x,y)!=(u,v)
+    return (x,y),(u,v)
+
 def check_terminal_resize():
-    open_built_in("Pet Friends")
-    # Capture both stable toolbar controls in a single hierarchy. The real-time
-    # game's output redraws independently and may keep later UI dumps busy.
-    def toolbar(nodes):
-        own=[n for n in nodes if n.get("package")==PKG]
-        minus=next((n for n in own if n.get("content-desc")=="Decrease Terminal Size"),None)
-        plus=next((n for n in own if n.get("content-desc")=="Increase Terminal Size"),None)
-        size=next((n for n in own if re.fullmatch(r"\d+ sp",n.get("text") or "")),None)
-        if minus is not None and plus is not None and size is not None:return (visible_center(minus),visible_center(plus))
-        return None
-    minus,plus=wait_nodes(toolbar,"Pet Friends terminal toolbar not available",timeout=60)
+    package=terminal_probe()
+    try:
+        open_built_in("Pet Friends")
+        resize_and_check(*probe_toolbar(package))
+    finally:
+        adb("uninstall",package)
+
+def resize_and_check(minus,plus):
     previous=None
     for (x,y),delta in ((minus,-1),(plus,1),(plus,1)):
         expected=None if previous is None else min(30,previous+delta)
