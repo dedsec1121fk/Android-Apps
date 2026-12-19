@@ -1860,6 +1860,26 @@ public final class HomeActivity extends Activity {
         if(pages>1)dockContent.addView(right,new LinearLayout.LayoutParams(dp(25),dp(50)));
     }
 
+    private Drawable resourceIcon(PackageManager pm,String pkg,String path,int edge)throws java.io.IOException{
+        java.io.File file=java.io.File.createTempFile("companion-art-",".apk",getCacheDir());
+        try{
+            try(java.io.InputStream in=getAssets().open(path);java.io.FileOutputStream out=new java.io.FileOutputStream(file)){
+                byte[] buffer=new byte[16384];
+                for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+            }
+            String local=file.getAbsolutePath();
+            android.content.pm.PackageInfo info=pm.getPackageArchiveInfo(local,0);
+            if(info==null||!pkg.equals(info.packageName)||info.applicationInfo==null)return null;
+            android.content.pm.ApplicationInfo ai=info.applicationInfo;
+            ai.sourceDir=local;ai.publicSourceDir=local;
+            Drawable art=ai.loadIcon(pm);
+            if(art==null)return null;
+            Bitmap image=Bitmap.createBitmap(edge,edge,Bitmap.Config.ARGB_8888);
+            art.setBounds(0,0,edge,edge);
+            art.draw(new Canvas(image));
+            return new android.graphics.drawable.BitmapDrawable(getResources(),image);
+        }finally{if(!file.delete())file.deleteOnExit();}
+    }
     // Called on the discovery worker. Never inflate an entire companion APK on HOME.
     private LaunchEntry embeddedEntry(PackageManager pm,DedSecCatalog.Item item){
         Drawable icon=null;
@@ -1890,7 +1910,10 @@ public final class HomeActivity extends Activity {
                             Bitmap bitmap=android.graphics.BitmapFactory.decodeStream(in,null,opts);
                             if(bitmap!=null)icon=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);
                         }
-                    }catch(java.io.IOException ignored){}
+                        if(icon==null)icon=resourceIcon(pm,pkg,path,edge);
+                    }catch(java.io.IOException|RuntimeException error){
+                        android.util.Log.w("DedSecLayout","Unable to render "+pkg,error);
+                    }
                 }
             }
         }

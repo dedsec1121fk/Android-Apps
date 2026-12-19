@@ -135,7 +135,16 @@ def companion_icon(apk, path, metadata):
             if entry.endswith((".png",".webp")) and archive.getinfo(entry).file_size <= 4194304:
                 path.write_bytes(archive.read(entry))
                 return
-    raise ValueError("Missing original artwork: "+apk.name)
+    # Adaptive and vector icons can refer to compiled XML, colors, and layers.
+    # Preserve the original resource IDs. Do not copy any executable or installer.
+    with tempfile.TemporaryDirectory() as work:
+        raw = Path(work)/"resources.zip"
+        with zipfile.ZipFile(apk) as src,zipfile.ZipFile(raw,"w") as out:
+            for name in src.namelist():
+                if name in ("AndroidManifest.xml","resources.arsc") or (name.startswith("res/") and name.endswith((".xml",".png",".jpg",".webp"))):
+                    out.writestr(name,src.read(name),compress_type=zipfile.ZIP_STORED if name=="resources.arsc" else zipfile.ZIP_DEFLATED)
+        subprocess.run([android_tool("zipalign"),"-f","4",str(raw),str(path)],check=True)
+        print("[ICON] Retained original compiled resources for "+apk.name,flush=True)
 
 def prepare(destination):
     folder = destination / "companions"

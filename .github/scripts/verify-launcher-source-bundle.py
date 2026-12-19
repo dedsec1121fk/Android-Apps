@@ -38,7 +38,14 @@ with zipfile.ZipFile(apk) as z:
     expected_apks = {f"assets/restore/{n}.apk" for n in restore_names}
     for name, metadata in companions.items():
         image = z.read(f"assets/companion-icons/{name}.img")
-        assert image.startswith((b"\x89PNG",b"RIFF",b"\xff\xd8")),name
+        if image.startswith(b"PK"):
+            with zipfile.ZipFile(io.BytesIO(image)) as resources,zipfile.ZipFile(io.BytesIO(z.read(f"assets/companions/{name}.apk"))) as original:
+                assert {"AndroidManifest.xml","resources.arsc"}<=set(resources.namelist())
+                for entry in resources.namelist():
+                    assert entry in ("AndroidManifest.xml","resources.arsc") or (entry.startswith("res/") and entry.endswith((".xml",".png",".jpg",".webp")))
+                    assert resources.read(entry)==original.read(entry),entry
+        else:
+            assert image.startswith((b"\x89PNG",b"RIFF",b"\xff\xd8")),name
         path = f"assets/companions/{name}.apk"
         expected_apks.add(path)
         assert z.getinfo(path).file_size == metadata["size"], "Bundled APK size mismatch: " + path

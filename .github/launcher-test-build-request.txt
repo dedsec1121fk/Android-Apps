@@ -125,3 +125,5 @@ Request v3.3.120 code 140 consolidated TEST upgrade from #322 v3.3.119. Check op
 Verify v3.3.121 code 141 TEST: all 43 built-ins, eight verified offline installers including Thunderbird, native icons, F-Droid Apps and standalone migration, favorites toggle and restore, Recents, HOME and signed upgrade from #322. No production publication.
 
 Recheck v3.3.121 TEST with signed F-Droid filenames containing base64 padding, verified APK artwork fallback and full device gates after #324.
+
+Verify compiled vector and adaptive artwork resources for companions without F-Droid thumbnails after #325. Retain all v3.3.121 TEST gates.
