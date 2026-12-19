@@ -976,9 +976,13 @@ def check_other_modules():
     labels=catalog_labels()
     for key in sorted(targets-covered):
         assert re.fullmatch(r"[a-z0-9._]+",key)
-        # Isolate single-interpreter sessions without accepting discard dialogs.
-        if key.startswith("script."):
-            shell(f"am force-stop {PKG}")
+        # Each launch gets an isolated process on this disposable AVD. Keep
+        # preferences and app data. Verify the same HOME instance on return.
+        shell(f"am force-stop {PKG}")
+        shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {PKG}/.HomeActivity")
+        wait_home()
+        pid=shell("pidof "+PKG)
+        assert pid.isdecimal(),(key,pid)
         shell(f"am start -W -n {PKG}/.HomeActivity --es fk_open_embedded {key}")
         label=labels[key]
         deadline=time.monotonic()+35
@@ -1002,7 +1006,6 @@ def check_other_modules():
             if any(PKG+"/" in line and ".HomeActivity" not in line for line in (resumed+"\n"+focus).splitlines()):break
             time.sleep(.5)
         else:raise AssertionError((key,resumed,focus))
-        pid=shell("pidof "+PKG)
         return_from_module(pid,label)
         print("[PASS] Module launch, Recents identity and HOME return:",label,flush=True)
 
