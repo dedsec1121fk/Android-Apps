@@ -113,3 +113,5 @@ Verify v3.3.117 TEST after #316 failed before sampling on transient Android Role
 Verify corrected unpublished v3.3.117 TEST after #317 exposed a hidden touch-blocking drawer on fast HOME. Park the window before launching modules, retain the existing hierarchy and test Back and HOME. Repeat all unchanged validation gates from #314.
 
 Verify v3.3.117 TEST with Reader in the existing offline WebView workspace after #318 lost HOME on Reader launch. Require the same PID and all release checks.
+
+Request v3.3.118 TEST code 138. Give built-in Recents cards their catalog name and icon and verify File Explorer task metadata on Android. Upgrade from #319 v3.3.117. Preserve all HOME, Ghost, companion and signed asset gates.
