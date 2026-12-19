@@ -220,7 +220,29 @@ public final class LinuxVirtualMachineActivity extends Activity {
     }
     // A private staged file prevents incomplete JS transfers from overwriting the
     // selected document. A provider failure can still leave an incomplete export.
+    // Compare the provider's actual bytes, including EOF, without keeping
+    // a second snapshot in RAM. Some providers can short-write silently.
+    static void verifySnapshot(InputStream original,InputStream saved)throws IOException{
+        if(saved==null)throw new IOException("Cannot verify exported snapshot");
+        byte[] left=new byte[32768],right=new byte[32768];
+        DataInputStream check=new DataInputStream(saved);
+        for(int n;(n=original.read(left))!=-1;){
+            check.readFully(right,0,n);
+            for(int i=0;i<n;i++)if(left[i]!=right[i])throw new IOException("Snapshot readback mismatch");
+        }
+        if(check.read()!=-1)throw new IOException("Trailing snapshot data");
+    }
+
     public final class SnapshotBridge {
+        @JavascriptInterface public boolean admitGuest(int ram){
+            if(disposed||budgetTripped||!budgetActive)return false;
+            try{
+                if(ram!=128&&ram!=192&&ram!=256)return false;
+                if(ram==256&&(!verifiedRootBudget||constrainedDevice()))return false;
+                long host=android.os.Debug.getPss()*1024L;
+                return host>0&&host+(ram+8L)*MIB+RENDERER_RESERVE<linuxBudget&&hasHeadroom();
+            }catch(RuntimeException unavailable){return false;}
+        }
         private File temp;private FileOutputStream out;private Uri target;private String token;private long bytes;
         synchronized boolean active(){return token!=null;}
         synchronized String begin(Uri uri)throws IOException{
@@ -244,6 +266,9 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 try(InputStream input=new FileInputStream(temp);OutputStream destination=getContentResolver().openOutputStream(target,"wt")){
                     if(destination==null)throw new IOException("Cannot open snapshot destination");
                     byte[] buffer=new byte[32768];int n;while((n=input.read(buffer))!=-1)destination.write(buffer,0,n);destination.flush();
+                }
+                try(InputStream original=new FileInputStream(temp);InputStream saved=getContentResolver().openInputStream(target)){
+                    verifySnapshot(original,saved);
                 }
                 cancel();return true;
             }catch(Exception e){cancel();return false;}
