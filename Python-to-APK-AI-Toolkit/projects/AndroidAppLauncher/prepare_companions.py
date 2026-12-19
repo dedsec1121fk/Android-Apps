@@ -127,14 +127,19 @@ def companion_icon(apk, path, metadata):
     info = subprocess.check_output([android_tool("aapt"), "dump", "badging", str(apk)], text=True)
     sources = re.findall(r"application-icon-(\d+):'([^']+)'", info)
     with zipfile.ZipFile(apk) as archive:
-        for entry in archive.namelist():
-            match=re.fullmatch(r"res/(?:mipmap|drawable)(?:-([a-z]+dpi))?(?:-v\d+)?/(?:ic_launcher|ic_launcher_round|ic_app|icon|ic_launcher_legacy|ic_launcher_foreground)\.(?:png|webp)",entry)
+        entries = archive.namelist()
+        for entry in entries:
+            match=re.fullmatch(r"res/(?:mipmap|drawable)(?:-([a-z]+dpi))?(?:-v\d+)?/(?:ic_launcher|ic_launcher_round|ic_app|icon|ic_launcher_legacy)\.(?:png|webp)",entry)
             if match:
                 sources.append(({"mdpi":160,"hdpi":240,"xhdpi":320,"xxhdpi":480,"xxxhdpi":640}.get(match[1],160),entry))
         for density, entry in sorted(sources,key=lambda item:abs(int(item[0])-320)):
-            if entry.endswith((".png",".webp")) and archive.getinfo(entry).file_size <= 4194304:
-                path.write_bytes(archive.read(entry))
-                return
+            if not entry.endswith((".png", ".webp")) or entry not in entries:
+                continue
+            if archive.getinfo(entry).file_size <= 4194304:
+                image = archive.read(entry)
+                if image.startswith(b"\x89PNG") or (image.startswith(b"RIFF") and image[8:12] == b"WEBP"):
+                    path.write_bytes(image)
+                    return
     # Adaptive and vector icons can refer to compiled XML, colors, and layers.
     # Preserve the original resource IDs. Do not copy any executable or installer.
     with tempfile.TemporaryDirectory() as work:
@@ -156,7 +161,11 @@ def prepare(destination):
     # Both ABI builds in one invocation should use identical bytes.
     if manifest.is_file() and time.time() - manifest.stat().st_mtime < 3600:
         cached = json.loads(manifest.read_text())
-        if cached.get("policySha256") == sha256(HERE / "companion-apks.json") and set(cached["apps"]) == set(policy) and all((artwork/(alias+".img")).is_file() for alias in policy):
+        if (cached.get("policySha256") == sha256(HERE / "companion-apks.json")
+                and set(cached["apps"]) == set(policy)
+                and all((artwork / (alias+".img")).is_file()
+                        and cached.get("artworkSha256", {}).get(alias) == sha256(artwork / (alias+".img"))
+                        for alias in policy)):
             for alias, rec in cached["apps"].items():
                 verify_apk(folder / (alias + ".apk"), rec)
             return
@@ -179,6 +188,7 @@ def prepare(destination):
             companion_icon(target,artwork/(alias+".img"),data["packages"][rec["package"]]["metadata"])
             print(f"[COMPANION] {alias} {rec['versionName']} ({rec['versionCode']}) verified", flush=True)
         result = {"repository": REPO, "repositorySigner": FINGERPRINT,
+                  "artworkSha256": {a: sha256(artwork / (a+".img")) for a in policy},
                   "indexTimestamp": data["repo"]["timestamp"],
                   "policySha256": sha256(HERE / "companion-apks.json"), "apps": records}
         manifest.write_text(json.dumps(result, indent=2) + "\n")

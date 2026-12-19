@@ -38,6 +38,7 @@ with zipfile.ZipFile(apk) as z:
     expected_apks = {f"assets/restore/{n}.apk" for n in restore_names}
     for name, metadata in companions.items():
         image = z.read(f"assets/companion-icons/{name}.img")
+        assert hashlib.sha256(image).hexdigest() == manifest["artworkSha256"][name], name
         if image.startswith(b"PK"):
             with zipfile.ZipFile(io.BytesIO(image)) as resources,zipfile.ZipFile(io.BytesIO(z.read(f"assets/companions/{name}.apk"))) as original:
                 assert {"AndroidManifest.xml","resources.arsc"}<=set(resources.namelist())
