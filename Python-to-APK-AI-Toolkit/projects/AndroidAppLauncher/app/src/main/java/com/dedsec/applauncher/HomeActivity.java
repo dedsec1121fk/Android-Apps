@@ -213,13 +213,16 @@ public final class HomeActivity extends Activity {
     private static final int DRAWER_RECENTS=4, DRAWER_USER_START=5;
     private boolean notificationDots, embeddedNotificationDots=true, dotReceiverRegistered=false;
     private final android.os.Handler badgeHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private int badgeIntervalMs=5000;
     private final Runnable ownBadgeTick=new Runnable(){
         @Override public void run(){
             if(!fkWakeResumed||!embeddedNotificationDots||isDestroyed())return;
             Window drawerWindow=drawer==null?null:drawer.getWindow();
             if((hasWindowFocus()||(drawerWindow!=null&&drawerWindow.getDecorView().hasWindowFocus()))
-                &&LauncherNotificationDots.refreshOwn(HomeActivity.this))updateBadgeViews();
-            badgeHandler.postDelayed(this,5000);
+                &&LauncherNotificationDots.refreshOwn(HomeActivity.this)){
+                updateBadgeViews();badgeIntervalMs=5000;
+            }else badgeIntervalMs=Math.min(30000,badgeIntervalMs*2);
+            badgeHandler.postDelayed(this,badgeIntervalMs);
         }
     };
     private final BroadcastReceiver dotReceiver=new BroadcastReceiver(){
@@ -554,6 +557,14 @@ public final class HomeActivity extends Activity {
         super.onCreate(saved);
         android.util.Log.i("DedSecLifecycle","HOME created; restored="+(saved!=null));
         config=getSharedPreferences(PREF, MODE_PRIVATE);
+        if(new java.io.File(getFilesDir(),".built-in-restore.pending").exists()){
+            try{
+                BuiltInDataBackup.recover(getFilesDir(),config.getString(BuiltInDataBackup.COMMIT_KEY,""));
+            }catch(java.io.IOException|RuntimeException failure){
+                android.util.Log.e("DedSecRestore","Interrupted restore needs recovery",failure);
+                android.widget.Toast.makeText(this,"Recovery pending. Keep the backup and restart HOME.",android.widget.Toast.LENGTH_LONG).show();
+            }
+        }
         boolean restoringDisplay=applyDisplayRestore();
         android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
         android.app.ActivityManager.MemoryInfo memory=new android.app.ActivityManager.MemoryInfo();
@@ -4009,12 +4020,15 @@ public final class HomeActivity extends Activity {
         if(universalSearchDialog!=null)universalSearchDialog.dismiss();
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(12),dp(16),dp(12));
         EditText query=new EditText(this);query.setSingleLine(true);query.setHint(greek()?"Εφαρμογές, ρυθμίσεις, σημειώσεις, μαθήματα":"Apps, settings, notes, lessons");
+        panel.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if(android.os.Build.VERSION.SDK_INT>=29)panel.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        query.setSaveEnabled(false);
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(UniversalSearchData.QUERY_MAX)});
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         query.setText(initial);panel.addView(query);
         CheckBox includeNotes=new CheckBox(this);includeNotes.setText(greek()?"Αναζήτηση τίτλων σημειώσεων (μόνο εδώ)":"Include note titles (this search only)");
-        includeNotes.setEnabled(privateNoteSearchAllowed(true));panel.addView(includeNotes);
+        includeNotes.setSaveEnabled(false);includeNotes.setEnabled(privateNoteSearchAllowed(true));panel.addView(includeNotes);
         Button run=button(greek()?"Αναζήτηση":"Search all");panel.addView(run);
         TextView message=text("",13,false);panel.addView(message);
         ScrollView scroll=new ScrollView(this);LinearLayout results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);
@@ -4073,7 +4087,7 @@ public final class HomeActivity extends Activity {
                     if(searchDeviceLocked()){dialog.dismiss();return;}
                     if(privateNoteSearchAllowed(includeNotes.isChecked()))for(String title:noteTitles)
                         add.accept((greek()?"Σημείωση · ":"Note · ")+title,()->{
-                            if(privateNoteSearchAllowed(true))startModule(localActivity("com.dedsec.applauncher.SmartNotesActivity").putExtra("universal_note_query",title));
+                            if(privateNoteSearchAllowed(includeNotes.isChecked()))startModule(localActivity("com.dedsec.applauncher.SmartNotesActivity").putExtra("universal_note_query",title));
                         });
                     if(searchModuleVisible("com.dedsec.projectwebsite"))for(int i=0;i<pageTitles.size();i++){
                         String path=pagePaths.get(i);add.accept((greek()?"Εκτός σύνδεσης · ":"Offline · ")+pageTitles.get(i),()->{
@@ -4088,7 +4102,8 @@ public final class HomeActivity extends Activity {
             });
         });
         query.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){run.performClick();return true;}return false;});
-        dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+        if(dialog.getWindow()!=null)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
         if(initial.trim().length()>=2)run.performClick();
     }
     private void showPerformanceProfiles(){
@@ -5628,6 +5643,7 @@ public final class HomeActivity extends Activity {
             defaultHomeActive()?R.string.default_status_on:R.string.default_status_off));
         refreshVisibleBadges();
         badgeHandler.removeCallbacks(ownBadgeTick);
+        badgeIntervalMs=5000;
         if(embeddedNotificationDots)badgeHandler.postDelayed(ownBadgeTick,5000);
         syncSystemWallpaper(false);
     }
