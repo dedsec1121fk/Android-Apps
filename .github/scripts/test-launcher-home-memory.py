@@ -949,6 +949,22 @@ def check_favorite_upgrade():
     assert len(set(members))==len(members) and outside in pins and outside not in members
     print("[PASS] Favorites upgrade across",len(all_keys),"IDs: off/on, standalone, groups, custom order, hidden, removed and unpinned",flush=True)
 
+def check_module_visibility():
+    keys=sorted(expected_builtin_packages())
+    # Exercise every removal flag, even a malformed restore asking to remove the protected archive.
+    fixture("".join(f'<boolean name="removed_module_{key[9:]}" value="true"/>' for key in keys))
+    open_drawer()
+    wait_nodes(lambda ns: next((n for n in ns if n.get("package")==PKG and n.get("text")=="Pre-Installed Apps · 1"),None),"Expected only the protected archive")
+    prefs=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
+    pins=next(n.text for n in prefs if n.get("name")=="pinned")
+    assert pins=="embedded:com.dedsec.archive",pins
+    fixture()
+    open_drawer()
+    check_builtin_drawer_count()
+    shell("input keyevent KEYCODE_BACK")
+    wait_home()
+    print("[PASS] Only Save DedSec survived removal flags; full catalog returned on restore",flush=True)
+
 def check_other_modules():
     # The other nine have dedicated interactive checks above. Companion APKs
     # run through separate installation checks on the signed ARM64 build.
@@ -1116,6 +1132,9 @@ def main():
         try:
             check_reader_savior_ghost()
             check_favorite_upgrade()
+            # The migration fixture intentionally removed QR and hid Tree.
+            # Re-enable the complete catalog before testing each entry point.
+            check_module_visibility()
             check_other_modules()
         except Exception:
             print(shell("logcat -b crash -d -t 100 || true"), flush=True)
