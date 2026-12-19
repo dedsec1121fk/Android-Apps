@@ -108,10 +108,10 @@ def verify_apk(path, rec):
 def companion_icon(apk, path, metadata):
     # Prefer the official raster for this package from the signed F-Droid index.
     icons = metadata.get("icon") or {}
-    icon = icons.get("en-US") or next(iter(icons.values()), None)
+    icon = icons if "name" in icons else icons.get("en-US") or next(iter(icons.values()), None)
     if isinstance(icon, dict):
         name = icon["name"].lstrip("/")
-        if (re.fullmatch(r"[a-zA-Z0-9._+/-]+", name) and ".." not in name.split("/")
+        if (re.fullmatch(r"[a-zA-Z0-9._+=/-]+", name) and ".." not in name.split("/")
                 and 0 < icon["size"] <= 4*1024**2):
             try:
                 with urllib.request.urlopen(REPO + name, timeout=30) as src:
@@ -123,9 +123,14 @@ def companion_icon(apk, path, metadata):
                     return
             except OSError as error:
                 print("[ICON] Using verified APK fallback:",error,flush=True)
+    print("[ICON] Checking APK resources for",apk.name,repr(icon)[:300],flush=True)
     info = subprocess.check_output([android_tool("aapt"), "dump", "badging", str(apk)], text=True)
     sources = re.findall(r"application-icon-(\d+):'([^']+)'", info)
     with zipfile.ZipFile(apk) as archive:
+        for entry in archive.namelist():
+            match=re.fullmatch(r"res/(?:mipmap|drawable)(?:-([a-z]+dpi))?(?:-v\d+)?/(?:ic_launcher|ic_launcher_round|ic_app|icon|ic_launcher_legacy|ic_launcher_foreground)\.(?:png|webp)",entry)
+            if match:
+                sources.append(({"mdpi":160,"hdpi":240,"xhdpi":320,"xxhdpi":480,"xxxhdpi":640}.get(match[1],160),entry))
         for density, entry in sorted(sources,key=lambda item:abs(int(item[0])-320)):
             if entry.endswith((".png",".webp")) and archive.getinfo(entry).file_size <= 4194304:
                 path.write_bytes(archive.read(entry))
