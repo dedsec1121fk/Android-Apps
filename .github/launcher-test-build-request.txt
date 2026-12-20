@@ -149,3 +149,5 @@ Verify 3.3.127 TEST code 147 from signed #334. Mixed selection totals, unknown s
 Recheck unreleased 3.3.127 TEST after #335. Use bundled compatibility WASM on older WebViews, require actual VM startup, fail on renderer loss, retain both Android pressure checks and upgrade from #334.
 
 Recheck unreleased 3.3.127 TEST after #336. Measure Linux PSS with system-side --local to avoid the renderer dumpMemInfo crash in #335 and #336. Require foreground renderer readings, pressure survival, full HOME, signed #334 upgrade and release checks.
+
+Verify 3.3.128 TEST code 148 and Explorer 1.24 from signed #337. Require existing tests, Linux deletion and renderer recovery changes, standalone Explorer actions with synthetic data, unchanged HOME and release gates.

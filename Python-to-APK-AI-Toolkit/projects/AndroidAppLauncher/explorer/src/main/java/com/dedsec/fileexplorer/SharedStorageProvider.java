@@ -38,10 +38,28 @@ public final class SharedStorageProvider extends DocumentsProvider {
         return result;
     }
     public boolean onCreate(){return true;}
-    private File resolve(String id)throws FileNotFoundException{
-        if(!allowed(getContext()))throw new FileNotFoundException("Storage access required");
+    private File resolve(String id)throws FileNotFoundException{return resolve(getContext(),id);}
+    static int visibleCount(Context context,String id,boolean hidden,java.util.function.BooleanSupplier cancelled){
+        try(DirectoryStream<Path> stream=Files.newDirectoryStream(resolve(context,id).toPath())){
+            int count=0;
+            boolean androidFolder="Android".equalsIgnoreCase(id.substring(id.indexOf(':')+1));
+            for(Path path:stream){
+                if(cancelled.getAsBoolean()||Thread.currentThread().isInterrupted())return -1;
+                String name=path.getFileName().toString();
+                if(!hidden&&name.startsWith("."))continue;
+                if(androidFolder&&("data".equalsIgnoreCase(name)||"obb".equalsIgnoreCase(name)))continue;
+                if(!Files.isSymbolicLink(path))count++;
+            }
+            return count;
+        }catch(IOException|RuntimeException unavailable){return -1;}
+    }
+    private static File resolve(Context context,String id)throws FileNotFoundException{
+        if(!allowed(context))throw new FileNotFoundException("Storage access required");
+        return checkedPath(volumes(context),id);
+    }
+    private static File checkedPath(Map<String,File> roots,String id)throws FileNotFoundException{
         int sep=id.indexOf(':');if(sep<0)throw new FileNotFoundException(id);
-        File root=volumes(getContext()).get(id.substring(0,sep));if(root==null)throw new FileNotFoundException(id);
+        File root=roots.get(id.substring(0,sep));if(root==null)throw new FileNotFoundException(id);
         String relative=id.substring(sep+1);
         if(!relative.isEmpty())for(String part:relative.split("/",-1))nameCheck(part);
         try{
@@ -86,8 +104,11 @@ public final class SharedStorageProvider extends DocumentsProvider {
         File f=resolve(id);if(!f.exists())throw new FileNotFoundException(id);MatrixCursor c=documents(p);add(c,id,f);return c;
     }
     @Override public Cursor queryChildDocuments(String id,String[] p,String sort)throws FileNotFoundException{
-        File f=resolve(id);MatrixCursor c=documents(p);File[] children=f.listFiles();if(children==null)return c;
-        for(File entry:children){String key=child(id,entry.getName());try{add(c,key,resolve(key));}catch(FileNotFoundException ignored){}}
+        if(!allowed(getContext()))throw new FileNotFoundException("Storage access required");
+        Map<String,File> roots=volumes(getContext());
+        File f=checkedPath(roots,id);MatrixCursor c=documents(p);File[] children=f.listFiles();
+        if(children==null){if(!f.exists())throw new FileNotFoundException(id);return c;}
+        for(File entry:children){String key=child(id,entry.getName());try{add(c,key,checkedPath(roots,key));}catch(FileNotFoundException ignored){}}
         return c;
     }
     @Override public boolean isChildDocument(String parent,String candidate){
