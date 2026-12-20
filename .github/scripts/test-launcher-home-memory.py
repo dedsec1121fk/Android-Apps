@@ -765,6 +765,9 @@ def dock_move_control(nodes):
     return next((n for n in own if n.get("text") == "Move in Dock"
                  and n.get("enabled") == "true"), None)
 
+def terminal_title(nodes):
+    return next((n for n in nodes if n.get("package")==PKG and n.get("text")=="DEDSEC OS / LOCAL TERMINAL"),None)
+
 def test_dock_move_selector():
     move = ET.Element("node", package=PKG, text="Move in Dock", enabled="true")
     remove = ET.Element("node", package=PKG, text="Remove from Dock", enabled="true")
@@ -1060,6 +1063,10 @@ def main():
     test_stop_confirmation_selector()
     test_home_chooser()
     test_platform_anr_classifier()
+    assert terminal_title([]) is None
+    title={"package":PKG,"text":"DEDSEC OS / LOCAL TERMINAL"}
+    assert terminal_title([dict(title,package="other"),dict(title,text="HOME")]) is None
+    assert terminal_title([title]) is title
     test_dock_move_selector()
     if sys.argv[1:]==["--self-test"]:
         print(f"[PASS] Source catalog contains {len(expected_builtin_packages())} unique built-ins", flush=True)
@@ -1181,7 +1188,7 @@ def main():
             fixture('<boolean name="linux_local_terminal" value="true"/>')
             pid=shell("pidof "+PKG)
             shell(f"am start -W -n {PKG}/.HomeActivity --es fk_open_embedded com.dedsec.linuxenvironment")
-            wait_nodes(lambda ns:any(n.get("text")=="DEDSEC OS / LOCAL TERMINAL" for n in ns),"Android terminal missing")
+            wait_nodes(terminal_title,"Android terminal missing")
             return_from_module(pid,"Android terminal")
             print("[PASS] Direct Android terminal startup and HOME return",flush=True)
         except Exception:
