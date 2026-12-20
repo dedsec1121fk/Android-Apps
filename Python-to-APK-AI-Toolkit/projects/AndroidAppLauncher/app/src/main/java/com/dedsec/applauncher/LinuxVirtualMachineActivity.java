@@ -99,7 +99,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         catch(NumberFormatException error){return true;}
         if(ram==0){guestReservation=0;stopBudgetMonitor();return true;}
         int maximum=verifiedRootBudget&&!constrainedDevice()?256:192;
-        if((ram!=128&&ram!=192&&ram!=256)||ram>maximum){body.post(this::stopBudgetSession);return true;}
+        if((ram!=128&&ram!=160&&ram!=192&&ram!=256)||ram>maximum){body.post(this::stopBudgetSession);return true;}
         // Reserve the entire configured guest memory plus maximum virtual VGA.
         // May double-count pages on older in-process WebViews; this is intentional.
         guestReservation=(ram+8L)*MIB;
@@ -247,7 +247,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         @JavascriptInterface public boolean admitGuest(int ram){
             if(disposed||budgetTripped||!budgetActive)return false;
             try{
-                if(ram!=128&&ram!=192&&ram!=256)return false;
+                if(ram!=128&&ram!=160&&ram!=192&&ram!=256)return false;
                 if(ram==256&&(!verifiedRootBudget||constrainedDevice()))return false;
                 long host=android.os.Debug.getPss()*1024L;
                 return host>0&&host+(ram+8L)*MIB+RENDERER_RESERVE<linuxBudget&&hasHeadroom();

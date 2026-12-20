@@ -1142,29 +1142,53 @@ public final class ExplorerActivity extends Activity {
             }catch(Exception e){runOnUiThread(()->{if(ticket==generation)busy.setText(e.getLocalizedMessage());});}
         });
     }
-    private void usage(){
-        Uri location=tree;String start=current();int token=generation;
-        status.setVisibility(View.VISIBLE);status.setText(tr("Calculating folder size…","Υπολογισμός μεγέθους…"));
+    private android.os.CancellationSignal sizeScan;
+    private void usage(){measureFolder(current(),folderLabel(current()));}
+    private void measureFolder(String start,String title){
+        final Uri location=tree;
+        if(sizeScan!=null)sizeScan.cancel();
+        final android.os.CancellationSignal scan=new android.os.CancellationSignal();
+        sizeScan=scan;
+        AlertDialog report=new AlertDialog.Builder(this).setTitle(title)
+            .setMessage(tr("Calculating folder size…","Υπολογισμός μεγέθους…"))
+            .setNegativeButton(android.R.string.cancel,null).create();
+        report.setOnDismissListener(d->{scan.cancel();if(sizeScan==scan)sizeScan=null;});
+        report.show();
         worker.execute(()->{
             ArrayDeque<String> queue=new ArrayDeque<>();Set<String> visited=new HashSet<>();queue.add(start);
-            long bytes=0,count=0,unknown=0;
+            long bytes=0,count=0,unknown=0,unavailable=0;
             try{
                 while(!queue.isEmpty()){
-                    if(Thread.currentThread().isInterrupted())return;
+                    if(scan.isCanceled()||Thread.currentThread().isInterrupted())return;
                     String next=queue.removeFirst();if(!visited.add(next))continue;
                     Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(location,next);
-                    try(Cursor c=getContentResolver().query(children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE},null,null,null)){
-                        if(c==null)throw new java.io.IOException(tr("Provider unavailable","Μη διαθέσιμος πάροχος"));
-                        while(c.moveToNext()){
-                            if(Document.MIME_TYPE_DIR.equals(c.getString(1)))queue.addLast(c.getString(0));
-                            else{count++;if(c.isNull(2))unknown++;else bytes+=c.getLong(2);}
+                    try(Cursor cursor=getContentResolver().query(children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE},null,null,null,scan)){
+                        if(cursor==null){unavailable++;continue;}
+                        if(cursor.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING,false))unavailable++;
+                        while(cursor.moveToNext()){
+                            scan.throwIfCanceled();
+                            if(Document.MIME_TYPE_DIR.equals(cursor.getString(1))){
+                                String id=cursor.getString(0);
+                                if(id!=null)queue.addLast(id);else unavailable++;
+                            }else{
+                                count++;
+                                long size=cursor.isNull(2)?-1:cursor.getLong(2);
+                                if(size<0)unknown++;else bytes=Math.addExact(bytes,size);
+                            }
                         }
-                    }
+                    }catch(SecurityException denied){unavailable++;}
                 }
-                String result=count+tr(" files · "," αρχεία · ")+android.text.format.Formatter.formatFileSize(this,bytes)
-                    +(unknown==0?"":" · "+unknown+tr(" of unknown size"," αγνώστου μεγέθους"));
-                runOnUiThread(()->{if(!isDestroyed()&&generation==token){status.setVisibility(View.VISIBLE);status.setText(result);}});
-            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&generation==token)status.setText(e.getLocalizedMessage());});}
+                String result=count+tr(" files · "," αρχεία · ")+(visited.size()-1)+tr(" subfolders"," υποφάκελοι")
+                    +"\n"+android.text.format.Formatter.formatFileSize(this,bytes)+" ("+bytes+" B)"
+                    +(unknown==0?"":"\n"+unknown+tr(" files with unknown size"," αρχεία αγνώστου μεγέθους"))
+                    +(unavailable==0?"":"\n"+tr("Partial result. Unavailable or loading folders — ","Μερικό αποτέλεσμα. Μη διαθέσιμοι φάκελοι ή σε φόρτωση — ")+unavailable);
+                runOnUiThread(()->{
+                    if(isDestroyed()||scan.isCanceled()||!report.isShowing())return;
+                    report.setMessage(result);report.getButton(DialogInterface.BUTTON_NEGATIVE).setText(android.R.string.ok);
+                });
+            }catch(android.os.OperationCanceledException cancelled){/* Dialog dismissed. */}
+            catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&report.isShowing()&&!scan.isCanceled())
+                report.setMessage(tr("Could not calculate folder size","Αδυναμία υπολογισμού μεγέθους φακέλου"));});}
         });
     }
     private void nameDialog(Entry e){
@@ -1225,6 +1249,7 @@ public final class ExplorerActivity extends Activity {
         String details=tr("Name: ","Όνομα: ")+e.name+"\n"+tr("Location: ","Τοποθεσία: ")+e.parentId+"\n"+
             tr("Type: ","Τύπος: ")+e.type+"\n"+tr("Size: ","Μέγεθος: ")+(e.directory()?tr("Folder","Φάκελος"):sizeText(e.size)+" ("+e.size+" B)")+"\n"+tr("Modified: ","Τροποποίηση: ")+modified;
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(tr("Properties","Ιδιότητες")).setMessage(details).setPositiveButton(android.R.string.ok,null);
+        if(e.directory())dialog.setNeutralButton(tr("Calculate size","Υπολογισμός μεγέθους"),(d,w)->measureFolder(e.id,e.name));
         if(!e.directory())dialog.setNeutralButton("SHA-256",(d,w)->worker.execute(()->{
             try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
                 if(in==null)throw new java.io.IOException(e.name);
@@ -1319,5 +1344,5 @@ public final class ExplorerActivity extends Activity {
         if(videoDialog!=null)videoDialog.dismiss();
         super.onStop();
     }
-    @Override protected void onDestroy(){generation++;if(counterScan!=null)counterScan.cancel();if(folderSearch!=null)folderSearch.cancel();if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();if(remoteFtp!=null)remoteFtp.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){generation++;if(sizeScan!=null)sizeScan.cancel();if(counterScan!=null)counterScan.cancel();if(folderSearch!=null)folderSearch.cancel();if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();if(remoteFtp!=null)remoteFtp.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
 }

@@ -13,7 +13,7 @@ function element(id){
  return elements.get(id);
 }
 class Guest {
- constructor(){this.listeners={};this.active=false;}
+ constructor(options){this.options=options;this.listeners={};this.active=false;}
  add_listener(key,cb){this.listeners[key]=cb;}
  async run(){this.active=true;}
  async stop(){this.active=false;}
@@ -85,5 +85,17 @@ await runInNewContext(source+`
  await releaseGuest();
  assert.equal($("command").value,"","command leaked across sessions");
  assert.equal(messages.filter(x=>x==="DEDSEC_VM_RAM:0").length,4);
+ $("distro").value="tinycore";
+ for(const ram of [160,192]){
+  $("ram").value=String(ram);
+  await start(false);
+  assert.equal(vm.options.memory_size,ram*1024*1024);
+  assert.equal(vm.options.vga_memory_size,4*1024*1024);
+  assert.equal(sessionKey,"v5:tinycore:"+ram);
+  await releaseGuest();
+ }
+ $("ram").value="128";await start(false);assert.equal(vm,null);
+ $("ram").value="160";window.DedSecSnapshot={admitGuest:()=>false};
+ await start(false);assert.equal(vm,null,"refused guest should not allocate");
 })()`,env);
 console.log("[PASS] Failed boot and restore cleanup, stale events, background boot, retry and 20 resume cycles");

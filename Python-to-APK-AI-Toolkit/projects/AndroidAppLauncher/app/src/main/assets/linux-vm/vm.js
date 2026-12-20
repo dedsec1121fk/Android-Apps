@@ -26,9 +26,10 @@ internetButton.textContent=t("Use public internet relay","Χρήση δημόσ�
 offlineButton.textContent=t("Offline","Εκτός σύνδεσης");
 internetButton.onclick=()=>{relay.value="wss://relay.widgetry.org/";};
 offlineButton.onclick=()=>{relay.value="";localStorage.removeItem("guest-relay");};
-const ramProfiles=new Set([128,192,256]);
-if(greek){const labels=["128 MiB · Τερματικό","192 MiB · Γραφικά (λιγότερη RAM)","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
-function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||Number(o.value)>maxGuestRam;if(graphical&&(Number($("ram").value)<192||Number($("ram").value)>maxGuestRam))$("ram").value="192";else if(Number($("ram").value)>maxGuestRam)$("ram").value="128";}
+const ramProfiles=new Set([128,160,192,256]);
+if(greek){const labels=["128 MiB · Τερματικό","160 MiB · Ελαφριά επιφάνεια εργασίας","192 MiB · Γραφικά","256 MiB · Γραφικά"];Array.from($("ram").options).forEach((o,i)=>o.textContent=labels[i]);}
+function selectProfile(){const graphical=$("distro").value==="tinycore";for(const o of $("ram").options)o.disabled=(graphical&&o.value==="128")||Number(o.value)>maxGuestRam;if(graphical&&(Number($("ram").value)<160||Number($("ram").value)>maxGuestRam))$("ram").value=lowRam?"160":"192";else if(Number($("ram").value)>maxGuestRam)$("ram").value="128";}
+if(lowRam&&$("distro").value==="tinycore")$("ram").value="160";
 $("distro").addEventListener("change",selectProfile);selectProfile();
 $("boot-desktop").textContent=t("Start graphical desktop","Εκκίνηση γραφικού περιβάλλοντος");
 $("boot-terminal").textContent=t("Start terminal only","Εκκίνηση μόνο τερματικού");
@@ -79,13 +80,13 @@ function controls(){$("pause").textContent=ready&&!running?t("Resume","Συνέ�
 async function start(saved,offlineOnce=false){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
-  const ram=Number($("ram").value);if(!ramProfiles.has(ram)||ram>maxGuestRam||activeDistro==="tinycore"&&ram<192)throw new Error("Unsupported guest RAM profile");
+  const ram=Number($("ram").value);if(!ramProfiles.has(ram)||ram>maxGuestRam||activeDistro==="tinycore"&&ram<160)throw new Error("Unsupported guest RAM profile");
   if(window.DedSecSnapshot && typeof window.DedSecSnapshot.admitGuest==="function" && !window.DedSecSnapshot.admitGuest(ram))
     throw Error(t("Insufficient memory for this guest. Close other apps or choose a smaller profile.","Ανεπαρκής μνήμη. Κλείσε άλλες εφαρμογές ή επίλεξε μικρότερο προφίλ."));
   console.log("DEDSEC_VM_RAM:"+ram);
   let snapshot=saved?await getState():null;
   if(saved&&!snapshot){status(t("No saved session for this profile. Older guest snapshots are retained but may be incompatible.","Δεν υπάρχει αποθήκευση για αυτό το προφίλ. Οι παλιές συνεδρίες διατηρούνται αλλά ίσως δεν είναι συμβατές."));console.log("DEDSEC_VM_RAM:0");busy=false;controls();return;}
-  const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram===192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
+  const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram<=192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
   const address=offlineOnce?"":relay.value.trim();
   if(address){
     const url=new URL(address);

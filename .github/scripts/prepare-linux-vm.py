@@ -19,7 +19,7 @@ if(!finished&&sent&&/(?:^|\n)Linux\r?\n/.test(seen)){finished=true;clearTimeout(
 GRAPHICAL=r"""import { V86 } from './libv86.mjs';
 import path from 'node:path';
 const base=process.cwd();
-const vm=new V86({wasm_path:path.join(base,'v86.wasm'),memory_size:192*1024*1024,vga_memory_size:4*1024*1024,bios:{url:path.join(base,'seabios.bin')},vga_bios:{url:path.join(base,'vgabios.bin')},cdrom:{url:path.join(base,'tinycore.iso'),async:false},boot_order:0x123,autostart:true,disable_speaker:true});
+const vm=new V86({wasm_path:path.join(base,'v86.wasm'),memory_size:Number(process.argv[2])*1024*1024,vga_memory_size:4*1024*1024,bios:{url:path.join(base,'seabios.bin')},vga_bios:{url:path.join(base,'vgabios.bin')},cdrom:{url:path.join(base,'tinycore.iso'),async:false},boot_order:0x123,autostart:true,disable_speaker:true});
 let timer,dimensions,guestMarker='',desktopReady=false,videoReady=false,finished=false;
 function done(){if(!finished&&desktopReady&&videoReady){finished=true;clearTimeout(timeout);console.log('[PASS] DedSec desktop guest extension initialized and graphical video mode sustained',dimensions);vm.destroy().then(()=>process.exit(0));}}
 vm.add_listener('serial0-output-byte',byte=>{guestMarker=(guestMarker+String.fromCharCode(byte)).slice(-1024);if(guestMarker.includes('DEDSEC_DESKTOP_EXTENSION_READY')){desktopReady=true;done();}});
@@ -262,7 +262,9 @@ def main():
         assert (work/"tinycore.iso").stat().st_size==19922944, "Unexpected Tiny Core ISO size"
         extensions=bundle_desktop_apps(work)
         (work/"graphical.mjs").write_text(GRAPHICAL,encoding="utf-8")
-        subprocess.run(["node","graphical.mjs"],cwd=work,check=True,timeout=200)
+        for mib in (192,160):
+            print(f"Testing graphical boot with {mib} MiB",flush=True)
+            subprocess.run(["node","graphical.mjs",str(mib)],cwd=work,check=True,timeout=200)
         manifest={}
         for name,url in FILES.items():
             shutil.copyfile(work/name,DEST/name)

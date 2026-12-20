@@ -83,6 +83,7 @@ try{
  desktop.on("pageerror",e=>errors.push(String(e)));
  await desktop.goto("http://127.0.0.1:"+server.address().port+"/?low=1&desktop=1");
  await desktop.waitForFunction(()=>window.fixtureOptions?.cdrom?.url==="tinycore.iso"&&!document.getElementById("pause").disabled);
+ if(await desktop.evaluate(()=>fixtureOptions.memory_size!==160*1024*1024||fixtureOptions.vga_memory_size!==4*1024*1024))throw Error("Low-RAM graphical boot did not use compact desktop");
  if(await desktop.locator("#terminal").isVisible())throw Error("Graphical entry opened serial console");
  await desktop.evaluate(()=>window.fixture.graphics(640,480));
  await desktop.waitForFunction(()=>document.getElementById("status").textContent.includes("Graphical display active"));
@@ -91,6 +92,7 @@ try{
  await profiles.addInitScript(()=>localStorage.setItem("guest-relay","wss://example.test/"));
  await profiles.goto("http://127.0.0.1:"+server.address().port+"/?desktop=1");
  await profiles.waitForFunction(()=>window.fixtureOptions?.cdrom);
+ if(await profiles.evaluate(()=>fixtureOptions.memory_size!==192*1024*1024))throw Error("Standard desktop profile changed");
  if(await profiles.evaluate(()=>window.fixtureOptions.network_relay_url || localStorage.getItem("guest-relay")!=="wss://example.test/"))throw Error("Offline launch changed the saved relay or connected to it");
  await profiles.goto("http://127.0.0.1:"+server.address().port+"/?desktop=0");
  if(!await profiles.locator('#ram option[value="256"]').isDisabled())throw Error("Unverified root exposed 256 MiB profile");

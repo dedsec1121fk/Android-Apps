@@ -141,3 +141,5 @@ Verify v3.3.124 TEST code 144 from #330 signed v3.3.123. Test failed Linux sessi
 Verify v3.3.125 TEST code 145 from #331 signed v3.3.124. Include Linux pause races and save errors, Explorer 1.21 APK sorting, searchable ZIP previews and storage cancellation. Run full device, companion, HOME, upgrade and release checks. No production publication.
 
 Recheck v3.3.125 TEST after #332 with bounded Internet panel recovery, stable Wi-Fi state checks and two independent Android 13 Wi-Fi cycles. Keep all existing tests and signed upgrade from #331.
+
+Verify v3.3.126 TEST code 146 from #333 signed v3.3.125. Test both 160 and 192 MiB graphical boots, Android guest admission, Explorer 1.22 folder size, all previous regression, PSS and release checks. No production publication.

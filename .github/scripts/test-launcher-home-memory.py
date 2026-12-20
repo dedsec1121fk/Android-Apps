@@ -1062,9 +1062,24 @@ def check_other_modules():
             time.sleep(.5)
         else:raise AssertionError((key,resumed,focus))
         if key=="com.dedsec.linuxenvironment":
+            # Require the actual guest reservation from this workspace process,
+            # not a previous VM log or an activity that only shows a warning.
+            until=time.monotonic()+35
+            evidence=""
+            while time.monotonic()<until:
+                workspace=shell("pidof "+PKG+":workspace").strip()
+                if workspace.isdecimal():
+                    evidence=shell("logcat -d --pid="+workspace+" -s DedSecLinuxBudget:I")
+                    if "Guest profile MiB=160 monitored bytes=300000000" in evidence:break
+                time.sleep(.5)
+            else:raise AssertionError("Compact desktop reservation not observed: "+evidence)
             for i in range(3):
                 time.sleep(2)
                 linux_sample("foreground-"+str(i+1))
+                assert shell("pidof "+PKG+":workspace").strip()==workspace,"Linux workspace restarted"
+                evidence=shell("logcat -d --pid="+workspace+" -s DedSecLinuxBudget:I")
+                assert "Stopping VM:" not in evidence,evidence
+            print("[PASS] 160 MiB desktop admitted on low-RAM Android emulator",flush=True)
         return_from_module(pid,label)
         if key=="com.dedsec.linuxenvironment":
             time.sleep(2)
