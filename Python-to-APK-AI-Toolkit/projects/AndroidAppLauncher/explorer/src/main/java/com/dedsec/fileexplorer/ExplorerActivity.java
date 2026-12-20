@@ -215,8 +215,13 @@ public final class ExplorerActivity extends Activity {
         root.addView(dashboard,new LinearLayout.LayoutParams(-1,0,1));
     }
 
+    private android.os.CancellationSignal counterScan;
     private void refreshCounters(){
         Uri scope=tree;if(scope==null||scope.equals(measuredTree))return;
+        if(counterScan!=null)counterScan.cancel();
+        final android.os.CancellationSignal scan=new android.os.CancellationSignal();
+        counterScan=scan;
+        final boolean hidden=getPreferences(0).getBoolean("hidden_files",false);
         measuredTree=scope;
         summaryWorker.execute(()->{
             long[] totals=new long[9];int[] counts=new int[9];
@@ -224,23 +229,24 @@ public final class ExplorerActivity extends Activity {
             String start=DocumentsContract.getTreeDocumentId(scope);pending.add(new String[]{start,start});
             try{
                 while(!pending.isEmpty()){
-                    if(Thread.currentThread().isInterrupted())return;
+                    if(scan.isCanceled()||Thread.currentThread().isInterrupted())return;
                     String[] frame=pending.removeFirst();if(!seen.add(frame[0]))continue;
                     Uri uri=DocumentsContract.buildChildDocumentsUriUsingTree(scope,frame[0]);
-                    try(Cursor c=getContentResolver().query(uri,columns(),null,null,null)){
-                        if(c==null)return;
+                    try(Cursor c=getContentResolver().query(uri,columns(),null,null,null,scan)){
+                        if(c==null)throw new IllegalStateException("Folder unavailable");
                         while(c.moveToNext()){
-                            Entry entry=new Entry(c);if(entry.name.startsWith(".")&&!getPreferences(0).getBoolean("hidden_files",false))continue;
+                            scan.throwIfCanceled();
+                            Entry entry=new Entry(c);if(entry.name.startsWith(".")&&!hidden)continue;
                             if(entry.directory()){pending.add(new String[]{entry.id,frame[1]+"/"+entry.name});continue;}
                             for(int tile=2;tile<=6;tile++)if(matchesTile(entry,tile,frame[1])){counts[tile]++;totals[tile]+=entry.size;}
                             counts[8]++;
                         }
                     }
                 }
-                runOnUiThread(()->{if(isDestroyed()||!scope.equals(tree))return;
+                runOnUiThread(()->{if(scan.isCanceled()||isDestroyed()||!scope.equals(tree))return;
                     for(int i=2;i<=6;i++)counters[i].setText(android.text.format.Formatter.formatShortFileSize(this,totals[i])+" ("+counts[i]+")");
                     counters[8].setText("("+Math.min(100,counts[8])+")");});
-            }catch(RuntimeException ignored){runOnUiThread(()->{if(scope.equals(measuredTree))measuredTree=null;});}
+            }catch(RuntimeException ignored){runOnUiThread(()->{if(!scan.isCanceled()&&scope.equals(measuredTree))measuredTree=null;});}
         });
     }
     private static String[] columns(){return new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_FLAGS,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};}
@@ -818,7 +824,23 @@ public final class ExplorerActivity extends Activity {
     private void error(Exception e){Toast.makeText(this,e.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
     private interface Edit {void run() throws Exception;}
     private void edit(Edit operation){
-        worker.execute(()->{try{operation.run();runOnUiThread(()->{if(!isDestroyed()){measuredTree=null;if(activeTile==12)analysis();else list();}});}catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e);});}});
+        final int ticket=generation;
+        worker.execute(()->{
+            Exception failure=null;
+            try{operation.run();}catch(Exception e){failure=e;}
+            final Exception problem=failure;
+            runOnUiThread(()->{
+                if(isDestroyed()||isFinishing())return;
+                measuredTree=null;
+                if(problem!=null)error(problem);
+                // A batch can change storage even if its last item failed.
+                if(atHome)refreshCounters();
+                else if(ticket==generation){
+                    if(activeTile==12)analysis();
+                    else if(activeTile!=7&&activeTile!=9)list();
+                }
+            });
+        });
     }
     private ExplorerFtp ftp;
     private ExplorerDav dav;
@@ -1168,7 +1190,10 @@ public final class ExplorerActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);
         TextView status=new TextView(this);status.setPadding(dp(18),dp(10),dp(18),dp(10));
         status.setText(tr("Reading ZIP…","Ανάγνωση ZIP…"));panel.addView(status);
-        ListView names=new ListView(this);panel.addView(names,new LinearLayout.LayoutParams(-1,dp(340)));
+        EditText filter=new EditText(this);filter.setSingleLine(true);
+        filter.setHint(tr("Search ZIP paths","Αναζήτηση διαδρομών ZIP"));
+        filter.setVisibility(View.GONE);panel.addView(filter);
+        ListView names=new ListView(this);panel.addView(names,new LinearLayout.LayoutParams(-1,dp(300)));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(name).setView(panel).setNegativeButton(android.R.string.cancel,null).create();
         dialog.setOnDismissListener(d->cancelled.set(true));dialog.show();
         worker.execute(()->{
@@ -1178,8 +1203,22 @@ public final class ExplorerActivity extends Activity {
                 ExplorerZipIndex index=ExplorerZipIndex.read(input,cancelled);
                 runOnUiThread(()->{
                     if(isDestroyed()||!dialog.isShowing())return;
-                    status.setText(index.names.size()+tr(" entries"," καταχωρίσεις")+(index.limited?tr(" · partial preview"," · μερική προεπισκόπηση"):""));
-                    names.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,index.names));
+                    String total=index.names.size()+tr(" entries"," καταχωρίσεις")
+                        +(index.limited?tr(" · partial preview"," · μερική προεπισκόπηση"):"");
+                    status.setText(total);
+                    ArrayAdapter<String> rows=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>(index.names));
+                    names.setAdapter(rows);filter.setVisibility(View.VISIBLE);
+                    filter.addTextChangedListener(new android.text.TextWatcher(){
+                        public void beforeTextChanged(CharSequence value,int start,int count,int after){}
+                        public void onTextChanged(CharSequence value,int start,int before,int count){}
+                        public void afterTextChanged(android.text.Editable value){
+                            String query=value.toString().trim();
+                            ArrayList<String> hits=index.matching(query);
+                            rows.setNotifyOnChange(false);rows.clear();rows.addAll(hits);rows.notifyDataSetChanged();
+                            status.setText(query.isEmpty()?total:hits.size()+" / "+total);
+                            names.setSelection(0);
+                        }
+                    });
                 });
             }catch(Exception error){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())status.setText(tr("Cannot preview ZIP","Αδυναμία προεπισκόπησης ZIP")+": "+error.getMessage());});}
         });
@@ -1223,5 +1262,5 @@ public final class ExplorerActivity extends Activity {
         if(videoDialog!=null)videoDialog.dismiss();
         super.onStop();
     }
-    @Override protected void onDestroy(){generation++;if(folderSearch!=null)folderSearch.cancel();if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();if(remoteFtp!=null)remoteFtp.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){generation++;if(counterScan!=null)counterScan.cancel();if(folderSearch!=null)folderSearch.cancel();if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();if(remoteFtp!=null)remoteFtp.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
 }

@@ -75,7 +75,7 @@ function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(b
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("dedsec-linux-vm-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("sessions");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function getState(key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>{d.close();reject(r.error);};tx.oncomplete=()=>d.close();});}
 async function putState(state,key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,key);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
-function controls(){$("snapshot-export").disabled=$("snapshot-import").disabled=!!vm||busy;$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","suspend","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
+function controls(){$("pause").textContent=ready&&!running?t("Resume","Συνέχεια"):t("Pause","Παύση");$("snapshot-export").disabled=$("snapshot-import").disabled=!!vm||busy;$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","suspend","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
 async function start(saved,offlineOnce=false){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
@@ -144,10 +144,14 @@ async function start(saved,offlineOnce=false){
 $("boot").onclick=()=>start(false);$("restore").onclick=()=>start(true);
 async function saveSession(release){
  if(!ready||busy||!vm)return;
- const current=vm,was=running;
+ const current=vm;
+ let resume=false,failure="";
  busy=true;controls();
  try{
-  await current.stop();running=false;
+  await activityTransition;
+  if(current!==vm||!ready)return;
+  resume=running;
+  if(running){await current.stop();running=false;}
   status(t("Saving session…","Αποθήκευση…"));
   const state=await current.save_state();
   if(!state||!state.byteLength||state.byteLength>Math.min(600,Number($("ram").value)*2)*1024*1024)
@@ -158,15 +162,40 @@ async function saveSession(release){
    await releaseGuest();
    status(t("Session saved · RAM released · choose Restore session","Αποθηκεύτηκε · Η RAM αποδεσμεύτηκε · Επίλεξε Επαναφορά συνεδρίας"));
   }else status(t("Session saved for this profile","Η συνεδρία αποθηκεύτηκε"));
- }catch(e){status(String(e));}
+ }catch(e){
+  failure=t("Session save or release failed: ","Αποτυχία αποθήκευσης ή αποδέσμευσης: ")+String(e);
+ }
  finally{
-  if(current===vm&&was)pausedByActivity=true;
+  if(current===vm&&resume&&!running)pausedByActivity=true;
   busy=false;controls();await reconcileActivity();
+  if(failure&&current===vm)status(failure);
  }
 }
 $("save").onclick=()=>saveSession(false);
 $("suspend").onclick=()=>saveSession(true);
-$("pause").onclick=async()=>{if(!ready||busy||activityHidden)return;if(running){await vm.stop();running=false;$("pause").textContent=t("Resume","Συνέχεια");status(t("Paused","Παύση"));}else{await vm.run();running=true;$("pause").textContent=t("Pause","Παύση");status(t("Linux running","Linux ενεργό"));}controls();};
+$("pause").onclick=async()=>{
+ if(!ready||busy||activityHidden||!vm)return;
+ const current=vm,token=generation;
+ busy=true;controls();
+ try{
+  await activityTransition;
+  if(token!==generation||activityHidden)return;
+  if(running){
+   await current.stop();
+   if(token!==generation)return;
+   running=false;pausedByActivity=false;
+   status(t("Paused","Παύση"));
+  }else{
+   await current.run();
+   if(token!==generation)return;
+   running=true;pausedByActivity=false;
+   status(t("Linux running","Linux ενεργό"));
+  }
+ }catch(e){if(token===generation)status(String(e));}
+ finally{
+  if(token===generation){busy=false;controls();await reconcileActivity();}
+ }
+};
 $("input-form").onsubmit=e=>{e.preventDefault();if(!ready||!running)return;const value=$("command").value;if(activeDistro==="buildroot")vm.serial0_send(value+"\n");else vm.keyboard_send_text(value);$("command").value="";};
 // Forward mobile IME text directly in keyboard mode, including composition.
 let composing=false;
@@ -185,7 +214,7 @@ $("fit").onclick=fitScreen;
 async function releaseGuest(){
  const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(e){busy=false;controls();throw e;}vm=null;activeDistro="";sessionKey="";
  if(document.body.classList.contains("expanded")){window.setVmExpanded(false);console.log("DEDSEC_VM_EXIT");}
- console.log("DEDSEC_VM_RAM:0");busy=false;buffer="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));document.body.classList.remove("desktop-active");setSetup(true);status(t("Ready to boot","Έτοιμο"));controls();};
+ console.log("DEDSEC_VM_RAM:0");busy=false;buffer="";composing=false;$("command").value="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));document.body.classList.remove("desktop-active");setSetup(true);status(t("Ready to boot","Έτοιμο"));controls();};
 $("stop").onclick=async()=>{
  if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;
  try{await releaseGuest();}catch(e){status(String(e));}

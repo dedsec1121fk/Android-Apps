@@ -63,7 +63,27 @@ await runInNewContext(source+`
   await window.dedsecPause();assert.ok(!working.active);
   await window.dedsecResume();assert.ok(working.active);
  }
+ await $("pause").onclick();
+ assert.ok(!working.active && !running);
+ await window.dedsecPause();await window.dedsecResume();
+ assert.ok(!working.active && !running,"manual pause was lost");
+ let finishResume;
+ working.run=()=>new Promise(resolve=>{finishResume=()=>{working.active=true;resolve();};});
+ const resuming=$("pause").onclick();
+ await Promise.resolve();assert.equal(typeof finishResume,"function");
+ await window.dedsecPause();
+ finishResume();await resuming;
+ assert.ok(!working.active && !running,"manual resume continued in background");
+ delete working.run;
+ await window.dedsecResume();
+ assert.ok(working.active && running);
+ working.save_state=async()=>{throw Error("disk full");};
+ await saveSession(true);
+ assert.ok(working.active && running && !working.released);
+ assert.match($("status").textContent,/disk full/);
+ $("command").value="previous session input";
  await releaseGuest();
+ assert.equal($("command").value,"","command leaked across sessions");
  assert.equal(messages.filter(x=>x==="DEDSEC_VM_RAM:0").length,4);
 })()`,env);
 console.log("[PASS] Failed boot and restore cleanup, stale events, background boot, retry and 20 resume cycles");
