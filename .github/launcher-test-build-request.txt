@@ -143,3 +143,5 @@ Verify v3.3.125 TEST code 145 from #331 signed v3.3.124. Include Linux pause rac
 Recheck v3.3.125 TEST after #332 with bounded Internet panel recovery, stable Wi-Fi state checks and two independent Android 13 Wi-Fi cycles. Keep all existing tests and signed upgrade from #331.
 
 Verify v3.3.126 TEST code 146 from #333 signed v3.3.125. Test both 160 and 192 MiB graphical boots, Android guest admission, Explorer 1.22 folder size, all previous regression, PSS and release checks. No production publication.
+
+Verify 3.3.127 TEST code 147 from signed #334. Mixed selection totals, unknown sizes and folder ordering, Linux trim pressure and renderer sampling. Preserve all prior gates.

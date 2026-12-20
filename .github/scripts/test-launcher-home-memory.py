@@ -1001,14 +1001,20 @@ def linux_sample(phase):
     # Report the sum of distinct launcher PIDs, excluding unrelated WebViews.
     # Isolated WebView renderer processes are not included in this measurement.
     readings={}
+    renderers={}
     for line in shell("ps -A -o PID,ARGS").splitlines():
         fields=line.split()
         if len(fields)<2 or not fields[0].isdigit():continue
         pid,name=fields[:2]
-        if name!=PKG and not name.startswith(PKG+":"):continue
+        renderer="sandboxed_process" in name and "webview" in name.lower()
+        if not renderer and name!=PKG and not name.startswith(PKG+":"):continue
         data=shell(f"dumpsys meminfo {pid} || true")
         m=re.search(r"TOTAL PSS:\s*(\d+)",data) or re.search(r"^\s*TOTAL\s+(\d+)\s+",data,re.M)
-        if m:readings[name]=int(m.group(1))*1024
+        if m:
+            if renderer:renderers[pid]=int(m.group(1))*1024
+            else:readings[name]=int(m.group(1))*1024
+    if renderers:
+        print("[LINUX PSS]",phase,"launcher plus all detected WebView renderers on emulator (may include unrelated pages)",sum(readings.values())+sum(renderers.values()),renderers,flush=True)
     assert PKG in readings and (phase=="background" or PKG+":workspace" in readings),(phase,readings)
     print("[LINUX PSS]",phase,"launcher processes only",sum(readings.values()),readings,flush=True)
 
@@ -1073,12 +1079,18 @@ def check_other_modules():
                     if "Guest profile MiB=160 monitored bytes=300000000" in evidence:break
                 time.sleep(.5)
             else:raise AssertionError("Compact desktop reservation not observed: "+evidence)
-            for i in range(3):
+            for i,pressure in enumerate((None,"RUNNING_LOW","RUNNING_CRITICAL",None,None)):
+                if pressure:
+                    before=evidence.count("Memory pressure foreground=true")
+                    shell("am send-trim-memory "+PKG+":workspace "+pressure)
                 time.sleep(2)
                 linux_sample("foreground-"+str(i+1))
                 assert shell("pidof "+PKG+":workspace").strip()==workspace,"Linux workspace restarted"
                 evidence=shell("logcat -d --pid="+workspace+" -s DedSecLinuxBudget:I")
                 assert "Stopping VM:" not in evidence,evidence
+                if pressure:
+                    assert evidence.count("Memory pressure foreground=true")>before,(pressure,evidence)
+                    print("[PASS] Linux survived simulated Android pressure",pressure,flush=True)
             print("[PASS] 160 MiB desktop admitted on low-RAM Android emulator",flush=True)
         return_from_module(pid,label)
         if key=="com.dedsec.linuxenvironment":

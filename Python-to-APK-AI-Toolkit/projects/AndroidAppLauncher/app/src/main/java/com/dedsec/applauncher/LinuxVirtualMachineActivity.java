@@ -112,6 +112,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
     private long lastMemoryWarning;
     private void handleMemoryPressure(){
         if(disposed||web==null)return;
+        android.util.Log.i("DedSecLinuxBudget","Memory pressure foreground="+foreground);
         // A trim callback is advisory, not an indication of a renderer death.
         // Keep the live VM in the foreground; do not discard unsaved work.
         if(!foreground){web.evaluateJavascript("window.dedsecPause && window.dedsecPause()",null);return;}
@@ -337,7 +338,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
     }
     @Override protected void onPause(){foreground=false;if(web!=null){web.evaluateJavascript("window.dedsecPause && window.dedsecPause()",null);web.onPause();}super.onPause();}
     @Override protected void onResume(){super.onResume();foreground=true;if(web!=null){web.onResume();web.evaluateJavascript("window.dedsecResume && window.dedsecResume()",null);}}
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level==ComponentCallbacks2.TRIM_MEMORY_COMPLETE||(!foreground&&level==ComponentCallbacks2.TRIM_MEMORY_MODERATE))handleMemoryPressure();}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level==ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==ComponentCallbacks2.TRIM_MEMORY_COMPLETE||(!foreground&&level==ComponentCallbacks2.TRIM_MEMORY_MODERATE))handleMemoryPressure();}
     @Override public void onLowMemory(){super.onLowMemory();handleMemoryPressure();}
     @Override protected void onDestroy(){disposed=true;cancelSnapshotTransfer();budgetActive=false;guestReservation=0;stopBudgetMonitor();if(web!=null){web.stopLoading();body.removeView(web);web.destroy();web=null;}super.onDestroy();}
 }

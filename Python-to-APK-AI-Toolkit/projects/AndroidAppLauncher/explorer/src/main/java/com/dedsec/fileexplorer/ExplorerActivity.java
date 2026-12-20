@@ -295,6 +295,8 @@ public final class ExplorerActivity extends Activity {
                             catch(Exception problem){error(problem);}
                         }).show();return true;
                 });
+                menu.getMenu().add(tr("Folders first","Πρώτα οι φάκελοι")).setCheckable(true).setChecked(getPreferences(0).getBoolean("folders_first",true))
+                    .setOnMenuItemClickListener(i->{getPreferences(0).edit().putBoolean("folders_first",!i.isChecked()).apply();list();return true;});
                 menu.getMenu().add(tr("Reverse sort order","Αντίστροφη ταξινόμηση")).setCheckable(true).setChecked(getPreferences(0).getBoolean("reverse_sort",false))
                     .setOnMenuItemClickListener(i->{getPreferences(0).edit().putBoolean("reverse_sort",!i.isChecked()).apply();list();return true;});
             }
@@ -443,8 +445,8 @@ public final class ExplorerActivity extends Activity {
         String parentId,albumLabel;
         long modified;
         final int flags;
-        final long size;
-        Entry(Cursor c){id=c.getString(0);name=c.isNull(1)?"(unnamed)":c.getString(1);type=c.isNull(2)?"application/octet-stream":c.getString(2);flags=c.getInt(3);size=c.isNull(4)?0:c.getLong(4);modified=c.getLong(5);}
+        final long size;final boolean sizeKnown;
+        Entry(Cursor c){id=c.getString(0);name=c.isNull(1)?"(unnamed)":c.getString(1);type=c.isNull(2)?"application/octet-stream":c.getString(2);flags=c.getInt(3);sizeKnown=!c.isNull(4)&&c.getLong(4)>=0;size=sizeKnown?c.getLong(4):0;modified=c.getLong(5);}
         boolean directory(){return Document.MIME_TYPE_DIR.equals(type);}
         @Override public String toString(){return albumLabel==null?name:albumLabel;}
     }
@@ -607,7 +609,7 @@ public final class ExplorerActivity extends Activity {
                 row.addView(words,grid?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
                 TextView name=caption(entry.albumLabel==null?entry.name:entry.albumLabel,grid?13:16,0xfff8f2ff);name.setGravity(grid?Gravity.CENTER:Gravity.START);name.setMaxLines(grid?2:1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(name);
                 if(!grid){
-                    TextView meta=caption(entry.directory()?tr("Folder","Φάκελος"):android.text.format.Formatter.formatShortFileSize(ExplorerActivity.this,entry.size),12,0xffbdb2c9);meta.setGravity(Gravity.START);words.addView(meta);
+                    TextView meta=caption(entry.directory()?tr("Folder","Φάκελος"):entry.sizeKnown?sizeText(entry.size):tr("Size unknown","Άγνωστο μέγεθος"),12,0xffbdb2c9);meta.setGravity(Gravity.START);words.addView(meta);
                     if(entry.modified>0){TextView date=caption(java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(new Date(entry.modified)),12,0xffbdb2c9);row.addView(date);}
                 }
                 return row;
@@ -682,7 +684,10 @@ public final class ExplorerActivity extends Activity {
                 Comparator<Entry> alphabet=Comparator.comparing((Entry e)->e.name,String.CASE_INSENSITIVE_ORDER);
                 Comparator<Entry> order=sort==2?Comparator.comparingLong((Entry e)->e.modified).reversed().thenComparing(alphabet):sort==3?Comparator.comparing((Entry e)->String.valueOf(e.type)).thenComparing(alphabet):sort==1?Comparator.comparingLong((Entry e)->e.size).reversed().thenComparing(alphabet):alphabet;
                 if((tile==0||tile==1)&&getPreferences(0).getBoolean("reverse_sort",false))order=order.reversed();
-                found.sort(Comparator.comparing((Entry e)->!e.directory()).thenComparing(order));
+                if(sort==1)order=Comparator.comparing((Entry e)->!e.directory()&&!e.sizeKnown).thenComparing(order);
+                if((tile!=0&&tile!=1)||getPreferences(0).getBoolean("folders_first",true))
+                    order=Comparator.comparing((Entry e)->!e.directory()).thenComparing(order);
+                found.sort(order);
                 if(tile==3){
                     if(selectedAlbum!=null)found.removeIf(e->!selectedAlbum.equals(e.parentId));
                     else{
@@ -1144,7 +1149,8 @@ public final class ExplorerActivity extends Activity {
     }
     private android.os.CancellationSignal sizeScan;
     private void usage(){measureFolder(current(),folderLabel(current()));}
-    private void measureFolder(String start,String title){
+    private void measureFolder(String start,String title){measureSelection(start,title,Collections.emptyList());}
+    private void measureSelection(String start,String title,List<Entry> batch){
         final Uri location=tree;
         if(sizeScan!=null)sizeScan.cancel();
         final android.os.CancellationSignal scan=new android.os.CancellationSignal();
@@ -1155,9 +1161,18 @@ public final class ExplorerActivity extends Activity {
         report.setOnDismissListener(d->{scan.cancel();if(sizeScan==scan)sizeScan=null;});
         report.show();
         worker.execute(()->{
-            ArrayDeque<String> queue=new ArrayDeque<>();Set<String> visited=new HashSet<>();queue.add(start);
+            ArrayDeque<String> queue=new ArrayDeque<>();Set<String> visited=new HashSet<>();
+            if(start!=null)queue.add(start);
+            Set<String> directFiles=new HashSet<>();
             long bytes=0,count=0,unknown=0,unavailable=0;
             try{
+                for(Entry item:batch){
+                    scan.throwIfCanceled();
+                    if(item.directory()){queue.addLast(item.id);continue;}
+                    if(!directFiles.add(item.id))continue;
+                    count++;
+                    if(item.sizeKnown)bytes=Math.addExact(bytes,item.size);else unknown++;
+                }
                 while(!queue.isEmpty()){
                     if(scan.isCanceled()||Thread.currentThread().isInterrupted())return;
                     String next=queue.removeFirst();if(!visited.add(next))continue;
@@ -1171,6 +1186,7 @@ public final class ExplorerActivity extends Activity {
                                 String id=cursor.getString(0);
                                 if(id!=null)queue.addLast(id);else unavailable++;
                             }else{
+                                if(!directFiles.isEmpty()&&directFiles.contains(cursor.getString(0)))continue;
                                 count++;
                                 long size=cursor.isNull(2)?-1:cursor.getLong(2);
                                 if(size<0)unknown++;else bytes=Math.addExact(bytes,size);
@@ -1178,7 +1194,7 @@ public final class ExplorerActivity extends Activity {
                         }
                     }catch(SecurityException denied){unavailable++;}
                 }
-                String result=count+tr(" files · "," αρχεία · ")+(visited.size()-1)+tr(" subfolders"," υποφάκελοι")
+                String result=count+tr(" files · "," αρχεία · ")+(start==null?visited.size()+tr(" folders"," φάκελοι"):(visited.size()-1)+tr(" subfolders"," υποφάκελοι"))
                     +"\n"+android.text.format.Formatter.formatFileSize(this,bytes)+" ("+bytes+" B)"
                     +(unknown==0?"":"\n"+unknown+tr(" files with unknown size"," αρχεία αγνώστου μεγέθους"))
                     +(unavailable==0?"":"\n"+tr("Partial result. Unavailable or loading folders — ","Μερικό αποτέλεσμα. Μη διαθέσιμοι φάκελοι ή σε φόρτωση — ")+unavailable);
@@ -1202,6 +1218,7 @@ public final class ExplorerActivity extends Activity {
     }
     private void batchActions(ArrayList<Entry> batch){
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> handlers=new ArrayList<>();
+        labels.add(tr("Calculate total size","Συνολικό μέγεθος"));handlers.add(()->measureSelection(null,batch.size()+tr(" selected"," επιλεγμένα"),batch));
         if(batch.stream().allMatch(e->(e.flags&Document.FLAG_SUPPORTS_DELETE)!=0)){
             labels.add(tr("Delete selected","Διαγραφή επιλεγμένων"));handlers.add(()->{
                 ArrayList<Uri> items=new ArrayList<>();for(Entry e:batch)items.add(document(e.id));
@@ -1247,7 +1264,7 @@ public final class ExplorerActivity extends Activity {
         Uri uri=document(e.id);
         String modified=e.modified>0?java.text.DateFormat.getDateTimeInstance().format(new Date(e.modified)):"—";
         String details=tr("Name: ","Όνομα: ")+e.name+"\n"+tr("Location: ","Τοποθεσία: ")+e.parentId+"\n"+
-            tr("Type: ","Τύπος: ")+e.type+"\n"+tr("Size: ","Μέγεθος: ")+(e.directory()?tr("Folder","Φάκελος"):sizeText(e.size)+" ("+e.size+" B)")+"\n"+tr("Modified: ","Τροποποίηση: ")+modified;
+            tr("Type: ","Τύπος: ")+e.type+"\n"+tr("Size: ","Μέγεθος: ")+(e.directory()?tr("Folder","Φάκελος"):e.sizeKnown?sizeText(e.size)+" ("+e.size+" B)":tr("Unknown","Άγνωστο"))+"\n"+tr("Modified: ","Τροποποίηση: ")+modified;
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(tr("Properties","Ιδιότητες")).setMessage(details).setPositiveButton(android.R.string.ok,null);
         if(e.directory())dialog.setNeutralButton(tr("Calculate size","Υπολογισμός μεγέθους"),(d,w)->measureFolder(e.id,e.name));
         if(!e.directory())dialog.setNeutralButton("SHA-256",(d,w)->worker.execute(()->{
