@@ -86,7 +86,10 @@ async function start(saved,offlineOnce=false){
   console.log("DEDSEC_VM_RAM:"+ram);
   let snapshot=saved?await getState():null;
   if(saved&&!snapshot){status(t("No saved session for this profile. Older guest snapshots are retained but may be incompatible.","Δεν υπάρχει αποθήκευση για αυτό το προφίλ. Οι παλιές συνεδρίες διατηρούνται αλλά ίσως δεν είναι συμβατές."));console.log("DEDSEC_VM_RAM:0");busy=false;controls();return;}
-  const options={wasm_path:"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram<=192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
+  // Prefer the bundled compatibility build on older Chromium WebViews.
+  const chromeVersion=typeof navigator==="undefined"?null:/Chrome\/(\d+)/.exec(navigator.userAgent);
+  const compatibility=chromeVersion&&Number(chromeVersion[1])<120;
+  const options={wasm_path:compatibility?"v86-fallback.wasm":"v86.wasm",memory_size:ram*1024*1024,vga_memory_size:(activeDistro==="buildroot"?2:activeDistro==="tinycore"&&ram<=192?4:8)*1024*1024,bios:{url:"seabios.bin"},vga_bios:{url:"vgabios.bin"},screen_container:$("screen"),autostart:false,disable_keyboard:false,disable_mouse:false,disable_speaker:true};
   const address=offlineOnce?"":relay.value.trim();
   if(address){
     const url=new URL(address);
@@ -127,7 +130,7 @@ async function start(saved,offlineOnce=false){
     }else{
      await guest.run();
      if(token!==generation)return;
-     running=true;
+     running=true;console.log("DEDSEC_VM_STARTED:"+options.wasm_path);
      status(activeDistro==="tinycore"?t("Starting graphical desktop · please allow guest boot","Εκκίνηση γραφικού περιβάλλοντος"):t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));
     }
     ready=true;busy=false;document.body.classList.add("desktop-active");setSetup(false);

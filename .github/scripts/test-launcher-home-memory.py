@@ -1076,9 +1076,10 @@ def check_other_modules():
                 workspace=shell("pidof "+PKG+":workspace").strip()
                 if workspace.isdecimal():
                     evidence=shell("logcat -d --pid="+workspace+" -s DedSecLinuxBudget:I")
-                    if "Guest profile MiB=160 monitored bytes=300000000" in evidence:break
+                    assert "Renderer lost" not in evidence,evidence
+                    if "Guest profile MiB=160 monitored bytes=300000000" in evidence and "DEDSEC_VM_STARTED:" in evidence:break
                 time.sleep(.5)
-            else:raise AssertionError("Compact desktop reservation not observed: "+evidence)
+            else:raise AssertionError("Compact desktop reservation or guest startup not observed: "+evidence)
             for i,pressure in enumerate((None,"RUNNING_LOW","RUNNING_CRITICAL",None,None)):
                 if pressure:
                     before=evidence.count("Memory pressure foreground=true")
@@ -1087,8 +1088,13 @@ def check_other_modules():
                 linux_sample("foreground-"+str(i+1))
                 assert shell("pidof "+PKG+":workspace").strip()==workspace,"Linux workspace restarted"
                 evidence=shell("logcat -d --pid="+workspace+" -s DedSecLinuxBudget:I")
-                assert "Stopping VM:" not in evidence,evidence
+                assert "Stopping VM:" not in evidence and "Renderer lost" not in evidence,evidence
                 if pressure:
+                    deadline=time.monotonic()+8
+                    while evidence.count("Memory pressure foreground=true")<=before and time.monotonic()<deadline:
+                        time.sleep(.4)
+                        evidence=shell("logcat -d --pid="+workspace+" -s DedSecLinuxBudget:I")
+                        assert "Stopping VM:" not in evidence and "Renderer lost" not in evidence,evidence
                     assert evidence.count("Memory pressure foreground=true")>before,(pressure,evidence)
                     print("[PASS] Linux survived simulated Android pressure",pressure,flush=True)
             print("[PASS] 160 MiB desktop admitted on low-RAM Android emulator",flush=True)
