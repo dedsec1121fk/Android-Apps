@@ -577,6 +577,17 @@ public final class SmartNotesActivity extends Activity {
 
     private AlertDialog secretDialog;
     private int vaultSession;
+    private void showPrivateDialog(AlertDialog dialog){
+        android.view.Window window=dialog.getWindow();
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        android.view.View decor=window.getDecorView();
+        decor.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if(android.os.Build.VERSION.SDK_INT>=29)
+            decor.setImportantForContentCapture(android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        dialog.setOnDismissListener(d->{if(secretDialog==dialog)secretDialog=null;});
+        secretDialog=dialog;
+        dialog.show();
+    }
     @Override protected void onPause(){
         flushDraft();
         vaultSession++;
@@ -589,13 +600,13 @@ public final class SmartNotesActivity extends Activity {
         boolean existing=target.exists()||new File(target+".bak").exists();
         LinearLayout form=new LinearLayout(this);form.setOrientation(1);
         EditText pass=field(t("Passphrase","Συνθηματικό"),false),again=field(t("Repeat passphrase","Επανάληψη"),false);
-        for(EditText e:new EditText[]{pass,again}){e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);e.setSaveEnabled(false);}
+        for(EditText e:new EditText[]{pass,again}){e.setImeOptions(e.getImeOptions()|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);e.setSaveEnabled(false);}
         form.addView(pass);if(!existing)form.addView(again);
         AlertDialog prompt=new AlertDialog.Builder(this).setTitle(t("Private notes","Ιδιωτικές σημειώσεις"))
             .setMessage(existing?t("Unlock with your passphrase","Εισάγετε το συνθηματικό"):
                 t("Use 12+ characters. No password recovery. Only notes created here are encrypted.","Τουλάχιστον 12 χαρακτήρες. Χωρίς ανάκτηση. Κρυπτογραφούνται μόνο οι σημειώσεις εδώ."))
             .setView(form).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).create();
-        secretDialog=prompt;prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);prompt.show();
+        showPrivateDialog(prompt);
         prompt.getButton(-1).setOnClickListener(v->{
             if(pass.length()<12||(!existing&&!TextUtils.equals(pass.getText(),again.getText()))){pass.setError(t("Check passphrase","Ελέγξτε το συνθηματικό"));return;}
             char[] chars=new char[pass.length()];pass.getText().getChars(0,chars.length,chars,0);
@@ -628,8 +639,10 @@ public final class SmartNotesActivity extends Activity {
     private void privateList(File target,byte[] salt,javax.crypto.SecretKey key,JSONObject notes,byte[] original){
         ArrayList<String> names=new ArrayList<>();names.add(t("+ New private note","+ Νέα ιδιωτική σημείωση"));
         for(Iterator<String> it=notes.keys();it.hasNext();)names.add(it.next());
-        secretDialog=new AlertDialog.Builder(this).setTitle(t("Private notes","Ιδιωτικές σημειώσεις"))
+        final int unlocked=vaultSession;
+        AlertDialog list=new AlertDialog.Builder(this).setTitle(t("Private notes","Ιδιωτικές σημειώσεις"))
             .setItems(names.toArray(new String[0]),(d,i)->{
+                if(unlocked!=vaultSession||isFinishing()||isDestroyed())return;
                 String old=i==0?null:names.get(i);
                 EditText title=field(t("Title","Τίτλος"),false),body=field(t("Private text","Ιδιωτικό κείμενο"),true);
                 LinearLayout form=new LinearLayout(this);form.setOrientation(1);
@@ -637,7 +650,7 @@ public final class SmartNotesActivity extends Activity {
                 if(old!=null){title.setText(old);body.setText(notes.optString(old));}
                 AlertDialog edit=new AlertDialog.Builder(this).setView(form).setNegativeButton(android.R.string.cancel,null)
                     .setPositiveButton(t("Save","Αποθήκευση"),null).create();
-                secretDialog=edit;edit.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);edit.show();
+                showPrivateDialog(edit);
                 edit.getButton(-1).setOnClickListener(v->{
                     String name=title.getText().toString().trim();
                     if(name.isEmpty()||(!name.equals(old)&&notes.has(name))){title.setError(t("Choose a unique title","Επιλέξτε μοναδικό τίτλο"));return;}
@@ -660,7 +673,7 @@ public final class SmartNotesActivity extends Activity {
                     }catch(Exception ex){toast(t("Save failed","Αποτυχία αποθήκευσης"));}
                 });
             }).create();
-        secretDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);secretDialog.show();
+        showPrivateDialog(list);
     }
 
     private boolean editing;

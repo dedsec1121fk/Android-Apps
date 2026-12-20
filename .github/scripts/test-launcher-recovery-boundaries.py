@@ -8,6 +8,9 @@ root=Path(__file__).resolve().parents[2]
 src=root/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/java/com/dedsec/applauncher"
 vm=(src/"LinuxVirtualMachineActivity.java").read_text()
 home=(src/"HomeActivity.java").read_text()
+off=(src/"OfflineContentActivity.java").read_text()
+assert "if(websiteReady)openRequestedLesson();" in off and "if(!openRequestedLesson())" in off
+assert all(token in off for token in ("safePage(requested)","lock.isDeviceLocked()","snapshot.getEntry(requested)",'removeExtra("offline_search_path")'))
 block=vm[vm.index("    static void verifySnapshot("):vm.index("    public final class SnapshotBridge")]
 assert "verifySnapshot(original,saved)" in vm and "boolean admitGuest(int ram)" in vm
 assert "IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS" in home
@@ -50,6 +53,28 @@ public class RecoveryBoundary {
             try{b.stage("dedsec-os/workspace/../escape",stream("bad"));throw new AssertionError("traversal");}
             catch(IOException expected){}
         }
+        String vault="original_scripts/smartnotes/en/.private-notes-v1";
+        String value="a".repeat(32769);
+        Path dest=root.resolve(vault), pending=root.resolve(vault+".bak");
+        Files.createDirectories(dest.getParent());
+        Files.writeString(dest,value);
+        try(BuiltInDataBackup b=new BuiltInDataBackup(root.toFile())){
+            b.stage(vault,stream(value));b.apply();b.commit();
+        }
+        try(BuiltInDataBackup b=new BuiltInDataBackup(root.toFile())){
+            b.stage(vault,stream(value.substring(1)+"b"));
+            try{b.apply();throw new AssertionError("private overwrite");}catch(IOException expected){}
+        }
+        if(!Files.readString(dest).equals(value))throw new AssertionError("vault changed");
+        Files.move(dest,pending);
+        try(BuiltInDataBackup b=new BuiltInDataBackup(root.toFile())){
+            b.stage(vault,stream(value));
+            try{b.apply();throw new AssertionError("pending restore");}catch(IOException expected){}
+        }
+        try(java.util.zip.ZipOutputStream out=new java.util.zip.ZipOutputStream(new ByteArrayOutputStream())){
+            try{BuiltInDataBackup.write(root.toFile(),out);throw new AssertionError("pending export");}catch(IOException expected){}
+        }
+        if(Files.exists(dest)||!Files.readString(pending).equals(value))throw new AssertionError("pending changed");
     }
 }
 '''

@@ -861,13 +861,33 @@ public final class ExplorerActivity extends Activity {
         ((View)crumbs.getParent().getParent()).setVisibility(View.GONE);search.setVisibility(View.GONE);searchAction.setVisibility(View.GONE);status.setVisibility(View.GONE);
         fileArea.removeAllViews();ScrollView scroll=new ScrollView(this);fileArea.addView(scroll,-1,-1);LinearLayout page=new LinearLayout(this);page.setOrientation(1);scroll.addView(page);
         Set<String> saved=getPreferences(0).getStringSet("cloud_locations",Collections.emptySet());
-        for(android.content.UriPermission grant:getContentResolver().getPersistedUriPermissions()){
-            Uri loc=grant.getUri();if(!grant.isReadPermission()||!saved.contains(loc.toString()))continue;
-            String id=DocumentsContract.getTreeDocumentId(loc);
-            TextView account=analysisLine(page,folderLabel(id),18);account.setPadding(dp(18),dp(14),dp(18),dp(14));selectable(account);
+        Set<String> readable=new HashSet<>();
+        for(android.content.UriPermission grant:getContentResolver().getPersistedUriPermissions())
+            if(grant.isReadPermission())readable.add(grant.getUri().toString());
+        for(String shortcut:new LinkedHashSet<>(saved)){
+            Uri loc=Uri.parse(shortcut);
+            String document;
+            try{document=DocumentsContract.getTreeDocumentId(loc);}catch(RuntimeException invalid){document=null;}
+            final String id=document;
+            boolean available=id!=null&&readable.contains(shortcut);
+            TextView account=analysisLine(page,available?folderLabel(id):tr("Unavailable","Μη διαθέσιμο")+" · "+(id==null?loc.getAuthority():folderLabel(id)),18);account.setPadding(dp(18),dp(14),dp(18),dp(14));selectable(account);
+            account.setOnLongClickListener(v->{forgetCloudShortcut(shortcut);return true;});
+            if(!available){account.setOnClickListener(v->forgetCloudShortcut(shortcut));continue;}
             account.setOnClickListener(v->{tree=loc;folders.clear();folders.add(id);getPreferences(0).edit().putString("tree",loc.toString()).apply();activeTile=0;browse();});
         }
+        if(!saved.isEmpty())analysisLine(page,tr("Hold a location to forget its shortcut","Παρατεταμένο πάτημα για αφαίρεση συντόμευσης"),14);
         TextView add=analysisLine(page,tr("＋  Add a cloud location","＋  Προσθήκη τοποθεσίας cloud"),17);add.setGravity(Gravity.CENTER);selectable(add);add.setOnClickListener(v->addCloud());
+    }
+    private void forgetCloudShortcut(String shortcut){
+        new AlertDialog.Builder(this).setTitle(tr("Forget cloud shortcut?","Αφαίρεση συντόμευσης cloud;"))
+            .setMessage(tr("Files and Android permissions stay unchanged.","Τα αρχεία και οι άδειες Android δεν αλλάζουν."))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok,(d,i)->{
+                Set<String> saved=new LinkedHashSet<>(getPreferences(0).getStringSet("cloud_locations",Collections.emptySet()));
+                saved.remove(shortcut);
+                getPreferences(0).edit().putStringSet("cloud_locations",saved).apply();
+                cloudLocations();
+            }).show();
     }
     private void addCloud(){
         String[] providers={tr("Installed storage providers","Εγκατεστημένοι πάροχοι"),"WebDAV · HTTPS"};

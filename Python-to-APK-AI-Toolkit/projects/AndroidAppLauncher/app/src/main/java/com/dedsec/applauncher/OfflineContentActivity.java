@@ -58,6 +58,27 @@ public final class OfflineContentActivity extends Activity {
     private static final String PUBLIC_SITE="ded-sec.space";
     private boolean websiteHost(String host){return HOST.equalsIgnoreCase(host)||PUBLIC_SITE.equalsIgnoreCase(host)||"www.ded-sec.space".equalsIgnoreCase(host)||"dedsec1121fk.github.io".equalsIgnoreCase(host);}
 
+    private boolean websiteReady;
+
+    @Override protected void onNewIntent(android.content.Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if(websiteReady)openRequestedLesson();
+    }
+
+    private boolean openRequestedLesson(){
+        if(survival||closing||browser==null||snapshot==null)return false;
+        String requested=getIntent().getStringExtra("offline_search_path");
+        getIntent().removeExtra("offline_search_path");
+        if(requested==null||!UniversalSearchData.safePage(requested))return false;
+        android.app.KeyguardManager lock=getSystemService(android.app.KeyguardManager.class);
+        if(lock==null||lock.isDeviceLocked()||GhostAppLock.isLocked(this,"embedded:com.dedsec.projectwebsite"))return false;
+        ZipEntry entry=snapshot.getEntry(requested);
+        if(entry==null||entry.isDirectory())return false;
+        browser.loadUrl("https://"+HOST+"/"+requested);
+        return true;
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         survival="survival".equals(getIntent().getStringExtra("mode"));
@@ -297,11 +318,8 @@ public final class OfflineContentActivity extends Activity {
                 runOnUiThread(()->{
                     if(closing || browser==null)return;
                     loading.setText("Loading the offline DedSec Project website…");
-                    String requested=getIntent().getStringExtra("offline_search_path");
-                    getIntent().removeExtra("offline_search_path");
-                    String destination="index.html";
-                    if(UniversalSearchData.safePage(requested)&&!GhostAppLock.isLocked(this,"embedded:com.dedsec.projectwebsite")&&opened.getEntry(requested)!=null)destination=requested;
-                    browser.loadUrl("https://"+HOST+"/"+destination);
+                    websiteReady=true;
+                    if(!openRequestedLesson())browser.loadUrl("https://"+HOST+"/index.html");
                 });
                 return;
             }

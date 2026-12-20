@@ -133,3 +133,5 @@ After #326 lost emulator-5554 during the multi-app sweep, isolate each extra mod
 Exercise offline website startup first with constrained-device WebView rendering and verified page completion. Preserve complete v3.3.121 TEST validation after repeated AVD disconnects during website startup.
 
 Verify v3.3.122 TEST code 142 on main from #328 signed v3.3.121. Include Fennec ARM64 and HeliBoard with original offline artwork, ten companion installs, 45 catalog entries, File Explorer ZIP preview and search, saved Linux guest release/restore, PSS samples and all existing checks. No production publication.
+
+Verify v3.3.123 TEST code 143 from #329 signed v3.3.122. Check offline search, private notebook recovery, Linux startup options, BZip2 extraction and all existing emulator, memory, upgrade and publication gates. No production publication.

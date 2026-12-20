@@ -1178,6 +1178,12 @@ def main():
             # Re-enable the complete catalog before testing each entry point.
             check_module_visibility()
             check_other_modules()
+            fixture('<boolean name="linux_local_terminal" value="true"/>')
+            pid=shell("pidof "+PKG)
+            shell(f"am start -W -n {PKG}/.HomeActivity --es fk_open_embedded com.dedsec.linuxenvironment")
+            wait_nodes(lambda ns:any(n.get("text")=="DEDSEC OS / LOCAL TERMINAL" for n in ns),"Android terminal missing")
+            return_from_module(pid,"Android terminal")
+            print("[PASS] Direct Android terminal startup and HOME return",flush=True)
         except Exception:
             print(shell("logcat -b crash -d -t 100 || true"), flush=True)
             print(shell("logcat -b events -d -t 2000 | grep -E 'am_crash|am_kill|am_proc_died|am_anr' | tail -40 || true"), flush=True)

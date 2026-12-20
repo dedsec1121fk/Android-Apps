@@ -2539,7 +2539,10 @@ public final class HomeActivity extends Activity {
             return;
         }
         if("com.dedsec.linuxenvironment".equals(packageName)){
-            startModule(localActivity("com.dedsec.applauncher.LinuxVirtualMachineActivity").putExtra("auto_desktop",true).putExtra("root_budget_verified",com.dedsec.fileexplorer.RootEntry.rootVerified()));return;
+            if(config.getBoolean("linux_local_terminal",false)){
+                startModule(localActivity("com.dedsec.applauncher.LocalTerminalActivity"));return;
+            }
+            startModule(localActivity("com.dedsec.applauncher.LinuxVirtualMachineActivity").putExtra("auto_desktop",!config.getBoolean("linux_choose_profile",false)).putExtra("root_budget_verified",com.dedsec.fileexplorer.RootEntry.rootVerified()));return;
         }
         if("com.dedsec.androidsavior".equals(packageName)){
             startModule(localActivity("com.dedsec.androidsavior.SaviorActivity"));return;
@@ -4431,6 +4434,17 @@ public final class HomeActivity extends Activity {
             labelTint=v;config.edit().putInt("label_tint",v).apply();
             showHomeApps();
         });
+        Button linuxStart=button(greek()?"Εκκίνηση Linux":"Linux startup");
+        linuxStart.setOnClickListener(v->{
+            String[] options=greek()?new String[]{"Γραφική επιφάνεια εργασίας","Επιλογή προφίλ Linux","Τερματικό Android χωρίς εικονική μηχανή"}:
+                new String[]{"Graphical desktop","Choose guest profile","Android terminal without a VM"};
+            int current=config.getBoolean("linux_local_terminal",false)?2:config.getBoolean("linux_choose_profile",false)?1:0;
+            new AlertDialog.Builder(this).setTitle(linuxStart.getText()).setSingleChoiceItems(options,current,(dialog,index)->{
+                config.edit().putBoolean("linux_local_terminal",index==2).putBoolean("linux_choose_profile",index==1).apply();
+                dialog.dismiss();
+            }).show();
+        });
+        body.addView(linuxStart,new LinearLayout.LayoutParams(-1,dp(48)));
         toggle(body,R.string.performance_mode,
             config.getBoolean("performance_mode",memoryConstrained),on->{
                 config.edit().putBoolean("performance_mode",on).apply();

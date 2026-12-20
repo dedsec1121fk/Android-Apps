@@ -51,6 +51,24 @@ final class BuiltInDataBackup implements AutoCloseable {
         return false;
     }
 
+    private static boolean noteFile(String name) {
+        return name.startsWith("original_scripts/smartnotes/") &&
+            (name.endsWith("/.private-notes-v1") || name.endsWith("/.smart_notes.json")
+             || name.substring(name.lastIndexOf('/')+1).startsWith(".draft-"));
+    }
+
+    private static boolean sameContents(Path a, Path b) throws IOException {
+        if(Files.size(a)!=Files.size(b))return false;
+        try(InputStream first=Files.newInputStream(a); DataInputStream second=new DataInputStream(Files.newInputStream(b))){
+            byte[] x=new byte[16384],y=new byte[x.length];
+            for(int n;(n=first.read(x))!=-1;){
+                second.readFully(y,0,n);
+                for(int i=0;i<n;i++)if(x[i]!=y[i])return false;
+            }
+            return second.read()==-1;
+        }
+    }
+
     static int write(File directory, ZipOutputStream zip) throws IOException {
         Path base = directory.toPath().toRealPath();
         long[] bytes = {0};
@@ -62,6 +80,8 @@ final class BuiltInDataBackup implements AutoCloseable {
             Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
                 @Override public FileVisitResult visitFile(Path file, BasicFileAttributes info) throws IOException {
                     String name = base.relativize(file).toString();
+                    if(name.endsWith(".bak")&&noteFile(name.substring(0,name.length()-4)))
+                        throw new IOException("Recover pending Smart Notes changes before backup");
                     if (!info.isRegularFile() || !allowed(name)) return FileVisitResult.CONTINUE;
                     if (++count[0] > MAX_FILES) throw new IOException("Too many built-in data files");
                     checkEntrySize(name, info.size());
@@ -177,14 +197,15 @@ final class BuiltInDataBackup implements AutoCloseable {
             for (Path path = destination; !path.equals(files); path = path.getParent()) {
                 if (Files.isSymbolicLink(path)) throw new IOException("Unexpected linked restore path");
             }
+            if(noteFile(name)&&Files.exists(destination.resolveSibling(destination.getFileName()+".bak"),LinkOption.NOFOLLOW_LINKS))
+                throw new IOException("Recover pending Smart Notes changes before restore");
             Files.createDirectories(destination.getParent());
             Path previous = null;
             if (Files.exists(destination)) {
                 if (!Files.isRegularFile(destination)) throw new IOException("Restore path is occupied");
                 if(name.startsWith("original_scripts/smartnotes/")&&name.endsWith("/.private-notes-v1")){
                     Path incoming=stage.resolve("incoming").resolve(name);
-                    if(Files.size(destination)!=Files.size(incoming)||
-                        !java.util.Arrays.equals(Files.readAllBytes(destination),Files.readAllBytes(incoming)))
+                    if(!sameContents(destination,incoming))
                         throw new IOException("Restore would overwrite a different private notebook");
                     continue;
                 }

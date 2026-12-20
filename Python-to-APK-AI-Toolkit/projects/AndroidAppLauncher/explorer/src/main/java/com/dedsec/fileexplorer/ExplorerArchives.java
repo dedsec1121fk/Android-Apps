@@ -73,13 +73,14 @@ final class ExplorerArchives {
         }
         ancestors.remove(id);
     }
-    static boolean supported(String name){return name.toLowerCase(Locale.ROOT).matches(".*\\.(zip|gz|xz|tgz|txz|tar)$");}
+    static boolean supported(String name){return name.toLowerCase(Locale.ROOT).matches(".*\\.(zip|gz|xz|tgz|txz|tar|bz2|tbz|tbz2)$");}
     static void extractOther(ContentResolver resolver,Uri source,Uri parent,String name)throws Exception{
         String lower=name.toLowerCase(Locale.ROOT);
-        boolean tar=lower.endsWith(".tar")||lower.endsWith(".tar.gz")||lower.endsWith(".tar.xz")||lower.endsWith(".tgz")||lower.endsWith(".txz");
+        boolean tar=lower.endsWith(".tar")||lower.endsWith(".tar.gz")||lower.endsWith(".tar.xz")||lower.endsWith(".tgz")||lower.endsWith(".txz")||lower.endsWith(".tar.bz2")||lower.endsWith(".tbz")||lower.endsWith(".tbz2");
         Uri root=create(resolver,parent,Document.MIME_TYPE_DIR,name+" (extracted)");
         try(InputStream raw=resolver.openInputStream(source);InputStream decoded=lower.endsWith("gz")?new GZIPInputStream(raw):
-                lower.endsWith("xz")?new org.tukaani.xz.XZInputStream(raw,65536):raw){
+                lower.endsWith("xz")?new org.tukaani.xz.XZInputStream(raw,65536):
+                lower.endsWith("bz2")||lower.endsWith(".tbz")?new org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(raw,true):raw){
             if(!tar){
                 String file=name.substring(0,name.lastIndexOf('.'));if(file.isEmpty())file="output";
                 Uri target=create(resolver,root,"application/octet-stream",file);
