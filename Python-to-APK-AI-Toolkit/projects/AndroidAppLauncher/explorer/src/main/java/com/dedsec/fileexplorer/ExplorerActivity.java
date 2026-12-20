@@ -296,8 +296,9 @@ public final class ExplorerActivity extends Activity {
         menu.show();
     }
     private static final class SearchFolder{
-        final ArrayList<String> ids;final String label;
-        SearchFolder(ArrayList<String> ids,String label){this.ids=ids;this.label=label;}
+        final ArrayList<String> ids;final String label;final Entry file;
+        SearchFolder(ArrayList<String> ids,String label){this(ids,label,null);}
+        SearchFolder(ArrayList<String> ids,String label,Entry file){this.ids=ids;this.label=label;this.file=file;}
     }
     private void recursiveSearch(){
         if(tree==null||folders.isEmpty())return;
@@ -336,16 +337,19 @@ public final class ExplorerActivity extends Activity {
                         if(c==null){skipped++;continue;}
                         while(c.moveToNext()){
                             cancellation.throwIfCanceled();
-                            if(++scanned>20000||hits.size()>=500){limited=true;break;}
-                            Entry entry=new Entry(c);
+                            if(scanned>=20000||hits.size()>=500){limited=true;break;}
+                            scanned++;
+                            Entry entry=new Entry(c);entry.parentId=parent;
                             if(entry.name==null||(!includeHidden&&entry.name.startsWith(".")))continue;
+                            boolean match=entry.name.toLowerCase(Locale.ROOT).contains(term);
+                            if(!entry.directory()&&!match)continue;
                             ArrayList<String> path=new ArrayList<>(frame.ids);
                             String label=frame.label+"/"+entry.name;
                             if(entry.directory()){
                                 path.add(entry.id);
                                 if(path.size()<start.size()+64)pending.add(new SearchFolder(path,label));else skipped++;
                             }
-                            if(entry.name.toLowerCase(Locale.ROOT).contains(term))hits.add(new SearchFolder(path,label));
+                            if(match)hits.add(new SearchFolder(path,label,entry.directory()?null:entry));
                         }
                     }catch(SecurityException inaccessible){skipped++;}
                 }
@@ -355,9 +359,14 @@ public final class ExplorerActivity extends Activity {
                     summary.setText(hits.size()+tr(" results · "," αποτελέσματα · ")+total+tr(" entries scanned"," καταχωρίσεις")
                         +(capped?tr(" · limit reached"," · όριο αναζήτησης"):"")
                         +(unavailable>0?" · "+unavailable+tr(" unavailable folders"," μη διαθέσιμοι φάκελοι"):"")
-                        +tr("\nTap to open the result's folder.","\nΠατήστε για άνοιγμα του φακέλου αποτελέσματος."));
+                        +tr("\nTap for folder · Hold a file to open it.","\nΠατήστε για φάκελο · Κρατήστε πατημένο ένα αρχείο για άνοιγμα."));
                     ArrayList<String> labels=new ArrayList<>();for(SearchFolder hit:hits)labels.add(hit.label);
                     results.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels));
+                    results.setOnItemLongClickListener((p,v,n,id)->{
+                        SearchFolder hit=hits.get(n);
+                        if(hit.file==null||!scope.equals(tree))return false;
+                        openWith(hit.file);return true;
+                    });
                     results.setOnItemClickListener((p,v,n,id)->{
                         SearchFolder hit=hits.get(n);dialog.dismiss();
                         if(!scope.equals(tree))return;
@@ -424,7 +433,7 @@ public final class ExplorerActivity extends Activity {
         long modified;
         final int flags;
         final long size;
-        Entry(Cursor c){id=c.getString(0);name=c.getString(1);type=c.getString(2);flags=c.getInt(3);size=c.isNull(4)?0:c.getLong(4);modified=c.getLong(5);}
+        Entry(Cursor c){id=c.getString(0);name=c.isNull(1)?"(unnamed)":c.getString(1);type=c.isNull(2)?"application/octet-stream":c.getString(2);flags=c.getInt(3);size=c.isNull(4)?0:c.getLong(4);modified=c.getLong(5);}
         boolean directory(){return Document.MIME_TYPE_DIR.equals(type);}
         @Override public String toString(){return albumLabel==null?name:albumLabel;}
     }
@@ -632,6 +641,7 @@ public final class ExplorerActivity extends Activity {
         status.setVisibility(View.VISIBLE);
         int ticket=++generation;adapter=null;entries.clear();files.setAdapter(null);
         if(tree==null){status.setText(tr("Choose a location to browse.","Επιλέξτε τοποθεσία για περιήγηση."));return;}
+        final boolean includeHidden=getPreferences(0).getBoolean("hidden_files",false);
         final int sort=getPreferences(0).getInt("file_sort",0);final String kind=category;
         String path=current();final int tile=activeTile;final Uri scope=tree;final String selectedAlbum=album;
         final boolean collection=tile>=2&&tile<=6||tile==8;
@@ -649,7 +659,9 @@ public final class ExplorerActivity extends Activity {
                     Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(scope,frame[0]);
                     try(Cursor c=getContentResolver().query(children,columns,null,null,null)){
                         if(c==null)throw new java.io.IOException(tr("Provider unavailable","Μη διαθέσιμος πάροχος"));
-                        while(c.moveToNext()){Entry entry=new Entry(c);if(entry.name.startsWith(".")&&!getPreferences(0).getBoolean("hidden_files",false))continue;entry.parentId=frame[0];
+                        while(c.moveToNext()){
+                            if(ticket!=generation||Thread.currentThread().isInterrupted())return;
+                            Entry entry=new Entry(c);if(entry.name.startsWith(".")&&!includeHidden)continue;entry.parentId=frame[0];
                             if(!collection)found.add(entry);
                             else if(entry.directory())todo.add(new String[]{entry.id,frame[1]+"/"+entry.name});
                             else if(matchesTile(entry,tile,frame[1]))found.add(entry);
@@ -1055,6 +1067,14 @@ public final class ExplorerActivity extends Activity {
                 startActivity(Intent.createChooser(send,tr("Share","Κοινοποίηση")));
             });
         }
+        labels.add(tr("Invert selection","Αντιστροφή επιλογής"));handlers.add(()->{
+            if(adapter==null)return;
+            for(int n=0;n<adapter.getCount();n++){
+                Entry entry=adapter.getItem(n);if(entry.albumLabel!=null)continue;
+                if(selected.remove(entry.id)==null)selected.put(entry.id,entry);
+            }
+            adapter.notifyDataSetChanged();updateCommands();
+        });
         if(batch.stream().allMatch(e->Objects.equals(e.parentId,batch.get(0).parentId))){
             labels.add(tr("Compress selected to ZIP","Συμπίεση επιλεγμένων σε ZIP"));handlers.add(()->compressSelection(batch));
         }
@@ -1094,6 +1114,27 @@ public final class ExplorerActivity extends Activity {
                 if(!DocumentsContract.deleteDocument(getContentResolver(),item))throw new java.io.IOException(tr("Delete failed","Η διαγραφή απέτυχε"));
             })).show();
     }
+    private void previewZip(Uri source,String name){
+        java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);
+        TextView status=new TextView(this);status.setPadding(dp(18),dp(10),dp(18),dp(10));
+        status.setText(tr("Reading ZIP…","Ανάγνωση ZIP…"));panel.addView(status);
+        ListView names=new ListView(this);panel.addView(names,new LinearLayout.LayoutParams(-1,dp(340)));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(name).setView(panel).setNegativeButton(android.R.string.cancel,null).create();
+        dialog.setOnDismissListener(d->cancelled.set(true));dialog.show();
+        worker.execute(()->{
+            if(cancelled.get())return;
+            try(java.io.InputStream input=getContentResolver().openInputStream(source)){
+                if(input==null)throw new java.io.FileNotFoundException(name);
+                ExplorerZipIndex index=ExplorerZipIndex.read(input,cancelled);
+                runOnUiThread(()->{
+                    if(isDestroyed()||!dialog.isShowing())return;
+                    status.setText(index.names.size()+tr(" entries"," καταχωρίσεις")+(index.limited?tr(" · partial preview"," · μερική προεπισκόπηση"):""));
+                    names.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,index.names));
+                });
+            }catch(Exception error){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())status.setText(tr("Cannot preview ZIP","Αδυναμία προεπισκόπησης ZIP")+": "+error.getMessage());});}
+        });
+    }
     private void actions(Entry entry){
         if(entry.albumLabel!=null){open(entry);return;}
         ArrayList<String> names=new ArrayList<>();ArrayList<Runnable> handlers=new ArrayList<>();
@@ -1106,6 +1147,9 @@ public final class ExplorerActivity extends Activity {
             names.add(tr("Open with…","Άνοιγμα με…"));
             handlers.add(()->openWith(entry));
             Uri parent=document(entry.parentId);
+            if(entry.name.toLowerCase(Locale.ROOT).endsWith(".zip")){
+                names.add(tr("Preview ZIP contents","Προεπισκόπηση ZIP"));handlers.add(()->previewZip(item,entry.name));
+            }
             if(ExplorerArchives.supported(entry.name)){
                 names.add(tr("Extract here","Εξαγωγή εδώ"));handlers.add(()->edit(()->ExplorerArchives.extract(getContentResolver(),item,parent,parent,entry.name)));
                 names.add(tr("Extract to…","Εξαγωγή σε…"));

@@ -12,7 +12,7 @@ import android.view.View;
 
 /** Distinct original scalable icons for every source-integrated module. */
 final class DedSecIconView extends View {
-    private static final int[] COLORS={0xff1664D9,0xff7650E3,0xff078C92,0xffCC304D,0xff315396,0xff10886D,0xff7040A0,0xff286CC9,0xff6042B9,0xff268154,0xff4F55B4,0xff00879D,0xff803ABB,0xff056B9B,0xff45516C,0xff233956,0xffB24B25,0xff6B4ED5,0xff415A86,0xffDE5071,0xffC04C13,0xff0E6774,0xff118756,0xffBF7414,0xff3C78B4,0xff303F79,0xff008E83,0xff8345B8,0xffF16A43,0xff7943DF,0xff1879CA,0xff138068,0xff246FDC,0xff7354CA,0xff34435B,0xff34435B,0xff34435B,0xff34435B,0xff34435B,0xff078258,0xff3C5197,0xff098964,0xff244CC9,0xff1966CC};
+    private static final int[] COLORS={0xff1664D9,0xff7650E3,0xff078C92,0xffCC304D,0xff315396,0xff10886D,0xff7040A0,0xff286CC9,0xff6042B9,0xff268154,0xff4F55B4,0xff00879D,0xff803ABB,0xff056B9B,0xff45516C,0xff233956,0xffB24B25,0xff6B4ED5,0xff415A86,0xffDE5071,0xffC04C13,0xff0E6774,0xff118756,0xffBF7414,0xff3C78B4,0xff303F79,0xff008E83,0xff8345B8,0xffF16A43,0xff7943DF,0xff1879CA,0xff138068,0xff246FDC,0xff7354CA,0xff34435B,0xff34435B,0xff34435B,0xff34435B,0xff34435B,0xff078258,0xff3C5197,0xff098964,0xff244CC9,0xff1966CC,0xffD05121,0xff386394};
     private boolean fullColor;
     private LinearGradient surface;
     private final int iconId, accent;
@@ -251,6 +251,13 @@ final class DedSecIconView extends View {
                 p.setTextAlign(Paint.Align.CENTER);p.setTextSize(28);
                 canvas.drawText(marks[iconId-34],50,60,p);
                 break;
+            case 44:
+                canvas.drawCircle(50,50,33,p);canvas.drawOval(35,17,65,83,p);
+                canvas.drawLine(18,50,82,50,p);canvas.drawLine(28,30,72,30,p);canvas.drawLine(28,70,72,70,p);break;
+            case 45:
+                canvas.drawRoundRect(10,24,90,76,6,6,p);
+                for(int row=0;row<2;row++)for(int col=0;col<5;col++)canvas.drawPoint(24+13*col,37+13*row,p);
+                canvas.drawLine(33,63,67,63,p);break;
             case 43:
                 canvas.drawRoundRect(14,24,86,76,8,8,p);
                 canvas.drawLine(18,30,50,55,p);canvas.drawLine(50,55,82,30,p);break;

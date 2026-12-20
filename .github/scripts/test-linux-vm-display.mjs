@@ -17,7 +17,10 @@ window.V86=class {
  }
  emit(name,value){this.listeners[name]?.(value);}
  add_listener(name,cb){this.listeners[name]=cb;}
- async run(){} async stop(){}
+ async run(){this.running=true;} async stop(){this.running=false;}
+ async save_state(){if(this.failSave)throw Error("fixture disk full");return new Uint8Array([9,7,5]).buffer;}
+ async restore_state(state){this.loaded=Array.from(new Uint8Array(state));}
+ async destroy(){this.released=true;}
  screen_set_scale(x,y){
   const text=this.screen.firstElementChild,canvas=this.screen.querySelector("canvas");
   text.style.transform=x===1&&y===1?"":"scale("+x+","+y+")";
@@ -109,6 +112,19 @@ try{
  await terminal.locator("#boot-terminal").click();
  await terminal.waitForFunction(()=>window.fixtureOptions?.bzimage?.url==="buildroot.bin"&&!document.getElementById("pause").disabled);
  if(!(await terminal.locator("#terminal").isVisible()))throw Error("Terminal profile hidden");
+ await terminal.evaluate(async()=>{
+  for(let i=0;i<20;i++){
+   await window.dedsecPause();if(fixture.running)throw Error("Hidden guest still running");
+   await window.dedsecResume();if(!fixture.running)throw Error("Guest did not resume");
+  }
+  fixture.failSave=true;await saveSession(true);
+  if(!fixture.running||fixture.released)throw Error("Failed save discarded the guest");
+  fixture.failSave=false;await saveSession(true);
+  if(!fixture.released||vm||running||ready)throw Error("Suspend retained the live guest");
+  await start(true);
+ });
+ await terminal.waitForFunction(()=>window.fixture.loaded?.join(",")==="9,7,5"&&window.fixture.running);
+ console.log("[PASS] 20 background cycles, failed-save recovery, suspend and restore");
  await terminal.close();
  console.log("[PASS] Native graphical default and explicit terminal profile");
  const portable=await browser.newPage();

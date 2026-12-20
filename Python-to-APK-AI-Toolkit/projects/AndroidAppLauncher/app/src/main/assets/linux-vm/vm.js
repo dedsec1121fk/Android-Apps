@@ -10,6 +10,7 @@ const setup=$("setup");
 function setSetup(show){setup.hidden=!show;$("settings-toggle").setAttribute("aria-expanded",String(show));scheduleFit();}
 $("settings-toggle").textContent=t("Settings","Ρυθμίσεις");
 $("desktop-settings").textContent=t("Settings","Ρυθμίσεις");
+$("suspend").textContent=t("Save and free RAM","Αποθήκευση και αποδέσμευση RAM");
 $("desktop-save").textContent=t("Save","Αποθήκευση");
 $("desktop-pause").textContent=t("Pause","Παύση");
 $("backend").textContent=t("Independent Linux VM · "+(rootBudget?"400":"300")+" MB monitored target (not a kernel cap)","Ανεξάρτητη εικονική μηχανή Linux · στόχος "+(rootBudget?"400":"300")+" MB (όχι όριο πυρήνα)");
@@ -72,9 +73,9 @@ $("keyboard").onclick=()=>{const form=$("input-form"),show=!form.classList.conta
 function flush(){flushScheduled=false;const term=$("terminal");term.textContent=(term.textContent+buffer).slice(-60000);buffer="";term.scrollTop=term.scrollHeight;}
 function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(buffer.length>60000)buffer=buffer.slice(-30000);if(!flushScheduled){flushScheduled=true;setTimeout(flush,60);}}
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("dedsec-linux-vm-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("sessions");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-async function getState(key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close();});}
+async function getState(key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>{d.close();reject(r.error);};tx.oncomplete=()=>d.close();});}
 async function putState(state,key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,key);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
-function controls(){$("snapshot-export").disabled=$("snapshot-import").disabled=!!vm||busy;$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
+function controls(){$("snapshot-export").disabled=$("snapshot-import").disabled=!!vm||busy;$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","suspend","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
 async function start(saved,offlineOnce=false){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
@@ -110,7 +111,30 @@ async function start(saved,offlineOnce=false){
  }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}console.log("DEDSEC_VM_RAM:0");busy=false;controls();}
 }
 $("boot").onclick=()=>start(false);$("restore").onclick=()=>start(true);
-$("save").onclick=async()=>{if(!ready||busy)return;busy=true;controls();const was=running;try{await vm.stop();running=false;status(t("Saving session…","Αποθήκευση…"));const state=await vm.save_state();if(state.byteLength>Math.min(600,Number($("ram").value)*2)*1024*1024)throw new Error(t("Session is too large","Η συνεδρία είναι πολύ μεγάλη"));await putState(state);status(t("Session saved for this profile","Η συνεδρία αποθηκεύτηκε"));}catch(e){status(String(e));}finally{if(was&&!activityHidden){await vm.run();running=true;}else if(was){pausedByActivity=true;}busy=false;controls();}};
+async function saveSession(release){
+ if(!ready||busy||!vm)return;
+ const current=vm,was=running;
+ busy=true;controls();
+ try{
+  await current.stop();running=false;
+  status(t("Saving session…","Αποθήκευση…"));
+  const state=await current.save_state();
+  if(!state||!state.byteLength||state.byteLength>Math.min(600,Number($("ram").value)*2)*1024*1024)
+   throw Error(t("Invalid session size","Μη έγκυρο μέγεθος συνεδρίας"));
+  // Only release the guest when the IndexedDB transaction has committed.
+  await putState(state,sessionKey);
+  if(release){
+   await releaseGuest();
+   status(t("Session saved · RAM released · choose Restore session","Αποθηκεύτηκε · Η RAM αποδεσμεύτηκε · Επίλεξε Επαναφορά συνεδρίας"));
+  }else status(t("Session saved for this profile","Η συνεδρία αποθηκεύτηκε"));
+ }catch(e){status(String(e));}
+ finally{
+  if(current===vm&&was)pausedByActivity=true;
+  busy=false;controls();await reconcileActivity();
+ }
+}
+$("save").onclick=()=>saveSession(false);
+$("suspend").onclick=()=>saveSession(true);
 $("pause").onclick=async()=>{if(!ready||busy||activityHidden)return;if(running){await vm.stop();running=false;$("pause").textContent=t("Resume","Συνέχεια");status(t("Paused","Παύση"));}else{await vm.run();running=true;$("pause").textContent=t("Pause","Παύση");status(t("Linux running","Linux ενεργό"));}controls();};
 $("input-form").onsubmit=e=>{e.preventDefault();if(!ready||!running)return;const value=$("command").value;if(activeDistro==="buildroot")vm.serial0_send(value+"\n");else vm.keyboard_send_text(value);$("command").value="";};
 // Forward mobile IME text directly in keyboard mode, including composition.
@@ -127,7 +151,14 @@ for(const button of document.querySelectorAll("[data-key]"))button.onclick=()=>{
 $("enter").onclick=()=>key([28,156],"\n");$("backspace").onclick=()=>key([14,142],"\x7f");
 $("toggle-terminal").onclick=()=>{$("terminal").hidden=!$("terminal").hidden;};
 $("fit").onclick=fitScreen;
-$("stop").onclick=async()=>{if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(_){}vm=null;console.log("DEDSEC_VM_RAM:0");busy=false;buffer="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));document.body.classList.remove("desktop-active");setSetup(true);status(t("Ready to boot","Έτοιμο"));controls();};
+async function releaseGuest(){
+ const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(e){busy=false;controls();throw e;}vm=null;activeDistro="";sessionKey="";
+ if(document.body.classList.contains("expanded")){window.setVmExpanded(false);console.log("DEDSEC_VM_EXIT");}
+ console.log("DEDSEC_VM_RAM:0");busy=false;buffer="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));document.body.classList.remove("desktop-active");setSetup(true);status(t("Ready to boot","Έτοιμο"));controls();};
+$("stop").onclick=async()=>{
+ if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;
+ try{await releaseGuest();}catch(e){status(String(e));}
+};
 $("clear").onclick=async()=>{if(vm||busy||!confirm(t("Delete the saved session?","Διαγραφή αποθηκευμένης συνεδρίας;")))return;try{const d=await db(),tx=d.transaction("sessions","readwrite");tx.objectStore("sessions").delete(keyForSelection());tx.oncomplete=()=>{d.close();status(t("Saved session deleted","Η αποθήκευση διαγράφηκε"));};}catch(e){status(String(e));}};
 // Explicit portable snapshots use a bounded, versioned envelope, never a copy
 // of the live IndexedDB database. The selected boot profile must match exactly.

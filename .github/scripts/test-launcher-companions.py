@@ -20,6 +20,8 @@ companions = {
     "TermuxStyling.apk": "com.termux.styling",
     "TermuxWidget.apk": "com.termux.widget",
     "TermuxFloat.apk": "com.termux.window",
+    "HeliBoard.apk": "helium314.keyboard",
+    "Fennec.apk": "org.mozilla.fennec_fdroid",
     "Thunderbird.apk": "net.thunderbird.android",
     "FDroid.apk": "org.fdroid.fdroid",
     "UnstoppableWallet.apk": "io.horizontalsystems.bankwallet",
@@ -54,6 +56,8 @@ def search(name, count):
 
 
 def check_drawer():
+    search("HeliBoard", 1)
+    search("Fennec", 1)
     search("Thunderbird", 1)
     search("Termux", 5)
     search("F-Droid", 1)
@@ -176,6 +180,8 @@ def main(apk):
     qa["wait_home"]()
     qa["open_drawer"]()
 
+    ime=shell("settings get secure default_input_method")
+    enabled=shell("settings get secure enabled_input_methods")
     with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(apk) as archive:
         manifest = json.loads(archive.read("assets/companions/manifest.json"))["apps"]
         assert set(manifest) == {Path(name).stem for name in companions}
@@ -185,6 +191,7 @@ def main(apk):
             with archive.open("assets/companions/" + name) as source, path.open("wb") as target:
                 shutil.copyfileobj(source, target)
             meta = manifest[Path(name).stem]
+            if name in ("Fennec.apk","HeliBoard.apk"):assert meta["minSdk"]<=26
             assert meta["package"] == pkg
             with path.open("rb") as stream:
                 assert hashlib.file_digest(stream, "sha256").hexdigest() == meta["sha256"]
@@ -192,6 +199,9 @@ def main(apk):
             assert f"versionCode={meta['versionCode']} " in shell("dumpsys package " + pkg), pkg
             assert package_present(pkg), pkg
 
+    assert ime==shell("settings get secure default_input_method"),"Default keyboard changed"
+    assert enabled==shell("settings get secure enabled_input_methods"),"Enabled keyboards changed"
+    print("[PASS] HeliBoard installed without altering enabled or default keyboards")
     # Check incremental PACKAGE_ADDED discovery while the drawer stays open.
     check_drawer()
     shell("am force-stop " + package)
@@ -211,7 +221,7 @@ def main(apk):
     tap(button)
     qa["wait_nodes"](lambda nodes: any(n.get("package") == "org.fdroid.fdroid" for n in nodes),
                      "F-Droid must open from its pre-installed tile", timeout=40)
-    print("[PASS] All eight companions remain in Pre-Installed Apps before and after install")
+    print("[PASS] All ten companions remain in Pre-Installed Apps before and after install")
 
 
 if __name__ == "__main__":

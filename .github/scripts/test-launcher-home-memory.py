@@ -941,7 +941,7 @@ def check_favorite_upgrade():
     assert set(seen)==all_keys-{hidden,removed}
     assert "Termux Family" not in folders and folders["Custom"]==[manual]
     assert game in folders["Games"] and termux in folders["F-Droid Apps"]
-    assert "embedded:bundle.net.thunderbird.android" in folders["F-Droid Apps"]
+    assert {"embedded:bundle.net.thunderbird.android","embedded:bundle.helium314.keyboard","embedded:bundle.org.mozilla.fennec_fdroid"}<=set(folders["F-Droid Apps"])
     assert "embedded:com.dedsec.androidsavior" in folders["DedSec Tools"]
     assert "embedded:com.dedsec.butsystem" not in folders["DedSec Tools"]
     assert "embedded:bundle.io.horizontalsystems.bankwallet" not in folders["DedSec Tools"]
@@ -964,6 +964,21 @@ def check_module_visibility():
     shell("input keyevent KEYCODE_BACK")
     wait_home()
     print("[PASS] Only Save DedSec survived removal flags; full catalog returned on restore",flush=True)
+
+def linux_sample(phase):
+    # Report the sum of distinct launcher PIDs, excluding unrelated WebViews.
+    # Isolated WebView renderer processes are not included in this measurement.
+    readings={}
+    for line in shell("ps -A -o PID,ARGS").splitlines():
+        fields=line.split()
+        if len(fields)<2 or not fields[0].isdigit():continue
+        pid,name=fields[:2]
+        if name!=PKG and not name.startswith(PKG+":"):continue
+        data=shell(f"dumpsys meminfo {pid} || true")
+        m=re.search(r"TOTAL PSS:\s*(\d+)",data) or re.search(r"^\s*TOTAL\s+(\d+)\s+",data,re.M)
+        if m:readings[name]=int(m.group(1))*1024
+    assert PKG in readings and (phase=="background" or PKG+":workspace" in readings),(phase,readings)
+    print("[LINUX PSS]",phase,"launcher processes only",sum(readings.values()),readings,flush=True)
 
 def check_other_modules():
     # The other nine have dedicated interactive checks above. Companion APKs
@@ -1014,7 +1029,14 @@ def check_other_modules():
             if any(PKG+"/" in line and ".HomeActivity" not in line for line in (resumed+"\n"+focus).splitlines()):break
             time.sleep(.5)
         else:raise AssertionError((key,resumed,focus))
+        if key=="com.dedsec.linuxenvironment":
+            for i in range(3):
+                time.sleep(2)
+                linux_sample("foreground-"+str(i+1))
         return_from_module(pid,label)
+        if key=="com.dedsec.linuxenvironment":
+            time.sleep(2)
+            linux_sample("background")
         print("[PASS] Module launch, Recents identity and HOME return:",label,flush=True)
 
 def idle_cpu():

@@ -54,5 +54,16 @@
   "Thunderbird": {
     "package": "net.thunderbird.android",
     "minVersionCode": 33
+  },
+  "Fennec": {
+    "package": "org.mozilla.fennec_fdroid",
+    "minVersionCode": 1600000,
+    "maxSdkFloor": 26,
+    "requiredAbi": "arm64-v8a"
+  },
+  "HeliBoard": {
+    "package": "helium314.keyboard",
+    "minVersionCode": 4201,
+    "maxSdkFloor": 26
   }
 }

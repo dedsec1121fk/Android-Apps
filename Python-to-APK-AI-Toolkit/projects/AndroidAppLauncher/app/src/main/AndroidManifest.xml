@@ -54,6 +54,8 @@
         <package android:name="com.termux.window" />
         <package android:name="org.fdroid.fdroid" />
         <package android:name="net.thunderbird.android" />
+        <package android:name="org.mozilla.fennec_fdroid" />
+        <package android:name="helium314.keyboard" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

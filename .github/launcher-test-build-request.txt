@@ -131,3 +131,5 @@ Verify compiled vector and adaptive artwork resources for companions without F-D
 After #326 lost emulator-5554 during the multi-app sweep, isolate each extra module session and verify HOME PID before and after each. Repeat full v3.3.121 TEST on a fresh device.
 
 Exercise offline website startup first with constrained-device WebView rendering and verified page completion. Preserve complete v3.3.121 TEST validation after repeated AVD disconnects during website startup.
+
+Verify v3.3.122 TEST code 142 on main from #328 signed v3.3.121. Include Fennec ARM64 and HeliBoard with original offline artwork, ten companion installs, 45 catalog entries, File Explorer ZIP preview and search, saved Linux guest release/restore, PSS samples and all existing checks. No production publication.

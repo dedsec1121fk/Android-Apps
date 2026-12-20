@@ -73,7 +73,9 @@ def resolve(data, policy):
                 raise ValueError("Previously pinned APK changed: " + pkg)
             # All current companions must retain support for the Android 11
             # ARM64 upgrade test. Wallet itself requires Android 9+.
-            if sdk > 30 or (m.get("nativecode") and "arm64-v8a" not in m["nativecode"]):
+            if rule.get("requiredAbi") and rule["requiredAbi"] not in (m.get("nativecode") or []):
+                continue
+            if sdk > rule.get("maxSdkFloor",30) or (m.get("nativecode") and "arm64-v8a" not in m["nativecode"]):
                 continue
             candidates.append((version, file["name"], {
                 "package": pkg, "versionCode": version, "versionName": m["versionName"],
@@ -100,6 +102,10 @@ def verify_apk(path, rec):
     if not re.search(r"^package: name='" + re.escape(rec["package"]) +
                      r"' versionCode='" + str(rec["versionCode"]) + r"'", info, re.M):
         raise ValueError("APK identity mismatch: " + rec["package"])
+    if rec["package"]=="org.mozilla.fennec_fdroid":
+        with zipfile.ZipFile(path) as archive:
+            if not any(n.startswith("lib/arm64-v8a/") and n.endswith(".so") for n in archive.namelist()):
+                raise ValueError("Fennec must include ARM64 Gecko")
     verified = subprocess.check_output([android_tool("apksigner"), "verify", "--print-certs", str(path)], text=True)
     certs = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)$", verified, re.M)
     if certs != [rec["signer"]]:

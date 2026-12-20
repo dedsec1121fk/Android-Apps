@@ -2439,6 +2439,8 @@ public final class HomeActivity extends Activity {
             case "com.termux.styling":return "TermuxStyling.apk";
             case "com.termux.widget":return "TermuxWidget.apk";
             case "com.termux.window":return "TermuxFloat.apk";
+            case "org.mozilla.fennec_fdroid":return "Fennec.apk";
+            case "helium314.keyboard":return "HeliBoard.apk";
             case "net.thunderbird.android":return "Thunderbird.apk";
             case "org.fdroid.fdroid":return "FDroid.apk";
             case WALLET_PACKAGE:return "UnstoppableWallet.apk";
@@ -2451,7 +2453,7 @@ public final class HomeActivity extends Activity {
             Toast.makeText(this,greek()?"Το Unstoppable Wallet απαιτεί Android 9 ή νεότερο":"Unstoppable Wallet requires Android 9 or newer",Toast.LENGTH_LONG).show();return;
         }
         Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
-        if(launch!=null){startActivity(launch);return;}
+        if(launch!=null){try{startActivity(launch);return;}catch(android.content.ActivityNotFoundException ignored){}}
         try{
             getPackageManager().getApplicationInfo(pkg,0);
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));
