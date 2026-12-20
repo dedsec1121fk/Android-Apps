@@ -208,7 +208,10 @@ public final class ExplorerActivity extends Activity {
                 String total=android.text.format.Formatter.formatShortFileSize(this,volume.getTotalSpace());counter.setText(used+" / "+total);}
             if(i==1){boolean present=false;for(android.os.storage.StorageVolume volume:getSystemService(android.os.storage.StorageManager.class).getStorageVolumes())if(volume.isRemovable()&&android.os.Environment.MEDIA_MOUNTED.equals(volume.getState()))present=true;
                 counter.setText(present?tr("Mounted","Συνδεδεμένη"):tr("No device connected","Καμία συνδεδεμένη συσκευή"));}
-            if(i==7)counter.setText("("+getPackageManager().getInstalledApplications(0).size()+")");
+            if(i==7)summaryWorker.execute(()->{
+                int count=getPackageManager().getInstalledApplications(0).size();
+                runOnUiThread(()->{if(!isDestroyed())counter.setText("("+count+")");});
+            });
             if(i>=9)counter.setText("");
             if(i==english.length-1)for(int j=i%columns;j<columns-1;j++)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         }
@@ -962,18 +965,51 @@ public final class ExplorerActivity extends Activity {
         else chooser.setItems(names.toArray(new String[0]),(d,n)->openBookmark(marks.get(n))).setNeutralButton(tr("Remove","Αφαίρεση"),(d,w)->new AlertDialog.Builder(this).setItems(names.toArray(new String[0]),(dlg,n)->{marks.remove(n);getPreferences(0).edit().putStringSet("bookmarks",new TreeSet<>(marks)).apply();}).show());
         chooser.setNegativeButton(android.R.string.cancel,null).show();
     }
+    private static long installedApkBytes(android.content.pm.ApplicationInfo app){
+        // Count only readable base and split APKs. A missing split means the total is unknown.
+        if(app.sourceDir==null)return -1;
+        try{
+            long bytes=new java.io.File(app.sourceDir).length();
+            if(bytes<=0)return -1;
+            if(app.splitSourceDirs!=null)for(String split:app.splitSourceDirs){
+                if(split==null)return -1;
+                long length=new java.io.File(split).length();
+                if(length<=0||Long.MAX_VALUE-bytes<length)return -1;
+                bytes+=length;
+            }
+            return bytes;
+        }catch(SecurityException unavailable){return -1;}
+    }
     private void apps(){
         atHome=false;int ticket=++generation;dashboard.setVisibility(View.GONE);browser.setVisibility(View.VISIBLE);
         heading.setText(label(7));search.setVisibility(View.GONE);searchAction.setVisibility(View.GONE);
         ((View)crumbs.getParent().getParent()).setVisibility(View.GONE);fileArea.removeAllViews();
         LinearLayout appPage=new LinearLayout(this);appPage.setOrientation(1);fileArea.addView(appPage,-1,-1);
         EditText appSearch=new EditText(this);appSearch.setSingleLine(true);appSearch.setHint(tr("Search apps or package names","Αναζήτηση εφαρμογών ή πακέτων"));appPage.addView(appSearch,-1,-2);
+        CheckBox largest=new CheckBox(this);
+        largest.setText(tr("Largest APKs first","Μεγαλύτερα APK πρώτα"));
+        largest.setChecked(getPreferences(0).getBoolean("apps_by_size",false));
+        largest.setEnabled(false);appPage.addView(largest,-1,-2);
         ListView installed=new ListView(this);appPage.addView(installed,new LinearLayout.LayoutParams(-1,0,1));status.setVisibility(View.VISIBLE);status.setText(tr("Loading…","Φόρτωση…"));
         android.content.pm.PackageManager pm=getPackageManager();
         worker.execute(()->{
             ArrayList<android.content.pm.ApplicationInfo> rows=new ArrayList<>(pm.getInstalledApplications(0));
+            Map<String,String> titles=new HashMap<>(),keywords=new HashMap<>();
+            Map<String,Long> sizes=new HashMap<>();
+            for(android.content.pm.ApplicationInfo app:rows){
+                if(ticket!=generation||Thread.currentThread().isInterrupted())return;
+                String pkg=app.packageName,title=pkg;
+                try{CharSequence loaded=app.loadLabel(pm);if(loaded!=null)title=loaded.toString();}
+                catch(RuntimeException removed){/* Package changed while listing. */}
+                titles.put(pkg,title);keywords.put(pkg,(title+" "+pkg).toLowerCase(Locale.ROOT));
+                sizes.put(pkg,installedApkBytes(app));
+            }
+            Comparator<android.content.pm.ApplicationInfo> alphabetical=Comparator.comparing(
+                (android.content.pm.ApplicationInfo app)->titles.get(app.packageName),String.CASE_INSENSITIVE_ORDER).thenComparing(app->app.packageName);
             rows.sort(Comparator.comparing((android.content.pm.ApplicationInfo app)->(app.flags&android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0)
-                .thenComparing(new android.content.pm.ApplicationInfo.DisplayNameComparator(pm)));
+                .thenComparing(alphabetical));
+            ArrayList<android.content.pm.ApplicationInfo> bySize=new ArrayList<>(rows);
+            bySize.sort(Comparator.comparingLong((android.content.pm.ApplicationInfo app)->sizes.get(app.packageName)).reversed().thenComparing(alphabetical));
             runOnUiThread(()->{
                 if(ticket!=generation||isDestroyed())return;status.setVisibility(View.GONE);
                 counters[7].setText("("+rows.size()+")");
@@ -982,12 +1018,33 @@ public final class ExplorerActivity extends Activity {
                         android.content.pm.ApplicationInfo app=getItem(pos);LinearLayout row=new LinearLayout(ExplorerActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(7),dp(12),dp(7));
                         ImageView icon=new ImageView(ExplorerActivity.this);icon.setImageDrawable(app.loadIcon(pm));row.addView(icon,dp(44),dp(44));
                         LinearLayout words=new LinearLayout(ExplorerActivity.this);words.setOrientation(1);words.setPadding(dp(12),0,0,0);row.addView(words);
-                        TextView name=caption(app.loadLabel(pm).toString(),16,Color.WHITE);name.setGravity(Gravity.START);words.addView(name);
-                        TextView pkg=caption(app.packageName,12,0xffc7b8d5);pkg.setGravity(Gravity.START);words.addView(pkg);return row;
+                        TextView name=caption(titles.get(app.packageName),16,Color.WHITE);name.setGravity(Gravity.START);words.addView(name);
+                        long bytes=sizes.get(app.packageName);
+                        String size=bytes<0?tr("APK size unavailable","Άγνωστο μέγεθος APK"):"APK · "+sizeText(bytes);
+                        TextView pkg=caption(app.packageName+"\n"+size,12,0xffc7b8d5);pkg.setGravity(Gravity.START);words.addView(pkg);return row;
                     }
                 });
                 @SuppressWarnings("unchecked") ArrayAdapter<android.content.pm.ApplicationInfo> appAdapter=(ArrayAdapter<android.content.pm.ApplicationInfo>)installed.getAdapter();
-                appSearch.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void afterTextChanged(android.text.Editable e){}public void onTextChanged(CharSequence s,int a,int b,int c){String q=s.toString().toLowerCase(Locale.ROOT);appAdapter.clear();for(android.content.pm.ApplicationInfo app:rows)if(app.packageName.toLowerCase(Locale.ROOT).contains(q)||app.loadLabel(pm).toString().toLowerCase(Locale.ROOT).contains(q))appAdapter.add(app);}});
+                Runnable showApps=()->{
+                    String query=appSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+                    ArrayList<android.content.pm.ApplicationInfo> matches=new ArrayList<>();
+                    for(android.content.pm.ApplicationInfo app:(largest.isChecked()?bySize:rows))
+                        if(keywords.get(app.packageName).contains(query))matches.add(app);
+                    appAdapter.setNotifyOnChange(false);appAdapter.clear();appAdapter.addAll(matches);appAdapter.notifyDataSetChanged();
+                    installed.setSelection(0);
+                    status.setText(tr("No matching apps","Δεν βρέθηκαν εφαρμογές"));
+                    status.setVisibility(matches.isEmpty()?View.VISIBLE:View.GONE);
+                };
+                largest.setOnCheckedChangeListener((button,checked)->{
+                    getPreferences(0).edit().putBoolean("apps_by_size",checked).apply();showApps.run();
+                });
+                largest.setEnabled(true);
+                appSearch.addTextChangedListener(new android.text.TextWatcher(){
+                    public void beforeTextChanged(CharSequence s,int a,int c,int f){}
+                    public void afterTextChanged(android.text.Editable e){showApps.run();}
+                    public void onTextChanged(CharSequence s,int a,int b,int c){}
+                });
+                showApps.run();
                 installed.setOnItemClickListener((parent,v,pos,id)->{
                     android.content.pm.ApplicationInfo app=appAdapter.getItem(pos);String pkg=app.packageName;
                     Intent launch=pm.getLaunchIntentForPackage(pkg);
@@ -1001,7 +1058,7 @@ public final class ExplorerActivity extends Activity {
                         startActivityForResult(pick,EXPORT_APP);
                     });
                     choices.add(tr("Uninstall","Απεγκατάσταση"));handlers.add(()->startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+pkg))));
-                    new AlertDialog.Builder(this).setTitle(app.loadLabel(pm)).setItems(choices.toArray(new String[0]),(dialog,n)->{try{handlers.get(n).run();}catch(RuntimeException ex){error(ex);}}).show();
+                    new AlertDialog.Builder(this).setTitle(titles.get(pkg)).setItems(choices.toArray(new String[0]),(dialog,n)->{try{handlers.get(n).run();}catch(RuntimeException ex){error(ex);}}).show();
                 });
             });
         });

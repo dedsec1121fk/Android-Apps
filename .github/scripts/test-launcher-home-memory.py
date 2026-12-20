@@ -920,6 +920,24 @@ def check_reader_savior_ghost():
             shell("input keyevent KEYCODE_BACK")
             center_of("Refresh")
             print("[PASS] File Explorer bookmark dialog and dashboard return",flush=True)
+            tap_text("Apps")
+            def size_toggle(checked):
+                return wait_nodes(lambda nodes:next((n for n in nodes if n.get("package")==PKG
+                    and n.get("text")=="Largest APKs first" and n.get("enabled")=="true"
+                    and n.get("checked")==checked),None),"File Explorer APK sort state "+checked)
+            size_toggle("false")
+            tap_text("Largest APKs first")
+            size_toggle("true")
+            wait_nodes(lambda nodes:next((n for n in nodes if n.get("package")==PKG
+                and "APK · " in (n.get("text") or "")),None),"Explorer APK size not displayed")
+            shell("input keyevent KEYCODE_BACK")
+            tap_text("Apps")
+            size_toggle("true")
+            tap_text("Largest APKs first")
+            size_toggle("false")
+            shell("input keyevent KEYCODE_BACK")
+            center_of("Refresh")
+            print("[PASS] File Explorer APK sizes and persisted sort order",flush=True)
             evidence=shell("logcat -d -s DedSecRecents:D")
             print("[Recents task readback]",evidence,flush=True)
             assert "Task label=File Explorer icon=32 size=" in evidence, "File Explorer task identity missing"
