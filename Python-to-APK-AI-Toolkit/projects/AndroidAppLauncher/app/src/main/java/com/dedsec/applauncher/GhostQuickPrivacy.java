@@ -69,6 +69,26 @@ final class GhostQuickPrivacy {
     private static final long BLUETOOTH_RESTART_GRACE_MS=20000;
     private int index,pageMoves;
     private boolean finished,clicked,forward,internetOpened,hasNavigated,reopened,openedShade;
+    // An accepted SystemUI click is not proof that the panel appeared or the
+    // radio changed. Require matching, stable readings before either attempt.
+    static final class WifiStep {
+        private int panels,taps;
+        private long panelAt,earliestTap,oppositeSince=-1;
+        boolean requestPanel(long now){
+            if(panels>=2||taps!=0||(panels>0&&now-panelAt<2200))return false;
+            panels++;panelAt=now;return true;
+        }
+        boolean allowTap(long now,boolean desired,Boolean radio,Boolean control){
+            if(radio==null||radio==desired||!radio.equals(control)){
+                oppositeSince=-1;return false;
+            }
+            if(oppositeSince<0)oppositeSince=now;
+            if(taps>=2||now<earliestTap||now-oppositeSince<300)return false;
+            taps++;earliestTap=now+3500;oppositeSince=-1;return true;
+        }
+        String counts(){return "panelRequests="+panels+" switchAttempts="+taps;}
+    }
+    private WifiStep wifiStep;
     private int shadeWindow=-1;
     private Integer pageBeforeAction;
     private final Map<String,Boolean> observed=new LinkedHashMap<>();
@@ -158,7 +178,8 @@ final class GhostQuickPrivacy {
         current=order.get(index);clicked=false;internetOpened=false;reopened=false;
         long graceRemaining="bluetooth".equals(current)
             ?Math.max(0,bluetoothAutoRestoreUntil-SystemClock.elapsedRealtime()):0;
-        beginScan(8000+graceRemaining);
+        wifiStep="wifi".equals(current)?new WifiStep():null;
+        beginScan((wifiStep!=null?12000:8000)+graceRemaining);
         tick();
     }
     private void tick(){
@@ -169,20 +190,31 @@ final class GhostQuickPrivacy {
             AccessibilityNodeInfo toggle=internetControl("bluetooth_toggle",true,-1);
             if(toggle!=null){toggle.recycle();internetOpened=true;clicked=false;}
         }
-        AccessibilityNodeInfo tile=internetOpened?internetControl("bluetooth".equals(current)?"bluetooth_toggle":"wifi_toggle",true,-1):find(current);
-        if("wifi".equals(current)&&tile==null&&independent!=null&&independent!=desired&&!internetOpened){
-            AccessibilityNodeInfo internet=find("internet");
-            if(internet!=null){
-                try{internetOpened=internet.performAction(AccessibilityNodeInfo.ACTION_CLICK);}
-                finally{internet.recycle();}
-                if(internetOpened){handler.postDelayed(this::tick,425);return;}
+        AccessibilityNodeInfo tile;
+        if(wifiStep!=null){
+            long now=SystemClock.elapsedRealtime();
+            // The dialog can appear after a delayed animation, or already be
+            // open when we regain the window. Prefer its exact SystemUI ID.
+            tile=internetControl("wifi_toggle",true,-1);
+            if(tile!=null)internetOpened=true;
+            else if(!internetOpened)tile=find("wifi");
+            if(tile==null&&independent!=null&&independent!=desired&&!clicked&&now<stepDeadline){
+                AccessibilityNodeInfo internet=find("internet");
+                if(internet!=null){
+                    try{
+                        if(wifiStep.requestPanel(now)&&internet.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
+                            internetOpened=true;
+                            handler.postDelayed(this::tick,425);return;
+                        }
+                    }finally{internet.recycle();}
+                }
             }
-        }
+        }else tile=internetOpened?internetControl("bluetooth_toggle",true,-1):find(current);
         try{
             Boolean actual=tile==null?independent:tileState(tile);
             // The read-only Android API is authoritative for radio and location
             // state. A tile can reflect its previous page or animation briefly.
-            if(Boolean.valueOf(desired).equals(independent==null?actual:independent)){
+            if(Boolean.valueOf(desired).equals(independent==null&&wifiStep==null?actual:independent)){
                 closeInternet();
                 if(!on&&clicked&&"airplane".equals(current)&&!desired)
                     bluetoothAutoRestoreUntil=SystemClock.elapsedRealtime()+BLUETOOTH_RESTART_GRACE_MS;
@@ -197,7 +229,15 @@ final class GhostQuickPrivacy {
                 return;
             }
             if(actual==null&&"bluetooth".equals(current))actual=independent;
-            if(tile!=null&&actual!=null&&actual!=desired&&!clicked
+            if(wifiStep!=null){
+                long now=SystemClock.elapsedRealtime();
+                if(now<stepDeadline&&wifiStep.allowTap(now,desired,independent,tile==null?null:actual)
+                        &&tile!=null&&tile.refresh()&&isSystemUi(tile)&&tile.isVisibleToUser()
+                        &&tile.isEnabled()&&tile.isClickable()&&independent.equals(tileState(tile))
+                        &&independent.equals(publicState("wifi"))){
+                    clicked=tile.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                }
+            }else if(tile!=null&&actual!=null&&actual!=desired&&!clicked
                     &&(independent==null||independent==actual)){
                 clicked=true;
                 if(!tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
@@ -211,10 +251,10 @@ final class GhostQuickPrivacy {
             boolean moved=turnPage();
             // The shade may retain a page whose OEM accessibility tree
             // exposes no way back. Reopen it once, without touching editor UI.
-            if(hasNavigated&&!reopened&&!moved&&SystemClock.elapsedRealtime()-stepStarted>=2400
+            if((hasNavigated||wifiStep!=null)&&!reopened&&!moved&&SystemClock.elapsedRealtime()-stepStarted>=2400
                     &&Build.VERSION.SDK_INT>=31){
                 reopened=true;
-                if(service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)){
+                if((wifiStep==null||shadeFocused())&&service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)){
                     handler.postDelayed(()->{
                         if(!active())return;
                         GhostAssistService.showQuickSettings();
@@ -235,6 +275,8 @@ final class GhostQuickPrivacy {
         if(!unconfirmed.isEmpty()&&SystemClock.elapsedRealtime()<stepDeadline){
             handler.postDelayed(this::verifyFinal,turnPage()?650:250);return;
         }
+        if(unconfirmed.contains("wifi")&&wifiStep!=null)
+            android.util.Log.w("GhostQuickRadio","Wi-Fi unconfirmed: "+wifiStep.counts());
         if(unconfirmed.contains("bluetooth")&&android.util.Log.isLoggable("GhostQuickRadio",android.util.Log.DEBUG)){
             android.util.Log.d("GhostQuickRadio","Bluetooth target="+wanted.get("bluetooth")
                 +" API="+publicState("bluetooth")+" tile="+read("bluetooth"));
@@ -294,6 +336,7 @@ final class GhostQuickPrivacy {
         for(String key:wanted.keySet()){
             Boolean visible=state(key);
             if(visible!=null)observed.put(key,visible);
+            else if("wifi".equals(key))observed.remove(key);
             if(!observed.containsKey(key))missing.add(key);
         }
         return missing;
@@ -398,7 +441,7 @@ final class GhostQuickPrivacy {
     }
     private Boolean state(String key){
         Boolean independent=publicState(key);
-        return independent!=null?independent:read(key);
+        return independent!=null||"wifi".equals(key)?independent:read(key);
     }
     private Boolean publicState(String key){
         try{

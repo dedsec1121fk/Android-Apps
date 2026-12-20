@@ -139,3 +139,5 @@ Verify v3.3.123 TEST code 143 from #329 signed v3.3.122. Check offline search, p
 Verify v3.3.124 TEST code 144 from #330 signed v3.3.123. Test failed Linux session cleanup and background boot, Explorer 1.20 bookmarks and cancellation, stricter Smart Notes and terminal assertions, all 45 entries, offline companions, HOME memory and signed upgrade gates. No production publication.
 
 Verify v3.3.125 TEST code 145 from #331 signed v3.3.124. Include Linux pause races and save errors, Explorer 1.21 APK sorting, searchable ZIP previews and storage cancellation. Run full device, companion, HOME, upgrade and release checks. No production publication.
+
+Recheck v3.3.125 TEST after #332 with bounded Internet panel recovery, stable Wi-Fi state checks and two independent Android 13 Wi-Fi cycles. Keep all existing tests and signed upgrade from #331.

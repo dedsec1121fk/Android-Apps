@@ -22,7 +22,37 @@ def wait(fn,message,seconds=45):
         if result:return result
         time.sleep(.5)
     raise AssertionError(message)
+def test_wifi_step():
+    # Run the production retry policy without SystemUI or a live radio.
+    production=(src/"GhostQuickPrivacy.java").read_text(encoding="utf-8")
+    policy=production[production.index("    static final class WifiStep"):production.index("    private WifiStep wifiStep;")]
+    with tempfile.TemporaryDirectory() as work:
+        source=Path(work)/"WifiRegression.java"
+        source.write_text("public class WifiRegression {"+policy+'''
+    public static void main(String[] args){
+        for(boolean target:new boolean[]{false,true}){
+            WifiStep step=new WifiStep();
+            if(!step.requestPanel(0)||step.requestPanel(2199)||!step.requestPanel(2200)||step.requestPanel(5000))
+                throw new AssertionError("panel retry bound");
+            if(step.allowTap(5100,target,null,!target)||step.allowTap(5600,target,!target,null)
+                    ||step.allowTap(6000,target,!target,target)||step.allowTap(6500,target,target,target))
+                throw new AssertionError("unknown, stale or already correct state");
+            if(step.allowTap(7000,target,!target,!target)||!step.allowTap(7300,target,!target,!target))
+                throw new AssertionError("stable switch");
+            if(step.allowTap(7700,target,!target,!target)||step.allowTap(10799,target,!target,!target)
+                    ||step.allowTap(10800,target,null,!target)||step.allowTap(10801,target,!target,!target))
+                throw new AssertionError("premature second tap");
+            if(!step.allowTap(11101,target,!target,!target)||step.allowTap(11500,target,!target,!target)
+                    ||step.allowTap(16000,target,!target,!target)||step.requestPanel(16001))
+                throw new AssertionError("retry bound");
+        }
+    }
+}''',encoding="utf-8")
+        run("java",str(source))
+    print("[PASS] Wi-Fi switch agreement, transient states and bounded recovery")
+
 def prepare():
+    test_wifi_step()
     fixture.mkdir(parents=True,exist_ok=True)
     (fixture/"settings.gradle").write_text('pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name="GhostQuickQA"\n',encoding="utf-8")
     (fixture/"build.gradle").write_text('plugins { id "com.android.application" version "8.13.2" }\nandroid { namespace "com.dedsec.applauncher"; compileSdk 36; defaultConfig { applicationId "com.dedsec.ghostqa"; minSdk 26; targetSdk 33; versionCode 1; versionName "1" }; compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 } }\n',encoding="utf-8")
@@ -315,8 +345,14 @@ public static void main(String[] a)throws Exception{
             result=press("WIFI_ON")
             assert result=="ON_READBACK" and not wifi(),"Could not turn Wi-Fi off from Android's Internet tile: "+result
             result=press("WIFI_OFF",wait_for_handback=True)
+            if result!="OFF_READBACK" or not wifi():
+                print(adb("logcat","-d","-s","GhostQuickRadio:W","*:S")[-1000:],flush=True)
             assert result=="OFF_READBACK" and wifi(),"Could not restore Wi-Fi from Android's Internet tile: "+result
             print("[PASS] Ghost changed and restored Wi-Fi via the Android Internet tile")
+            # Repeat with no shell Wi-Fi reset, verifying both independent readbacks again.
+            assert press("WIFI_ON",wait_for_handback=True)=="ON_READBACK" and not wifi(),"Second Wi-Fi disable failed"
+            assert press("WIFI_OFF",wait_for_handback=True)=="OFF_READBACK" and wifi(),"Second Wi-Fi restore failed"
+            print("[PASS] Second Wi-Fi cycle restored the original state")
 
             if "feature:android.hardware.bluetooth" in adb("shell","pm","list","features").splitlines():
                 adb("shell","settings","put","secure","sysui_qs_tiles","bt,rotation,cameratoggle,mictoggle")
@@ -361,4 +397,5 @@ public static void main(String[] a)throws Exception{
 if __name__=="__main__":
     if sys.argv[1:]==["--prepare"]:prepare()
     elif sys.argv[1:]==["--device"]:device()
-    else:raise SystemExit("Use --prepare or --device")
+    elif sys.argv[1:]==["--wifi-test"]:test_wifi_step()
+    else:raise SystemExit("Use --prepare, --wifi-test or --device")
