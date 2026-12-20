@@ -157,6 +157,30 @@ try{
  await portable.locator("#snapshot-file").setInputFiles({name:"fixture.snapshot",mimeType:"application/octet-stream",buffer:Buffer.from(exported)});
  await portable.waitForFunction(()=>document.getElementById("status").textContent.includes("Snapshot imported"));
  if(await portable.evaluate(async()=>String(new Uint8Array(await getState(keyForSelection()))))!=="0,5,255,42,99")throw Error("Imported snapshot not saved");
+ await portable.evaluate(async()=>{
+  const selected=keyForSelection(),other="v5:tinycore:160";
+  await putState(new Uint8Array([77]).buffer,other);
+  const open=db;
+  let unlock;
+  db=()=>new Promise(resolve=>{unlock=()=>resolve(open());});
+  const deletion=$("clear").onclick();
+  const locked=["clear","distro","ram","restore","boot","snapshot-import"].every(id=>$(id).disabled);
+  $("distro").value="tinycore";$("ram").value="160";
+  unlock();await deletion;db=open;
+  if(!locked||busy||$("clear").disabled)throw Error("Delete did not lock controls until commit");
+  if(await getState(selected)||String(new Uint8Array(await getState(other)))!=="77")
+   throw Error("Deletion did not respect the confirmed profile");
+  const original=IDBObjectStore.prototype.delete;
+  try{
+   IDBObjectStore.prototype.delete=function(key){
+    const req=original.call(this,key);this.transaction.abort();return req;
+   };
+   await $("clear").onclick();
+  }finally{IDBObjectStore.prototype.delete=original;}
+  if(busy||$("restore").disabled||!$("status").textContent.includes("Delete failed")||
+     String(new Uint8Array(await getState(other)))!=="77")throw Error("Aborted deletion lost data or blocked retry");
+ });
+ console.log("[PASS] Snapshot deletion stays on confirmed profile and recovers after IndexedDB abort");
  await portable.close();
  console.log("[PASS] Portable snapshot envelope, streamed export, IndexedDB import, wrong profile/guest, truncated and corrupted payload rejection");
  if(errors.length)throw Error(errors.join("\n"));

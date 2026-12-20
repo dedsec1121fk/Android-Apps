@@ -99,3 +99,31 @@ await runInNewContext(source+`
  await start(false);assert.equal(vm,null,"refused guest should not allocate");
 })()`,env);
 console.log("[PASS] Failed boot and restore cleanup, stale events, background boot, retry and 20 resume cycles");
+
+await runInNewContext(source+`
+(async()=>{
+ let unlock,closed=0,deleted=null,abort=false;
+ db=()=>new Promise(resolve=>{unlock=()=>resolve({
+  close(){closed++;},
+  transaction(){
+   const tx={objectStore:()=>({delete(key){
+    deleted=key;
+    Promise.resolve().then(()=>abort?tx.onabort():tx.oncomplete());
+   }})};
+   return tx;
+  }
+ });});
+ $("distro").value="buildroot";$("ram").value="128";
+ const first=$("clear").onclick();
+ $("distro").value="tinycore";$("ram").value="160";
+ unlock();await first;
+ assert.equal(deleted,"v2:buildroot:128");
+ assert.equal(closed,1);assert.ok(!busy);
+ abort=true;
+ const second=$("clear").onclick();
+ assert.ok(busy&&$("restore").disabled&&$("clear").disabled);
+ unlock();await second;
+ assert.equal(closed,2);assert.ok(!busy&&!$("restore").disabled);
+ assert.match($("status").textContent,/Delete failed/);
+})()`,{...env,confirm:()=>true});
+console.log("[PASS] Delayed profile deletion and abort recovery");

@@ -183,6 +183,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
         web.addJavascriptInterface(snapshotBridge,"DedSecSnapshot");
         if(android.os.Build.VERSION.SDK_INT>=26)web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,true);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);
+        final WebView owner=web;
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
                 if(view!=web||!localSnapshotPage()||snapshotPicker!=null||exportPicker){callback.onReceiveValue(null);return true;}
@@ -191,12 +192,19 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 catch(RuntimeException e){snapshotPicker=null;callback.onReceiveValue(null);}
                 return true;
             }
-            @Override public boolean onConsoleMessage(ConsoleMessage m){if(web==null||disposed)return true;if("DEDSEC_VM_STARTED:v86.wasm".equals(m.message())||"DEDSEC_VM_STARTED:v86-fallback.wasm".equals(m.message())){android.util.Log.i("DedSecLinuxBudget",m.message());return true;}if("DEDSEC_SNAPSHOT_EXPORT".equals(m.message())){if(localSnapshotPage())chooseSnapshotExport();return true;}if(recordGuestReservation(m.message()))return true;if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}if("DEDSEC_VM_ROTATE".equals(m.message())){rotateGuest();return true;}return super.onConsoleMessage(m);} });
+            @Override public boolean onConsoleMessage(ConsoleMessage m){if(web!=owner||disposed)return true;if("DEDSEC_VM_STARTED:v86.wasm".equals(m.message())||"DEDSEC_VM_STARTED:v86-fallback.wasm".equals(m.message())){android.util.Log.i("DedSecLinuxBudget",m.message());return true;}if("DEDSEC_SNAPSHOT_EXPORT".equals(m.message())){if(localSnapshotPage())chooseSnapshotExport();return true;}if(recordGuestReservation(m.message()))return true;if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}if("DEDSEC_VM_ROTATE".equals(m.message())){rotateGuest();return true;}return super.onConsoleMessage(m);} });
         web.setWebViewClient(new WebViewClient(){
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){if(v==web){android.util.Log.e("DedSecLinuxBudget","Renderer lost crashed="+detail.didCrash());stopBudgetMonitor();budgetActive=false;guestReservation=0;cancelSnapshotTransfer();body.removeView(v);v.destroy();web=null;}if(!disposed&&!budgetTripped&&!isFinishing())new android.app.AlertDialog.Builder(LinuxVirtualMachineActivity.this)
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
+                if(v!=web)return true;
+                android.util.Log.e("DedSecLinuxBudget","Renderer lost crashed="+detail.didCrash());
+                stopBudgetMonitor();budgetActive=false;guestReservation=0;
+                web=null;autoDesktop=false;
+                cancelSnapshotTransfer();body.removeView(v);v.destroy();
+                if(expanded)setExpanded(false);
+                if(!disposed&&!budgetTripped&&!isFinishing())new android.app.AlertDialog.Builder(LinuxVirtualMachineActivity.this)
                 .setTitle(t("Linux renderer stopped","Το Linux σταμάτησε"))
                 .setMessage(t(detail.didCrash()?"The renderer crashed. Unsaved changes may be lost. Reopen to restore a saved session.":"Android reclaimed the renderer. Unsaved changes may be lost. Close other apps and reopen to restore a saved session.","Ο renderer σταμάτησε. Μη αποθηκευμένες αλλαγές μπορεί να χαθούν. Άνοιξε ξανά για επαναφορά."))
-                .setPositiveButton(t("Reopen","Άνοιγμα"),(d,w)->{if(hasHeadroom()){openVm();if(expanded)setExpanded(false);}else finish();})
+                .setPositiveButton(t("Reopen","Άνοιγμα"),(d,w)->{if(hasHeadroom())openVm();else finish();})
                 .setNegativeButton(t("Close","Κλείσιμο"),(d,w)->finish()).setCancelable(false).show();
                 return true;}
             private boolean local(Uri u){return "https".equals(u.getScheme())&&"dedsec-vm.invalid".equals(u.getHost())&&u.getPort()==-1;}
@@ -306,6 +314,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
             return;
         }
         if(request==EXPORT_SNAPSHOT){
+            if(!exportPicker)return;
             exportPicker=false;Uri uri=result==RESULT_OK&&data!=null?data.getData():null;
             if(!localSnapshotPage())return;
             if(uri!=null)try{String token=snapshotBridge.begin(uri);web.evaluateJavascript("window.dedsecExportSnapshot("+org.json.JSONObject.quote(token)+")",null);return;}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}

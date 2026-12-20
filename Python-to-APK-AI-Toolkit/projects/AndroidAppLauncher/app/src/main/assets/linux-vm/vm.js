@@ -223,7 +223,24 @@ $("stop").onclick=async()=>{
  if(!vm||busy||!confirm(t("Stop Linux? Unsaved changes will be lost.","Διακοπή Linux; Οι μη αποθηκευμένες αλλαγές θα χαθούν.")))return;
  try{await releaseGuest();}catch(e){status(String(e));}
 };
-$("clear").onclick=async()=>{if(vm||busy||!confirm(t("Delete the saved session?","Διαγραφή αποθηκευμένης συνεδρίας;")))return;try{const d=await db(),tx=d.transaction("sessions","readwrite");tx.objectStore("sessions").delete(keyForSelection());tx.oncomplete=()=>{d.close();status(t("Saved session deleted","Η αποθήκευση διαγράφηκε"));};}catch(e){status(String(e));}};
+$("clear").onclick=async()=>{
+ if(vm||busy)return;
+ const key=keyForSelection();
+ if(!confirm(t("Delete the saved session?","Διαγραφή αποθηκευμένης συνεδρίας;")))return;
+ busy=true;controls();
+ let database;
+ try{
+  database=await db();
+  await new Promise((resolve,reject)=>{
+   const tx=database.transaction("sessions","readwrite");
+   tx.oncomplete=()=>resolve();
+   tx.onabort=()=>reject(tx.error||Error(t("Transaction cancelled","Η συναλλαγή ακυρώθηκε")));
+   tx.objectStore("sessions").delete(key);
+  });
+  status(t("Saved session deleted","Η αποθήκευση διαγράφηκε"));
+ }catch(e){status(t("Delete failed: ","Αποτυχία διαγραφής: ")+String(e));}
+ finally{if(database)database.close();busy=false;controls();}
+};
 // Explicit portable snapshots use a bounded, versioned envelope, never a copy
 // of the live IndexedDB database. The selected boot profile must match exactly.
 const PORTABLE_LIMIT=64*1024*1024, SNAPSHOT_MAGIC="DedSecLinuxSnapshot/1";
