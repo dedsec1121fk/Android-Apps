@@ -321,7 +321,9 @@ public final class ExplorerActivity extends Activity {
         ListView results=new ListView(this);panel.addView(results,new LinearLayout.LayoutParams(-1,dp(360)));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(tr("Search results","Αποτελέσματα αναζήτησης"))
             .setView(panel).setNegativeButton(android.R.string.cancel,null).create();
-        dialog.setOnDismissListener(d->cancellation.cancel());dialog.show();
+        if(folderSearch!=null)folderSearch.cancel();
+        folderSearch=cancellation;
+        dialog.setOnDismissListener(d->{cancellation.cancel();if(folderSearch==cancellation)folderSearch=null;});dialog.show();
         worker.execute(()->{
             final ArrayList<SearchFolder> hits=new ArrayList<>();
             ArrayDeque<SearchFolder> pending=new ArrayDeque<>();Set<String> seen=new HashSet<>();
@@ -896,19 +898,46 @@ public final class ExplorerActivity extends Activity {
             if(dav!=null)dav.close();dav=new ExplorerDav(this,greek);dav.connect(true);
         }).show();
     }
+    private android.os.CancellationSignal bookmarkQuery,folderSearch;
+    private void openBookmark(String mark){
+        if(bookmarkQuery!=null)bookmarkQuery.cancel();
+        final android.os.CancellationSignal signal=new android.os.CancellationSignal();
+        bookmarkQuery=signal;
+        final int ticket=generation;
+        worker.execute(()->{
+            try{
+                signal.throwIfCanceled();
+                Uri item=Uri.parse(mark);
+                String id=DocumentsContract.getDocumentId(item);
+                Uri scope=DocumentsContract.buildTreeDocumentUri(item.getAuthority(),DocumentsContract.getTreeDocumentId(item));
+                try(Cursor c=getContentResolver().query(item,new String[]{Document.COLUMN_MIME_TYPE},null,null,null,signal)){
+                    if(c==null||!c.moveToFirst()||!Document.MIME_TYPE_DIR.equals(c.getString(0)))throw new IllegalStateException();
+                }
+                runOnUiThread(()->{
+                    if(signal.isCanceled()||isDestroyed()||isFinishing()||ticket!=generation||!atHome)return;
+                    bookmarkQuery=null;
+                    tree=scope;getPreferences(0).edit().putString("tree",tree.toString()).apply();
+                    folders.clear();folders.add(DocumentsContract.getTreeDocumentId(tree));if(!current().equals(id))folders.add(id);
+                    activeTile=0;album=null;category="";search.setText("");browse();
+                });
+            }catch(RuntimeException error){
+                runOnUiThread(()->{
+                    if(signal.isCanceled()||isDestroyed()||isFinishing()||ticket!=generation||!atHome)return;
+                    bookmarkQuery=null;
+                    Toast.makeText(this,tr("Folder unavailable","Μη διαθέσιμος φάκελος"),Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
     private void bookmarks(){
         List<String> marks=new ArrayList<>(new TreeSet<>(getPreferences(0).getStringSet("bookmarks",Collections.emptySet())));
-        ArrayList<String> names=new ArrayList<>();for(String mark:marks)names.add(DocumentsContract.getDocumentId(Uri.parse(mark)));
+        ArrayList<String> names=new ArrayList<>();for(String mark:marks){
+            try{names.add(DocumentsContract.getDocumentId(Uri.parse(mark)));}
+            catch(RuntimeException invalid){names.add(tr("Unavailable bookmark","Μη διαθέσιμος σελιδοδείκτης"));}
+        }
         AlertDialog.Builder chooser=new AlertDialog.Builder(this).setTitle(tr("Bookmarks","Σελιδοδείκτες"));
         if(marks.isEmpty())chooser.setMessage(tr("Use the folder menu to save a bookmark.","Αποθηκεύστε έναν σελιδοδείκτη από το μενού φακέλου."));
-        else chooser.setItems(names.toArray(new String[0]),(d,n)->{
-            Uri item=Uri.parse(marks.get(n));String id=DocumentsContract.getDocumentId(item);
-            Uri scope=DocumentsContract.buildTreeDocumentUri(item.getAuthority(),DocumentsContract.getTreeDocumentId(item));
-            try(Cursor c=getContentResolver().query(item,new String[]{Document.COLUMN_MIME_TYPE},null,null,null)){
-                if(c==null||!c.moveToFirst()||!Document.MIME_TYPE_DIR.equals(c.getString(0)))throw new IllegalStateException();
-                tree=scope;getPreferences(0).edit().putString("tree",tree.toString()).apply();folders.clear();folders.add(DocumentsContract.getTreeDocumentId(tree));if(!current().equals(id))folders.add(id);activeTile=0;album=null;category="";search.setText("");browse();
-            }catch(RuntimeException e){Toast.makeText(this,tr("Folder unavailable","Μη διαθέσιμος φάκελος"),Toast.LENGTH_LONG).show();}
-        }).setNeutralButton(tr("Remove","Αφαίρεση"),(d,w)->new AlertDialog.Builder(this).setItems(names.toArray(new String[0]),(dlg,n)->{marks.remove(n);getPreferences(0).edit().putStringSet("bookmarks",new TreeSet<>(marks)).apply();}).show());
+        else chooser.setItems(names.toArray(new String[0]),(d,n)->openBookmark(marks.get(n))).setNeutralButton(tr("Remove","Αφαίρεση"),(d,w)->new AlertDialog.Builder(this).setItems(names.toArray(new String[0]),(dlg,n)->{marks.remove(n);getPreferences(0).edit().putStringSet("bookmarks",new TreeSet<>(marks)).apply();}).show());
         chooser.setNegativeButton(android.R.string.cancel,null).show();
     }
     private void apps(){
@@ -1190,8 +1219,9 @@ public final class ExplorerActivity extends Activity {
     }
     @Override public void onBackPressed(){if(!selected.isEmpty()){clearSelection();return;}if(atHome){super.onBackPressed();return;}if(search.getVisibility()==View.VISIBLE){search.setText("");search.setVisibility(View.GONE);return;}if(album!=null){album=null;list();return;}if((activeTile==0||activeTile==1)&&folders.size()>1){folders.remove(folders.size()-1);list();}else home();}
     @Override protected void onStop(){
+        if(bookmarkQuery!=null){bookmarkQuery.cancel();bookmarkQuery=null;}
         if(videoDialog!=null)videoDialog.dismiss();
         super.onStop();
     }
-    @Override protected void onDestroy(){generation++;if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();if(remoteFtp!=null)remoteFtp.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){generation++;if(folderSearch!=null)folderSearch.cancel();if(preview!=null)preview.close();if(ftp!=null)ftp.close();if(dav!=null)dav.close();if(remoteFtp!=null)remoteFtp.close();worker.shutdownNow();summaryWorker.shutdownNow();thumbWorker.shutdownNow();super.onDestroy();}
 }

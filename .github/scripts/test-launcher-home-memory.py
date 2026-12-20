@@ -239,6 +239,10 @@ def check_placement():
     assert len(set(after.values()))==len(after),"Overlapping workspace icons"
     print("[PASS] Long press options, explicit placement on another page, persisted positions",flush=True)
 
+def matched_node(value):
+    # Keep valid leaf Elements and integer zero. A boolean False is a failed predicate.
+    return value is not None and value is not False
+
 def wait_nodes(predicate, message, timeout=25):
     deadline=time.monotonic()+timeout
     last=[]
@@ -249,7 +253,7 @@ def wait_nodes(predicate, message, timeout=25):
             print("[Transient hierarchy unavailable]",str(error),flush=True)
             continue
         found=predicate(last)
-        if found is not None:return found
+        if matched_node(found):return found
         time.sleep(.5)
     print("[UI timeout]",message,[(n.get("package"),n.get("class"),n.get("text"),n.get("content-desc")) for n in last],flush=True)
     print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true"),flush=True)
@@ -909,6 +913,13 @@ def check_reader_savior_ghost():
                           else bool(n.get("text")))), None)
         wait_nodes(content, "Missing module content: " + name, timeout=45)
         if name=="File Explorer":
+            x,y=center_of("Menu")
+            shell(f"input tap {x} {y}")
+            tap_text("Bookmarks")
+            center_of("Use the folder menu to save a bookmark.","text")
+            shell("input keyevent KEYCODE_BACK")
+            center_of("Refresh")
+            print("[PASS] File Explorer bookmark dialog and dashboard return",flush=True)
             evidence=shell("logcat -d -s DedSecRecents:D")
             print("[Recents task readback]",evidence,flush=True)
             assert "Task label=File Explorer icon=32 size=" in evidence, "File Explorer task identity missing"
@@ -1060,6 +1071,8 @@ def idle_cpu():
     return {"pid": int(pid), "ticks": end-start, "seconds": round(elapsed,2)}
 
 def main():
+    assert not matched_node(False) and not matched_node(None)
+    assert matched_node(True) and matched_node(0) and matched_node(ET.Element("node"))
     test_stop_confirmation_selector()
     test_home_chooser()
     test_platform_anr_classifier()

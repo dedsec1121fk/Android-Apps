@@ -98,6 +98,7 @@ async function start(saved,offlineOnce=false){
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}
   vm=new V86(options);busy=false;controls();let setupNetwork=Boolean(address)&&!saved&&activeDistro==="buildroot",promptTail="";
   vm.add_listener("serial0-output-byte",byte=>{
+    if(token!==generation)return;
     output(byte);
     if(!setupNetwork)return;
     promptTail=(promptTail+String.fromCharCode(byte)).slice(-8);
@@ -106,8 +107,38 @@ async function start(saved,offlineOnce=false){
     }
   });
   vm.add_listener("screen-set-size",size=>{if(token!==generation)return;screenWidth=size[2]?size[0]:Math.max(320,size[0]*9);screenHeight=size[2]?size[1]:Math.max(200,size[1]*16);if(size[2]&&activeDistro==="tinycore"&&ready&&running)status(t("Graphical display active","Γραφική οθόνη ενεργή"));setTimeout(scheduleFit,100);});
-  vm.add_listener("emulator-ready",async()=>{try{if(token!==generation)return;if(snapshot){try{await vm.restore_state(snapshot);}finally{snapshot=null;}}if(token!==generation)return;ready=true;document.body.classList.add("desktop-active");setSetup(false);if(activityHidden){pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}else{await vm.run();running=true;status(activeDistro==="tinycore"?t("Starting graphical desktop · please allow guest boot","Εκκίνηση γραφικού περιβάλλοντος"):t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));}controls();scheduleFit();}catch(e){status(String(e));}});
-  vm.add_listener("download-error",e=>status(t("Boot asset error","Σφάλμα εικόνας")+": "+String(e)));
+  const guest=vm;
+  async function failBoot(error){
+   if(token!==generation||ready)return;
+   snapshot=null;
+   try{await releaseGuest();}
+   catch(cleanup){status(String(error)+" · "+String(cleanup));return;}
+   status(String(error));
+  }
+  vm.add_listener("emulator-ready",async()=>{
+   if(token!==generation||ready||busy)return;
+   busy=true;controls();
+   try{
+    if(snapshot){try{await guest.restore_state(snapshot);}finally{snapshot=null;}}
+    if(token!==generation)return;
+    if(activityHidden){
+     pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));
+    }else{
+     await guest.run();
+     if(token!==generation)return;
+     running=true;
+     status(activeDistro==="tinycore"?t("Starting graphical desktop · please allow guest boot","Εκκίνηση γραφικού περιβάλλοντος"):t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));
+    }
+    ready=true;busy=false;document.body.classList.add("desktop-active");setSetup(false);
+    controls();scheduleFit();await reconcileActivity();
+   }catch(e){await failBoot(e);}
+  });
+  vm.add_listener("download-error",e=>{
+   if(token!==generation)return;
+   const error=t("Boot asset error","Σφάλμα εικόνας")+": "+String(e);
+   if(ready){status(error);return;}
+   return failBoot(error);
+  });
  }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}console.log("DEDSEC_VM_RAM:0");busy=false;controls();}
 }
 $("boot").onclick=()=>start(false);$("restore").onclick=()=>start(true);

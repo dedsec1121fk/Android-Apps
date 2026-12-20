@@ -1,0 +1,69 @@
+// Deterministic failure and race tests against the production VM controller.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
+const source=readFileSync("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/assets/linux-vm/vm.js","utf8");
+const elements=new Map(),messages=[];
+function element(id){
+ if(!elements.has(id))elements.set(id,{
+  value:id==="ram"?"128":id==="distro"?"buildroot":"",
+  options:[],classList:{add(){},remove(){},contains(){return false;}},
+  setAttribute(){},addEventListener(){},replaceChildren(){}
+ });
+ return elements.get(id);
+}
+class Guest {
+ constructor(){this.listeners={};this.active=false;}
+ add_listener(key,cb){this.listeners[key]=cb;}
+ async run(){this.active=true;}
+ async stop(){this.active=false;}
+ async destroy(){this.released=true;this.active=false;}
+}
+const env={location:{search:""},URLSearchParams,URL,requestAnimationFrame:()=>1,
+ document:{body:element("body"),createElement:element,getElementById:element,querySelectorAll:()=>[]},
+ localStorage:{getItem(){},setItem(){}},addEventListener(){},V86:Guest,
+ console:{log:s=>messages.push(s)},assert,messages};
+env.window=env;
+await runInNewContext(source+`
+(async()=>{
+ await start(false);
+ const broken=vm;
+ await broken.listeners["download-error"]("missing");
+ assert.ok(broken.released && !vm && !busy && !ready,"failed download retained guest");
+ assert.equal(messages.at(-1),"DEDSEC_VM_RAM:0");
+ assert.match($("status").textContent,/missing/);
+ await start(false);
+ const next=vm;
+ await broken.listeners["emulator-ready"]();
+ await broken.listeners["download-error"]("stale");
+ broken.listeners["serial0-output-byte"](65);
+ assert.equal(buffer,"");
+ assert.equal(vm,next);
+ assert.ok(!next.released && !ready);
+ next.run=async()=>{next.active=true;await window.dedsecPause();};
+ await next.listeners["emulator-ready"]();
+ assert.ok(ready && !running && !next.active,"guest ran after backgrounding during boot");
+ delete next.run;
+ await window.dedsecResume();
+ assert.ok(next.active && running);
+ await releaseGuest();
+ getState=async()=>new Uint8Array([9,7,5]).buffer;
+ await start(true);
+ const failedRestore=vm;
+ failedRestore.restore_state=async()=>{throw Error("broken snapshot");};
+ await failedRestore.listeners["emulator-ready"]();
+ assert.ok(failedRestore.released && !vm && !busy && !ready);
+ assert.match($("status").textContent,/broken snapshot/);
+ await start(false);
+ const working=vm;
+ await working.listeners["emulator-ready"]();
+ await working.listeners["download-error"]("late");
+ assert.ok(working.active && !working.released && ready);
+ for(let i=0;i<20;i++){
+  await window.dedsecPause();assert.ok(!working.active);
+  await window.dedsecResume();assert.ok(working.active);
+ }
+ await releaseGuest();
+ assert.equal(messages.filter(x=>x==="DEDSEC_VM_RAM:0").length,4);
+})()`,env);
+console.log("[PASS] Failed boot and restore cleanup, stale events, background boot, retry and 20 resume cycles");
