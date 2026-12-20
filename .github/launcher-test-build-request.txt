@@ -147,3 +147,5 @@ Verify v3.3.126 TEST code 146 from #333 signed v3.3.125. Test both 160 and 192 M
 Verify 3.3.127 TEST code 147 from signed #334. Mixed selection totals, unknown sizes and folder ordering, Linux trim pressure and renderer sampling. Preserve all prior gates.
 
 Recheck unreleased 3.3.127 TEST after #335. Use bundled compatibility WASM on older WebViews, require actual VM startup, fail on renderer loss, retain both Android pressure checks and upgrade from #334.
+
+Recheck unreleased 3.3.127 TEST after #336. Measure Linux PSS with system-side --local to avoid the renderer dumpMemInfo crash in #335 and #336. Require foreground renderer readings, pressure survival, full HOME, signed #334 upgrade and release checks.

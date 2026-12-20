@@ -997,22 +997,55 @@ def check_module_visibility():
     wait_home()
     print("[PASS] Only Save DedSec survived removal flags; full catalog returned on restore",flush=True)
 
-def linux_sample(phase):
-    # Report the sum of distinct launcher PIDs, excluding unrelated WebViews.
-    # Isolated WebView renderer processes are not included in this measurement.
+def linux_readings(phase,run):
+    # Both #335 and #336 crashed in the sandbox's ApplicationThread.dumpMemInfo.
+    # Ask system_server for PSS without invoking code in the measured processes.
     readings={}
     renderers={}
-    for line in shell("ps -A -o PID,ARGS").splitlines():
+    seen=set()
+    for line in run("ps -A -o PID,ARGS").splitlines():
         fields=line.split()
-        if len(fields)<2 or not fields[0].isdigit():continue
+        if len(fields)<2 or not fields[0].isdecimal():continue
         pid,name=fields[:2]
         renderer="sandboxed_process" in name and "webview" in name.lower()
         if not renderer and name!=PKG and not name.startswith(PKG+":"):continue
-        data=shell(f"dumpsys meminfo {pid} || true")
+        if pid in seen:continue
+        seen.add(pid)
+        data=run(f"dumpsys meminfo --local {pid}")
         m=re.search(r"TOTAL PSS:\s*(\d+)",data) or re.search(r"^\s*TOTAL\s+(\d+)\s+",data,re.M)
-        if m:
-            if renderer:renderers[pid]=int(m.group(1))*1024
-            else:readings[name]=int(m.group(1))*1024
+        if not m or int(m.group(1))<=0:
+            raise AssertionError(("Missing Linux PSS",phase,pid,name,data[:240]))
+        if renderer:renderers[pid]=int(m.group(1))*1024
+        else:readings[name]=int(m.group(1))*1024
+    if phase!="background" and not renderers:
+        raise AssertionError(("Missing foreground WebView renderer",phase))
+    return readings,renderers
+
+def test_linux_readings():
+    hosts=f"PID ARGS\n10 {PKG}\n11 {PKG}:workspace\n12 unrelated\n"
+    sandbox="13 com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0\n"
+    replies={"ps -A -o PID,ARGS":hosts+sandbox+sandbox,
+             "dumpsys meminfo --local 10":"TOTAL PSS: 50000",
+             "dumpsys meminfo --local 11":"  TOTAL 90000 100 200",
+             "dumpsys meminfo --local 13":"TOTAL PSS: 110000"}
+    calls=[]
+    def fake(cmd):
+        calls.append(cmd)
+        return replies[cmd]
+    hosts_pss,web=linux_readings("foreground-1",fake)
+    assert calls==list(replies) and web=={"13":110000*1024}
+    assert sum(hosts_pss.values())+sum(web.values())==250000*1024
+    for output in ("No process found", "TOTAL PSS: 0", None):
+        if output is None:replies["ps -A -o PID,ARGS"]=hosts
+        else:replies["dumpsys meminfo --local 13"]=output
+        try:linux_readings("foreground-2",fake)
+        except AssertionError as error:assert "Missing" in str(error)
+        else:raise AssertionError("Incomplete renderer sample accepted")
+    assert linux_readings("background",fake)==(hosts_pss,{})
+    print("[PASS] System-side PSS includes isolated WebView and rejects missing foreground data")
+
+def linux_sample(phase):
+    readings,renderers=linux_readings(phase,shell)
     if renderers:
         print("[LINUX PSS]",phase,"launcher plus all detected WebView renderers on emulator (may include unrelated pages)",sum(readings.values())+sum(renderers.values()),renderers,flush=True)
     assert PKG in readings and (phase=="background" or PKG+":workspace" in readings),(phase,readings)
@@ -1132,6 +1165,7 @@ def main():
     assert terminal_title([dict(title,package="other"),dict(title,text="HOME")]) is None
     assert terminal_title([title]) is title
     test_dock_move_selector()
+    test_linux_readings()
     if sys.argv[1:]==["--self-test"]:
         print(f"[PASS] Source catalog contains {len(expected_builtin_packages())} unique built-ins", flush=True)
         return
