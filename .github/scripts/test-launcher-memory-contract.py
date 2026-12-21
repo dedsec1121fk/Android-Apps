@@ -561,5 +561,16 @@ assert 'showLauncherHealth()' in home and 'android.os.Debug.getPss()' in home
 assert 'showCompanionVersions()' in home and 'Newer bundled APK' in home
 assert 'showPerformanceProfiles()' in home and 'index==0||memoryConstrained' in home
 assert 'performance_profile' in portable and 'continuous_butterfly_animation' in portable
-assert 'private static String write(Activity a,Uri target)throws Exception{\n        requireClosedDataModules(a);' in portable
+# Both export actions must enter the same guarded writer before touching app data.
+review=(java/"BackupReview.java").read_text()
+assert 'static String write(Activity a,Uri target,char[] password)throws Exception{\n        requireClosedDataModules(a);' in portable
+assert 'run(a,true,()->write(a,uri,null))' in portable
+assert 'LauncherPortableBackup.write(a,uri,pass)' in review
+assert 'if(password==null)copy(in,out,BackupReview.LIMIT);else ProtectedBackup.protect(in,out,password);' in portable
+assert 'if(filesSelected)requireClosedDataModules(a);' in portable
+assert 'if(!packageName.startsWith("bundle."))recordOpened(key);' in home
+assert 'if(!config.getBoolean(HISTORY,true))return;' in home
+assert 'LauncherAdvanced.customLabel(this,item.pkg,item.label)' in home
+assert 'state.putBundle("drawer_position_v1",position)' in home and 'list.setSelectionFromTop(Math.min(row,list.getCount()-1)' in home
+assert 'undoPoint=layoutBaseline' in home and 'config.unregisterOnSharedPreferenceChangeListener(layoutWatcher)' in home
 print("[PASS] Large signed update storage guard, offline APK integrity and progress, diagnostics, profiles and backup settings")
