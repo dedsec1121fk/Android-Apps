@@ -15,16 +15,7 @@ qa = runpy.run_path(str(Path(__file__).with_name("test-launcher-home-memory.py")
 shell = qa["shell"]
 package = qa["PKG"]
 companions = {
-    "Termux.apk": "com.termux",
-    "TermuxAPI.apk": "com.termux.api",
-    "TermuxStyling.apk": "com.termux.styling",
-    "TermuxWidget.apk": "com.termux.widget",
-    "TermuxFloat.apk": "com.termux.window",
-    "HeliBoard.apk": "helium314.keyboard",
-    "Fennec.apk": "org.mozilla.fennec_fdroid",
-    "Thunderbird.apk": "net.thunderbird.android",
     "FDroid.apk": "org.fdroid.fdroid",
-    "UnstoppableWallet.apk": "io.horizontalsystems.bankwallet",
 }
 
 
@@ -56,12 +47,7 @@ def search(name, count):
 
 
 def check_drawer():
-    search("HeliBoard", 1)
-    search("Fennec", 1)
-    search("Thunderbird", 1)
-    search("Termux", 5)
     search("F-Droid", 1)
-    search("Unstoppable Wallet", 1)
 
 
 def package_present(pkg):
@@ -71,9 +57,9 @@ def package_present(pkg):
     return ("package:" + pkg) in shell("pm list packages --user 0 " + shlex.quote(pkg)).splitlines()
 
 
-def check_wallet_offline_install():
-    wallet = companions["UnstoppableWallet.apk"]
-    assert not package_present(wallet), "Wallet already installed before offline test"
+def check_fdroid_offline_install():
+    fdroid = companions["FDroid.apk"]
+    assert not package_present(fdroid), "F-Droid already installed before offline test"
     wifi = shell("settings get global wifi_on")
     data = shell("settings get global mobile_data")
     try:
@@ -94,12 +80,12 @@ def check_wallet_offline_install():
             raise AssertionError("Wi-Fi and mobile data did not turn off")
         qa["fixture"]()
         qa["open_drawer"]()
-        search("Unstoppable Wallet", 1)
+        search("F-Droid", 1)
         print("[OFFLINE] Fresh launcher session with install permission and both radios disabled",flush=True)
         button = qa["wait_nodes"](
             lambda nodes: next((n for n in nodes if n.get("class") == "android.widget.Button"
-                               and n.get("content-desc") == "Unstoppable Wallet"), None),
-            "Wallet offline install tile",
+                               and n.get("content-desc") == "F-Droid"), None),
+            "F-Droid offline install tile",
         )
         tap(button)
         install = qa["wait_nodes"](
@@ -111,12 +97,12 @@ def check_wallet_offline_install():
         tap(install)
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
-            if package_present(wallet):
+            if package_present(fdroid):
                 assert shell("settings get global wifi_on") == "0" and shell("settings get global mobile_data") == "0"
-                print("[PASS] Wallet installed through launcher with Wi-Fi and mobile data disabled",flush=True)
+                print("[PASS] F-Droid installed through launcher with Wi-Fi and mobile data disabled",flush=True)
                 return
             time.sleep(2)
-        raise AssertionError("Offline wallet installation did not complete")
+        raise AssertionError("Offline fdroid installation did not complete")
     except Exception:
         print("[OFFLINE INSTALL crash log]",shell("logcat -b crash -d -t 200 || true")[-16000:],flush=True)
         print("[OFFLINE INSTALL exit info]",shell("dumpsys activity exit-info " + package + " || true")[-12000:],flush=True)
@@ -176,7 +162,7 @@ def main(apk):
     qa["fixture"]()
     qa["open_drawer"]()
     check_drawer()
-    check_wallet_offline_install()
+    check_fdroid_offline_install()
     qa["wait_home"]()
     qa["open_drawer"]()
 
@@ -191,7 +177,7 @@ def main(apk):
             with archive.open("assets/companions/" + name) as source, path.open("wb") as target:
                 shutil.copyfileobj(source, target)
             meta = manifest[Path(name).stem]
-            if name in ("Fennec.apk","HeliBoard.apk"):assert meta["minSdk"]<=26
+            assert meta["minSdk"]<=30
             assert meta["package"] == pkg
             with path.open("rb") as stream:
                 assert hashlib.file_digest(stream, "sha256").hexdigest() == meta["sha256"]
@@ -201,16 +187,13 @@ def main(apk):
 
     assert ime==shell("settings get secure default_input_method"),"Default keyboard changed"
     assert enabled==shell("settings get secure enabled_input_methods"),"Enabled keyboards changed"
-    print("[PASS] HeliBoard installed without altering enabled or default keyboards")
+    print("[PASS] F-Droid installed without altering enabled or default keyboards")
     # Check incremental PACKAGE_ADDED discovery while the drawer stays open.
     check_drawer()
     shell("am force-stop " + package)
     shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {package}/.HomeActivity")
     qa["open_drawer"]()
     check_drawer()
-    # check_drawer finishes on Unstoppable Wallet, not F-Droid.
-    # Select and verify the actual target before tapping its launch action.
-    search("F-Droid", 1)
     button = qa["wait_nodes"](
         lambda nodes: next((n for n in nodes if n.get("package") == package
                            and n.get("class") == "android.widget.Button"
@@ -221,7 +204,7 @@ def main(apk):
     tap(button)
     qa["wait_nodes"](lambda nodes: any(n.get("package") == "org.fdroid.fdroid" for n in nodes),
                      "F-Droid must open from its pre-installed tile", timeout=40)
-    print("[PASS] All ten companions remain in Pre-Installed Apps before and after install")
+    print("[PASS] Only F-Droid remains in Pre-Installed Apps before and after install")
 
 
 if __name__ == "__main__":

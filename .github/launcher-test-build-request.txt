@@ -159,3 +159,5 @@ Retry 3.3.129 TEST code 149 after #339 timed out preparing companion APKs. Bound
 Verify 3.3.130 TEST code 150 from signed #340. Require existing checks plus protected and plain backup round trips, selective restore, and Explorer bookmarks. Retain every HOME sample and signed APK gate.
 
 Recheck 3.3.130 code 150 after #341 preflight. Verify both password and ZIP exports share the closed-module guard, plus Recents and drawer state checks, with full release validation.
+
+Build 3.3.131 code 151 with F-Droid as the only bundled companion, four repository exports, and signed upgrade checks from 3.3.130.

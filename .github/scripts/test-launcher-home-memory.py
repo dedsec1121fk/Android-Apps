@@ -43,7 +43,7 @@ def check_builtin_drawer_count():
     folders = json.loads(next(n.text for n in prefs if n.get("name") == "folders"))
     members = [pkg for values in folders.values() for pkg in values]
     assert len(members) == len(set(members)), "Duplicate seeded folder membership"
-    standalone={"embedded:com.dedsec.fileexplorer","embedded:com.dedsec.butsystem","embedded:bundle.io.horizontalsystems.bankwallet"}
+    standalone={"embedded:com.dedsec.fileexplorer","embedded:com.dedsec.butsystem"}
     assert set(members)==expected-standalone, (expected-set(members), set(members)-expected)
     assert set(folders["F-Droid Apps"])=={k for k in expected-standalone if k.startswith("embedded:bundle.")}
     assert "Termux Family" not in folders
@@ -994,8 +994,8 @@ def check_favorite_upgrade():
     assert set(pins)==(all_keys-{unpinned,hidden,removed})|set(old),pins
     assert set(seen)==all_keys-{hidden,removed}
     assert "Termux Family" not in folders and folders["Custom"]==[manual]
-    assert game in folders["Games"] and termux in folders["F-Droid Apps"]
-    assert {"embedded:bundle.net.thunderbird.android","embedded:bundle.helium314.keyboard","embedded:bundle.org.mozilla.fennec_fdroid"}<=set(folders["F-Droid Apps"])
+    assert game in folders["Games"] and folders["F-Droid Apps"]==["embedded:bundle.org.fdroid.fdroid"]
+    assert all(termux not in keys for keys in folders.values())
     assert "embedded:com.dedsec.androidsavior" in folders["DedSec Tools"]
     assert "embedded:com.dedsec.butsystem" not in folders["DedSec Tools"]
     assert "embedded:bundle.io.horizontalsystems.bankwallet" not in folders["DedSec Tools"]

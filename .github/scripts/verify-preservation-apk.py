@@ -11,10 +11,13 @@ apk,source=map(Path,sys.argv[1:3])
 with zipfile.ZipFile(source) as z:
     index=json.loads(z.read("PRESERVATION.json"))
     objects=index["objects"]
-    assert len(objects)==13 and len({o["path"] for o in objects})==13
-    excluded={"pocket-ai-repository-snapshots","dedsec-project-backup-repository-snapshots","dedsec-website-mirror-repository-snapshots","corrupted-files-project-repository-snapshots"}
-    assert not any(n.split("/")[0] in excluded for n in z.namelist())
-    assert any(o["path"]=="dedsec-project-repository-snapshots/current-working-tree.tar.gz" for o in objects)
+    sources={"dedsec-project-repository-snapshots","dedsec-website-snapshots",
+             "github-profile-repository-snapshots","praying-project-repository-snapshots"}
+    paths={name+"/current-working-tree.tar.gz" for name in sources}
+    assert len(objects)==4 and {o["path"] for o in objects}==paths
+    allowed=paths | {"README.txt","PRESERVATION.json","dedsec-project-repository-snapshots/tracked-tree.json"}
+    allowed.update(name+"/"+meta for name in sources for meta in ("manifest.json","SHA256SUMS.txt"))
+    assert set(z.namelist())==allowed and len(z.namelist())==len(allowed)
     tree=json.loads(z.read('dedsec-project-repository-snapshots/tracked-tree.json'))
     with z.open('dedsec-project-repository-snapshots/current-working-tree.tar.gz') as stream:
         count=verify_full_archive(stream,tree)
@@ -25,7 +28,22 @@ with zipfile.ZipFile(source) as z:
             assert digest(stream)==o["sha256"],o["path"]
 with source.open("rb") as stream:expected=digest(stream)
 with zipfile.ZipFile(apk) as z:
+    rows=json.loads(z.read("assets/preservation-index.json"))
+    assert len(rows)==4 and {row["path"] for row in rows}==paths
+    with source.open("rb") as stream:
+        for row in rows:
+            stream.seek(row["offset"])
+            obj=next(o for o in objects if o["path"]==row["path"])
+            assert row["length"]==obj["bytes"]
+            remaining=row["length"]
+            h=hashlib.sha256()
+            while remaining:
+                chunk=stream.read(min(remaining,1024*1024))
+                assert chunk
+                h.update(chunk)
+                remaining-=len(chunk)
+            assert h.hexdigest()==obj["sha256"]
     item=z.getinfo("assets/save_dedsec_project.zip")
     assert item.file_size==source.stat().st_size
     with z.open(item) as stream:assert digest(stream)==expected
-print("[PASS] Complete 13-object preservation ZIP packaged unchanged:",source.stat().st_size,"bytes")
+print("[PASS] Complete four-source preservation ZIP packaged unchanged:",source.stat().st_size,"bytes")

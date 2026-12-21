@@ -44,10 +44,10 @@ public final class PreservationArchiveActivity extends Activity {
         TextView title=new TextView(this);title.setText("SAVE DEDSEC PROJECT");
         title.setTextColor(0xffc99ef1);title.setTextSize(24);root.addView(title);
         status=new TextView(this);status.setTextColor(Color.WHITE);
-        status.setText(t("Save the complete backup or individual files. The main project export contains the entire tracked repository.","Αποθήκευσε όλο το αντίγραφο ή μεμονωμένα αρχεία. Η εξαγωγή του κύριου έργου περιέχει ολόκληρο το αποθετήριο αρχείων."));root.addView(status);
+        status.setText(t("Save all four repositories together or separately. Includes DedSec, the website, the dedsec1121fk profile and Praying Project.","Αποθήκευσε μαζί ή χωριστά τα τέσσερα αποθετήρια του DedSec, του ιστοτόπου, του προφίλ dedsec1121fk και του Praying Project."));root.addView(status);
         items.put(complete.name,complete);
         button(root,t("Export complete ZIP","Εξαγωγή πλήρους ZIP"),()->chooseDestination(complete));
-        List<String> repos=new ArrayList<>(),apks=new ArrayList<>();
+        List<String> repos=new ArrayList<>();
         try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("preservation-index.json"),"UTF-8"))){
             StringBuilder json=new StringBuilder();String line;
             while((line=reader.readLine())!=null)json.append(line);
@@ -55,20 +55,12 @@ public final class PreservationArchiveActivity extends Activity {
             for(int i=0;i<rows.length();i++){
                 JSONObject row=rows.getJSONObject(i);
                 String path=row.getString("path");
-                boolean apk=path.endsWith(".apk");
-                String name=apk?path.substring(path.lastIndexOf('/')+1):path.substring(0,path.indexOf('/'))+".tar.gz";
+                String name=path.substring(0,path.indexOf('/'))+".tar.gz";
                 items.put(name,new Item(name,ZIP,row.getLong("offset"),row.getLong("length")));
-                (apk?apks:repos).add(name);
+                repos.add(name);
             }
         }catch(IOException|JSONException error){status.setText(t("Could not read the archive index.","Αδυναμία ανάγνωσης ευρετηρίου."));}
-        try{
-            String[] installers=getAssets().list("restore");
-            if(installers!=null)for(String name:installers)if(name.endsWith(".apk")&&!items.containsKey(name)){
-                items.put(name,new Item(name,"restore/"+name,0,-1));apks.add(name);
-            }
-        }catch(IOException ignored){}
         addPicker(root,t("Save individual repository","Αποθήκευση μεμονωμένου αποθετηρίου"),repos);
-        addPicker(root,t("Save standalone APK","Αποθήκευση ανεξάρτητου APK"),apks);
         button(root,t("Back","Πίσω"),this::finish);
         scroll.addView(root);LauncherSafeInsets.apply(scroll);setContentView(scroll);
     }
@@ -81,8 +73,7 @@ public final class PreservationArchiveActivity extends Activity {
     private void chooseDestination(Item item){
         if(exporting)return;
         pending=item.name;
-        String mime=item.name.endsWith(".apk")?"application/vnd.android.package-archive":
-            item==complete?"application/zip":"application/gzip";
+        String mime=item==complete?"application/zip":"application/gzip";
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(mime).putExtra(Intent.EXTRA_TITLE,item.name),EXPORT);
     }

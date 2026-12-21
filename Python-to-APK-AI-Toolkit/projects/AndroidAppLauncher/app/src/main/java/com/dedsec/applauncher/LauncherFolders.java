@@ -34,14 +34,26 @@ final class LauncherFolders {
     private static final String MIGRATED="builtin_groups_v2";
     static final String FDROID="F-Droid Apps";
     static boolean standalone(String pkg){
-        return "com.dedsec.fileexplorer".equals(pkg)||"com.dedsec.butsystem".equals(pkg)
-            ||"bundle.io.horizontalsystems.bankwallet".equals(pkg);
+        return "com.dedsec.fileexplorer".equals(pkg)||"com.dedsec.butsystem".equals(pkg);
     }
     // Move only managed tiles. Custom folders and non-catalog packages are never reset.
     static void seedRepositoryFolders(Context c){
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
-        if(!p.getBoolean(LauncherFavorites.AUTO,true)||p.getBoolean(MIGRATED,false))return;
+        if(!p.getBoolean(LauncherFavorites.AUTO,true))return;
         LinkedHashMap<String,LinkedHashSet<String>> folders=read(c);
+        boolean cleaned=false;
+        for(String name:new String[]{FDROID,"Termux Family","DedSec Tools"}){
+            LinkedHashSet<String> members=folders.get(name);
+            if(members!=null&&members.removeIf(key->key.startsWith("embedded:bundle.")&&
+                    DedSecCatalog.byPackage(key.substring("embedded:".length()))==null)){
+                cleaned=true;
+                if(members.isEmpty()&&!"DedSec Tools".equals(name))folders.remove(name);
+            }
+        }
+        if(p.getBoolean(MIGRATED,false)){
+            if(cleaned)save(c,folders);
+            return;
+        }
         boolean fresh=!p.getBoolean("repository_folders_v1",false);
         LinkedHashSet<String> pins=LauncherFavorites.parse(p.getString("pinned",""));
         LinkedHashSet<String> hidden=LauncherFavorites.parse(p.getString("hidden",""));

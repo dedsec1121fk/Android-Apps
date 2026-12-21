@@ -135,7 +135,7 @@ def resolve(data, policy):
             if file["name"] == rule.get("name") and file["sha256"] != rule.get("sha256"):
                 raise ValueError("Previously pinned APK changed: " + pkg)
             # All current companions must retain support for the Android 11
-            # ARM64 upgrade test. Wallet itself requires Android 9+.
+            # ARM64 upgrade test.
             if rule.get("requiredAbi") and rule["requiredAbi"] not in (m.get("nativecode") or []):
                 continue
             if sdk > rule.get("maxSdkFloor",30) or (m.get("nativecode") and "arm64-v8a" not in m["nativecode"]):
@@ -150,7 +150,7 @@ def resolve(data, policy):
             raise ValueError("No compatible stable signed release for " + pkg)
         selected[alias] = max(candidates, key=lambda x: (x[0], x[1]))[2]
     family = {v["signer"] for k, v in selected.items() if k.startswith("Termux")}
-    if len(family) != 1:
+    if len(family) > 1:
         raise ValueError("Termux and add-ons have incompatible signing certificates")
     return selected
 
@@ -226,6 +226,11 @@ def prepare(destination):
     policy = json.loads((HERE / "companion-apks.json").read_text())
     artwork = destination / "companion-icons"
     artwork.mkdir(exist_ok=True)
+    # A smaller policy must also shrink incremental builds with a warm cache.
+    for directory, pattern in ((folder, "*.apk"), (artwork, "*.img")):
+        for old in directory.glob(pattern):
+            if old.stem not in policy:
+                old.unlink()
     manifest = folder / "manifest.json"
     # Both ABI builds in one invocation should use identical bytes.
     if manifest.is_file() and time.time() - manifest.stat().st_mtime < 3600:

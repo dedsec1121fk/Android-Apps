@@ -2480,32 +2480,18 @@ public final class HomeActivity extends Activity {
         },"BundledApkInstaller").start();
     }
 
-    private static final String WALLET_PACKAGE="io.horizontalsystems.bankwallet";
-
     private static boolean isCompanionPackage(String packageName){
-        return WALLET_PACKAGE.equals(packageName)||companionInstaller(packageName)!=null;
+        return companionInstaller(packageName)!=null;
     }
 
     private static String companionInstaller(String packageName){
         switch(packageName){
-            case "com.termux":return "Termux.apk";
-            case "com.termux.api":return "TermuxAPI.apk";
-            case "com.termux.styling":return "TermuxStyling.apk";
-            case "com.termux.widget":return "TermuxWidget.apk";
-            case "com.termux.window":return "TermuxFloat.apk";
-            case "org.mozilla.fennec_fdroid":return "Fennec.apk";
-            case "helium314.keyboard":return "HeliBoard.apk";
-            case "net.thunderbird.android":return "Thunderbird.apk";
             case "org.fdroid.fdroid":return "FDroid.apk";
-            case WALLET_PACKAGE:return "UnstoppableWallet.apk";
             default:return null;
         }
     }
 
     private void openCompanion(String pkg){
-        if(WALLET_PACKAGE.equals(pkg)&&android.os.Build.VERSION.SDK_INT<28){
-            Toast.makeText(this,greek()?"Το Unstoppable Wallet απαιτεί Android 9 ή νεότερο":"Unstoppable Wallet requires Android 9 or newer",Toast.LENGTH_LONG).show();return;
-        }
         Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
         if(launch!=null){try{startActivity(launch);recordOpened("embedded:bundle."+pkg);return;}catch(android.content.ActivityNotFoundException ignored){}}
         try{

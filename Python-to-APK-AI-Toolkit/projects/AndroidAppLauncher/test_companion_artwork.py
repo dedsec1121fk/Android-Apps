@@ -118,13 +118,17 @@ class ArtworkTests(unittest.TestCase):
              patch.object(p, "verify_apk") as verify, \
              patch.object(p, "companion_icon", side_effect=generate):
             p.prepare(self.root)
+            stale = [self.root / "companions/Termux.apk", self.root / "companion-icons/Termux.img"]
+            for path in stale:
+                path.write_bytes(b"old")
             p.prepare(self.root)
+            self.assertFalse(any(path.exists() for path in stale))
             self.assertEqual(fetch.call_count, 1)
             self.assertEqual(verify.call_count, 2 * len(policy))
-            damaged = self.root / "companion-icons/TermuxAPI.img"
+            damaged = self.root / "companion-icons/FDroid.img"
             damaged.write_bytes(b"damaged")
             p.prepare(self.root)
-            self.assertEqual(damaged.read_bytes(), b"\x89PNGTermuxAPI.apk")
+            self.assertEqual(damaged.read_bytes(), b"\x89PNGFDroid.apk")
 
 
 if __name__ == "__main__":

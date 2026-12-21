@@ -171,11 +171,13 @@ def external():
 def archive():
     launch("com.dedsec.archive", "PreservationArchiveActivity")
     text_node("Export complete ZIP")
+    assert all(n.get("text")!="Save standalone APK" for n in qa["layout"]().iter("node"))
     tap(text_node("Save individual repository"))
-    text_node("offline-survival-project-repository-snapshots.tar.gz")
-    back()
-    tap(text_node("Save standalone APK"))
-    tap(text_node("F-Droid.apk"))
+    names={name+".tar.gz" for name in ("dedsec-project-repository-snapshots","dedsec-website-snapshots",
+                                      "github-profile-repository-snapshots","praying-project-repository-snapshots")}
+    qa["wait_nodes"](lambda ns:{n.get("text","") for n in ns if n.get("text","").endswith(".tar.gz")}==names,
+                     "Four repository exports")
+    tap(text_node("praying-project-repository-snapshots.tar.gz"))
     qa["wait_nodes"](lambda ns:True if any("documentsui" in n.get("package","") for n in ns) else None, "Android save picker")
     back()
     text_node("Export complete ZIP")

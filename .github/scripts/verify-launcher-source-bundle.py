@@ -31,10 +31,11 @@ with zipfile.ZipFile(apk) as z:
     assert manifest["policySha256"] == hashlib.sha256((project / "companion-apks.json").read_bytes()).hexdigest()
     assert manifest["repositorySigner"] == "43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab"
     companions = manifest["apps"]
-    assert set(companions) == set(policy) and len(companions) == 10
+    assert set(companions) == set(policy) == set(manifest["artworkSha256"]) == {"FDroid"}
+    assert {n for n in z.namelist() if n.startswith("assets/companion-icons/") and not n.endswith("/")} == {"assets/companion-icons/FDroid.img"}
     for name, metadata in companions.items():
         assert metadata["package"] == policy[name]["package"] and metadata["versionCode"] >= policy[name]["minVersionCode"]
-    print("[PASS] All ten offline companion versions and verified manifest present")
+    print("[PASS] F-Droid is the only bundled companion and has verified artwork metadata")
     expected_apks = {f"assets/restore/{n}.apk" for n in restore_names}
     for name, metadata in companions.items():
         image = z.read(f"assets/companion-icons/{name}.img")
