@@ -155,3 +155,5 @@ Verify 3.3.128 TEST code 148 and Explorer 1.24 from signed #337. Require existin
 Verify 3.3.129 TEST code 149 from signed #338. Exercise reordered search and immediate submission, catalog retries, widget recovery and unchanged HOME, companion and signed release gates.
 
 Retry 3.3.129 TEST code 149 after #339 timed out preparing companion APKs. Bound transfers and reuse only exact assets from verified #338 checked against current signed metadata. Retain all test and upgrade requirements.
+
+Verify 3.3.130 TEST code 150 from signed #340. Require existing checks plus protected and plain backup round trips, selective restore, and Explorer bookmarks. Retain every HOME sample and signed APK gate.

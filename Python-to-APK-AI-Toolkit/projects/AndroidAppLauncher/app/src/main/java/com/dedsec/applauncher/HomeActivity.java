@@ -109,7 +109,8 @@ public final class HomeActivity extends Activity {
     private DrawerDialog drawer;
 
     private class DrawerDialog extends Dialog {
-        Runnable releaseViews,rememberPosition,restorePosition;
+        Runnable releaseViews,rememberPosition,restorePosition,restoreAfterLoad;
+        java.util.function.Supplier<Bundle> captureState;
         boolean resumeAfterModule,filterPending;
         // A fast HOME press can skip onStop entirely. Dialog.hide() alone
         // leaves its full-screen input window attached above the HOME dock.
@@ -212,6 +213,7 @@ public final class HomeActivity extends Activity {
     private String pendingIconPkg;
     private Runnable drawerShown;
     private String drawerSelection="tab:0";
+    private Bundle pendingDrawerState;
     private static final int DRAWER_RECENTS=4, DRAWER_USER_START=5;
     private boolean notificationDots, embeddedNotificationDots=true, dotReceiverRegistered=false;
     private final android.os.Handler badgeHandler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -623,6 +625,7 @@ public final class HomeActivity extends Activity {
         if(saved!=null){pendingIconPkg=saved.getString("pending_icon_pkg");pendingWidget=saved.getInt("pending_widget",-1);
             homePage=saved.getInt("home_page",0);
             drawerSelection=saved.getString("drawer_selection","tab:0");
+            pendingDrawerState=saved.getBundle("drawer_position_v1");
             pendingNativeWallpaperChoice=saved.getInt("native_wallpaper_choice",-1);
             pendingNativeWallpaperId=saved.getInt("native_wallpaper_id",-1);}
         if(config.getInt("wallpaper_scope",2)<1)config.edit().putInt("wallpaper_scope",2).remove("wallpaper_applied_choice").apply();
@@ -1806,13 +1809,16 @@ public final class HomeActivity extends Activity {
         int pages=Math.max(1,highest/4+1);
         if(movingDockApp!=null)pages=Math.min(8,pages+1);
         dockPage=clamp(dockPage,0,pages-1);
+        int dockSpace=dockContent.getWidth()>0?dockContent.getWidth():getResources().getDisplayMetrics().widthPixels-dp(28);
+        int arrowWidth=clamp((dockSpace-(drawerButtonVisible?dp(60):0)-dp(4*44))/2,dp(34),dp(48));
         Button left=button("‹");
+        left.setPadding(0,0,0,0);
         left.setContentDescription(getString(R.string.previous_dock_page));
         left.setTextSize(20);
         left.setEnabled(dockPage>0);
         left.setAlpha(dockPage>0?1f:0.20f);
         left.setOnClickListener(v->{dockPage--;config.edit().putInt("dock_page",dockPage).apply();renderDock();});
-        if(pages>1)dockContent.addView(left,new LinearLayout.LayoutParams(dp(25),dp(50)));
+        if(pages>1)dockContent.addView(left,new LinearLayout.LayoutParams(arrowWidth,dp(50)));
         for(int side=0;side<2;side++){
             LinearLayout panel=new LinearLayout(this);panel.setGravity(Gravity.CENTER);
             for(int n=0;n<2;n++){
@@ -1865,12 +1871,13 @@ public final class HomeActivity extends Activity {
             }
         }
         Button right=button("›");
+        right.setPadding(0,0,0,0);
         right.setContentDescription(getString(R.string.next_dock_page));
         right.setTextSize(20);
         right.setEnabled(dockPage+1<pages);
         right.setAlpha(dockPage+1<pages?1f:0.20f);
         right.setOnClickListener(v->{dockPage++;config.edit().putInt("dock_page",dockPage).apply();renderDock();});
-        if(pages>1)dockContent.addView(right,new LinearLayout.LayoutParams(dp(25),dp(50)));
+        if(pages>1)dockContent.addView(right,new LinearLayout.LayoutParams(arrowWidth,dp(50)));
     }
 
     private Drawable resourceIcon(PackageManager pm,String pkg,String path,int edge)throws java.io.IOException{
@@ -2039,6 +2046,8 @@ public final class HomeActivity extends Activity {
                     if(drawerCatalogChanged!=null)drawerHomeState=drawerMembershipState();
                     showHomeApps();
                     if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
+                    if(drawer!=null&&drawer.restoreAfterLoad!=null)drawer.restoreAfterLoad.run();
+                    if(initial)startLayoutUndo();
                 });
                 if(initial)pruneLauncherCache(catalog.keySet());
             }catch(Exception e){runOnUiThread(()->{
@@ -2290,7 +2299,22 @@ public final class HomeActivity extends Activity {
         }catch(Exception error){returningFromApp=false;Toast.makeText(this,
             getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
     }
+    private static final String HISTORY="record_open_history";
+    private void clearOpenHistory(){
+        new AlertDialog.Builder(this).setTitle(greek()?"Διαγραφή ιστορικού Launcher;":"Clear launcher history?")
+            .setMessage(greek()?"Διαγράφει τα Πρόσφατα και τις μετρήσεις χρήσης του Launcher.":"Clears local Recents and launch counts. Android system history is unchanged.")
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok,(d,w)->{
+                SharedPreferences.Editor change=config.edit();
+                for(String key:config.getAll().keySet())
+                    if(key.startsWith("last_opened_")||key.startsWith("opened_"))change.remove(key);
+                change.apply();
+                if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
+                Toast.makeText(this,greek()?"Το ιστορικό διαγράφηκε":"History cleared",Toast.LENGTH_SHORT).show();
+            }).show();
+    }
     private void recordOpened(String key){
+        if(!config.getBoolean(HISTORY,true))return;
         config.edit().putLong("last_opened_"+key,System.currentTimeMillis())
             .putInt("opened_"+key,Math.min(2000000000,config.getInt("opened_"+key,0)+1)).apply();
     }
@@ -2483,7 +2507,7 @@ public final class HomeActivity extends Activity {
             Toast.makeText(this,greek()?"Το Unstoppable Wallet απαιτεί Android 9 ή νεότερο":"Unstoppable Wallet requires Android 9 or newer",Toast.LENGTH_LONG).show();return;
         }
         Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
-        if(launch!=null){try{startActivity(launch);return;}catch(android.content.ActivityNotFoundException ignored){}}
+        if(launch!=null){try{startActivity(launch);recordOpened("embedded:bundle."+pkg);return;}catch(android.content.ActivityNotFoundException ignored){}}
         try{
             getPackageManager().getApplicationInfo(pkg,0);
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));
@@ -2524,7 +2548,8 @@ public final class HomeActivity extends Activity {
         String key="embedded:"+packageName;
         try {
             launchEmbeddedModule(packageName);
-            recordOpened(key);
+            // Companions may open Android Settings or the installer instead.
+            if(!packageName.startsWith("bundle."))recordOpened(key);
         }catch(Exception error){
             new AlertDialog.Builder(this)
                 .setTitle(R.string.catalog)
@@ -2874,7 +2899,7 @@ public final class HomeActivity extends Activity {
                         return true;
                     });
                     FrameLayout.LayoutParams action=new FrameLayout.LayoutParams(
-                        dp(36),dp(36),Gravity.RIGHT|Gravity.TOP);
+                        Math.min(width,dp(48)),Math.min(height,dp(48)),Gravity.END|Gravity.TOP);
                     tile.addView(move,action);
                     FrameLayout.LayoutParams location=new FrameLayout.LayoutParams(width,height);
                     location.leftMargin=left;
@@ -2907,19 +2932,19 @@ public final class HomeActivity extends Activity {
                 Button resize=button(getString(R.string.resize_widget));
                 resize.setTextSize(10);
                 resize.setOnClickListener(v->resizeWidget(id));
-                controls.addView(resize,new LinearLayout.LayoutParams(0,dp(34),1));
+                controls.addView(resize,new LinearLayout.LayoutParams(0,dp(48),1));
                 Button remove=button(getString(R.string.remove_widget));
                 remove.setTextSize(10);
                 remove.setOnClickListener(v->removeWidget(id));
-                controls.addView(remove,new LinearLayout.LayoutParams(0,dp(34),1));
-                column.addView(controls,new LinearLayout.LayoutParams(-1,dp(35)));
+                controls.addView(remove,new LinearLayout.LayoutParams(0,dp(48),1));
+                column.addView(controls,new LinearLayout.LayoutParams(-1,dp(48)));
                 widgetList.addView(column);
             }catch(Exception ignored){}
         }
         if(valid.size()!=saved.size())saveWidgets(valid);
         ViewGroup.LayoutParams layout=widgetStrip.getLayoutParams();
         if(layout!=null){
-            layout.height=dp(maxHeight+48);
+            layout.height=dp(maxHeight+61);
             widgetStrip.setLayoutParams(layout);
         }
         widgetStrip.setVisibility(widgetsOnHome || widgetList.getChildCount()==0?
@@ -3710,6 +3735,15 @@ public final class HomeActivity extends Activity {
             @Override public void afterTextChanged(Editable s){}
         });
         final int[] anchor={-1,0,0};
+        dialog.captureState=()->{
+            if(dialog.isShowing())dialog.rememberPosition.run();
+            Bundle state=new Bundle();
+            String query=find.getText().toString();
+            if(query.length()<=1024)state.putString("query",query);
+            state.putInt("page",drawerPage[0]);
+            state.putInt("row",anchor[0]);state.putInt("offset",anchor[1]);
+            return state;
+        };
         dialog.rememberPosition=()->{
             android.widget.AbsListView list=sectionList.getVisibility()==View.VISIBLE?sectionList:grid;
             View first=list.getChildAt(0);
@@ -3728,6 +3762,21 @@ public final class HomeActivity extends Activity {
                 preserveDrawerPosition[0]=true;
                 try{refreshFiltered.run();}finally{preserveDrawerPosition[0]=false;}
             }
+        };
+        dialog.restoreAfterLoad=()->{
+            if(firstLoad||pendingDrawerState==null)return;
+            Bundle saved=pendingDrawerState;pendingDrawerState=null;
+            if(config.getBoolean("drawer_show_search",true)&&config.getBoolean(HISTORY,true)){
+                find.setText(saved.getString("query",""));
+                find.setSelection(find.length());
+                drawerSearchHandler.removeCallbacks(refreshFiltered);
+            }
+            preserveDrawerPosition[0]=true;
+            drawerPage[0]=Math.max(0,saved.getInt("page",0));
+            try{refreshFiltered.run();}finally{preserveDrawerPosition[0]=false;}
+            android.widget.AbsListView list=sectionList.getVisibility()==View.VISIBLE?sectionList:grid;
+            int row=saved.getInt("row",-1);
+            if(row>=0&&list.getCount()>0)list.setSelectionFromTop(Math.min(row,list.getCount()-1),saved.getInt("offset",0));
         };
         drawerHomeState=drawerMembershipState();
         drawerCatalogChanged=()->{
@@ -3793,6 +3842,7 @@ public final class HomeActivity extends Activity {
             if(drawer==dialog){drawer=null;drawerCatalogChanged=null;drawerResetSearch=null;drawerShown=null;}
         };
         drawer=dialog;
+        dialog.restoreAfterLoad.run();
     }
 
     private void showCatalog(){
@@ -4747,6 +4797,14 @@ public final class HomeActivity extends Activity {
         Button addWidgets=button(getString(R.string.add_widget));
         addWidgets.setOnClickListener(v->addWidget());
         body.addView(addWidgets,new LinearLayout.LayoutParams(-1,dp(48)));
+        CheckBox historyEnabled=new CheckBox(this);
+        historyEnabled.setText(greek()?"Καταγραφή πρόσφατων εφαρμογών και μετρήσεων χρήσης":"Record recent apps and launch counts");
+        historyEnabled.setTextColor(foregroundColor);
+        historyEnabled.setChecked(config.getBoolean(HISTORY,true));
+        historyEnabled.setOnCheckedChangeListener((box,on)->config.edit().putBoolean(HISTORY,on).apply());
+        settingRow(body,historyEnabled,()->historyEnabled.setChecked(true));
+        Button clearHistory=button(greek()?"Διαγραφή ιστορικού Launcher":"Clear launcher history");
+        clearHistory.setOnClickListener(v->clearOpenHistory());body.addView(clearHistory);
         CheckBox autoFavorites=new CheckBox(this);
         autoFavorites.setText(greek()?"Αυτόματη προσθήκη νέων ενσωματωμένων εφαρμογών στα Αγαπημένα και στους υπάρχοντες φακέλους":
             "Automatically add new built-in apps to Favorites and existing folders");
@@ -4908,6 +4966,9 @@ public final class HomeActivity extends Activity {
         TextView backupNote=text(getString(R.string.layout_backup_note),12,false);
         backupNote.setTextColor(hintTextColor);
         body.addView(backupNote);
+        Button protectedExport=button(greek()?"Αντίγραφο με κωδικό (.dsb)":"Export password-protected backup (.dsb)");
+        protectedExport.setOnClickListener(v->BackupReview.exportLocked(this));
+        body.addView(protectedExport,new LinearLayout.LayoutParams(-1,-2));
         Button saveDisplay=button(greek()?"Αποθήκευση εμφάνισης":"Save display checkpoint");
         saveDisplay.setOnClickListener(v->{
             boolean ok=copyDisplay(config,checkpoint("saved"),true);
@@ -4918,9 +4979,14 @@ public final class HomeActivity extends Activity {
         restoreDisplay.setOnClickListener(v->beginDisplayRestore());
         body.addView(restoreDisplay,new LinearLayout.LayoutParams(-1,dp(48)));
         Button exportLayout=button(getString(R.string.layout_export));
-        exportLayout.setOnClickListener(v->LauncherPortableBackup.export(this));
+        exportLayout.setOnClickListener(v->new AlertDialog.Builder(this)
+            .setTitle(greek()?"Εξαγωγή χωρίς κωδικό;":"Export without a password?")
+            .setMessage(greek()?"Το ZIP περιέχει σημειώσεις, πρόχειρα και σελιδοδείκτες. Για ιδιωτικά δεδομένα προτίμησε αντίγραφο με κωδικό.":"Ordinary notes, drafts and bookmarks are readable in the ZIP. Choose a password for private data.")
+            .setPositiveButton(greek()?"Εξαγωγή ZIP":"Export ZIP",(d,w)->LauncherPortableBackup.export(this))
+            .setNeutralButton(greek()?"Με κωδικό":"Use password",(d,w)->BackupReview.exportLocked(this))
+            .setNegativeButton(android.R.string.cancel,null).show());
         body.addView(exportLayout,new LinearLayout.LayoutParams(-1,dp(48)));
-        Button importLayout=button(getString(R.string.layout_import));
+        Button importLayout=button(greek()?"Επαναφορά (.dsb, ZIP ή JSON)":"Restore backup (.dsb, ZIP or JSON)");
         importLayout.setOnClickListener(v->LauncherPortableBackup.importBackup(this));
         body.addView(importLayout,new LinearLayout.LayoutParams(-1,dp(48)));
         Button termuxBackup=button(greek()?"Αντίγραφο Termux":"Back up Termux");
@@ -5480,6 +5546,11 @@ public final class HomeActivity extends Activity {
         super.onSaveInstanceState(state);
         state.putInt("home_page",homePage);
         state.putString("drawer_selection",drawerSelection);
+        if(config!=null&&config.getBoolean(HISTORY,true)){
+            Bundle position=pendingDrawerState;
+            if(position==null&&drawer!=null&&drawer.captureState!=null)position=drawer.captureState.get();
+            if(position!=null)state.putBundle("drawer_position_v1",position);
+        }
         state.putString("pending_icon_pkg",pendingIconPkg);
         state.putInt("pending_widget",pendingWidget);
         state.putInt("native_wallpaper_choice",pendingNativeWallpaperChoice);
@@ -5517,6 +5588,8 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
+        if(config!=null)config.unregisterOnSharedPreferenceChangeListener(layoutWatcher);
+        layoutBaseline=null;undoPoint=null;
         geometryHandler.removeCallbacksAndMessages(null);homeTileCache.clear();
         updateHandler.removeCallbacksAndMessages(null);
         badgeHandler.removeCallbacksAndMessages(null);
@@ -5544,12 +5617,60 @@ public final class HomeActivity extends Activity {
             .show();
     }
 
+    // Keep a single in-memory snapshot. Coalesce folder detach, pin and move
+    // notifications from the same UI action before committing the undo point.
+    private final Set<String> undoKeys=new HashSet<>(java.util.Arrays.asList(
+        "workspace_slots","workspace_pages","free_layout","pinned","folders","dock_apps","dock_slots","columns","rows"));
+    private Map<String,Object> layoutBaseline,undoPoint;
+    private boolean layoutCheckQueued;
+    private Map<String,Object> layoutState(){
+        Map<String,Object> state=new HashMap<>();
+        Map<String,?> all=config.getAll();
+        for(String key:undoKeys)if(all.containsKey(key))state.put(key,all.get(key));
+        return state;
+    }
+    private final Runnable finishLayoutEdit=()->{
+        layoutCheckQueued=false;
+        if(layoutBaseline==null||isDestroyed())return;
+        Map<String,Object> next=layoutState();
+        if(!next.equals(layoutBaseline)){undoPoint=layoutBaseline;layoutBaseline=next;}
+    };
+    private final SharedPreferences.OnSharedPreferenceChangeListener layoutWatcher=(prefs,key)->{
+        if(!layoutCheckQueued&&undoKeys.contains(key)){
+            layoutCheckQueued=true;getWindow().getDecorView().post(finishLayoutEdit);
+        }
+    };
+    private void startLayoutUndo(){
+        layoutBaseline=layoutState();config.registerOnSharedPreferenceChangeListener(layoutWatcher);
+    }
+    private void undoLayout(){
+        if(undoPoint==null){
+            Toast.makeText(this,greek()?"Καμία πρόσφατη αλλαγή":"No recent layout change",Toast.LENGTH_SHORT).show();return;
+        }
+        new AlertDialog.Builder(this).setTitle(greek()?"Αναίρεση αλλαγής διάταξης;":"Undo last layout change?")
+            .setMessage(greek()?"Επαναφέρει την προηγούμενη διάταξη, φακέλους, αγαπημένα και dock.":"Restore the previous grid, folders, favorites and dock.")
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{
+                if(undoPoint==null||!layoutState().equals(layoutBaseline))return;
+                config.unregisterOnSharedPreferenceChangeListener(layoutWatcher);
+                SharedPreferences.Editor edit=config.edit();
+                for(String key:undoKeys){
+                    Object value=undoPoint.get(key);
+                    if(value==null)edit.remove(key);
+                    else if(value instanceof String)edit.putString(key,(String)value);
+                    else if(value instanceof Integer)edit.putInt(key,(Integer)value);
+                    else if(value instanceof Boolean)edit.putBoolean(key,(Boolean)value);
+                }
+                undoPoint=null;layoutBaseline=null;edit.apply();
+                reloadAfterBackupRestore();
+            }).show();
+    }
     private void showHomeEditMenu(){
         String[] items={getString(R.string.launcher_settings),getString(R.string.add_widget),
             getString(R.string.manage_favorites),getString(R.string.choose_icon_pack),
             greek()?"Ταπετσαρία":"Wallpaper",greek()?"Ρύθμιση dock":"Dock customization",
             greek()?"Ενεργοποίηση φωνής FK":"Enable FK wake phrase",
-            greek()?"Άνοιγμα FK":"Open FK"};
+            greek()?"Άνοιγμα FK":"Open FK",
+            greek()?"Αναίρεση αλλαγής διάταξης":"Undo last layout change"};
         new AlertDialog.Builder(this).setTitle(greek()?"Επεξεργασία αρχικής":"Home screen edit")
             .setItems(items,(d,i)->{
                 switch(i){
@@ -5561,6 +5682,7 @@ public final class HomeActivity extends Activity {
                     case 5:LauncherAdvanced.manageDock(this,installed,this::renderDock);break;
                     case 6:configureFkWake();break;
                     case 7:startActivity(localActivity("com.dedsec.applauncher.FKAssistantActivity"));break;
+                    case 8:undoLayout();break;
                 }
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -5574,7 +5696,10 @@ public final class HomeActivity extends Activity {
         if(recent.isEmpty())panel.setMessage(greek()?"Άνοιξε μια εφαρμογή από το DedSec για να εμφανιστεί εδώ.":"Open an app from DedSec to see it here.");
         else{
             String[] labels=new String[recent.size()];
-            for(int i=0;i<recent.size();i++)labels[i]=recent.get(i).label;
+            for(int i=0;i<recent.size();i++){
+                LaunchEntry item=recent.get(i);
+                labels[i]=LauncherAdvanced.customLabel(this,item.pkg,item.label);
+            }
             panel.setItems(labels,(dialog,index)->open(recent.get(index)));
         }
         panel.show();

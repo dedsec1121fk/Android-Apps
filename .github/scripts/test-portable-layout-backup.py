@@ -89,7 +89,16 @@ def backup_page(action):
     tap(search);shell("input text backup")
     if "mInputShown=true" in shell("dumpsys input_method"):shell("input keyevent KEYCODE_BACK")
     tap(node("Backup & updates"))
-    tap(node(action))
+    for attempt in range(3):
+        choice=next((n for n in qa["layout"]().iter("node") if n.get("text","").casefold()==action.casefold()),None)
+        if choice is not None:
+            tap(choice)
+            return
+        if attempt<2:
+            panel=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("package")==pkg and n.get("scrollable")=="true"),None),"Scrollable settings")
+            x1,y1,x2,y2=map(int,re.findall(r"\d+",panel.get("bounds","")))
+            shell(f"input swipe {(x1+x2)//2} {y2-45} {(x1+x2)//2} {y1+45} 400")
+    raise AssertionError("Missing backup action "+action)
 def documents_ui(n):
     return "documentsui" in n.get("package", "")
 
@@ -172,7 +181,8 @@ shell(f"run-as {pkg} mkdir -p files/dedsec-os")
 shell(f"run-as {pkg} sh -c 'cat > {loading_path}'",data=loading)
 shell(f"run-as {pkg} sh -c 'base64 -d > {linux_path}'",data=base64.b64encode(linux_image).decode())
 explorer_prefs="shared_prefs/com.dedsec.fileexplorer.ExplorerActivity.xml"
-explorer_xml='<map><boolean name="show_by_grid" value="true"/><int name="file_sort" value="2"/><boolean name="reverse_sort" value="true"/></map>'
+bookmark="content://com.android.externalstorage.documents/tree/primary%3A/document/primary%3ADownload"
+explorer_xml='<map><set name="bookmarks"><string>'+bookmark+'</string></set><boolean name="show_by_grid" value="true"/><int name="file_sort" value="2"/><boolean name="reverse_sort" value="true"/></map>'
 shell(f"run-as {pkg} sh -c 'cat > {explorer_prefs}'",data=explorer_xml)
 seed(expected)
 launch_home()
@@ -180,6 +190,7 @@ launch_home()
 time.sleep(2)
 before=stored()
 backup_page("Export complete layout (ZIP)")
+tap(node("Export ZIP"))
 downloads()
 save_archive()
 for _ in range(30):
@@ -195,6 +206,7 @@ for _ in range(30):
                     assert z.read(manifest["icons"]["custom_icon_"+spec])==image
                     assert json.loads(z.read("built-in/dedsec-os/loading-screen.json"))==json.loads(loading)
                     assert z.read("built-in/linux-vm-custom.img")==linux_image
+                    assert manifest["explorer_bookmarks"]==[bookmark]
                     assert manifest["explorer_display"]=={"show_by_grid":True,"file_sort":2,"reverse_sort":True}
                 break
         except (OSError,zipfile.BadZipFile):pass
@@ -211,9 +223,12 @@ seed({"home_refresh_v334":True,"theme_wallpaper_default_v1":True,"columns":3,"ro
 shell("run-as "+pkg+" rm -rf "+root)
 shell(f"run-as {pkg} rm {notes_path} {explorer_prefs} {loading_path} {linux_path}")
 launch_home()
-backup_page("Restore layout (ZIP or JSON)")
+backup_page("Restore backup (.dsb, ZIP or JSON)")
 qa["wait_nodes"](lambda ns:any("documentsui" in n.get("package","") for n in ns),"Android restore picker")
-tap(pick_restore_archive())
+proceed=pick_restore_archive()
+choices=[n.get("text","") for n in qa["layout"]().iter("node") if n.get("class")=="android.widget.CheckBox" and n.get("checked")=="true"]
+assert any("Home layout" in label for label in choices) and any("Built-in files" in label for label in choices),choices
+tap(proceed)
 tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").casefold()=="ok"),None) if any(n.get("text")=="Layout restored" for n in ns) else None,"Restore completion",timeout=60))
 assert json.loads(shell(f"run-as {pkg} cat {notes_path}"))==json.loads(notes)
 print("[PASS] Built-in Smart Notes file restored without root",flush=True)
@@ -222,7 +237,8 @@ assert base64.b64decode(shell(f"run-as {pkg} base64 {linux_path}"))==linux_image
 print("[PASS] Terminal loading screen and custom Linux image restored byte-for-byte without root",flush=True)
 restored_explorer={n.get("name"):n.get("value") for n in ET.fromstring(shell(f"run-as {pkg} cat {explorer_prefs}"))}
 assert restored_explorer.get("show_by_grid")=="true" and restored_explorer.get("file_sort")=="2" and restored_explorer.get("reverse_sort")=="true"
-print("[PASS] File Explorer display settings restored without root",flush=True)
+assert bookmark in shell(f"run-as {pkg} cat {explorer_prefs}")
+print("[PASS] File Explorer bookmarks and display settings restored without root",flush=True)
 qa["wait_home"]()
 time.sleep(2)
 after=stored()
@@ -232,3 +248,55 @@ path=after["custom_icon_"+spec]
 assert path.startswith("file://") and path!="file://"+root+"/custom.img"
 assert base64.b64decode(shell("run-as "+pkg+" base64 "+path[7:]))==image
 print("[PASS] Actual ZIP export, fresh-layout restore, custom image bytes, theme, wallpaper, icon borders, folders, dock, and exact home slots")
+
+# Verify the protected path with disposable data and restore Explorer only.
+locked="DedSec-Backup.dsb"
+shell("rm -f /sdcard/Download/"+locked)
+def fill_password(count):
+    fields=qa["wait_nodes"](lambda ns:([n for n in ns if n.get("class")=="android.widget.EditText" and n.get("package")==pkg] or None) if any(n.get("text")=="Protected backup" for n in ns) else None,"Protected backup fields",timeout=30)
+    assert len(fields)==count,len(fields)
+    for index in range(count):
+        fields=[n for n in qa["layout"]().iter("node") if n.get("class")=="android.widget.EditText" and n.get("package")==pkg]
+        tap(fields[index])
+        shell("input text LauncherFixture95")
+        if "mInputShown=true" in shell("dumpsys input_method"):shell("input keyevent KEYCODE_BACK")
+    tap(node("OK"))
+backup_page("Export password-protected backup (.dsb)")
+downloads()
+tap(qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n) and n.get("text","").casefold()=="save" and n.get("enabled")=="true"),None),"Save protected file"))
+fill_password(2)
+for _ in range(45):
+    if shell("test -s /sdcard/Download/"+locked+" && echo ready || true")=="ready":
+        with tempfile.TemporaryDirectory() as d:
+            local=Path(d)/locked
+            qa["adb"]("pull","/sdcard/Download/"+locked,str(local))
+            data=local.read_bytes()
+            if data.startswith(b"DSB1") and len(data)>48:
+                assert b"Saved without root" not in data and b"layout.json" not in data
+                break
+    time.sleep(1)
+else:raise AssertionError("Protected export not completed")
+time.sleep(2)
+shell("am force-stop "+pkg)
+changed=json.dumps({"Do not replace":"newer note"})
+shell(f"run-as {pkg} sh -c 'cat > {notes_path}'",data=changed)
+shell(f"run-as {pkg} rm {explorer_prefs}")
+seed(dict(expected,columns=3,rows=6,**{"custom_icon_"+spec:path}))
+launch_home()
+backup_page("Restore backup (.dsb, ZIP or JSON)")
+qa["wait_nodes"](lambda ns:any(documents_ui(n) for n in ns),"Protected restore picker")
+downloads()
+tap(qa["wait_nodes"](lambda ns:next((n for n in ns if documents_ui(n) and n.get("text")==locked and n.get("enabled")=="true"),None),"Choose protected file"))
+fill_password(1)
+node("Restore launcher backup?")
+for label in ("Home layout","Built-in files","Terminal display"):
+    item=qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("class")=="android.widget.CheckBox" and label in n.get("text","") and n.get("checked")=="true"),None),label)
+    tap(item)
+tap(node("OK"))
+node("Layout restored")
+tap(node("OK"))
+qa["wait_home"]()
+assert json.loads(shell(f"run-as {pkg} cat {notes_path}"))==json.loads(changed)
+assert stored()["rows"]==6 and stored()["columns"]==3
+assert bookmark in shell(f"run-as {pkg} cat {explorer_prefs}")
+print("[PASS] Protected archive Android round trip and Explorer-only restore retained newer notes and grid",flush=True)
