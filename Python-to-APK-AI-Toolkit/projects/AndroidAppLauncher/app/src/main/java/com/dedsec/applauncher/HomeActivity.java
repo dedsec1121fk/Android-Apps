@@ -110,7 +110,7 @@ public final class HomeActivity extends Activity {
 
     private class DrawerDialog extends Dialog {
         Runnable releaseViews,rememberPosition,restorePosition;
-        boolean resumeAfterModule;
+        boolean resumeAfterModule,filterPending;
         // A fast HOME press can skip onStop entirely. Dialog.hide() alone
         // leaves its full-screen input window attached above the HOME dock.
         // Use the same detachable window path for Back, HOME and task switches.
@@ -167,7 +167,8 @@ public final class HomeActivity extends Activity {
     private float lastEmptyX=0f,lastEmptyY=0f;
     private float gesturePinchStart=0f,gestureTwoFingerY=0f;
     private boolean multiGestureTriggered=false;
-    private boolean appRefreshRunning,packageReceiverRegistered;
+    private boolean appRefreshRunning,packageReceiverRegistered,refreshDeferred,widgetsDeferred;
+    private final LauncherRefreshPolicy refreshPolicy=new LauncherRefreshPolicy();
     private final android.os.Handler packageHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final HashSet<String> dirtyPackages=new HashSet<>();
     private Runnable drawerCatalogChanged,drawerResetSearch;
@@ -180,6 +181,7 @@ public final class HomeActivity extends Activity {
             if(pkg==null||pkg.equals(getPackageName()))return;
             if(Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())&&
                 intent.getBooleanExtra(Intent.EXTRA_REPLACING,false))return;
+            refreshPolicy.reset();
             dirtyPackages.add(pkg);
             packageHandler.removeCallbacks(discoverChangedApps);
             packageHandler.postDelayed(discoverChangedApps,350);
@@ -625,7 +627,13 @@ public final class HomeActivity extends Activity {
             pendingNativeWallpaperId=saved.getInt("native_wallpaper_id",-1);}
         if(config.getInt("wallpaper_scope",2)<1)config.edit().putInt("wallpaper_scope",2).remove("wallpaper_applied_choice").apply();
         if(!config.getBoolean("wallpaper_image_sync_v5",false))config.edit().putBoolean("wallpaper_image_sync_v5",true).putBoolean("wallpaper_system_sync_v4",true).putBoolean("wallpaper_system_sync_v3",true).putBoolean("wallpaper_system_sync_v2",true).remove("wallpaper_applied_choice").remove("wallpaper_system_id").remove("wallpaper_lock_id").apply();
-        widgetHost=new AppWidgetHost(this,WIDGET_HOST);
+        widgetHost=new AppWidgetHost(this,WIDGET_HOST){
+            @Override protected void onProvidersChanged(){
+                super.onProvidersChanged();
+                if(isDestroyed()||isFinishing()||widgetList==null||widgetIds().isEmpty())return;
+                if(fkWakeResumed)populateWidgets();else widgetsDeferred=true;
+            }
+        };
         widgetManager=AppWidgetManager.getInstance(this);
         loadIconPack(config.getString("icon_pack",""));
         labelsVisible=config.getBoolean("show_labels",true);
@@ -945,7 +953,7 @@ public final class HomeActivity extends Activity {
         search.setVisibility(searchVisible?View.VISIBLE:View.GONE);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
-            @Override public void onTextChanged(CharSequence s,int st,int before,int count){searchRenderHandler.removeCallbacks(renderSearchResults);searchRenderHandler.postDelayed(renderSearchResults,100); }
+            @Override public void onTextChanged(CharSequence s,int st,int before,int count){searchRenderHandler.removeCallbacks(renderSearchResults);homeSearchPending=true;searchRenderHandler.postDelayed(renderSearchResults,100); }
             @Override public void afterTextChanged(Editable e){}
         });
 
@@ -1000,9 +1008,11 @@ public final class HomeActivity extends Activity {
         };
         homeGrid.setAdapter(gridAdapter);
         homeGrid.setOnItemClickListener((p,v,index,id)->{
+            if(homeSearchPending||index<0||index>=visible.size())return;
             if(!visible.get(index).placeholder)open(visible.get(index));
         });
         homeGrid.setOnItemLongClickListener((p,v,index,id)->{
+            if(homeSearchPending||index<0||index>=visible.size())return true;
             if(!visible.get(index).placeholder)showIconHoldMenu(visible.get(index));
             else if(!emptyHoldTriggered){homeEditHandler.removeCallbacks(homeEditHold);emptyHold=false;showHomeEditMenu();}
             return true;
@@ -1194,8 +1204,8 @@ public final class HomeActivity extends Activity {
         }
         if(!isDrawer){
             if(movingApp!=null&&movingApp.pkg.equals(entry.pkg))tile.setAlpha(.45f);
-            tile.setOnClickListener(v->open(entry));
-            tile.setOnLongClickListener(v->{showIconHoldMenu(entry);return true;});
+            tile.setOnClickListener(v->{if(tileReady(v,false))open(entry);});
+            tile.setOnLongClickListener(v->{if(tileReady(v,false))showIconHoldMenu(entry);return true;});
             if(!entry.pkg.startsWith("result:"))bindTileGesture(tile,entry,false);
             if(freeLayout&&!layoutLocked&&drawerMode&&search!=null&&search.length()==0)acceptHomeDrop(tile,localSlot);
         }else{
@@ -1206,11 +1216,11 @@ public final class HomeActivity extends Activity {
             Button openTile=new Button(this);
             openTile.setAllCaps(false);
             openTile.setText("");
-            openTile.setContentDescription(entry.label);
+            openTile.setContentDescription(LauncherAdvanced.customLabel(this,entry.pkg,entry.label));
             openTile.setBackgroundColor(Color.TRANSPARENT);
             openTile.setPadding(0,0,0,0);
-            openTile.setOnClickListener(v->open(entry));
-            openTile.setOnLongClickListener(v->{showIconHoldMenu(entry);return true;});
+            openTile.setOnClickListener(v->{if(tileReady(v,true))open(entry);});
+            openTile.setOnLongClickListener(v->{if(tileReady(v,true))showIconHoldMenu(entry);return true;});
             if(!entry.pkg.startsWith("result:"))bindTileGesture(openTile,entry,true);
             hitTarget.addView(openTile,new FrameLayout.LayoutParams(-1,-1));
             return hitTarget;
@@ -1297,11 +1307,14 @@ public final class HomeActivity extends Activity {
     }
     // A long press is only a menu gesture. Moving requires explicit selection,
     // so Android cannot open the options dialog midway through a drag.
+    private boolean tileReady(View source,boolean fromDrawer){
+        return source.isAttachedToWindow()&&(fromDrawer?drawer!=null&&!drawer.filterPending:!homeSearchPending);
+    }
     private void bindTileGesture(View source,LaunchEntry app,boolean fromDrawer){
         source.setOnTouchListener(new View.OnTouchListener(){
             float x,y;boolean pressed,moved;
             final Runnable hold=()->{
-                if(pressed&&!moved){pressed=false;source.setPressed(false);showIconHoldMenu(app);}
+                if(pressed&&!moved){pressed=false;source.setPressed(false);if(tileReady(source,fromDrawer))showIconHoldMenu(app);}
             };
             void clear(){pressed=false;source.removeCallbacks(hold);source.setPressed(false);}
             @Override public boolean onTouch(View view,MotionEvent event){
@@ -1923,7 +1936,8 @@ public final class HomeActivity extends Activity {
     }
     private void refreshApps(){
         if(appRefreshRunning||(!firstLoad&&dirtyPackages.isEmpty()))return;
-        appRefreshRunning=true;
+        packageHandler.removeCallbacks(discoverChangedApps);
+        appRefreshRunning=true;refreshDeferred=false;
         final HashSet<String> affected=new HashSet<>(dirtyPackages);
         // Changing a bundled entry also changes whether its installed copy
         // belongs in the user-installed section.
@@ -2007,7 +2021,11 @@ public final class HomeActivity extends Activity {
                 runOnUiThread(()->{
                     appRefreshRunning=false;
                     if(generation!=refreshGeneration || isDestroyed())return;
-                    if(!dirtyPackages.isEmpty())packageHandler.postDelayed(discoverChangedApps,350);
+                    refreshPolicy.reset();
+                    if(!dirtyPackages.isEmpty()){
+                        packageHandler.removeCallbacks(discoverChangedApps);
+                        packageHandler.postDelayed(discoverChangedApps,350);
+                    }
                     if(!changed)return;
                     android.util.Log.i("DedSecLayout","Catalog changed: "+changedPackages.size()+" packages");
                     // Affected artwork was invalidated before preloading on the discovery worker.
@@ -2023,8 +2041,18 @@ public final class HomeActivity extends Activity {
                     if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
                 });
                 if(initial)pruneLauncherCache(catalog.keySet());
-            }catch(Exception e){runOnUiThread(()->{appRefreshRunning=false;if(isDestroyed())return;dirtyPackages.addAll(affected);Toast.makeText(this,
-                getString(R.string.error,e.getMessage()),Toast.LENGTH_LONG).show();});}
+            }catch(Exception e){runOnUiThread(()->{
+                if(isDestroyed()||isFinishing()||generation!=refreshGeneration)return;
+                appRefreshRunning=false;
+                dirtyPackages.addAll(affected);
+                packageHandler.removeCallbacks(discoverChangedApps);
+                long delay=refreshPolicy.failed();
+                android.util.Log.w("DedSecLayout","App discovery failed, retry delay "+delay,e);
+                if(!fkWakeResumed||delay<0){
+                    refreshDeferred=true;
+                    if(fkWakeResumed)Toast.makeText(this,greek()?"Η λίστα εφαρμογών δεν ενημερώθηκε. Νέα προσπάθεια στην επιστροφή.":"Could not refresh apps. Will retry on return.",Toast.LENGTH_LONG).show();
+                }else packageHandler.postDelayed(discoverChangedApps,delay);
+            });}
         },"launcher-app-discovery").start();
     }
 
@@ -2073,7 +2101,8 @@ public final class HomeActivity extends Activity {
     }
 
     private final android.os.Handler searchRenderHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable renderSearchResults=this::showHomeApps;
+    private boolean homeSearchPending;
+    private final Runnable renderSearchResults=()->{if(homeSearchPending)showHomeApps();};
     private void showHomeApps(){showHomeApps(true);}
     private void refreshFolderLayout(){
         if(drawerCatalogChanged!=null)drawerHomeState=drawerMembershipState();
@@ -2081,29 +2110,28 @@ public final class HomeActivity extends Activity {
         if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
     }
     private void collectHomeEntries(String needle,boolean searching){
+        UniversalSearchData.Query filter=searching?new UniversalSearchData.Query(needle):null;
         allHome.clear();
         Set<String> grouped=searching?Collections.emptySet():LauncherFolders.grouped(this);
         if(searching || !drawerMode){
             for(LaunchEntry e:installed){
                 if(hidden.contains(e.pkg)||grouped.contains(e.pkg))continue;
-                if(!searching || e.label.toLowerCase(Locale.ROOT).contains(needle)
-                    || LauncherAdvanced.customLabel(this,e.pkg,e.label)
-                        .toLowerCase(Locale.ROOT).contains(needle)
-                    || e.pkg.toLowerCase(Locale.ROOT).contains(needle))allHome.add(e);
+                if(!searching || filter.contains(e.label) || filter.contains(e.pkg)
+                    || filter.contains(LauncherAdvanced.customLabel(this,e.pkg,e.label)))allHome.add(e);
             }
         }else{
             // Favorites retain the exact order selected by the user.
             for(String key:pinned){LaunchEntry e=installedByPackage.get(key);if(e!=null&&!hidden.contains(key)&&!grouped.contains(key))allHome.add(e);}
         }
         for(String name:LauncherFolders.read(this).keySet()){
-            if(!searching || LauncherAdvanced.customLabel(this,"folder:"+name,name)
-                    .toLowerCase(Locale.ROOT).contains(needle))
+            if(!searching || filter.contains(LauncherAdvanced.customLabel(this,"folder:"+name,name)))
                 allHome.add(new LaunchEntry(name,"folder:"+name,
                     getDrawable(android.R.drawable.ic_menu_agenda)));
         }
     }
     private void showHomeApps(boolean refreshDock){
         if(search==null || homeGrid==null)return;
+        homeSearchPending=false;
         warmChangedArtwork();
         android.util.Log.i("DedSecLayout","Home layout render");
         // A home layout refresh is not a drawer layout change. Preserve the
@@ -2163,8 +2191,10 @@ public final class HomeActivity extends Activity {
         // Search typing never changes the dock. Rebuilding all dock views on
         // every character caused avoidable relayout/jank on low-end phones.
         if(!searching&&refreshDock)renderDock();
-        if(widgetsOnHome && homeWorkspaceFrame!=null &&
-            homeWorkspaceFrame.getWidth()>0)populateWidgets();
+        if(widgetsOnHome&&homeWidgetLayer!=null){
+            homeWidgetLayer.setVisibility(searching?View.GONE:View.VISIBLE);
+            if(!searching&&homeWorkspaceFrame!=null&&homeWorkspaceFrame.getWidth()>0)populateWidgets();
+        }
         if(!pageOnly){
             count.setText(String.valueOf(allHome.size()));
             modeText.setText(getString(searching||!drawerMode?R.string.all_apps:R.string.pinned_apps));
@@ -2774,13 +2804,27 @@ public final class HomeActivity extends Activity {
     }
     private void populateWidgets(){
         if(widgetList==null || config==null)return;
+        if(widgetsOnHome&&search!=null&&!search.getText().toString().trim().isEmpty()){
+            if(homeWidgetLayer!=null)homeWidgetLayer.setVisibility(View.GONE);
+            return;
+        }
+        widgetsDeferred=false;
         widgetList.removeAllViews();
         if(homeWidgetLayer!=null)homeWidgetLayer.removeAllViews();
-        ArrayList<Integer> valid=new ArrayList<>();
+        ArrayList<Integer> saved=widgetIds(),valid=new ArrayList<>();
         int maxHeight=110;
-        for(int id:widgetIds()){
-            AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(id);
-            if(info==null)continue;
+        for(int id:saved){
+            AppWidgetProviderInfo info;
+            try{info=widgetManager.getAppWidgetInfo(id);}
+            catch(RuntimeException unavailable){valid.add(id);widgetsDeferred=true;continue;}
+            if(info==null){
+                // During package updates a bound widget can temporarily have no provider.
+                // Keep its slot until the host confirms that the ID is gone.
+                int[] hosted=null;
+                try{hosted=widgetHost.getAppWidgetIds();}catch(RuntimeException unavailable){}
+                if(LauncherRefreshPolicy.keepWidget(id,hosted)){valid.add(id);widgetsDeferred=true;}
+                continue;
+            }
             valid.add(id);
             try{
                 if(widgetsOnHome){
@@ -2810,7 +2854,9 @@ public final class HomeActivity extends Activity {
                     widget.setClipToOutline(widgetCornerRadius>0);
                     widget.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
                     android.os.Bundle options=new android.os.Bundle();
-                    int realWidth=Math.max(1,width/dp(1)),realHeight=Math.max(1,height/dp(1));
+                    float density=getResources().getDisplayMetrics().density;
+                    int realWidth=LauncherRefreshPolicy.pixelsToDp(width,density);
+                    int realHeight=LauncherRefreshPolicy.pixelsToDp(height,density);
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,realWidth);
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,realHeight);
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,realWidth);
@@ -2870,13 +2916,13 @@ public final class HomeActivity extends Activity {
                 widgetList.addView(column);
             }catch(Exception ignored){}
         }
-        if(valid.size()!=widgetIds().size())saveWidgets(valid);
+        if(valid.size()!=saved.size())saveWidgets(valid);
         ViewGroup.LayoutParams layout=widgetStrip.getLayoutParams();
         if(layout!=null){
             layout.height=dp(maxHeight+48);
             widgetStrip.setLayoutParams(layout);
         }
-        widgetStrip.setVisibility(widgetsOnHome || valid.isEmpty()?
+        widgetStrip.setVisibility(widgetsOnHome || widgetList.getChildCount()==0?
             View.GONE:View.VISIBLE);
     }
 
@@ -3261,19 +3307,6 @@ public final class HomeActivity extends Activity {
         find.setHintTextColor(hintTextColor);
         find.setSingleLine(true);
         find.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        find.setOnEditorActionListener((v,action,event)->{
-            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
-                (event!=null && event.getKeyCode()==android.view.KeyEvent.KEYCODE_ENTER)){
-                find.clearFocus();
-                android.view.inputmethod.InputMethodManager keyboard=
-                    (android.view.inputmethod.InputMethodManager)getSystemService(
-                        Context.INPUT_METHOD_SERVICE);
-                if(keyboard!=null && find.getWindowToken()!=null)
-                    keyboard.hideSoftInputFromWindow(find.getWindowToken(),0);
-                return true;
-            }
-            return false;
-        });
         LinearLayout searchRow=new LinearLayout(this);searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.addView(find,new LinearLayout.LayoutParams(0,dp(55),1));
         Button clearSearch=button("×");clearSearch.setContentDescription(greek()?"Εκκαθάριση αναζήτησης":"Clear search");
@@ -3291,29 +3324,6 @@ public final class HomeActivity extends Activity {
         quickOpen.setVisibility(View.GONE);
         quickOpen.setAllCaps(false);
         root.addView(quickOpen,new LinearLayout.LayoutParams(-1,dp(48)));
-        // The keyboard's Done/Enter key is a reliable activation path even
-        // when an OEM IME obscures GridView and absorbs the first tap.
-        // No arbitrary search result is opened: only an exact single match.
-        find.setOnEditorActionListener((v,action,event)->{
-            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
-                (event!=null && event.getKeyCode()==android.view.KeyEvent.KEYCODE_ENTER
-                 && event.getAction()==android.view.KeyEvent.ACTION_DOWN)){
-                android.util.Log.i("DedSecDrawer","IME Done; unique="+
-                    (quickOpen.getVisibility()==View.VISIBLE));
-                if(quickOpen.getVisibility()==View.VISIBLE){
-                    quickOpen.performClick();
-                }else{
-                    find.clearFocus();
-                    android.view.inputmethod.InputMethodManager keyboard=
-                        (android.view.inputmethod.InputMethodManager)getSystemService(
-                            Context.INPUT_METHOD_SERVICE);
-                    if(keyboard!=null && find.getWindowToken()!=null)
-                        keyboard.hideSoftInputFromWindow(find.getWindowToken(),0);
-                }
-                return true;
-            }
-            return false;
-        });
         LinkedHashMap<String,LinkedHashSet<String>> userGroups=
             LauncherAdvanced.drawerGroups(this);
         final ArrayList<String> groupNames=new ArrayList<>(userGroups.keySet());
@@ -3363,6 +3373,7 @@ public final class HomeActivity extends Activity {
         grid.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         // Attach only the selected presentation after its data is ready.
         final java.util.function.Consumer<LaunchEntry> launchFromDrawer=entry->{
+            if(dialog.filterPending)return;
             // Release the search IME before starting the selected Activity.
             // An open IME could intercept first-row taps after filtering.
             find.clearFocus();
@@ -3377,7 +3388,7 @@ public final class HomeActivity extends Activity {
             if(i>=0 && i<matches.size())launchFromDrawer.accept(matches.get(i));
         });
         grid.setOnItemLongClickListener((p,v,i,id)->{
-            if(i<0 || i>=matches.size())return false;
+            if(dialog.filterPending||i<0 || i>=matches.size())return false;
             LaunchEntry e=matches.get(i);
             showIconHoldMenu(e);return true;
         });
@@ -3535,8 +3546,10 @@ public final class HomeActivity extends Activity {
             return false;
         });
         final Runnable refreshFiltered=()->{
+            dialog.filterPending=false;
             allMatches.clear();
             String query=find.getText().toString().toLowerCase(Locale.ROOT).trim();
+            UniversalSearchData.Query filter=query.isEmpty()?null:new UniversalSearchData.Query(query);
             Set<String> grouped=query.isEmpty()&&(drawerTab[0]==0||drawerTab[0]==2)?LauncherFolders.grouped(this):Collections.emptySet();
             for(LaunchEntry entry:installed){
                 if(hidden.contains(entry.pkg)||grouped.contains(entry.pkg))continue;
@@ -3546,17 +3559,14 @@ public final class HomeActivity extends Activity {
                 if(drawerTab[0]==DRAWER_RECENTS && config.getLong("last_opened_"+entry.pkg,0)==0)continue;
                 if(drawerTab[0]>=DRAWER_USER_START &&
                     !userGroups.get(groupNames.get(drawerTab[0]-DRAWER_USER_START)).contains(entry.pkg))continue;
-                if(!query.isEmpty() && !entry.label.toLowerCase(Locale.ROOT).contains(query)
-                    && !LauncherAdvanced.customLabel(this,entry.pkg,entry.label)
-                        .toLowerCase(Locale.ROOT).contains(query)
-                    && !entry.pkg.toLowerCase(Locale.ROOT).contains(query))continue;
+                if(filter!=null && !filter.contains(entry.label) && !filter.contains(entry.pkg)
+                    && !filter.contains(LauncherAdvanced.customLabel(this,entry.pkg,entry.label)))continue;
                 allMatches.add(entry);
             }
             if(drawerTab[0]==0 || drawerTab[0]==2 || drawerTab[0]==3){
                 for(String name:LauncherFolders.read(this).keySet()){
                     if(!query.isEmpty()&&name.equals(LauncherFolders.FDROID)&&allMatches.stream().anyMatch(a->a.pkg.startsWith("embedded:bundle.")))continue;
-                    if(!query.isEmpty()&&!LauncherAdvanced.customLabel(this,"folder:"+name,name)
-                            .toLowerCase(Locale.ROOT).contains(query))continue;
+                    if(filter!=null&&!filter.contains(LauncherAdvanced.customLabel(this,"folder:"+name,name)))continue;
                     LaunchEntry folder=new LaunchEntry(name,"folder:"+name,getDrawable(android.R.drawable.ic_menu_agenda));
                     if(drawerTab[0]!=2||preInstalled(folder))allMatches.add(folder);
                 }
@@ -3571,8 +3581,9 @@ public final class HomeActivity extends Activity {
             if(!query.isEmpty() && allMatches.size()==1 &&
                !allMatches.get(0).pkg.startsWith("result:")){
                 LaunchEntry onlyResult=allMatches.get(0);
-                quickOpen.setText(getString(R.string.open)+" · "+onlyResult.label);
-                quickOpen.setContentDescription(onlyResult.label);
+                String openLabel=LauncherAdvanced.customLabel(this,onlyResult.pkg,onlyResult.label);
+                quickOpen.setText(getString(R.string.open)+" · "+openLabel);
+                quickOpen.setContentDescription(openLabel);
                 quickOpen.setOnLongClickListener(v->{showIconHoldMenu(onlyResult);return true;});
                 quickOpen.setOnClickListener(v->{
                     android.util.Log.i("DedSecDrawer","Quick open "+onlyResult.pkg);
@@ -3657,10 +3668,43 @@ public final class HomeActivity extends Activity {
         root.addView(sectionList,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(pageBar,new LinearLayout.LayoutParams(-1,dp(46)));
         final android.os.Handler drawerSearchHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+        // The keyboard's Done/Enter key is a reliable activation path even
+        // when an OEM IME obscures GridView and absorbs the first tap.
+        // No arbitrary search result is opened: only an exact single match.
+        find.setOnEditorActionListener((v,action,event)->{
+            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                (event!=null && event.getKeyCode()==android.view.KeyEvent.KEYCODE_ENTER
+                 && event.getAction()==android.view.KeyEvent.ACTION_DOWN)){
+                if(dialog.filterPending){
+                    drawerSearchHandler.removeCallbacks(refreshFiltered);
+                    refreshFiltered.run();
+                }
+                android.util.Log.i("DedSecDrawer","IME Done; unique="+
+                    (quickOpen.getVisibility()==View.VISIBLE));
+                if(quickOpen.getVisibility()==View.VISIBLE){
+                    quickOpen.performClick();
+                }else{
+                    find.clearFocus();
+                    android.view.inputmethod.InputMethodManager keyboard=
+                        (android.view.inputmethod.InputMethodManager)getSystemService(
+                            Context.INPUT_METHOD_SERVICE);
+                    if(keyboard!=null && find.getWindowToken()!=null)
+                        keyboard.hideSoftInputFromWindow(find.getWindowToken(),0);
+                }
+                return true;
+            }
+            return false;
+        });
         find.addTextChangedListener(new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int st,int c,int a){}
             @Override public void onTextChanged(CharSequence s,int st,int before,int c){
                 drawerSearchHandler.removeCallbacks(refreshFiltered);
+                // Invalidate the old action synchronously, including queued accessibility clicks.
+                dialog.filterPending=true;
+                quickOpen.setVisibility(View.GONE);
+                quickOpen.setOnClickListener(null);
+                quickOpen.setOnLongClickListener(null);
+                quickOpen.setContentDescription(null);
                 drawerSearchHandler.postDelayed(refreshFiltered,90);
             }
             @Override public void afterTextChanged(Editable s){}
@@ -4026,10 +4070,10 @@ public final class HomeActivity extends Activity {
         }
     }
 
-    private boolean settingsMatches(View view,String term){
+    private boolean settingsMatches(View view,UniversalSearchData.Query term){
         if(view instanceof TextView){
             CharSequence content=((TextView)view).getText();
-            if(content!=null && content.toString().toLowerCase(Locale.ROOT).contains(term))
+            if(content!=null && term.contains(content.toString()))
                 return true;
         }
         if(view instanceof ViewGroup){
@@ -4118,7 +4162,7 @@ public final class HomeActivity extends Activity {
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(UniversalSearchData.QUERY_MAX)});
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        query.setText(initial);panel.addView(query);
+        query.setText(initial);query.setSelection(query.length());panel.addView(query);
         CheckBox includeNotes=new CheckBox(this);includeNotes.setText(greek()?"Αναζήτηση τίτλων σημειώσεων (μόνο εδώ)":"Include note titles (this search only)");
         includeNotes.setSaveEnabled(false);includeNotes.setEnabled(privateNoteSearchAllowed(true));panel.addView(includeNotes);
         Button run=button(greek()?"Αναζήτηση":"Search all");panel.addView(run);
@@ -4129,11 +4173,15 @@ public final class HomeActivity extends Activity {
             .setView(panel).setNegativeButton(android.R.string.cancel,null).create();
         universalSearchDialog=dialog;
         final int[] generation={0};
+        final boolean[] searchedNotes={false};
         final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
         final java.util.concurrent.Future<?>[] job={null};
         Runnable clear=()->{generation[0]++;if(job[0]!=null)job[0].cancel(true);results.removeAllViews();run.setEnabled(true);message.setText("");};
         dialog.setOnDismissListener(d->{clear.run();worker.shutdownNow();if(universalSearchDialog==dialog)universalSearchDialog=null;});
-        query.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){clear.run();}public void afterTextChanged(Editable e){}});
+        query.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){
+            if(searchedNotes[0]){searchedNotes[0]=false;includeNotes.setChecked(false);}
+            clear.run();
+        }public void afterTextChanged(Editable e){}});
         includeNotes.setOnCheckedChangeListener((v,on)->clear.run());
         java.util.function.BiConsumer<String,Runnable> add=(label,action)->{
             Button row=button(label);row.setAllCaps(false);row.setOnClickListener(v->{dialog.dismiss();if(!searchDeviceLocked())action.run();});results.addView(row,new LinearLayout.LayoutParams(-1,-2));
@@ -4142,12 +4190,17 @@ public final class HomeActivity extends Activity {
             clear.run();if(searchDeviceLocked()){dialog.dismiss();return;}
             final String term=query.getText().toString().trim();if(term.length()<2){message.setText(greek()?"Τουλάχιστον 2 χαρακτήρες":"Enter at least 2 characters");return;}
             final int request=generation[0];final boolean notes=privateNoteSearchAllowed(includeNotes.isChecked()),pages=searchModuleVisible("com.dedsec.projectwebsite");
+            searchedNotes[0]=notes;
+            UniversalSearchData.Query filter=new UniversalSearchData.Query(term);
+            android.view.inputmethod.InputMethodManager ime=getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);
+            scroll.scrollTo(0,0);
             int count=0;for(LaunchEntry entry:installed){
                 if(count>=UniversalSearchData.LIMIT)break;
                 if(hidden.contains(entry.pkg)||GhostAppLock.isLocked(this,entry.pkg))continue;
                 if(entry.pkg.startsWith("embedded:")&&moduleRemoved(entry.pkg.substring(9)))continue;
                 String label=LauncherAdvanced.customLabel(this,entry.pkg,entry.label);
-                if(UniversalSearchData.matches(term,label+" "+entry.pkg)){count++;add.accept((greek()?"Εφαρμογή · ":"App · ")+label,()->{if(!hidden.contains(entry.pkg)&&!GhostAppLock.isLocked(this,entry.pkg))open(entry);});}
+                if(filter.universal(label+" "+entry.pkg)){count++;add.accept((greek()?"Εφαρμογή · ":"App · ")+label,()->{if(!hidden.contains(entry.pkg)&&!GhostAppLock.isLocked(this,entry.pkg))open(entry);});}
             }
             add.accept((greek()?"Ρυθμίσεις · Αναζήτηση ":"Settings · Search ")+term,()->showSettings(term));
             message.setText(greek()?"Αναζήτηση τοπικών δεδομένων…":"Searching local data…");run.setEnabled(false);
@@ -4162,7 +4215,8 @@ public final class HomeActivity extends Activity {
                         byte[] bytes;try(java.io.InputStream in=new java.io.FileInputStream(file)){bytes=UniversalSearchData.readBounded(in,UniversalSearchData.NOTES_MAX);}
                         org.json.JSONObject data=new org.json.JSONObject(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
                         for(Iterator<String> it=data.keys();it.hasNext()&&noteTitles.size()<UniversalSearchData.LIMIT;){
-                            String title=it.next();if(!title.startsWith("_")&&data.opt(title) instanceof String&&UniversalSearchData.matches(term,title))noteTitles.add(title);
+                            if(Thread.currentThread().isInterrupted())return;
+                            String title=it.next();if(!title.startsWith("_")&&data.opt(title) instanceof String&&filter.universal(title))noteTitles.add(title);
                         }
                     }
                 }catch(Exception ignored){}
@@ -4171,7 +4225,7 @@ public final class HomeActivity extends Activity {
                     for(int i=0;i<index.length()&&pageTitles.size()<UniversalSearchData.LIMIT;i++){
                         if(Thread.currentThread().isInterrupted())return;
                         org.json.JSONObject row=index.getJSONObject(i);String title=row.getString("title"),path=row.getString("path");
-                        if(UniversalSearchData.safePage(path)&&UniversalSearchData.matches(term,title+" "+path)){pageTitles.add(title);pagePaths.add(path);}
+                        if(UniversalSearchData.safePage(path)&&filter.universal(title+" "+path)){pageTitles.add(title);pagePaths.add(path);}
                     }
                 }catch(Exception ignored){}
                 runOnUiThread(()->{
@@ -4195,7 +4249,7 @@ public final class HomeActivity extends Activity {
         });
         query.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){run.performClick();return true;}return false;});
         if(dialog.getWindow()!=null)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+        dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}
         if(initial.trim().length()>=2)run.performClick();
     }
     private void showPerformanceProfiles(){
@@ -4956,11 +5010,10 @@ public final class HomeActivity extends Activity {
         settingsSearch.addTextChangedListener(new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             @Override public void onTextChanged(CharSequence query,int start,int before,int count){
-                String term=query.toString().trim().toLowerCase(Locale.ROOT);
+                UniversalSearchData.Query term=new UniversalSearchData.Query(query.toString());
                 for(int n=0;n<settingCards.size();n++){
-                    boolean matches=term.isEmpty() ||
-                        getString(labels[n]).toLowerCase(Locale.ROOT).contains(term) ||
-                        getString(subtitles[n]).toLowerCase(Locale.ROOT).contains(term) ||
+                    boolean matches=term.normalized.isEmpty() ||
+                        term.contains(getString(labels[n])) || term.contains(getString(subtitles[n])) ||
                         settingsMatches(sections[n],term);
                     settingCards.get(n).setVisibility(matches?View.VISIBLE:View.GONE);
                 }
@@ -5412,7 +5465,9 @@ public final class HomeActivity extends Activity {
         }
         if(requestCode==PICK_WIDGET || requestCode==BIND_WIDGET || requestCode==CONFIG_WIDGET){
             if(resultCode!=RESULT_OK){discardPendingWidget();return;}
-            int id=data!=null?data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidget):pendingWidget;
+            int returned=data!=null?data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidget):pendingWidget;
+            int id=LauncherRefreshPolicy.returnedWidget(pendingWidget,returned);
+            if(id<0){discardPendingWidget();return;}
             if(requestCode==PICK_WIDGET||requestCode==BIND_WIDGET)configureWidget(id);
             else acceptWidget(id);
             return;
@@ -5432,10 +5487,10 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onStart(){
         super.onStart();
-        if(widgetHost!=null)try{widgetHost.startListening();}catch(Exception ignored){}
+        if(widgetHost!=null)try{widgetHost.startListening();}catch(RuntimeException unavailable){widgetsDeferred=true;}
     }
     @Override protected void onStop(){
-        if(widgetHost!=null)widgetHost.stopListening();
+        if(widgetHost!=null)try{widgetHost.stopListening();}catch(RuntimeException unavailable){widgetsDeferred=true;}
         // A hidden attached dialog can steal focus after Recents.
         if(drawer!=null)drawer.parkWindow();
         // Bounded app/artwork caches survive ordinary app switches.
@@ -5726,6 +5781,13 @@ public final class HomeActivity extends Activity {
         if(drawer!=null)drawer.resumeAfterModule=false;
         returningFromApp=false;
         fkWakeResumed=true;
+        if(refreshDeferred){
+            refreshPolicy.reset();
+            packageHandler.removeCallbacks(discoverChangedApps);
+            packageHandler.post(discoverChangedApps);
+        }
+        if(homeSearchPending)showHomeApps();
+        if(widgetsDeferred)populateWidgets();
         if(resumeDrawer&&!isFinishing()&&!isDestroyed())showDrawer();
         warmChangedArtwork();
         scheduleHomeGeometry();

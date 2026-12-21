@@ -366,6 +366,28 @@ def test_stop_confirmation_selector():
     assert stop_confirmation([title,message,button]) is None
     print("[PASS] Stop confirmation selector handles Android capitalization and rejects wrong controls",flush=True)
 
+def check_drawer_search_updates():
+    shell("input keyevent KEYCODE_HOME")
+    search=open_drawer()
+    tap_description("Clear search")
+    x,y=visible_center(search)
+    shell(f"input tap {x} {y}")
+    shell("input text Specs%sPhone")
+    def quick_open(nodes):
+        return next((n for n in nodes if n.get("package")==PKG and n.get("class")=="android.widget.Button" and n.get("content-desc")=="Phone Specs"),None)
+    wait_nodes(quick_open,"Reordered app search did not find Phone Specs")
+    # Submit the edit in the same shell call to exercise the debounce window.
+    shell("input text zzqq && input keyevent KEYCODE_ENTER")
+    def updated(nodes):
+        box=drawer_search(nodes)
+        if box is None or box.get("text")!="Specs Phonezzqq" or quick_open(nodes) is not None:return None
+        return box
+    wait_nodes(updated,"Stale quick-open after editing and submitting a unique match")
+    tap_description("Clear search")
+    shell("input keyevent KEYCODE_HOME")
+    wait_home()
+    print("[PASS] Reordered drawer search and stale quick-open prevention",flush=True)
+
 def check_monitor():
     # The default HOME role was established before fixture launch, so there
     # is no asynchronous role/wallpaper transition between placement and search.
@@ -1271,6 +1293,7 @@ def main():
         assert peak<=LIMIT_BYTES,f"Launcher peak PSS {peak/1e6:.2f} MB exceeds {LIMIT_BYTES/1e6:.0f} MB"
         print(f"[PASS] Actual emulator HOME/drawer peak PSS {peak/1e6:.2f} MB")
         idle=idle_cpu()
+        check_drawer_search_updates()
         check_monitor()
         check_terminal_resize()
         check_smart_notes()
