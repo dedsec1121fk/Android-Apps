@@ -248,6 +248,21 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: Retrieve checksum-pinned prior phone APK for true upgrade test
+        if: (github.event_name == 'push' || ((inputs.publish_test || inputs.validate_device) && (inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all')))
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prior="$RUNNER_TEMP/prior-launcher"
+          mkdir -p "$prior"
+          gh release download dedsec-launcher-v3.3.128-test-50672176601 --repo "$GITHUB_REPOSITORY" \
+            --pattern DedSec-Launcher-3.3.128-ARM64-test.apk --pattern launcher-arm64-SHA256SUMS.txt --dir "$prior"
+          (cd "$prior" && grep -F '  DedSec-Launcher-3.3.128-ARM64-test.apk' launcher-arm64-SHA256SUMS.txt | sha256sum -c -)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$prior/DedSec-Launcher-3.3.128-ARM64-test.apk"
+          echo "DEDSEC_PRIOR_LAUNCHER=$prior/DedSec-Launcher-3.3.128-ARM64-test.apk" >> "$GITHUB_ENV"
+
       - name: Build only selected independent APKs
         id: build_apks
         shell: bash
@@ -587,20 +602,6 @@ jobs:
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'system-images;android-30;google_apis;x86_64'
           df -h "$HOME" "$RUNNER_TEMP"
           (cd "$RUNNER_TEMP/native-apks" && sha256sum -c SHA256SUMS.txt)
-
-      - name: Retrieve checksum-pinned prior phone APK for true upgrade test
-        if: (github.event_name == 'push' || ((inputs.publish_test || inputs.validate_device) && (inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all')))
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          prior="$RUNNER_TEMP/prior-launcher"
-          mkdir -p "$prior"
-          gh release download dedsec-launcher-v3.3.128-test-50672176601 --repo "$GITHUB_REPOSITORY" \
-            --pattern DedSec-Launcher-3.3.128-ARM64-test.apk --pattern launcher-arm64-SHA256SUMS.txt --dir "$prior"
-          (cd "$prior" && grep -F '  DedSec-Launcher-3.3.128-ARM64-test.apk' launcher-arm64-SHA256SUMS.txt | sha256sum -c -)
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$prior/DedSec-Launcher-3.3.128-ARM64-test.apk"
 
       - name: Install exact signed ARM64 release on Android 11 ARM-translating emulator
         if: (github.event_name == 'push' || ((inputs.publish_test || inputs.validate_device) && (inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all')))

@@ -1,6 +1,9 @@
 """Bundle the latest stable F-Droid releases from the signed v2 index, not store redirects."""
 import zipfile
 import hashlib
+import http.client
+import signal
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -20,28 +23,88 @@ def sha256(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
-def download(name, target, limit, expected=None):
+@contextmanager
+def transfer_budget(seconds):
+    # The Linux build runs on the main thread. A socket timeout alone allows
+    # a transfer that drips a few bytes at a time to block the entire job.
+    if not hasattr(signal, "setitimer"):
+        yield
+        return
+    def expired(*_):
+        raise TimeoutError("Transfer exceeded wall-clock budget")
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+MIRROR = "https://mirror.f-droid.org/fdroid/repo/"
+
+def download(name, target, limit, expected=None, repositories=(REPO, MIRROR)):
     if not re.fullmatch(r"[a-zA-Z0-9._+-]+", name) or name in (".", ".."):
         raise ValueError("Invalid repository file name")
-    with urllib.request.urlopen(REPO + name, timeout=180) as src, target.open("wb") as out:
-        size = 0
-        while chunk := src.read(65536):
-            size += len(chunk)
-            if size > limit:
-                raise ValueError("Repository download exceeds expected size")
-            out.write(chunk)
-    if expected and (size != expected["size"] or sha256(target) != expected["sha256"]):
-        raise ValueError("Signed index checksum mismatch for " + name)
+    for number, repo in enumerate(repositories):
+        print("[FETCH]", repo + name, flush=True)
+        try:
+            with transfer_budget(120 if limit > 8*1024**2 else 35):
+                with urllib.request.urlopen(repo + name, timeout=18) as src, target.open("wb") as out:
+                    size = 0
+                    while chunk := src.read(65536):
+                        size += len(chunk)
+                        if size > limit:
+                            raise ValueError("Repository download exceeds expected size")
+                        out.write(chunk)
+            if expected and (size != expected["size"] or sha256(target) != expected["sha256"]):
+                raise ValueError("Signed index checksum mismatch for " + name)
+            return
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            target.unlink(missing_ok=True)
+            print("[FETCH] Failed", name, str(error)[:180], flush=True)
+            if number+1 == len(repositories):
+                raise
+
+def reuse_companion(previous, alias, target, rec):
+    # Only use a prior asset if it matches the freshly authenticated index.
+    # The caller also runs the normal package, ABI and certificate checks.
+    if not previous:
+        return False
+    try:
+        with zipfile.ZipFile(previous) as bundle:
+            info = bundle.getinfo("assets/companions/" + alias + ".apk")
+            if info.file_size != rec["size"]:
+                return False
+            with bundle.open(info) as source, target.open("wb") as dest:
+                shutil.copyfileobj(source, dest, length=256*1024)
+        if target.stat().st_size == rec["size"] and sha256(target) == rec["sha256"]:
+            print("[REUSE] Matched signed index:", alias, flush=True)
+            return True
+    except (OSError, KeyError, zipfile.BadZipFile) as error:
+        print("[REUSE] Cache miss", alias, str(error)[:160], flush=True)
+    target.unlink(missing_ok=True)
+    return False
 
 def signed_index(work):
+    # Fetch entry and index as a pair, even while the mirror is syncing.
+    for repo in (REPO, MIRROR):
+        try:
+            return fetch_index(work, repo)
+        except (OSError, http.client.HTTPException, ValueError, subprocess.SubprocessError) as error:
+            if repo == MIRROR:
+                raise
+            print("[INDEX] Retrying with mirror:", str(error)[:180], flush=True)
+
+def fetch_index(work, repo):
     jar, entry, index = (work / n for n in ("entry.jar", "entry.json", "index-v2.json"))
-    download("entry.jar", jar, 8 * 1024**2)
+    entry.unlink(missing_ok=True)
+    download("entry.jar", jar, 8 * 1024**2, repositories=(repo,))
     subprocess.run(["java", str(HERE / "VerifyFdroidEntry.java"), str(jar), str(entry)],
                    check=True, timeout=60)
     descriptor = json.loads(entry.read_text())["index"]
     if not 0 < int(descriptor["size"]) <= 500 * 1024**2:
         raise ValueError("Invalid index size")
-    download(descriptor["name"].lstrip("/"), index, descriptor["size"], descriptor)
+    download(descriptor["name"].lstrip("/"), index, descriptor["size"], descriptor, repositories=(repo,))
     data = json.loads(index.read_text())
     timestamp = int(data["repo"]["timestamp"]) / 1000
     if not -86400 <= time.time() - timestamp <= 14 * 86400:
@@ -98,7 +161,7 @@ def android_tool(name):
 def verify_apk(path, rec):
     if path.stat().st_size != rec["size"] or sha256(path) != rec["sha256"]:
         raise ValueError("APK hash mismatch: " + rec["package"])
-    info = subprocess.check_output([android_tool("aapt"), "dump", "badging", str(path)], text=True)
+    info = subprocess.check_output([android_tool("aapt"), "dump", "badging", str(path)], text=True, timeout=60)
     if not re.search(r"^package: name='" + re.escape(rec["package"]) +
                      r"' versionCode='" + str(rec["versionCode"]) + r"'", info, re.M):
         raise ValueError("APK identity mismatch: " + rec["package"])
@@ -106,7 +169,7 @@ def verify_apk(path, rec):
         with zipfile.ZipFile(path) as archive:
             if not any(n.startswith("lib/arm64-v8a/") and n.endswith(".so") for n in archive.namelist()):
                 raise ValueError("Fennec must include ARM64 Gecko")
-    verified = subprocess.check_output([android_tool("apksigner"), "verify", "--print-certs", str(path)], text=True)
+    verified = subprocess.check_output([android_tool("apksigner"), "verify", "--print-certs", str(path)], text=True, timeout=60)
     certs = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)$", verified, re.M)
     if certs != [rec["signer"]]:
         raise ValueError("APK signing certificate mismatch: " + rec["package"])
@@ -120,17 +183,17 @@ def companion_icon(apk, path, metadata):
         if (re.fullmatch(r"[a-zA-Z0-9._+=/-]+", name) and ".." not in name.split("/")
                 and 0 < icon["size"] <= 4*1024**2):
             try:
-                with urllib.request.urlopen(REPO + name, timeout=30) as src:
+                with transfer_budget(10), urllib.request.urlopen(REPO + name, timeout=8) as src:
                     data = src.read(icon["size"]+1)
                 if len(data)!=icon["size"] or hashlib.sha256(data).hexdigest()!=icon["sha256"]:
                     raise ValueError("Signed icon checksum mismatch: "+name)
                 if data.startswith((b"\x89PNG",b"RIFF",b"\xff\xd8")):
                     path.write_bytes(data)
                     return
-            except OSError as error:
+            except (OSError, http.client.HTTPException) as error:
                 print("[ICON] Using verified APK fallback:",error,flush=True)
     print("[ICON] Checking APK resources for",apk.name,repr(icon)[:300],flush=True)
-    info = subprocess.check_output([android_tool("aapt"), "dump", "badging", str(apk)], text=True)
+    info = subprocess.check_output([android_tool("aapt"), "dump", "badging", str(apk)], text=True, timeout=60)
     sources = re.findall(r"application-icon-(\d+):'([^']+)'", info)
     with zipfile.ZipFile(apk) as archive:
         entries = archive.namelist()
@@ -154,7 +217,7 @@ def companion_icon(apk, path, metadata):
             for name in src.namelist():
                 if name in ("AndroidManifest.xml","resources.arsc") or (name.startswith("res/") and name.endswith((".xml",".png",".jpg",".webp"))):
                     out.writestr(name,src.read(name),compress_type=zipfile.ZIP_STORED if name=="resources.arsc" else zipfile.ZIP_DEFLATED)
-        subprocess.run([android_tool("zipalign"),"-f","4",str(raw),str(path)],check=True)
+        subprocess.run([android_tool("zipalign"),"-f","4",str(raw),str(path)],check=True,timeout=60)
         print("[ICON] Retained original compiled resources for "+apk.name,flush=True)
 
 def prepare(destination):
@@ -184,7 +247,8 @@ def prepare(destination):
                 with tempfile.NamedTemporaryFile(dir=folder, delete=False) as stream:
                     tmp = Path(stream.name)
                 try:
-                    download(rec["name"].lstrip("/"), tmp, rec["size"], rec)
+                    if not reuse_companion(os.environ.get("DEDSEC_PRIOR_LAUNCHER"), alias, tmp, rec):
+                        download(rec["name"].lstrip("/"), tmp, rec["size"], rec)
                     verify_apk(tmp, rec)
                     tmp.replace(target)
                 finally:

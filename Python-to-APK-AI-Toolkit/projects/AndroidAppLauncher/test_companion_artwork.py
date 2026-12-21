@@ -69,6 +69,39 @@ class ArtworkTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 self.render(metadata={"icon": record})
 
+    def test_prior_asset_must_match_current_index(self):
+        previous = self.root / "prior.apk"
+        dest = self.root / "candidate"
+        record = {"size": self.apk.stat().st_size, "sha256": p.sha256(self.apk)}
+        with zipfile.ZipFile(previous, "w") as archive:
+            archive.write(self.apk, "assets/companions/TermuxAPI.apk")
+        self.assertTrue(p.reuse_companion(previous, "TermuxAPI", dest, record))
+        self.assertEqual(self.apk.read_bytes(), dest.read_bytes())
+        self.assertFalse(p.reuse_companion(previous, "Other", dest, record))
+        self.assertFalse(p.reuse_companion(previous, "TermuxAPI", dest, dict(record, sha256="0"*64)))
+        self.assertFalse(dest.exists())
+
+    def test_timeout_and_bad_mirror(self):
+        target = self.root / "download"
+        record = {"size": 4, "sha256": hashlib.sha256(b"good").hexdigest()}
+        with patch.object(p.urllib.request, "urlopen", side_effect=[TimeoutError(), io.BytesIO(b"good")]) as fetch:
+            p.download("fixture.apk", target, 4, record)
+            self.assertEqual(target.read_bytes(), b"good")
+            self.assertEqual(fetch.call_args.args[0], p.MIRROR+"fixture.apk")
+        with patch.object(p.urllib.request, "urlopen", side_effect=[io.BytesIO(b"bad!"), io.BytesIO(b"bad!")]):
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                p.download("fixture.apk", target, 4, record)
+            self.assertFalse(target.exists())
+
+    @unittest.skipUnless(hasattr(p.signal, "setitimer"), "POSIX timer")
+    def test_deadline_and_cleanup(self):
+        before = p.signal.getsignal(p.signal.SIGALRM)
+        with self.assertRaises(TimeoutError):
+            with p.transfer_budget(.04):
+                p.time.sleep(.5)
+        self.assertEqual(p.signal.getsignal(p.signal.SIGALRM), before)
+        self.assertEqual(p.signal.getitimer(p.signal.ITIMER_REAL)[0], 0)
+
     def test_inventory_cache(self):
         policy = json.loads((p.HERE / "companion-apks.json").read_text())
         records = {alias: {"package": item["package"], "name": alias+".apk",

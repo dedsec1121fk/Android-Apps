@@ -153,3 +153,5 @@ Recheck unreleased 3.3.127 TEST after #336. Measure Linux PSS with system-side -
 Verify 3.3.128 TEST code 148 and Explorer 1.24 from signed #337. Require existing tests, Linux deletion and renderer recovery changes, standalone Explorer actions with synthetic data, unchanged HOME and release gates.
 
 Verify 3.3.129 TEST code 149 from signed #338. Exercise reordered search and immediate submission, catalog retries, widget recovery and unchanged HOME, companion and signed release gates.
+
+Retry 3.3.129 TEST code 149 after #339 timed out preparing companion APKs. Bound transfers and reuse only exact assets from verified #338 checked against current signed metadata. Retain all test and upgrade requirements.
