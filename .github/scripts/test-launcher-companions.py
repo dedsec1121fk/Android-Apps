@@ -1,6 +1,7 @@
 """Verify the bundled launcher tiles across real companion installs on Android."""
 import re
 import hashlib
+import subprocess
 import json
 import runpy
 import shlex
@@ -49,7 +50,7 @@ def search(name, count):
 def check_repository_menu():
     search("Thunderbird",1)
     def option(name):
-        return qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")==name),None),name)
+        return qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").casefold()==name.casefold()),None),name)
     def open_menu():
         tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("class")=="android.widget.Button" and n.get("content-desc")=="Thunderbird"),None),"Thunderbird shortcut"))
         option("Install From F-Droid Store")
@@ -64,7 +65,11 @@ def check_repository_menu():
     option("Yes")
     shell("input keyevent KEYCODE_BACK")
     assert not package_present("org.fdroid.fdroid")
-    print("[PASS] Repository and store confirmation, no install on cancel",flush=True)
+    open_menu()
+    tap(option("Uninstall"))
+    option("Remove shortcut for Thunderbird?")
+    shell("input keyevent KEYCODE_BACK")
+    print("[PASS] Repository, store and shortcut confirmations, no install on cancel",flush=True)
 
 
 def check_drawer():
@@ -132,6 +137,41 @@ def check_fdroid_offline_install():
         if wifi == "1": shell("svc wifi enable")
         if data == "1": shell("svc data enable")
         shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n {package}/.HomeActivity")
+
+def check_repository_install():
+    # Use a verified repository file in the launcher cache. This separates
+    # Android installer behavior from emulator DNS and cellular availability.
+    assert shell("getprop ro.kernel.qemu")=="1"
+    assert not package_present("net.thunderbird.android")
+    assert "allow" in shell("appops get "+package+" REQUEST_INSTALL_PACKAGES")
+    for owner in ("dedsec1121fk","sal-scar"):
+        result=subprocess.run(["curl","-fsSL","--retry","1","--proto","=https","--proto-redir","=https","--max-filesize","11754721","--max-time","60",
+            f"https://media.githubusercontent.com/media/{owner}/DedSec/main/Apps/F-Droid/Thunderbird.apk"],capture_output=True,timeout=140)
+        if result.returncode==0 and hashlib.sha256(result.stdout).hexdigest()=="d1c5e82481cfb1b3506c64da61c8788a94d2549ab6af5e007b8409322743d866":
+            break
+    else:
+        raise AssertionError("Neither repository served the pinned Thunderbird APK")
+    qa["fixture"]()
+    shell("run-as "+package+" mkdir -p cache/restore")
+    subprocess.run(["adb","shell","-T","run-as "+package+" sh -c 'cat > cache/restore/Thunderbird.apk'"],
+        input=result.stdout,check=True,timeout=60)
+    assert shell("run-as "+package+" sha256sum cache/restore/Thunderbird.apk").split()[0]==hashlib.sha256(result.stdout).hexdigest()
+    qa["open_drawer"]()
+    search("Thunderbird",1)
+    tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("class")=="android.widget.Button" and n.get("content-desc")=="Thunderbird"),None),"Verified Thunderbird shortcut"))
+    for label in ("Install From Repository","Yes"):
+        tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").casefold()==label.casefold()),None),label))
+    install=qa["wait_nodes"](lambda ns:next((n for n in ns if "packageinstaller" in n.get("package","") and n.get("text","").strip().casefold()=="install" and n.get("enabled")=="true"),None),"Android confirmation for Thunderbird",timeout=60)
+    tap(install)
+    deadline=time.monotonic()+90
+    while time.monotonic()<deadline and not package_present("net.thunderbird.android"):
+        time.sleep(2)
+    assert package_present("net.thunderbird.android")
+    qa["fixture"]()
+    qa["open_drawer"]()
+    search("Thunderbird",1)
+    print("[PASS] Repository Thunderbird: pinned download, Android confirmation, installation, one drawer entry",flush=True)
+
 
 def check_idle_rendering():
     qa["fixture"]()
@@ -227,6 +267,7 @@ def main(apk):
     qa["wait_nodes"](lambda nodes: any(n.get("package") == "org.fdroid.fdroid" for n in nodes),
                      "F-Droid must open from its pre-installed tile", timeout=40)
     print("[PASS] One F-Droid store tile remains in Pre-Installed Apps before and after install")
+    check_repository_install()
 
 
 if __name__ == "__main__":

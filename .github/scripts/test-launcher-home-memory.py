@@ -32,6 +32,10 @@ def catalog_labels():
 def expected_builtin_packages():
     return {"embedded:" + package for package in catalog_labels()}
 
+TOP_LEVEL={"embedded:com.dedsec.fileexplorer","embedded:com.dedsec.butsystem",
+           "embedded:bundle.org.mozilla.fennec_fdroid","embedded:bundle.net.thunderbird.android",
+           "embedded:bundle.org.fdroid.fdroid","embedded:bundle.io.horizontalsystems.bankwallet"}
+
 def check_builtin_drawer_count():
     expected = expected_builtin_packages()
     prefs = ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
@@ -43,7 +47,8 @@ def check_builtin_drawer_count():
     folders = json.loads(next(n.text for n in prefs if n.get("name") == "folders"))
     members = [pkg for values in folders.values() for pkg in values]
     assert len(members) == len(set(members)), "Duplicate seeded folder membership"
-    standalone={"embedded:com.dedsec.fileexplorer","embedded:com.dedsec.butsystem"}
+    standalone=TOP_LEVEL
+    assert TOP_LEVEL<=expected
     assert set(members)==expected-standalone, (expected-set(members), set(members)-expected)
     assert set(folders["F-Droid Apps"])=={k for k in expected-standalone if k.startswith("embedded:bundle.")}
     assert "Termux Family" not in folders
@@ -52,7 +57,7 @@ def check_builtin_drawer_count():
         if n.get("package") == PKG and n.get("text") == label), None),
         f"Pre-installed app count must include all {len(expected)} catalog entries")
     print(f"[PASS] Drawer count reports {len(expected)} apps across "
-          f"{len(folders)} seeded folders and the standalone File Explorer", flush=True)
+          f"{len(folders)} seeded folders and six standalone favorites", flush=True)
 
 class SystemUiNotResponding(RuntimeError):
     pass
@@ -994,13 +999,25 @@ def check_favorite_upgrade():
     assert set(pins)==(all_keys-{unpinned,hidden,removed})|set(old),pins
     assert set(seen)==all_keys-{hidden,removed}
     assert "Termux Family" not in folders and folders["Custom"]==[manual]
-    assert game in folders["Games"] and set(folders["F-Droid Apps"])=={k for k in all_keys if k.startswith("embedded:bundle.")}
-    assert termux in folders["F-Droid Apps"] and len(folders["F-Droid Apps"])==10
+    assert game in folders["Games"] and set(folders["F-Droid Apps"])=={k for k in all_keys-TOP_LEVEL if k.startswith("embedded:bundle.")}
+    assert termux in folders["F-Droid Apps"] and len(folders["F-Droid Apps"])==6
     assert "embedded:com.dedsec.androidsavior" in folders["DedSec Tools"]
     assert "embedded:com.dedsec.butsystem" not in folders["DedSec Tools"]
     assert "embedded:bundle.io.horizontalsystems.bankwallet" not in folders["DedSec Tools"]
     members=[key for values in folders.values() for key in values]
     assert len(set(members))==len(members) and outside in pins and outside not in members
+    assert TOP_LEVEL.isdisjoint(members)
+    # A previous release may already have completed default folder migration.
+    previous={"F-Droid Apps":sorted(k for k in all_keys if k.startswith("embedded:bundle.")),
+              "DedSec Tools":["embedded:com.dedsec.butsystem"],"Custom":[manual]}
+    fixture('<boolean name="builtin_groups_v2" value="true"/><boolean name="repository_folders_v1" value="true"/>'
+            '<boolean name="repository_shortcuts_v1" value="true"/>'
+            f'<string name="folders">{json.dumps(previous)}</string><string name="pinned">{"|".join(sorted(all_keys))}</string>')
+    wait_home()
+    data=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
+    moved=json.loads(next(n.text for n in data if n.get("name")=="folders"))
+    assert moved["Custom"]==[manual] and TOP_LEVEL.isdisjoint(k for group in moved.values() for k in group)
+    assert set(moved["F-Droid Apps"])=={k for k in all_keys-TOP_LEVEL if k.startswith("embedded:bundle.")}
     print("[PASS] Favorites upgrade across",len(all_keys),"IDs: off/on, standalone, groups, custom order, hidden, removed and unpinned",flush=True)
 
 def check_module_visibility():

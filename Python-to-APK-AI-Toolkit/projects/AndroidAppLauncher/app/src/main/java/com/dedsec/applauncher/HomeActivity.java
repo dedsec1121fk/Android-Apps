@@ -1284,10 +1284,13 @@ public final class HomeActivity extends Activity {
                     .setMessage(greek()?"Το Save DedSec Project προστατεύεται από την αφαίρεση.":"Save DedSec Project is protected from removal.")
                     .setPositiveButton(android.R.string.ok,null).show();return;
             }
-            new AlertDialog.Builder(this).setTitle((greek()?"Απεγκατάσταση ":"Uninstall ")+app.label+"?")
-                .setMessage(greek()?"Η ενσωματωμένη εφαρμογή θα αφαιρεθεί από τον Launcher, αλλά τα δεδομένα της θα διατηρηθούν. Μπορείς να την επαναφέρεις στις ρυθμίσεις.":"Remove this built-in app from the Launcher and keep its data. You can restore it in launcher settings.")
+            boolean shortcut=app.pkg.startsWith("embedded:bundle.");
+            new AlertDialog.Builder(this).setTitle((shortcut?(greek()?"Αφαίρεση συντόμευσης για ":"Remove shortcut for "):
+                    (greek()?"Απεγκατάσταση ":"Uninstall "))+app.label+"?")
+                .setMessage(shortcut?(greek()?"Αφαιρείται μόνο η συντόμευση. Μπορείς να την επαναφέρεις στις ρυθμίσεις του launcher.":"Only this shortcut will be removed. You can restore it in launcher settings."):
+                    (greek()?"Η ενσωματωμένη εφαρμογή θα αφαιρεθεί από τον Launcher, αλλά τα δεδομένα της θα διατηρηθούν. Μπορείς να την επαναφέρεις στις ρυθμίσεις.":"Remove this built-in app from the Launcher and keep its data. You can restore it in launcher settings."))
                 .setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(greek()?"Απεγκατάσταση":"Uninstall",(d,w)->{
+                .setPositiveButton(shortcut?(greek()?"Αφαίρεση":"Remove"):(greek()?"Απεγκατάσταση":"Uninstall"),(d,w)->{
                     config.edit().putBoolean("removed_module_"+app.pkg.substring(9),true).apply();
                     dirtyPackages.add(app.pkg);refreshApps();
                 }).show();return;
@@ -2570,7 +2573,7 @@ public final class HomeActivity extends Activity {
                         if(!isDestroyed()&&progress.isShowing())progress.setProgress(pct);
                     }));
                     if(cancelRepository.get())throw new java.io.InterruptedIOException();
-                    if(!cached)java.nio.file.Files.move(apk.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    if(!cached)java.nio.file.Files.move(apk.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     android.content.pm.PackageInfo info=getPackageManager().getPackageArchiveInfo(dest.getAbsolutePath(),0);
                     if(info==null||!app.pkg.equals(info.packageName)){
                         dest.delete();throw new java.io.IOException("Wrong package");
@@ -3220,9 +3223,9 @@ public final class HomeActivity extends Activity {
                 getString(R.string.place_on_home),greek()?"Χρώμα εικονιδίου":"Icon color",
                 greek()?"Επαναφορά ονόματος":"Reset name"};
             if(e.pkg.startsWith("embedded:bundle.")){
-                String[] extended=java.util.Arrays.copyOf(actions,actions.length+3);
-                extended[actions.length]=greek()?"Αφαίρεση με διατήρηση δεδομένων":"Remove and keep data";
-                extended[actions.length+2]=greek()?"Απεγκατάσταση αντιγράφου Android":"Uninstall installed Android copy";
+                String[] extended=java.util.Arrays.copyOf(actions,actions.length+(e.updatedAt>0?3:2));
+                extended[actions.length]=greek()?"Αφαίρεση συντόμευσης":"Remove shortcut";
+                if(e.updatedAt>0)extended[actions.length+2]=greek()?"Απεγκατάσταση αντιγράφου Android":"Uninstall installed Android copy";
                 extended[actions.length+1]=RepositoryApp.tile(e.pkg)!=null?(greek()?"Επιλογές εγκατάστασης":"Installation options"):greek()?"Εγκατάσταση ενσωματωμένου APK":"Install bundled APK";
                 actions=extended;
             }else if(!"embedded:com.dedsec.archive".equals(e.pkg)){

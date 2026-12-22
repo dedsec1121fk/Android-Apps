@@ -910,6 +910,18 @@ public final class ExplorerActivity extends Activity {
     }
     private void open(Entry e){
         if(e.albumLabel!=null){album=e.parentId;search.setText("");list();return;}
+        if(!e.directory()&&e.name.toLowerCase(Locale.ROOT).endsWith(".apk")){
+            if(e.sizeKnown&&e.size<256){
+                Toast.makeText(this,tr("This APK is incomplete or a Git LFS pointer. Download the original file.",
+                    "Το APK είναι ελλιπές ή δείκτης Git LFS. Κατέβασε το αρχικό αρχείο."),Toast.LENGTH_LONG).show();
+                return;
+            }
+            Uri item=document(e.id);
+            Intent view=new Intent(Intent.ACTION_VIEW).setDataAndType(item,"application/vnd.android.package-archive").addFlags(READ);
+            view.setClipData(ClipData.newRawUri(e.name,item));
+            try{startActivity(view);}catch(Exception error){error(error);}
+            return;
+        }
         if(e.type!=null&&e.type.startsWith("video/")){openVideo(e);return;}
         if(e.type!=null&&(e.type.startsWith("image/")||e.type.startsWith("audio/"))){
             String family=e.type.substring(0,e.type.indexOf('/')+1);ArrayList<ExplorerMedia.Item> items=new ArrayList<>();int index=0;
@@ -993,7 +1005,7 @@ public final class ExplorerActivity extends Activity {
 
     private void openWith(Entry entry){
         Uri item=document(entry.id);
-        String type=android.text.TextUtils.isEmpty(entry.type)?"application/octet-stream":entry.type;
+        String type=entry.name.toLowerCase(Locale.ROOT).endsWith(".apk")?"application/vnd.android.package-archive":android.text.TextUtils.isEmpty(entry.type)?"application/octet-stream":entry.type;
         Intent view=new Intent(Intent.ACTION_VIEW).setDataAndType(item,type).addFlags(READ);
         view.setClipData(ClipData.newRawUri(entry.name,item));
         try{
@@ -1444,15 +1456,59 @@ public final class ExplorerActivity extends Activity {
             tr("Type: ","Τύπος: ")+e.type+"\n"+tr("Size: ","Μέγεθος: ")+(e.directory()?tr("Folder","Φάκελος"):e.sizeKnown?sizeText(e.size)+" ("+e.size+" B)":tr("Unknown","Άγνωστο"))+"\n"+tr("Modified: ","Τροποποίηση: ")+modified;
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(tr("Properties","Ιδιότητες")).setMessage(details).setPositiveButton(android.R.string.ok,null);
         if(e.directory())dialog.setNeutralButton(tr("Calculate size","Υπολογισμός μεγέθους"),(d,w)->measureFolder(e.id,e.name));
-        if(!e.directory())dialog.setNeutralButton("SHA-256",(d,w)->worker.execute(()->{
-            try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
-                if(in==null)throw new java.io.IOException(e.name);
-                java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");byte[] buffer=new byte[65536];int n;while((n=in.read(buffer))!=-1){if(Thread.currentThread().isInterrupted())return;digest.update(buffer,0,n);}
-                StringBuilder hex=new StringBuilder();for(byte b:digest.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));
-                runOnUiThread(()->{if(!isDestroyed())new AlertDialog.Builder(this).setTitle("SHA-256").setMessage(hex.toString()).setPositiveButton(android.R.string.ok,null).setNeutralButton(tr("Copy","Αντιγραφή"),(x,y)->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("SHA-256",hex.toString()))).show();});
-            }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed())error(ex);});}
-        }));
+        if(!e.directory())dialog.setNeutralButton("SHA-256",(d,w)->inspectDigest(uri,e));
         dialog.show();
+    }
+    private void inspectDigest(Uri uri,Entry entry){
+        java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
+        ProgressDialog progress=new ProgressDialog(this);
+        progress.setMessage(tr("Checking file…","Έλεγχος αρχείου…"));
+        progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        progress.setIndeterminate(!entry.sizeKnown||entry.size==0);
+        progress.setMax(100);
+        progress.setOnCancelListener(d->stop.set(true));
+        progress.setButton(DialogInterface.BUTTON_NEGATIVE,getString(android.R.string.cancel),(d,w)->stop.set(true));
+        progress.show();
+        worker.execute(()->{
+            try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                if(in==null)throw new java.io.IOException(entry.name);
+                java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+                byte[] buffer=new byte[65536];int n,last=0;long read=0;
+                while((n=in.read(buffer))!=-1){
+                    if(stop.get()||isDestroyed()||Thread.currentThread().isInterrupted())return;
+                    digest.update(buffer,0,n);read+=n;
+                    if(entry.sizeKnown&&entry.size>0){
+                        int percent=(int)Math.min(100,100d*read/entry.size);
+                        if(percent>last){last=percent;runOnUiThread(()->{if(progress.isShowing())progress.setProgress(percent);});}
+                    }
+                }
+                if(entry.sizeKnown&&read!=entry.size)throw new java.io.IOException(tr("File size changed. Check the file again.","Το μέγεθος άλλαξε. Έλεγξε ξανά το αρχείο."));
+                StringBuilder hex=new StringBuilder();for(byte b:digest.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing()||stop.get())return;
+                    EditText expected=new EditText(this);
+                    expected.setHint(tr("Paste expected SHA-256","Επικόλληση αναμενόμενου SHA-256"));
+                    expected.setSingleLine(true);
+                    expected.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                    AlertDialog result=new AlertDialog.Builder(this).setTitle("SHA-256").setMessage(entry.name+"\n"+hex)
+                        .setView(expected).setNegativeButton(android.R.string.cancel,null)
+                        .setPositiveButton(tr("Compare","Σύγκριση"),null)
+                        .setNeutralButton(tr("Copy","Αντιγραφή"),(x,y)->getSystemService(ClipboardManager.class)
+                            .setPrimaryClip(ClipData.newPlainText("SHA-256",hex.toString()))).show();
+                    result.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+                        String value=expected.getText().toString().trim();
+                        if(!value.matches("[0-9a-fA-F]{64}")){
+                            expected.setError(tr("Enter 64 hexadecimal characters","Δώσε 64 δεκαεξαδικούς χαρακτήρες"));return;
+                        }
+                        boolean same=value.equalsIgnoreCase(hex.toString());
+                        result.setMessage(entry.name+"\n"+hex+"\n\n"+(same?tr("Checksums match","Τα αθροίσματα ταιριάζουν"):
+                            tr("Mismatch. Do not install this copy.","Ασυμφωνία. Μην εγκαταστήσεις αυτό το αντίγραφο.")));
+                        expected.setEnabled(false);result.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(false);
+                    });
+                });
+            }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()&&!stop.get())error(ex);});}
+            finally{runOnUiThread(()->{if(!isDestroyed()&&progress.isShowing())progress.dismiss();});}
+        });
     }
     private void confirmDelete(Entry entry){
         Uri item=document(entry.id);

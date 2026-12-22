@@ -250,7 +250,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/standalones"
           mkdir -p "$out"
-          cp "$RUNNER_TEMP/native-apks/File-Explorer-debug.apk" "$out/File-Explorer-1.24.apk"
+          cp "$RUNNER_TEMP/native-apks/File-Explorer-debug.apk" "$out/File-Explorer-1.25.apk"
           python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/savior-artifacts/Android-Savior-debug.apk" "$out/Android-Savior-0.5.apk"
           python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/savior-artifacts/DedSec-Scripts-Reader.apk" "$out/DedSec-Scripts-Reader-1.3.apk"
           python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/savior-artifacts/Anti-Virus-debug.apk" "$out/Anti-Virus-0.2.apk"
@@ -764,7 +764,7 @@ jobs:
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber || true
             else
-              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.132 ARM64 TEST" --notes "Signed TEST build. Commit $GITHUB_SHA. Nine optional F-Droid shortcuts use verified GitHub downloads or open the F-Droid store. The store itself stays offline. Save DedSec Project keeps four source archives. Includes Savior restore progress and file scan improvements." || true
+              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.132 ARM64 TEST" --notes "Signed TEST build. Commit $GITHUB_SHA. Nine optional F-Droid shortcuts use verified GitHub downloads or open the F-Droid store. The store installer is available offline. Thunderbird, Fennec, F-Droid, Unstoppable Wallet, ButSystem and File Explorer stay outside default folders. Save DedSec Project keeps four source archives. Includes File Explorer 1.25 checksum comparison, Savior restore progress and scan improvements." || true
             fi
             if verify_assets && verify_downloaded_apk; then
               echo "Signed ARM64 APK release asset verified: $expected_size bytes"

@@ -32,9 +32,12 @@ final class LauncherFolders {
     private LauncherFolders(){}
 
     private static final String MIGRATED="builtin_groups_v2";
+    private static final String TOP_LEVEL="standalone_apps_v1";
     static final String FDROID="F-Droid Apps";
     static boolean standalone(String pkg){
-        return "com.dedsec.fileexplorer".equals(pkg)||"com.dedsec.butsystem".equals(pkg);
+        return "com.dedsec.fileexplorer".equals(pkg)||"com.dedsec.butsystem".equals(pkg)
+            ||"bundle.net.thunderbird.android".equals(pkg)||"bundle.org.mozilla.fennec_fdroid".equals(pkg)
+            ||"bundle.org.fdroid.fdroid".equals(pkg)||"bundle.io.horizontalsystems.bankwallet".equals(pkg);
     }
     // Move only managed tiles. Custom folders and non-catalog packages are never reset.
     static void seedRepositoryFolders(Context c){
@@ -51,18 +54,35 @@ final class LauncherFolders {
             }
         }
         if(p.getBoolean(MIGRATED,false)){
+            // Change only seeded groups, once. User-created folders and later manual moves survive.
+            boolean upgrade=!p.getBoolean(TOP_LEVEL,false);
+            if(upgrade){
+                for(String group:new String[]{FDROID,"Termux Family","DedSec Tools","Developer Base","Games","Network Tools","Other Tools"}){
+                    LinkedHashSet<String> members=folders.get(group);
+                    if(members==null)continue;
+                    if(members.removeIf(key->key.startsWith("embedded:")&&standalone(key.substring(9)))){
+                        cleaned=true;
+                        if(members.isEmpty()&&("Termux Family".equals(group)||FDROID.equals(group)))folders.remove(group);
+                    }
+                }
+            }
             // Restore still-pinned shortcuts left ungrouped by the 3.3.131 upgrade, once.
             if(!p.getBoolean("repository_shortcuts_v1",false)){
                 LinkedHashSet<String> pins=LauncherFavorites.parse(p.getString("pinned",""));
                 LinkedHashSet<String> hidden=LauncherFavorites.parse(p.getString("hidden",""));
                 for(RepositoryApp app:RepositoryApp.ALL){
                     String key="embedded:bundle."+app.pkg;
-                    if(pins.contains(key)&&!hidden.contains(key)&&!p.getBoolean("removed_module_bundle."+app.pkg,false))
+                    if(!standalone("bundle."+app.pkg)&&pins.contains(key)&&!hidden.contains(key)&&!p.getBoolean("removed_module_bundle."+app.pkg,false))
                         cleaned|=LauncherFavorites.place(folders,key,FDROID,MAX_MEMBERS);
                 }
-                p.edit().putBoolean("repository_shortcuts_v1",true).apply();
             }
-            if(cleaned)save(c,folders);
+            if(cleaned||upgrade||!p.getBoolean("repository_shortcuts_v1",false)){
+                try{
+                    SharedPreferences.Editor edit=p.edit();
+                    if(cleaned)edit.putString(KEY,encode(folders));
+                    edit.putBoolean("repository_shortcuts_v1",true).putBoolean(TOP_LEVEL,true).apply();
+                }catch(Exception error){android.util.Log.w("DedSecLayout","Preserving existing folder layout",error);}
+            }
             return;
         }
         boolean fresh=!p.getBoolean("repository_folders_v1",false);
@@ -71,7 +91,7 @@ final class LauncherFolders {
         migrate(folders,pins,hidden,fresh);
         try{
             p.edit().putString(KEY,encode(folders)).putBoolean("repository_folders_v1",true)
-                .putBoolean("termux_family_v1",true).putBoolean(MIGRATED,true).putBoolean("repository_shortcuts_v1",true).apply();
+                .putBoolean("termux_family_v1",true).putBoolean(MIGRATED,true).putBoolean("repository_shortcuts_v1",true).putBoolean(TOP_LEVEL,true).apply();
         }catch(Exception error){android.util.Log.w("DedSecLayout","Preserving existing folder layout",error);}
     }
     static void migrate(LinkedHashMap<String,LinkedHashSet<String>> folders,LinkedHashSet<String> pins,
