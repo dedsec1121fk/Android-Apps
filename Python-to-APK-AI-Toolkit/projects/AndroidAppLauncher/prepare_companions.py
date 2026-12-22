@@ -268,5 +268,33 @@ def prepare(destination):
                   "policySha256": sha256(HERE / "companion-apks.json"), "apps": records}
         manifest.write_text(json.dumps(result, indent=2) + "\n")
 
+def repository_icons(destination):
+    # Reuse the exact original artwork. The nine APKs never enter generated assets.
+    icons=destination/"repository-icons"
+    icons.mkdir(exist_ok=True)
+    names={"Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","Fennec","HeliBoard","Thunderbird","UnstoppableWallet"}
+    previous=os.environ.get("DEDSEC_PRIOR_LAUNCHER")
+    if previous:
+        with zipfile.ZipFile(previous) as z:
+            if all("assets/repository-icons/"+name+".img" in z.namelist() for name in names):
+                for name in names:
+                    (icons/(name+".img")).write_bytes(z.read("assets/repository-icons/"+name+".img"))
+                return
+    with tempfile.TemporaryDirectory() as work:
+        source=Path(work)/"original.apk"
+        url="https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.130-test-50872224084/DedSec-Launcher-3.3.130-ARM64-test.apk"
+        subprocess.run(["curl","-fsSL","--retry","3","--max-time","300",url,"-o",str(source)],check=True)
+        if sha256(source)!="26aa078cc15c8a63c9bd0c4a29718bcb799eaa1453bf79af61df06da3c9fbcfc":
+            raise ValueError("Original icon source mismatch")
+        with zipfile.ZipFile(source) as z:
+            hashes=json.loads(z.read("assets/companions/manifest.json"))["artworkSha256"]
+            for name in names:
+                data=z.read("assets/companion-icons/"+name+".img")
+                if hashlib.sha256(data).hexdigest()!=hashes[name]:
+                    raise ValueError("Icon mismatch: "+name)
+                (icons/(name+".img")).write_bytes(data)
+        print("[PASS] Original artwork for all nine repository shortcuts",flush=True)
+
 if __name__ == "__main__":
     prepare(Path(sys.argv[1]))
+    repository_icons(Path(sys.argv[1]))

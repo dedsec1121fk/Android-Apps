@@ -46,6 +46,27 @@ def search(name, count):
     qa["wait_nodes"](expected, f"{name} must appear only under Pre-Installed Apps")
 
 
+def check_repository_menu():
+    search("Thunderbird",1)
+    def option(name):
+        return qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text")==name),None),name)
+    def open_menu():
+        tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("class")=="android.widget.Button" and n.get("content-desc")=="Thunderbird"),None),"Thunderbird shortcut"))
+        option("Install From F-Droid Store")
+        option("Uninstall")
+    open_menu()
+    tap(option("Install From Repository"))
+    option("Yes")
+    tap(option("No"))
+    assert not package_present("net.thunderbird.android")
+    open_menu()
+    tap(option("Install From F-Droid Store"))
+    option("Yes")
+    shell("input keyevent KEYCODE_BACK")
+    assert not package_present("org.fdroid.fdroid")
+    print("[PASS] Repository and store confirmation, no install on cancel",flush=True)
+
+
 def check_drawer():
     search("F-Droid", 1)
 
@@ -161,6 +182,7 @@ def main(apk):
     check_monitor()
     qa["fixture"]()
     qa["open_drawer"]()
+    check_repository_menu()
     check_drawer()
     check_fdroid_offline_install()
     qa["wait_home"]()
@@ -204,7 +226,7 @@ def main(apk):
     tap(button)
     qa["wait_nodes"](lambda nodes: any(n.get("package") == "org.fdroid.fdroid" for n in nodes),
                      "F-Droid must open from its pre-installed tile", timeout=40)
-    print("[PASS] Only F-Droid remains in Pre-Installed Apps before and after install")
+    print("[PASS] One F-Droid store tile remains in Pre-Installed Apps before and after install")
 
 
 if __name__ == "__main__":

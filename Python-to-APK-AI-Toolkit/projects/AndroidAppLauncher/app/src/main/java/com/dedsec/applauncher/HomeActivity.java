@@ -1642,6 +1642,19 @@ public final class HomeActivity extends Activity {
     }
 
     View folderMemberArtwork(LaunchEntry app){
+        View art=appArtwork(app);
+        if(app.updatedAt==0&&RepositoryApp.tile(app.pkg)!=null){
+            android.graphics.ColorMatrix gray=new android.graphics.ColorMatrix();
+            gray.setSaturation(0);
+            android.graphics.Paint paint=new android.graphics.Paint();
+            paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(gray));
+            art.setLayerType(View.LAYER_TYPE_HARDWARE,paint);
+            art.setAlpha(0.65f);
+            art.setContentDescription(app.label+(greek()?" · Διαθέσιμο για εγκατάσταση":" · Available to install"));
+        }
+        return art;
+    }
+    private View appArtwork(LaunchEntry app){
         DedSecCatalog.Item item=DedSecCatalog.byPackage(
             app.pkg.startsWith("embedded:")?app.pkg.substring(9):app.pkg);
         View content;
@@ -1916,9 +1929,10 @@ public final class HomeActivity extends Activity {
                 icon=new android.graphics.drawable.BitmapDrawable(getResources(),image);
                 revision=info.lastUpdateTime;
             }catch(PackageManager.NameNotFoundException|RuntimeException missing){
-                String file=companionInstaller(pkg);
+                RepositoryApp remote=RepositoryApp.find(pkg);
+                String file=remote!=null?remote.file:companionInstaller(pkg);
                 if(file!=null){
-                    String path="companion-icons/"+file.replace(".apk",".img");
+                    String path=(remote!=null?"repository-icons/":"companion-icons/")+file.replace(".apk",".img");
                     try{
                         android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
                         opts.inJustDecodeBounds=true;
@@ -2475,13 +2489,114 @@ public final class HomeActivity extends Activity {
                     try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(OfflineApkProvider.uriForRestore(name),"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
                     catch(Exception error){Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();}
                 });
-            }catch(Exception error){runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();});}
+            }catch(Exception error){runOnUiThread(()->{pendingStoreApp=null;if(!isDestroyed())Toast.makeText(this,error.getLocalizedMessage(),Toast.LENGTH_LONG).show();});}
             finally{BUNDLED_INSTALL_BUSY.set(false);runOnUiThread(()->{if(progress.isShowing())progress.dismiss();});}
         },"BundledApkInstaller").start();
     }
 
+    private final java.util.concurrent.atomic.AtomicBoolean cancelRepository=new java.util.concurrent.atomic.AtomicBoolean();
+    private android.app.ProgressDialog repositoryProgress;
+    private RepositoryApp pendingStoreApp;
+    private void repositoryOptions(RepositoryApp app){
+        String[] actions=greek()?new String[]{"Εγκατάσταση από αποθετήριο","Εγκατάσταση από F-Droid","Απεγκατάσταση"}:
+            new String[]{"Install From Repository","Install From F-Droid Store","Uninstall"};
+        new AlertDialog.Builder(this).setTitle(app.name).setItems(actions,(dialog,index)->{
+            if(index==0){
+                new AlertDialog.Builder(this).setTitle(app.name)
+                    .setMessage((greek()?"Λήψη από το GitHub και εγκατάσταση του ":"Download from GitHub and install ")+app.name+
+                        String.format(Locale.getDefault()," (%.1f MB)?",app.bytes/1000000.0))
+                    .setPositiveButton(greek()?"Ναι":"Yes",(d,w)->downloadRepositoryApp(app))
+                    .setNegativeButton(greek()?"Όχι":"No",null).show();
+            }else if(index==1)openStoreListing(app,true);
+            else{
+                try{
+                    getPackageManager().getApplicationInfo(app.pkg,0);
+                    startActivity(new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+app.pkg)));
+                }catch(PackageManager.NameNotFoundException missing){
+                    LaunchEntry entry=installedByPackage.get("embedded:bundle."+app.pkg);
+                    if(entry!=null)quickUninstall(entry);
+                }catch(RuntimeException error){Toast.makeText(this,R.string.cannot_launch,Toast.LENGTH_SHORT).show();}
+            }
+        }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void openStoreListing(RepositoryApp app,boolean offerStore){
+        try{
+            getPackageManager().getApplicationInfo("org.fdroid.fdroid",0);
+            for(String base:new String[]{"https://f-droid.org/packages/","market://details?id="}){
+                Intent view=new Intent(Intent.ACTION_VIEW,Uri.parse(base+app.pkg)).setPackage("org.fdroid.fdroid");
+                try{startActivity(view);return;}catch(android.content.ActivityNotFoundException ignored){}
+            }
+            Toast.makeText(this,greek()?"Δεν άνοιξε η σελίδα στο F-Droid":"Cannot open the app in F-Droid",Toast.LENGTH_LONG).show();
+        }catch(PackageManager.NameNotFoundException missing){
+            if(offerStore)new AlertDialog.Builder(this).setTitle("F-Droid")
+                .setMessage(greek()?"Να εγκατασταθεί πρώτα το ενσωματωμένο F-Droid;":"Install the bundled F-Droid store first?")
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(greek()?"Ναι":"Yes",(d,w)->{
+                    if(!BUNDLED_INSTALL_BUSY.get())pendingStoreApp=app;
+                    installBundledApk("companions","FDroid.apk");
+                }).show();
+        }catch(RuntimeException e){Toast.makeText(this,R.string.cannot_launch,Toast.LENGTH_LONG).show();}
+    }
+    private void downloadRepositoryApp(RepositoryApp app){
+        if(!BUNDLED_INSTALL_BUSY.compareAndSet(false,true)){
+            Toast.makeText(this,greek()?"Εγκατάσταση σε εξέλιξη":"Installation in progress",Toast.LENGTH_SHORT).show();return;
+        }
+        cancelRepository.set(false);
+        boolean el=greek();
+        android.app.ProgressDialog progress=new android.app.ProgressDialog(this);
+        repositoryProgress=progress;
+        progress.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        progress.setTitle(app.name);
+        progress.setMessage(el?"Λήψη και έλεγχος APK…":"Downloading and checking APK…");
+        progress.setMax(100);
+        progress.setCanceledOnTouchOutside(false);
+        progress.setOnCancelListener(d->cancelRepository.set(true));
+        progress.setButton(android.content.DialogInterface.BUTTON_NEGATIVE,getString(android.R.string.cancel),
+            (d,w)->cancelRepository.set(true));
+        progress.show();
+        new Thread(()->{
+            String failure=null;
+            try{
+                java.io.File dir=new java.io.File(getCacheDir(),"restore");
+                if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException();
+                cleanOldInstallerCache(dir);
+                java.io.File dest=new java.io.File(dir,app.file);
+                boolean cached=verifiedInstaller(dest,app.bytes,app.sha256);
+                if(dir.getUsableSpace()<(cached?1:2)*app.bytes+128L*1024*1024)
+                    throw new java.io.EOFException("space");
+                java.io.File apk=cached?dest:java.io.File.createTempFile("install",".tmp",dir);
+                try{
+                    if(!cached)app.fetch(apk,cancelRepository,pct->runOnUiThread(()->{
+                        if(!isDestroyed()&&progress.isShowing())progress.setProgress(pct);
+                    }));
+                    if(cancelRepository.get())throw new java.io.InterruptedIOException();
+                    if(!cached)java.nio.file.Files.move(apk.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    android.content.pm.PackageInfo info=getPackageManager().getPackageArchiveInfo(dest.getAbsolutePath(),0);
+                    if(info==null||!app.pkg.equals(info.packageName)){
+                        dest.delete();throw new java.io.IOException("Wrong package");
+                    }
+                    dest.setLastModified(System.currentTimeMillis());
+                }finally{if(!cached)apk.delete();}
+            }catch(Exception error){
+                if("space".equals(error.getMessage()))failure=el?"Ανεπαρκής χώρος αποθήκευσης":"Not enough free storage";
+                else failure=el?"Αποτυχία λήψης ή ελέγχου. Δοκίμασε το F-Droid.":"Download or verification failed. Try F-Droid.";
+            }
+            final String message=failure;
+            runOnUiThread(()->{
+                BUNDLED_INSTALL_BUSY.set(false);repositoryProgress=null;
+                if(isDestroyed()||isFinishing())return;
+                if(progress.isShowing())progress.dismiss();
+                if(cancelRepository.get())return;
+                if(message!=null){Toast.makeText(this,message,Toast.LENGTH_LONG).show();return;}
+                try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(OfflineApkProvider.uriForRestore(app.file),
+                    "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
+                catch(RuntimeException e){Toast.makeText(this,R.string.cannot_launch,Toast.LENGTH_LONG).show();}
+            });
+        },"RepositoryInstaller").start();
+    }
+
     private static boolean isCompanionPackage(String packageName){
-        return companionInstaller(packageName)!=null;
+        return RepositoryApp.find(packageName)!=null||companionInstaller(packageName)!=null;
     }
 
     private static String companionInstaller(String packageName){
@@ -2499,6 +2614,8 @@ public final class HomeActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));
             return;
         }catch(android.content.pm.PackageManager.NameNotFoundException missing){
+            RepositoryApp app=RepositoryApp.find(pkg);
+            if(app!=null){repositoryOptions(app);return;}
             String installer=companionInstaller(pkg);
             if(installer!=null)installBundledApk("companions",installer);
             else Toast.makeText(this,greek()?"Δεν υπάρχει ενσωματωμένο APK":"Bundled APK unavailable",Toast.LENGTH_LONG).show();
@@ -3106,7 +3223,7 @@ public final class HomeActivity extends Activity {
                 String[] extended=java.util.Arrays.copyOf(actions,actions.length+3);
                 extended[actions.length]=greek()?"Αφαίρεση με διατήρηση δεδομένων":"Remove and keep data";
                 extended[actions.length+2]=greek()?"Απεγκατάσταση αντιγράφου Android":"Uninstall installed Android copy";
-                extended[actions.length+1]=greek()?"Εγκατάσταση ενσωματωμένου APK":"Install bundled APK";
+                extended[actions.length+1]=RepositoryApp.tile(e.pkg)!=null?(greek()?"Επιλογές εγκατάστασης":"Installation options"):greek()?"Εγκατάσταση ενσωματωμένου APK":"Install bundled APK";
                 actions=extended;
             }else if(!"embedded:com.dedsec.archive".equals(e.pkg)){
                 actions=java.util.Arrays.copyOf(actions,actions.length+1);
@@ -3125,6 +3242,8 @@ public final class HomeActivity extends Activity {
                 else if(n==10)LauncherAdvanced.chooseIconColor(this,e.pkg,greek(),this::refreshFolderLayout);
                 else if(n==11)LauncherAdvanced.resetLabel(this,e.pkg,this::refreshFolderLayout);
                 else if(n==13&&e.pkg.startsWith("embedded:bundle.")){
+                    RepositoryApp app=RepositoryApp.tile(e.pkg);
+                    if(app!=null){repositoryOptions(app);return;}
                     String installer=companionInstaller(e.pkg.substring("embedded:bundle.".length()));
                     if(installer!=null)installBundledApk("companions",installer);
                 }
@@ -5574,6 +5693,8 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
+        cancelRepository.set(true);
+        if(repositoryProgress!=null&&repositoryProgress.isShowing())repositoryProgress.dismiss();
         if(config!=null)config.unregisterOnSharedPreferenceChangeListener(layoutWatcher);
         layoutBaseline=null;undoPoint=null;
         geometryHandler.removeCallbacksAndMessages(null);homeTileCache.clear();
@@ -5887,6 +6008,9 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         if(languageRequired)return;
+        if(pendingStoreApp!=null&&!BUNDLED_INSTALL_BUSY.get()){
+            RepositoryApp app=pendingStoreApp;pendingStoreApp=null;openStoreListing(app,false);
+        }
         android.util.Log.i("DedSecLifecycle","HOME resumed, return="+returningFromApp);
         boolean resumeDrawer=returningFromApp&&drawer!=null&&drawer.resumeAfterModule;
         if(drawer!=null)drawer.resumeAfterModule=false;

@@ -3,6 +3,6 @@ android {
     sourceSets.main.java.srcDir("../module-ui/src/main/java")
  namespace "com.dedsec.antivirus"
  compileSdk 36
- defaultConfig { applicationId "com.dedsec.antivirus"; minSdk 26; targetSdk 36; versionCode 1; versionName "0.1" }
+ defaultConfig { applicationId "com.dedsec.antivirus"; minSdk 26; targetSdk 36; versionCode 2; versionName "0.2" }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

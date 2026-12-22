@@ -12,6 +12,9 @@ public final class ReaderActivity extends Activity {
         super.onCreate(state);
         reader = new WebView(this);
         reader.getSettings().setAllowContentAccess(false);
+        reader.getSettings().setBuiltInZoomControls(true);
+        reader.getSettings().setDisplayZoomControls(false);
+        reader.getSettings().setTextZoom(Math.round(100*getResources().getConfiguration().fontScale));
         reader.getSettings().setJavaScriptEnabled(true);
         reader.getSettings().setBlockNetworkLoads(true);
         reader.setWebViewClient(new WebViewClient(){

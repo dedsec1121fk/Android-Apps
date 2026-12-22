@@ -33,6 +33,16 @@ with zipfile.ZipFile(apk) as z:
     companions = manifest["apps"]
     assert set(companions) == set(policy) == set(manifest["artworkSha256"]) == {"FDroid"}
     assert {n for n in z.namelist() if n.startswith("assets/companion-icons/") and not n.endswith("/")} == {"assets/companion-icons/FDroid.img"}
+    remote={"Fennec","HeliBoard","Thunderbird","UnstoppableWallet","Termux","TermuxAPI","TermuxFloat","TermuxStyling","TermuxWidget"}
+    assert {n for n in names if n.startswith("assets/repository-icons/") and not n.endswith("/")}=={"assets/repository-icons/"+a+".img" for a in remote}
+    for alias in remote:
+        raw=z.read("assets/repository-icons/"+alias+".img")
+        assert len(raw)>32
+        if raw.startswith(b"PK"):
+            with zipfile.ZipFile(io.BytesIO(raw)) as art:
+                assert all(n in ("resources.arsc","AndroidManifest.xml") or n.startswith("res/") for n in art.namelist())
+        else:
+            assert raw.startswith((b"\x89PNG",b"RIFF",b"\xff\xd8"))
     for name, metadata in companions.items():
         assert metadata["package"] == policy[name]["package"] and metadata["versionCode"] >= policy[name]["minVersionCode"]
     print("[PASS] F-Droid is the only bundled companion and has verified artwork metadata")

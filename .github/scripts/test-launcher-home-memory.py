@@ -994,8 +994,8 @@ def check_favorite_upgrade():
     assert set(pins)==(all_keys-{unpinned,hidden,removed})|set(old),pins
     assert set(seen)==all_keys-{hidden,removed}
     assert "Termux Family" not in folders and folders["Custom"]==[manual]
-    assert game in folders["Games"] and folders["F-Droid Apps"]==["embedded:bundle.org.fdroid.fdroid"]
-    assert all(termux not in keys for keys in folders.values())
+    assert game in folders["Games"] and set(folders["F-Droid Apps"])=={k for k in all_keys if k.startswith("embedded:bundle.")}
+    assert termux in folders["F-Droid Apps"] and len(folders["F-Droid Apps"])==10
     assert "embedded:com.dedsec.androidsavior" in folders["DedSec Tools"]
     assert "embedded:com.dedsec.butsystem" not in folders["DedSec Tools"]
     assert "embedded:bundle.io.horizontalsystems.bankwallet" not in folders["DedSec Tools"]

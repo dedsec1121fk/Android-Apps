@@ -134,6 +134,7 @@ public final class AntiVirusActivity extends Activity {
         Set<String> launchable=new HashSet<>();
         for(ResolveInfo ri:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0))launchable.add(ri.activityInfo.packageName);
         for(PackageInfo p:pm.getInstalledPackages(PackageManager.GET_PERMISSIONS|PackageManager.GET_SERVICES)){
+            if(isDestroyed()||isFinishing())return;
             if(p.applicationInfo==null){report.skipped++;continue;}
             ApplicationInfo a=p.applicationInfo;
             boolean system=(a.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
@@ -167,15 +168,21 @@ public final class AntiVirusActivity extends Activity {
         super.onActivityResult(request,result,data);if(request!=42||result!=RESULT_OK||data==null)return;
         List<Uri> uris=new ArrayList<>();if(data.getClipData()!=null){for(int i=0;i<Math.min(100,data.getClipData().getItemCount());i++)uris.add(data.getClipData().getItemAt(i).getUri());}else if(data.getData()!=null)uris.add(data.getData());
         final int omitted=data.getClipData()==null?0:Math.max(0,data.getClipData().getItemCount()-100);
-        run(report->{report.skipped+=omitted;for(Uri u:uris){try{scanFile(u,report);}catch(Exception e){report.errors++;showError(e);}}});
+        run(report->{report.skipped+=omitted;for(Uri u:uris){
+            if(isFinishing()||isDestroyed())return;
+            int index=report.reviewed+report.errors+1;
+            runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())status.setText(t("Scanning file ","Σάρωση αρχείου ")+index+"/"+uris.size());});
+            try{scanFile(u,report);}catch(Exception e){report.errors++;showError(e);}}});
     }
     private void scanFile(Uri uri,Report report)throws Exception{
         String name=t("Selected file","Επιλεγμένο αρχείο");
         try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);}
         String lower=name.toLowerCase(Locale.ROOT);List<String> notes=new ArrayList<>();
         if(lower.matches(".*\\.(pdf|jpg|png|txt|docx)\\.(apk|exe|sh|js|bat)$"))notes.add(t("Misleading double extension.","Παραπλανητική διπλή κατάληξη."));
-        MessageDigest md=MessageDigest.getInstance("SHA-256");byte[] buf=new byte[32768];long count=0;boolean complete=true;boolean first=true;
-        try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();int n;while((n=in.read(buf))!=-1){if(n==0)continue;if(first){first=false;if(n>=4&&buf[0]==0x7f&&buf[1]=='E'&&buf[2]=='L'&&buf[3]=='F')notes.add(t("Native executable (ELF); verify origin.","Εκτελέσιμο ELF· έλεγξε προέλευση."));}count+=n;if(count>64L*1024*1024){complete=false;break;}md.update(buf,0,n);}}
+        MessageDigest md=MessageDigest.getInstance("SHA-256");byte[] buf=new byte[32768];long count=0;boolean complete=true;byte[] header=new byte[4];int filled=0;
+        try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();int n;while((n=in.read(buf))!=-1){if(n==0)continue;if(isFinishing()||isDestroyed())return;
+            if(filled<4){int take=Math.min(n,4-filled);System.arraycopy(buf,0,header,filled,take);filled+=take;
+            if(filled==4&&header[0]==0x7f&&header[1]=='E'&&header[2]=='L'&&header[3]=='F')notes.add(t("Native executable (ELF); verify origin.","Εκτελέσιμο ELF· έλεγξε προέλευση."));}count+=n;if(count>64L*1024*1024){complete=false;break;}md.update(buf,0,n);}}
         if(lower.endsWith(".apk"))notes.add(t("Installable Android package; verify its signer and source before installing.","Πακέτο Android· έλεγξε υπογραφή και προέλευση πριν την εγκατάσταση."));
         report.reviewed++;if(!complete)report.skipped++;if(!notes.isEmpty())report.flagged++;
         StringBuilder hash=new StringBuilder();if(complete)for(byte b:md.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));

@@ -51,6 +51,17 @@ final class LauncherFolders {
             }
         }
         if(p.getBoolean(MIGRATED,false)){
+            // Restore still-pinned shortcuts left ungrouped by the 3.3.131 upgrade, once.
+            if(!p.getBoolean("repository_shortcuts_v1",false)){
+                LinkedHashSet<String> pins=LauncherFavorites.parse(p.getString("pinned",""));
+                LinkedHashSet<String> hidden=LauncherFavorites.parse(p.getString("hidden",""));
+                for(RepositoryApp app:RepositoryApp.ALL){
+                    String key="embedded:bundle."+app.pkg;
+                    if(pins.contains(key)&&!hidden.contains(key)&&!p.getBoolean("removed_module_bundle."+app.pkg,false))
+                        cleaned|=LauncherFavorites.place(folders,key,FDROID,MAX_MEMBERS);
+                }
+                p.edit().putBoolean("repository_shortcuts_v1",true).apply();
+            }
             if(cleaned)save(c,folders);
             return;
         }
@@ -60,7 +71,7 @@ final class LauncherFolders {
         migrate(folders,pins,hidden,fresh);
         try{
             p.edit().putString(KEY,encode(folders)).putBoolean("repository_folders_v1",true)
-                .putBoolean("termux_family_v1",true).putBoolean(MIGRATED,true).apply();
+                .putBoolean("termux_family_v1",true).putBoolean(MIGRATED,true).putBoolean("repository_shortcuts_v1",true).apply();
         }catch(Exception error){android.util.Log.w("DedSecLayout","Preserving existing folder layout",error);}
     }
     static void migrate(LinkedHashMap<String,LinkedHashSet<String>> folders,LinkedHashSet<String> pins,

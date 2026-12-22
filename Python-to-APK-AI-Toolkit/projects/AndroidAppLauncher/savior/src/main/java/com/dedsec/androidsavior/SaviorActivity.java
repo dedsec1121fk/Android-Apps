@@ -478,10 +478,12 @@ public final class SaviorActivity extends Activity {
                 Uri folder=child(base,DocumentsContract.Document.MIME_TYPE_DIR,"AndroidSavior-restored-"+System.currentTimeMillis());
                 Map<String,Uri> dirs=new HashMap<>();dirs.put("",folder);
                 try(ZipFile z=new ZipFile(temp)){
-                    for(int i=0;i<entries.length();i++){JSONObject e=entries.getJSONObject(i);String name=e.getString("path");String[] parts=name.split("/");String path="";Uri parent=folder;
+                    for(int i=0;i<entries.length();i++){
+                        if(i%25==0)say(t("Restoring files ","Επαναφορά αρχείων ")+(i+1)+"/"+entries.length());
+                        JSONObject e=entries.getJSONObject(i);String name=e.getString("path");String[] parts=name.split("/");String path="";Uri parent=folder;
                         for(int k=0;k<parts.length-1;k++){String next=path+"/"+parts[k];Uri d=dirs.get(next);if(d==null){d=child(parent,DocumentsContract.Document.MIME_TYPE_DIR,parts[k]);dirs.put(next,d);}parent=d;path=next;}
                         Uri dest=child(parent,"application/octet-stream",parts[parts.length-1]);
-                        try(InputStream in=z.getInputStream(z.getEntry(name));OutputStream out=getContentResolver().openOutputStream(dest,"wt")){if(out==null)throw new IOException("Cannot write "+name);copy(in,out,e.getLong("size"));}
+                        try(InputStream in=z.getInputStream(z.getEntry(name));OutputStream out=getContentResolver().openOutputStream(dest,"wt")){if(out==null)throw new IOException("Cannot write "+name);if(copy(in,out,e.getLong("size"))!=e.getLong("size"))throw new IOException("Incomplete restore: "+name);}
                     }
                 }
             }

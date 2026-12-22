@@ -161,3 +161,5 @@ Verify 3.3.130 TEST code 150 from signed #340. Require existing checks plus prot
 Recheck 3.3.130 code 150 after #341 preflight. Verify both password and ZIP exports share the closed-module guard, plus Recents and drawer state checks, with full release validation.
 
 Build 3.3.131 code 151 with F-Droid as the only bundled companion, four repository exports, and signed upgrade checks from 3.3.130.
+
+Build 3.3.132 code 152 with verified on-demand F-Droid shortcuts, ARM64 upgrade from 3.3.131, companion dialogs and standalone verification.
