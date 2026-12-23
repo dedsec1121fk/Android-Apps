@@ -11,7 +11,7 @@ public final class LauncherUpdateJobs extends JobService {
     private static final int CHECK=9241, VERIFY=9242, NEXT=9243, DOWNLOAD=9250, REMIND=9260;
     private final ConcurrentHashMap<Integer,Thread> running=new ConcurrentHashMap<>();
     private static JobScheduler jobs(Context c){return c.getSystemService(JobScheduler.class);}
-    static void scheduleDaily(Context c){
+    static void scheduleWeekly(Context c){
         if(!LauncherUpdateManager.enabled(c))return;
         JobInfo pending=jobs(c).getPendingJob(CHECK);
         if(pending!=null&&!pending.getExtras().getBoolean("weekly",false))jobs(c).cancel(CHECK);

@@ -19,7 +19,7 @@ function restartIdle(){
  idleTimer=setTimeout(()=>{
   if(activityHidden||!running)return;
   if(busy||!ready){restartIdle();return;}
-  $("pause").click();
+  return $("pause").click();
  },delay);
 }
 idle.onchange=()=>{localStorage.setItem("idleMinutes",idle.value);restartIdle();};

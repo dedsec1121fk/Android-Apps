@@ -80,7 +80,7 @@ final class LauncherUpdateManager {
             }catch(Exception ignored){}
         }
         if(!enabled(c))return;
-        LauncherUpdateJobs.scheduleDaily(c);
+        LauncherUpdateJobs.scheduleWeekly(c);
         String today=WeeklyUpdates.week();
         if(!today.equals(p.getString("complete_week",""))) {
             LauncherUpdateJobs.checkSoon(c);
@@ -157,10 +157,12 @@ final class LauncherUpdateManager {
                 .putString("last_checked",java.time.ZonedDateTime.now().toString())
                 .remove("error").apply();
             if(!m.optBoolean("available",false) || candidate<=0) {
+                WeeklyUpdates.clear(c,0);
                 p.edit().putString("state","no_release").apply();
                 return;
             }
             if(candidate<=ownVersion){
+                WeeklyUpdates.clear(c,0);
                 p.edit().putString("state","up_to_date").apply();
                 return;
             }

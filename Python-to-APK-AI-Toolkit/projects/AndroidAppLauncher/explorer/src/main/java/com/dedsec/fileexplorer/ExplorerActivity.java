@@ -954,7 +954,7 @@ public final class ExplorerActivity extends Activity {
         if(e.directory()){
             folders.add(e.id);if(search.length()>0)search.setText("");search.setVisibility(View.GONE);list();return;
         }
-        if(e.name.toLowerCase(Locale.ROOT).endsWith(".zip")){previewZip(document(e.id),e.name);return;}
+        if(e.name.toLowerCase(Locale.ROOT).matches(".*[.](zip|jar|cbz)")){previewZip(document(e.id),e.name);return;}
         if(ExplorerArchives.supported(e.name)){actions(e);return;}
         try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(document(e.id),e.type).addFlags(READ));}catch(Exception ex){error(ex);}
     }
@@ -1457,11 +1457,19 @@ public final class ExplorerActivity extends Activity {
         Uri scope=tree,parent=document(batch.get(0).parentId);ArrayList<Uri> items=new ArrayList<>();ArrayList<String> names=new ArrayList<>(),types=new ArrayList<>();
         for(Entry e:batch){items.add(document(e.id));names.add(e.name);types.add(e.type);}
         EditText name=new EditText(this);name.setSingleLine(true);name.setText(batch.size()==1?batch.get(0).name+".zip":"Archive.zip");name.selectAll();
-        new AlertDialog.Builder(this).setTitle(tr("Compress to ZIP","Συμπίεση σε ZIP")).setView(name).setNegativeButton(android.R.string.cancel,null)
+        android.widget.LinearLayout options=new android.widget.LinearLayout(this);
+        options.setOrientation(android.widget.LinearLayout.VERTICAL);
+        options.addView(name);
+        android.widget.Spinner mode=new android.widget.Spinner(this);
+        mode.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{
+            tr("Balanced","Ισορροπημένη"),tr("Fast","Γρήγορη"),tr("Maximum compression","Μέγιστη συμπίεση"),tr("Store without compression","Χωρίς συμπίεση")}));
+        options.addView(mode);
+        new AlertDialog.Builder(this).setTitle(tr("Compress to ZIP","Συμπίεση σε ZIP")).setView(options).setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(android.R.string.ok,(d,w)->{
                 String value=name.getText().toString().trim();if(value.isEmpty()||value.contains("/")||value.contains("\\"))return;
                 String output=value.toLowerCase(Locale.ROOT).endsWith(".zip")?value:value+".zip";
-                edit(()->ExplorerArchives.compressBatch(getContentResolver(),scope,parent,output,items,names,types));
+                int level=new int[]{6,1,9,0}[Math.max(0,mode.getSelectedItemPosition())];
+                edit(()->ExplorerArchives.compressBatch(getContentResolver(),scope,parent,output,items,names,types,level));
             }).show();
     }
     private void properties(Entry e){
@@ -1614,7 +1622,7 @@ public final class ExplorerActivity extends Activity {
             names.add(tr("Open with…","Άνοιγμα με…"));
             handlers.add(()->openWith(entry));
             Uri parent=document(entry.parentId);
-            if(entry.name.toLowerCase(Locale.ROOT).endsWith(".zip")){
+            if(entry.name.toLowerCase(Locale.ROOT).matches(".*[.](zip|jar|cbz)")){
                 names.add(tr("Preview ZIP contents","Προεπισκόπηση ZIP"));handlers.add(()->previewZip(item,entry.name));
             }
             if(ExplorerArchives.supported(entry.name)){

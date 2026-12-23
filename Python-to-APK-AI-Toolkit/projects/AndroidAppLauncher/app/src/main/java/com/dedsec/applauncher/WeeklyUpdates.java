@@ -56,7 +56,7 @@ public final class WeeklyUpdates extends Activity {
         SharedPreferences p=prefs(c);
         if(!week.equals(p.getString("checked0",""))){
             checkOnce(c,false);
-            if(!"failed".equals(p.getString("state","failed")))p.edit().putString("checked0",week).apply();
+            if(enabled(c)&&!"failed".equals(p.getString("state","failed")))p.edit().putString("checked0",week).apply();
         }
         checkContent(c,false);
         for(int i=0;i<3;i++)if(!week.equals(p.getString("checked"+i,"")))return false;
@@ -112,6 +112,7 @@ public final class WeeklyUpdates extends Activity {
         dialog.setMessage(el?"Λήψη ενημέρωσης; Μπορεί να χρειαστούν εκατοντάδες MB. Η εγκατάσταση APK απαιτεί έγκριση.":"Download the update? It may use hundreds of MB. APK installation needs separate approval.")
             .setPositiveButton(el?"Λήψη":"Download",(d,w)->{
                 if(!token.equals(p.getString("offer"+i,"")))return;
+                getSystemService(NotificationManager.class).cancel(NOTICE+i);
                 p.edit().putString("approved"+i,token).remove("later"+i).apply();
                 if(!LauncherUpdateJobs.queue(this,i,false)){
                     p.edit().remove("approved"+i).apply();notice(this,i,true);
@@ -119,6 +120,8 @@ public final class WeeklyUpdates extends Activity {
             }).setNegativeButton(el?"Όχι":"No",(d,w)->{
                 if(token.equals(p.getString("offer"+i,""))){p.edit().putString("skip"+i,token).apply();clear(this,i);}
             }).setNeutralButton(el?"Αργότερα":"Later",(d,w)->{
+                if(!token.equals(p.getString("offer"+i,"")))return;
+                getSystemService(NotificationManager.class).cancel(NOTICE+i);
                 p.edit().putLong("later"+i,System.currentTimeMillis()+86400000L).apply();
                 LauncherUpdateJobs.queue(this,i,true);
             }).show();

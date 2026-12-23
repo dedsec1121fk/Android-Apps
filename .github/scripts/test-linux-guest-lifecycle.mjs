@@ -7,7 +7,7 @@ const elements=new Map(),messages=[];
 function element(id){
  if(!elements.has(id))elements.set(id,{
   value:id==="ram"?"128":id==="distro"?"buildroot":"",
-  options:[],classList:{add(){},remove(){},contains(){return false;}},
+  options:id==="idle"?[{}]:[],click(){return this.onclick();},classList:{add(){},remove(){},contains(){return false;}},
   setAttribute(){},addEventListener(){},replaceChildren(){}
  });
  return elements.get(id);
@@ -20,7 +20,8 @@ class Guest {
  async destroy(){this.released=true;this.active=false;}
 }
 const env={location:{search:""},URLSearchParams,URL,requestAnimationFrame:()=>1,
- document:{body:element("body"),createElement:element,getElementById:element,querySelectorAll:()=>[]},
+ clearTimeout(){env.timer=null;},setTimeout(fn,ms){env.timer={fn,ms};return 1;},
+ document:{addEventListener(){},body:element("body"),createElement:element,getElementById:element,querySelectorAll:()=>[]},
  localStorage:{getItem(){},setItem(){}},addEventListener(){},V86:Guest,
  console:{log:s=>messages.push(s)},assert,messages};
 env.window=env;
@@ -59,6 +60,16 @@ await runInNewContext(source+`
  await working.listeners["emulator-ready"]();
  await working.listeners["download-error"]("late");
  assert.ok(working.active && !working.released && ready);
+ assert.equal(window.timer,null);
+ $("idle").value="5";$("idle").onchange();
+ assert.equal(window.timer.ms,300000);
+ await window.timer.fn();
+ assert.ok(!working.active && !running,"idle pause did not stop the VM");
+ await window.dedsecPause();await window.dedsecResume();
+ assert.ok(!working.active && !running,"activity resumed an idle VM");
+ $("idle").value="0";$("idle").onchange();
+ await $("pause").onclick();
+ assert.ok(working.active && running && !window.timer);
  for(let i=0;i<20;i++){
   await window.dedsecPause();assert.ok(!working.active);
   await window.dedsecResume();assert.ok(working.active);

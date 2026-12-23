@@ -37,10 +37,11 @@ final class ExplorerArchives {
             copy(in,out,Long.MAX_VALUE);out.closeEntry();
         }catch(Exception e){rollback(resolver,zip,e);throw e;}
     }
-    static void compressBatch(ContentResolver resolver,Uri tree,Uri parent,String name,List<Uri> sources,List<String> names,List<String> types)throws Exception{
+    static void compressBatch(ContentResolver resolver,Uri tree,Uri parent,String name,List<Uri> sources,List<String> names,List<String> types,int level)throws Exception{
         if(sources.isEmpty()||sources.size()!=names.size()||sources.size()!=types.size())throw new IOException("Invalid selection");
         Uri archive=create(resolver,parent,"application/zip",name);
         try(OutputStream raw=resolver.openOutputStream(archive);ZipOutputStream zip=new ZipOutputStream(raw)){
+            zip.setLevel(level);
             int[] count={0};long[] bytes={0};Set<String> paths=new HashSet<>();
             for(int i=0;i<sources.size();i++){
                 String entry=names.get(i);
@@ -118,7 +119,7 @@ final class ExplorerArchives {
             if(fd==null)throw new FileNotFoundException(name);
             try(android.os.ParcelFileDescriptor.AutoCloseInputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd);
                 org.apache.commons.compress.archivers.sevenz.SevenZFile seven=org.apache.commons.compress.archivers.sevenz.SevenZFile.builder()
-                    .setSeekableByteChannel(input.getChannel()).setMaxMemoryLimitKb(65536).get()){
+                    .setSeekableByteChannel(input.getChannel()).setMaxMemoryLimitKiB(65536).get()){
                 Uri root=create(resolver,destination,Document.MIME_TYPE_DIR,name+" (extracted)");
                 ZipExtraction out=new ZipExtraction(resolver,root);
                 try{
