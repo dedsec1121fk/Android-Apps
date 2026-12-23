@@ -3,6 +3,22 @@
 import hashlib,json,sys,tarfile,zipfile
 from launcher_backup_sources import verify_full_archive
 from pathlib import Path
+def report_size(archive, total):
+    """Report download bytes without reading multi-hundred-MB payloads again."""
+    entries = archive.infolist()
+    groups = {}
+    for entry in entries:
+        parts = entry.filename.split("/")
+        key = "/".join(parts[:2]) if len(parts) > 2 else parts[0]
+        groups[key] = groups.get(key, 0) + entry.compress_size
+    overhead = total - sum(groups.values())
+    print("[APK SIZE] bytes", total, "ZIP headers, signing and padding", overhead)
+    for name, size in sorted(groups.items(), key=lambda pair: -pair[1])[:20]:
+        print("[APK SIZE] group", size, json.dumps(name))
+    for entry in sorted(entries, key=lambda e: -e.compress_size)[:15]:
+        print("[APK SIZE] entry", entry.compress_size, json.dumps(entry.filename))
+    return groups, overhead
+
 def digest(stream):
     h=hashlib.sha256()
     for chunk in iter(lambda:stream.read(1024*1024),b""):h.update(chunk)
@@ -28,6 +44,7 @@ with zipfile.ZipFile(source) as z:
             assert digest(stream)==o["sha256"],o["path"]
 with source.open("rb") as stream:expected=digest(stream)
 with zipfile.ZipFile(apk) as z:
+    report_size(z, apk.stat().st_size)
     rows=json.loads(z.read("assets/preservation-index.json"))
     assert len(rows)==4 and {row["path"] for row in rows}==paths
     with source.open("rb") as stream:
