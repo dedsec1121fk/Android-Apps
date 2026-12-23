@@ -180,7 +180,7 @@ def check_repository_install():
     assert package_present("net.thunderbird.android")
     done = qa["wait_nodes"](installer_done, "Thunderbird installation success", timeout=60)
     tap(done)
-    qa["wait_nodes"](lambda ns: bool(ns) and all(n.get("package") != done["package"] for n in ns),
+    qa["wait_nodes"](lambda ns: bool(ns) and all(n.get("package") != done.get("package") for n in ns),
                      "Thunderbird installer did not close", timeout=30)
     qa["fixture"]()
     qa["open_drawer"]()
