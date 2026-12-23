@@ -171,3 +171,5 @@ Verify 3.3.132 code 152 with Android 13 Quick Settings and mock GPS enabled, rep
 Recheck 3.3.132 after handling the verified Thunderbird installer Done screen before HOME. Preserve all prior signed upgrade and memory assertions.
 
 Verify 3.3.133 code 153 from public signed 3.3.132 (#345) after the DedSec-Project rename. Check both installer paths and File Explorer 1.26 folder copy safeguards.
+
+Verify 3.3.134 code 154 with compact folder-first favorites, no built-in marker, offline FK model downloads, ButSystem logo and Explorer 1.27. Retain all upgrade and memory tests.

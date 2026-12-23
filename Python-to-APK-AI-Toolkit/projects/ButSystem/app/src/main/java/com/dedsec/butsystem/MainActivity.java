@@ -68,6 +68,20 @@ public class MainActivity extends FragmentActivity {
         handler.post(statusPoller);
     }
 
+    private String splashLogo() {
+        for(String name : new String[]{"original_butsystem_icon","butterfly_logo"}){
+            int id=getResources().getIdentifier(name,"drawable",getPackageName());
+            if(id==0)continue;
+            try(java.io.InputStream in=getResources().openRawResource(id);
+                java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream()){
+                byte[] buffer=new byte[8192];int count;
+                while((count=in.read(buffer))!=-1)data.write(buffer,0,count);
+                return "data:image/jpeg;base64,"+android.util.Base64.encodeToString(data.toByteArray(),android.util.Base64.NO_WRAP);
+            }catch(java.io.IOException | android.content.res.Resources.NotFoundException ignored){}
+        }
+        return "file:///android_asset/butterfly_logo.jpg";
+    }
+
     private void buildUi() {
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
@@ -88,7 +102,7 @@ public class MainActivity extends FragmentActivity {
                 "img{width:42vw;max-width:220px;border-radius:28px;box-shadow:0 18px 60px rgba(0,0,0,.35)}" +
                 ".spin{width:34px;height:34px;margin:22px auto 14px;border:3px solid #392b50;border-top-color:#b98cff;border-radius:50%;animation:s .85s linear infinite}" +
                 "@keyframes s{to{transform:rotate(360deg)}}p{color:#c8bdd3;line-height:1.45}small{color:#897b98}</style></head>" +
-                "<body><div class='card'><img src='file:///android_res/drawable/butterfly_logo.jpg' alt='ButSystem'>" +
+                "<body><div class='card'><img src='" + splashLogo() + "' alt='ButSystem'>" +
                 "<h2>ButSystem</h2><div class='spin'></div><p id='bootStatus'>Loading Python, database and offline assets…</p>" +
                 "<small>v" + version + " • by dedsec1121fk</small></div></body></html>";
         web.loadDataWithBaseURL("file:///android_res/", splash, "text/html", "UTF-8", null);

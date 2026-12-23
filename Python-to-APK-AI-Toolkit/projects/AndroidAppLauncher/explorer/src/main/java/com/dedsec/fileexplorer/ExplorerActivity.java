@@ -1474,6 +1474,22 @@ public final class ExplorerActivity extends Activity {
         if(!e.directory())dialog.setNeutralButton("SHA-256",(d,w)->inspectDigest(uri,e));
         dialog.show();
     }
+    // Accept a raw digest or the matching entry from a GNU SHA256SUMS list.
+    static String expectedHash(String input,String fileName){
+        String raw=input.trim();
+        if(raw.matches("[a-fA-F0-9]{64}"))return raw;
+        String found=null;
+        for(String row:input.split("\\r?\\n")){
+            if(row.length()<67||row.charAt(64)!=' '||(row.charAt(65)!=' '&&row.charAt(65)!='*'))continue;
+            String name=row.substring(66);
+            if(name.startsWith("./"))name=name.substring(2);
+            if(!name.equals(fileName))continue;
+            String value=row.substring(0,64);
+            if(!value.matches("[a-fA-F0-9]{64}")||(found!=null&&!found.equalsIgnoreCase(value)))return "";
+            found=value;
+        }
+        return found==null?"":found;
+    }
     private void inspectDigest(Uri uri,Entry entry){
         java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
         ProgressDialog progress=new ProgressDialog(this);
@@ -1502,18 +1518,18 @@ public final class ExplorerActivity extends Activity {
                 runOnUiThread(()->{
                     if(isDestroyed()||isFinishing()||stop.get())return;
                     EditText expected=new EditText(this);
-                    expected.setHint(tr("Paste expected SHA-256","Επικόλληση αναμενόμενου SHA-256"));
-                    expected.setSingleLine(true);
-                    expected.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                    expected.setHint(tr("Paste SHA-256 or SHA256SUMS","Επικόλληση SHA-256 ή SHA256SUMS"));
+                    expected.setMaxLines(5);
+                    expected.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
                     AlertDialog result=new AlertDialog.Builder(this).setTitle("SHA-256").setMessage(entry.name+"\n"+hex)
                         .setView(expected).setNegativeButton(android.R.string.cancel,null)
                         .setPositiveButton(tr("Compare","Σύγκριση"),null)
                         .setNeutralButton(tr("Copy","Αντιγραφή"),(x,y)->getSystemService(ClipboardManager.class)
                             .setPrimaryClip(ClipData.newPlainText("SHA-256",hex.toString()))).show();
                     result.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
-                        String value=expected.getText().toString().trim();
+                        String value=expectedHash(expected.getText().toString(),entry.name);
                         if(!value.matches("[0-9a-fA-F]{64}")){
-                            expected.setError(tr("Enter 64 hexadecimal characters","Δώσε 64 δεκαεξαδικούς χαρακτήρες"));return;
+                            expected.setError(tr("Enter 64 hex digits or a unique checksum for this filename","Δώσε 64 δεκαεξαδικά ψηφία ή μοναδικό άθροισμα για αυτό το όνομα αρχείου"));return;
                         }
                         boolean same=value.equalsIgnoreCase(hex.toString());
                         result.setMessage(entry.name+"\n"+hex+"\n\n"+(same?tr("Checksums match","Τα αθροίσματα ταιριάζουν"):

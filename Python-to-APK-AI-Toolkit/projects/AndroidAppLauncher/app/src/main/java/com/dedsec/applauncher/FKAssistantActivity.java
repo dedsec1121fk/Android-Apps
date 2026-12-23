@@ -127,6 +127,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             if(enabled&&!offline.configured()){localAI.setChecked(false);say(t("Import a CPU model first.","Εισήγαγε πρώτα μοντέλο CPU."));}
             else if(enabled&&useAI!=null)useAI.setChecked(false);
         });
+        button(root,t("Download offline AI model","Λήψη μοντέλου AI εκτός σύνδεσης"),this::chooseOfflineModel);
         button(root,t("Import offline CPU model (.task, max 600 MiB)","Εισαγωγή μοντέλου CPU (.task, έως 600 MiB)"),()->{
             if(!offline.supported()){say(t("Offline inference requires 64-bit Android.","Απαιτείται Android 64 bit."));return;}
             if(offline.busy())return;
@@ -384,6 +385,35 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
             if(isDestroyed()||isFinishing())return;
             if(error!=null)say(t("Model import failed: ","Αποτυχία εισαγωγής: ")+error);
             else{localAI.setChecked(true);say(t("Model imported. Ask a question to test it.","Το μοντέλο εισήχθη. Κάνε μία ερώτηση για δοκιμή."));}
+        }));
+    }
+    private FKModelDownload activeDownload;
+    private void chooseOfflineModel(){
+        if(!offline.supported()||offline.busy()){say(t("Requires an idle 64-bit assistant.","Απαιτείται διαθέσιμος βοηθός 64 bit."));return;}
+        new AlertDialog.Builder(this).setTitle(t("Offline AI · CPU","Τοπικό AI · CPU"))
+            .setItems(FKModelDownload.CHOICES,(dialog,index)->new AlertDialog.Builder(this)
+                .setTitle(FKModelDownload.CHOICES[index])
+                .setMessage(t("Community model from diamondbelema on Hugging Face. Wi-Fi recommended. Keep 856 MiB free and this screen open. The verified download replaces the current model. Device compatibility varies.",
+                    "Μοντέλο της κοινότητας από diamondbelema στο Hugging Face. Προτείνεται Wi-Fi. Κράτησε 856 MiB ελεύθερα και την οθόνη ανοιχτή. Μετά τον έλεγχο θα αντικατασταθεί το τρέχον μοντέλο. Η συμβατότητα διαφέρει ανά συσκευή."))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(t("Download","Λήψη"),(d,w)->downloadOfflineModel(index)).show())
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void downloadOfflineModel(int index){
+        AlertDialog status=new AlertDialog.Builder(this).setTitle(FKModelDownload.CHOICES[index])
+            .setMessage(t("Connecting…","Σύνδεση…")).setCancelable(false)
+            .setNegativeButton(android.R.string.cancel,null).show();
+        FKModelDownload download=new FKModelDownload(index,bytes->runOnUiThread(()->{
+            if(!isDestroyed()&&status.isShowing())status.setMessage((bytes/1000000)+" MB");
+        }));
+        status.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{download.cancel();v.setEnabled(false);});
+        activeDownload=download;
+        offline.install(null,download,(value,error)->runOnUiThread(()->{
+            if(isDestroyed()||isFinishing())return;
+            activeDownload=null;
+            status.dismiss();
+            if(error!=null)say(t("Download failed: ","Αποτυχία λήψης: ")+error);
+            else{localAI.setChecked(true);say(t("Model installed. Ask a question.","Εγκαταστάθηκε. Κάνε μια ερώτηση."));}
         }));
     }
     private void askOffline(String input){
@@ -815,6 +845,7 @@ public final class FKAssistantActivity extends Activity implements TextToSpeech.
         super.onPause();
     }
     @Override protected void onDestroy(){
+        if(activeDownload!=null)activeDownload.cancel();
         if(recognizer!=null){recognizer.cancel();recognizer.destroy();recognizer=null;}
         if(speech!=null){speech.stop();speech.shutdown();speech=null;}
         super.onDestroy();

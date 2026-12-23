@@ -24,7 +24,7 @@ assert shell("getprop ro.build.version.sdk")=="33"
 apk=Path(os.environ["RUNNER_TEMP"])/"native-apks/File-Explorer-debug.apk"
 assert apk.is_file()
 assert "Success" in adb("install","--no-streaming",str(apk))
-assert "versionName=1.26" in shell("dumpsys package "+pkg)
+assert "versionName=1.27" in shell("dumpsys package "+pkg)
 token=uuid.uuid4().hex[:8]
 folder="000QA"+token
 root="/sdcard/Download/"+folder

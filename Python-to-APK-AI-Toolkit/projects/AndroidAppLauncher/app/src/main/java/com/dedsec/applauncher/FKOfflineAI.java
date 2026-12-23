@@ -12,14 +12,14 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 
 /** Explicit, CPU-only local generation. Model is never loaded at launcher startup.
- * No network, no tool execution, no access to other applications. */
+ * No network during inference, no tool execution, no access to other applications. */
 final class FKOfflineAI {
     private static final long MIB=1024L*1024;
     private static final long LIMIT=600*MIB;
     private final Context app;
     private final File model;
     private final ArrayDeque<String> history=new ArrayDeque<>();
-    private boolean busy=false;
+    private static volatile boolean busy=false;
     private int epoch=0;
     interface Callback {void result(String answer,String error);}
     FKOfflineAI(Context c){app=c.getApplicationContext();model=new File(app.getFilesDir(),"fk-offline.task");}
@@ -28,10 +28,11 @@ final class FKOfflineAI {
     synchronized boolean busy(){return busy;}
     synchronized void clearHistory(){history.clear();epoch++;}
     synchronized boolean delete(){if(busy)return false;clearHistory();return !model.exists()||model.delete();}
-    private boolean claim(){synchronized(this){if(busy)return false;busy=true;return true;}}
-    private synchronized void release(){busy=false;}
+    private boolean claim(){synchronized(FKOfflineAI.class){if(busy)return false;busy=true;return true;}}
+    private static synchronized void release(){busy=false;}
     private String error(Throwable e){String s=e.getMessage();return s==null?e.getClass().getSimpleName():s.substring(0,Math.min(200,s.length()));}
-    void importModel(Uri uri,Callback cb){
+    void importModel(Uri uri,Callback cb){install(uri,null,cb);}
+    void install(Uri uri,FKModelDownload download,Callback cb){
         if(!supported()){cb.result(null,"64-bit Android process required");return;}
         if(!claim()){cb.result(null,"FK is busy");return;}
         new Thread(()->{
@@ -40,12 +41,13 @@ final class FKOfflineAI {
             try{
                 if(new StatFs(app.getFilesDir().getPath()).getAvailableBytes()<LIMIT+256*MIB)throw new IOException("Keep at least 856 MiB free");
                 long total=0;
-                try(InputStream in=app.getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(tmp)){
+                try(InputStream in=download==null?app.getContentResolver().openInputStream(uri):download.open();FileOutputStream out=new FileOutputStream(tmp)){
                     if(in==null)throw new IOException("Cannot open model");
                     byte[] b=new byte[65536];int n;
-                    while((n=in.read(b))!=-1){total+=n;if(total>LIMIT)throw new IOException("Model exceeds 600 MiB");out.write(b,0,n);}
+                    while((n=in.read(b))!=-1){total+=n;if(total>LIMIT)throw new IOException("Model exceeds 600 MiB");if(download!=null)download.record(b,n,total);out.write(b,0,n);}
                     out.getFD().sync();
                 }
+                if(download!=null)download.verify();
                 if(total<MIB)throw new IOException("Invalid model size");
                 // A MediaPipe .task is a ZIP bundle. Reject arbitrary native binaries.
                 try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(tmp)){
@@ -54,7 +56,7 @@ final class FKOfflineAI {
                     while(entries.hasMoreElements()){java.util.zip.ZipEntry entry=entries.nextElement();if(entry.getName().endsWith(".tflite"))tflite=true;}
                     if(!tflite)throw new IOException("No TFLite model in task bundle");
                 }
-                Files.move(tmp.toPath(),model.toPath(),StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmp.toPath(),model.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
                 clearHistory();
             }catch(Exception e){failure=error(e);}finally{tmp.delete();release();}
             cb.result(failure==null?"Model imported. Offline inference is ready to try.":null,failure);

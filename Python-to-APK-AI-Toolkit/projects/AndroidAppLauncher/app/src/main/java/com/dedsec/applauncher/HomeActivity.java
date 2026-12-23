@@ -208,7 +208,7 @@ public final class HomeActivity extends Activity {
     private final Runnable stableHomeGeometry=()->{if(fkWakeResumed&&!this.returningFromApp&&!isDestroyed())updateHomeGridSizing();};
     private void scheduleHomeGeometry(){geometryHandler.removeCallbacks(stableHomeGeometry);if(fkWakeResumed&&!returningFromApp)geometryHandler.postDelayed(stableHomeGeometry,300);}
     private final HashMap<String,LaunchEntry> installedByPackage=new HashMap<>();
-    private boolean drawerMode, firstLoad=true, labelsVisible, markersVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
+    private boolean drawerMode, firstLoad=true, labelsVisible, clockVisible, searchVisible, dockVisible, drawerButtonVisible, compactHome, freeLayout, layoutLocked;
     private static final int WIDGET_HOST=7843, PICK_WIDGET=9281, CONFIG_WIDGET=9282, PICK_ICON=9283, BIND_WIDGET=9284;
     private String pendingIconPkg;
     private Runnable drawerShown;
@@ -640,7 +640,6 @@ public final class HomeActivity extends Activity {
         widgetManager=AppWidgetManager.getInstance(this);
         loadIconPack(config.getString("icon_pack",""));
         labelsVisible=config.getBoolean("show_labels",true);
-        markersVisible=config.getBoolean("show_markers",false);
         clockVisible=config.getBoolean("show_clock",false);
         searchVisible=config.getBoolean("show_search",false);
         String savedHidden=config.getString("hidden","");
@@ -1127,6 +1126,7 @@ public final class HomeActivity extends Activity {
                     for(LaunchEntry item:allHome)
                         if(item.pkg.equals(source)){present=true;break;}
                     if(!present)return false;
+                    config.edit().putBoolean("manual_positions_v134",true).apply();
                     LauncherWorkspace.move(config,allHome,(String)source,
                         homePage*Math.max(1,columns*rows)+localSlot);
                     view.setAlpha(1f);
@@ -1153,17 +1153,15 @@ public final class HomeActivity extends Activity {
         boolean square=hardware();
         int cellGap=dp(clamp(config.getInt("icon_label_gap",3),0,12));
         int labelHeight=showLabels?(int)Math.ceil(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,labelSp,getResources().getDisplayMetrics())*1.15f*labelLines)+dp(2):0;
-        boolean showMarker=markersVisible&&entry.pkg.startsWith("embedded:");
-        int markerHeight=showMarker?dp(13):0;
         int padding=dp(6);
-        int iconBudget=square?cellWidth-labelHeight-markerHeight-cellGap-padding:cellWidth-dp(8);
-        if(square&&showLabels){labelHeight=Math.min(labelHeight,dp(labelLines==1?14:25));iconBudget=cellWidth-labelHeight-markerHeight-cellGap-padding;}
+        int iconBudget=square?cellWidth-labelHeight-cellGap-padding:cellWidth-dp(8);
+        if(square&&showLabels){labelHeight=Math.min(labelHeight,dp(labelLines==1?14:25));iconBudget=cellWidth-labelHeight-cellGap-padding;}
         int iconDp=clamp(Math.min(dp(isDrawer?drawerIconSize:iconSize),Math.min(iconBudget,Math.round(cellWidth*.70f))),dp(14),dp(76));
-        int tileHeight=square?cellWidth:iconDp+labelHeight+markerHeight+cellGap+padding;
+        int tileHeight=square?cellWidth:iconDp+labelHeight+cellGap+padding;
         if(!isDrawer&&homeCellHeight>0){
             tileHeight=movingApp!=null?homeCellHeight:Math.min(tileHeight,homeCellHeight);
             labelHeight=showLabels?Math.min(labelHeight,Math.max(dp(10),tileHeight/3)):0;
-            iconDp=Math.max(dp(10),Math.min(iconDp,tileHeight-labelHeight-markerHeight-cellGap-dp(6)));
+            iconDp=Math.max(dp(10),Math.min(iconDp,tileHeight-labelHeight-cellGap-dp(6)));
         }
         tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,tileHeight));
         tile.setGravity(Gravity.CENTER);
@@ -1198,12 +1196,6 @@ public final class HomeActivity extends Activity {
             LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(-1,labelHeight);
             labelParams.topMargin=cellGap;
             tile.addView(title,labelParams);
-        }
-        if(showMarker){
-            TextView marker=text(getString(R.string.built_in_marker),10,false);
-            marker.setTextColor(lightTheme?0xFF603A8C:0xFFD9BBFF);
-            marker.setGravity(Gravity.CENTER);
-            tile.addView(marker,new LinearLayout.LayoutParams(-1,markerHeight));
         }
         if(!isDrawer){
             if(movingApp!=null&&movingApp.pkg.equals(entry.pkg))tile.setAlpha(.45f);
@@ -1383,7 +1375,8 @@ public final class HomeActivity extends Activity {
         ArrayList<String> keys=new ArrayList<>();
         for(LaunchEntry entry:order)keys.add(entry.pkg);
         drawerSort=7;
-        config.edit().putString("drawer_manual_order",TextUtils.join("|",keys)).putInt("drawer_sort",7).apply();
+        config.edit().putString("drawer_manual_order",TextUtils.join("|",keys)).putInt("drawer_sort",7).remove("manual_favorites_v134").remove("manual_positions_v134").apply();
+        showHomeApps();
         if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
     }
     private void startPlacement(LaunchEntry app){
@@ -1438,6 +1431,7 @@ public final class HomeActivity extends Activity {
         // Refresh only the data before saving the destination, not the entire
         // dock, grid and widgets twice. Occupied destinations still swap.
         collectHomeEntries("",false);
+        config.edit().putBoolean("manual_positions_v134",true).apply();
         LauncherWorkspace.move(config,allHome,app.pkg,absolute);
         movingApp=null;placementTouch=false;removePlacementGhost();
         placementBar.setVisibility(View.GONE);
@@ -2146,13 +2140,18 @@ public final class HomeActivity extends Activity {
                     || filter.contains(LauncherAdvanced.customLabel(this,e.pkg,e.label)))allHome.add(e);
             }
         }else{
-            // Favorites retain the exact order selected by the user.
+            // Preserve pin order as the manual sort fallback.
             for(String key:pinned){LaunchEntry e=installedByPackage.get(key);if(e!=null&&!hidden.contains(key)&&!grouped.contains(key))allHome.add(e);}
         }
         for(String name:LauncherFolders.read(this).keySet()){
             if(!searching || filter.contains(LauncherAdvanced.customLabel(this,"folder:"+name,name)))
                 allHome.add(new LaunchEntry(name,"folder:"+name,
                     getDrawable(android.R.drawable.ic_menu_agenda)));
+        }
+        if(!searching){
+            if(!config.getBoolean("manual_favorites_v134",false))sortDrawer(allHome);
+            // Stable partition keeps the selected order inside each group.
+            allHome.sort((a,b)->Boolean.compare(b.pkg.startsWith("folder:"),a.pkg.startsWith("folder:")));
         }
     }
     private void showHomeApps(boolean refreshDock){
@@ -2183,7 +2182,7 @@ public final class HomeActivity extends Activity {
             if(pageStatus!=null)pageStatus.setVisibility(View.GONE);
         }else{
             int perPage=Math.max(1,columns*rows);
-            if(freeLayout){
+            if(freeLayout && (movingApp!=null || config.getBoolean("manual_positions_v134",false))){
                 LinkedHashMap<String,Integer> places=LauncherWorkspace.read(config,allHome);
                 homePageCount=Math.max(widgetPageCount(),
                     LauncherWorkspace.pageCount(config,places,perPage));
@@ -2763,6 +2762,7 @@ public final class HomeActivity extends Activity {
                         if(next<0 || next>=selected.size())return;
                         Collections.swap(selected,index,next);
                         pinned.clear();pinned.addAll(selected);
+                        config.edit().putBoolean("manual_favorites_v134",true).remove("manual_positions_v134").apply();
                         savePins();homePage=0;showHomeApps();
                         showFavoritesOrder();
                     }).show();
@@ -3121,6 +3121,7 @@ public final class HomeActivity extends Activity {
                         // Refresh favorites before changing the selected slot.
                         if(!app.pkg.startsWith("folder:"))LauncherFolders.detach(this,app.pkg);
                         showHomeApps();
+                        config.edit().putBoolean("manual_positions_v134",true).apply();
                         LauncherWorkspace.move(config,allHome,app.pkg,
                             page*perPage+index);
                         showHomeApps();
@@ -3737,7 +3738,7 @@ public final class HomeActivity extends Activity {
         };
         sortButton.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(greek()?"Ταξινόμηση":"Sort Apps")
             .setSingleChoiceItems(drawerSortOptions(),drawerSort,(d,index)->{
-                drawerSort=index;config.edit().putInt("drawer_sort",index).apply();refreshFiltered.run();d.dismiss();
+                drawerSort=index;config.edit().putInt("drawer_sort",index).remove("manual_positions_v134").remove("manual_favorites_v134").apply();showHomeApps();refreshFiltered.run();d.dismiss();
             }).setNegativeButton(android.R.string.cancel,null).show());
         HorizontalScrollView categoryScroll=new HorizontalScrollView(this);
         categoryScroll.setHorizontalScrollBarEnabled(false);
@@ -4702,10 +4703,6 @@ public final class HomeActivity extends Activity {
                 config.edit().putInt("home_label_lines",selected+1).apply();
                 showHomeApps();
             });
-        toggle(body,R.string.show_markers,markersVisible,on->{
-            markersVisible=on;config.edit().putBoolean("show_markers",on).apply();
-            showHomeApps();
-        });
         toggle(body,R.string.show_clock,clockVisible,on->{
             clockVisible=on;config.edit().putBoolean("show_clock",on).apply();
             if(clockView!=null)clockView.setVisibility(on?View.VISIBLE:View.GONE);
@@ -4790,7 +4787,7 @@ public final class HomeActivity extends Activity {
                 if(drawer!=null && drawer.isShowing())drawer.dismiss();
             });
         addChoice(body,R.string.drawer_sort,drawerSortOptions(),drawerSort,v->{
-            drawerSort=v;config.edit().putInt("drawer_sort",v).apply();
+            drawerSort=v;config.edit().putInt("drawer_sort",v).remove("manual_positions_v134").remove("manual_favorites_v134").apply();showHomeApps();
             if(drawerCatalogChanged!=null)drawerCatalogChanged.run();
         });
         slider(body,R.string.drawer_item_spacing,0,24,
@@ -4857,7 +4854,7 @@ public final class HomeActivity extends Activity {
                 config.edit().putBoolean("infinite_home_scroll",on).apply());
         toggle(body,R.string.free_workspace,freeLayout,on->{
             freeLayout=on;
-            config.edit().putBoolean("free_layout",on).apply();
+            config.edit().putBoolean("free_layout",on).putBoolean("manual_positions_v134",on).apply();
             homePage=0;showHomeApps();
         });
         Button newPage=button(getString(R.string.add_workspace_page));
@@ -5730,7 +5727,7 @@ public final class HomeActivity extends Activity {
     // Keep a single in-memory snapshot. Coalesce folder detach, pin and move
     // notifications from the same UI action before committing the undo point.
     private final Set<String> undoKeys=new HashSet<>(java.util.Arrays.asList(
-        "workspace_slots","workspace_pages","free_layout","pinned","folders","dock_apps","dock_slots","columns","rows"));
+        "workspace_slots","workspace_pages","manual_positions_v134","free_layout","pinned","folders","dock_apps","dock_slots","columns","rows"));
     private Map<String,Object> layoutBaseline,undoPoint;
     private boolean layoutCheckQueued;
     private Map<String,Object> layoutState(){
