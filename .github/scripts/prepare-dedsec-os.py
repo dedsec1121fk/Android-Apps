@@ -10,7 +10,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[2]
 OUT=ROOT/"Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/generated-embedded/python/dedsec_os_payload.py"
 REV="fa48d937707d2b66331593748982d8525e76c9ef"
 BLOB="49c7a68f88b422ab9d154ea064991f68e831c051"
-URL="https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+REV+"/Scripts/Settings.py"
+URL="https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/"+REV+"/Scripts/Settings.py"
 def main():
     if len(sys.argv)>1:
         data=pathlib.Path(sys.argv[1]).read_bytes()

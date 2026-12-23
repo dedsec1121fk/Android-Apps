@@ -6,7 +6,7 @@ import tempfile
 from pathlib import PurePosixPath
 import tarfile
 
-PROJECT_URL = "https://github.com/dedsec1121fk/DedSec.git"
+PROJECT_URL = "https://github.com/dedsec1121fk/DedSec-Project.git"
 
 def tracked_tree(revision):
     # Fetch trees and commit metadata only; the archive supplies the blob bytes.

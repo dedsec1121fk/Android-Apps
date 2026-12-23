@@ -7,7 +7,7 @@ import hashlib, html, json, os, re, subprocess, tempfile
 from pathlib import Path
 
 SOURCE="dedsec1121fk/Android-Apps"
-PUBLIC="dedsec1121fk/DedSec"
+PUBLIC="dedsec1121fk/DedSec-Project"
 TEST="dedsec1121fk/Test"
 APK_TAG="dedsec-android-apps-v3.3.12-test"
 APK_NAMES=["ButSystem.apk","Connections.apk","DeadMansSwitch.apk","DedSecsServer.apk","DevicesFinder.apk","DigitalFootprintFinder.apk","SimpleWebsitesCreator.apk","DedSecsNetwork-debug.apk","PhoneSpecs-debug.apk"]
@@ -112,7 +112,7 @@ def update_test(root,rows,version):
             parts.append(f'<article class="apk-card"><div class="apk-title"><strong>{html.escape(a["label"])}</strong></div>{detail}<p>{html.escape(a["filename"])} · {a["bytes"]/1000000:.2f} MB</p><a class="primary" href="{html.escape(a["url"],quote=True)}" {text_attrs("Download","Λήψη")}>Download</a><p><small>SHA-256: <code style="overflow-wrap:anywhere">{a["sha256"]}</code></small></p></article>')
         parts.append('</div></details></section>')
     parts+=['<section class="card">',h("p","Linux .deb packages share one amd64 runtime; install the matching runtime and app packages together. Linux TAR.GZ contains the executable and supporting files.","Τα πακέτα Linux .deb χρειάζονται το κοινό runtime amd64. Το TAR.GZ Linux περιέχει το εκτελέσιμο και τα βοηθητικά αρχεία."),
-      '<a href="https://github.com/dedsec1121fk/DedSec/tree/main/Apps">Apps · GitHub</a></section><footer><a href="index.html" class="home">DedSec Project TEST</a></footer></main>']
+      '<a href="https://github.com/dedsec1121fk/DedSec-Project/tree/main/Apps">Apps · GitHub</a></section><footer><a href="index.html" class="home">DedSec Project TEST</a></footer></main>']
     s,count=re.subn(r"(?s)<main>.*?</main>",lambda _: "\n".join(parts),s,count=1);require(count==1,"TEST downloads page structure changed")
     s=s.replace("DedSec Android Apps — TEST preview","DedSec Apps — TEST preview").replace("DedSec Project Android Apps TEST preview","DedSec Project Apps TEST preview")
     s=re.sub(r'(<meta (?:name="description"|property="og:description") content=")[^"]*(">)',r'\1Verified TEST downloads for Android and Linux.\2',s)

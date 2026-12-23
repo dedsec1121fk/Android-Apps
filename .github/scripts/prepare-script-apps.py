@@ -105,7 +105,7 @@ def stage():
     for key,(en,enhash,el,elhash) in APPS.items():
         for lang,path,expected in (("en",en,enhash),("el","Ελληνική Έκδοση/"+el,elhash)):
             path="Scripts/"+path
-            url="https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+REV+"/"+urllib.parse.quote(path)
+            url="https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/"+REV+"/"+urllib.parse.quote(path)
             with urllib.request.urlopen(url,timeout=60) as response:
                 data=response.read(3_500_001)
             actual=hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()

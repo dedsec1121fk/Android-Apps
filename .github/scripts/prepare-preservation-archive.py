@@ -124,13 +124,13 @@ def main():
                     # Never reuse a stale Internet Archive working tree for the
                     # main public project. Pin the current GitHub revision.
                     output=subprocess.check_output(
-                        ["git","ls-remote","--exit-code","https://github.com/dedsec1121fk/DedSec.git","refs/heads/main"],
+                        ["git","ls-remote","--exit-code","https://github.com/dedsec1121fk/DedSec-Project.git","refs/heads/main"],
                         text=True,timeout=90)
                     revision=output.split()[0]
                     if not re.fullmatch(r"[a-f0-9]{40}",revision):
                         raise RuntimeError("Invalid DedSec revision")
                     name="current-working-tree.tar.gz"
-                    url="https://codeload.github.com/dedsec1121fk/DedSec/tar.gz/"+revision
+                    url="https://codeload.github.com/dedsec1121fk/DedSec-Project/tar.gz/"+revision
                     path=work/name
                     digest,size=download(url,path,LIMIT-total)
                     from launcher_backup_sources import tracked_tree, verify_full_archive
@@ -141,7 +141,7 @@ def main():
                     bundle.writestr(item+'/tracked-tree.json',json.dumps(expected_tree,ensure_ascii=True,sort_keys=True))
                     total+=size;bundle.write(path,item+"/"+name);path.unlink()
                     bundle.writestr(item+"/SHA256SUMS.txt",f"{digest}  {name}\n")
-                    bundle.writestr(item+"/manifest.json",json.dumps({"schema_version":1,"repository":"dedsec1121fk/DedSec","revision":revision,"source_url":url,"files":{name:{"sha256":digest,"size":size}},"note":"Complete tracked working tree from the pinned GitHub revision; no file filtering. Git history and separate release assets are not included."},indent=2))
+                    bundle.writestr(item+"/manifest.json",json.dumps({"schema_version":1,"repository":"dedsec1121fk/DedSec-Project","revision":revision,"source_url":url,"files":{name:{"sha256":digest,"size":size}},"note":"Complete tracked working tree from the pinned GitHub revision; no file filtering. Git history and separate release assets are not included."},indent=2))
                     inventory.append({"path":item+"/"+name,"sha256":digest,"bytes":size,"source":url,"revision":revision})
                     print("[PRESERVED] latest DedSec source",revision,size,flush=True)
                     continue

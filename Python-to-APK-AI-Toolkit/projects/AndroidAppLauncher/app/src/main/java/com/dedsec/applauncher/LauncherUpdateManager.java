@@ -38,8 +38,8 @@ import java.util.Locale;
  */
 final class LauncherUpdateManager {
     static final String PREF="launcher_updates";
-    static final String FEED="https://raw.githubusercontent.com/dedsec1121fk/DedSec/main/launcher-updates/stable.json";
-    static final String RELEASE_PREFIX="https://github.com/dedsec1121fk/DedSec/releases/download/";
+    static final String FEED="https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/main/launcher-updates/stable.json";
+    static final String RELEASE_PREFIX="https://github.com/dedsec1121fk/DedSec-Project/releases/download/";
     static final String STATUS_ACTION="com.dedsec.applauncher.UPDATE_STATUS";
     static final String STATUS_PERMISSION="com.dedsec.applauncher.permission.INTERNAL_UPDATE_STATUS";
     private static final String TAG="DedSecUpdates";

@@ -33,17 +33,17 @@ final class RepositoryApp {
     static RepositoryApp tile(String key){
         return key.startsWith("embedded:bundle.")?find(key.substring("embedded:bundle.".length())):null;
     }
-    private static final String[] OWNERS={"dedsec1121fk","sal-scar"};
+    private static final String[] REPOSITORIES={"dedsec1121fk/DedSec-Project","sal-scar/DedSec"};
     private static void check(AtomicBoolean stop) throws IOException {
         if(stop.get())throw new InterruptedIOException("Cancelled");
     }
     void fetch(File tmp,AtomicBoolean stop,IntConsumer progress) throws IOException {
         IOException failure=new IOException("No available repository");
-        for(String owner:OWNERS){
+        for(String repository:REPOSITORIES){
             check(stop);
             progress.accept(0);
             try{
-                URL target=new URL("https://media.githubusercontent.com/media/"+owner+"/DedSec/main/Apps/F-Droid/"+file);
+                URL target=new URL("https://media.githubusercontent.com/media/"+repository+"/main/Apps/F-Droid/"+file);
                 for(int hop=0;hop<5;hop++){
                     check(stop);
                     if(!"https".equals(target.getProtocol())||!target.getHost().endsWith(".githubusercontent.com"))

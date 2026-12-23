@@ -201,7 +201,7 @@ jobs:
           for name in ButSystem Connections DeadMansSwitch DedSecsServer DevicesFinder DigitalFootprintFinder SimpleWebsitesCreator; do
             cp "APPS/$name/$name.apk" "$assets/$name.apk"
           done
-          release=https://github.com/dedsec1121fk/DedSec/releases/download/apps-v3.3.69-test-46317401079-46313097605
+          release=https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.69-test-46317401079-46313097605
           for name in DedSecsNetwork PhoneSpecs; do
             curl -fsSL --retry 3 "$release/$name-debug.apk" -o "$assets/$name.apk"
           done

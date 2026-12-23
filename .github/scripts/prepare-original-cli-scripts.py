@@ -103,7 +103,7 @@ def stage():
     for key,en,el,name,sha_en,sha_el in ROWS:
         for lang,folder,expected in (("en",en,sha_en),("el","Ελληνική Έκδοση/"+el,sha_el)):
             path="Scripts/"+folder+"/"+name+".py"
-            url="https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+REV+"/"+urllib.parse.quote(path)
+            url="https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/"+REV+"/"+urllib.parse.quote(path)
             with urllib.request.urlopen(url,timeout=45) as resp:data=resp.read(4_000_001)
             if hashlib.sha256(data).hexdigest()!=expected:raise ValueError("Uploaded ZIP source mismatch: "+path)
             raw=data.decode("utf-8-sig")

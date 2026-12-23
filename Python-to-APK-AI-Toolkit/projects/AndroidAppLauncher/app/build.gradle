@@ -125,7 +125,7 @@ tasks.register("materializeOriginalLauncherIcon") {
             sha.digest(value).collect { String.format("%02x",it & 0xff) }.join("")
         }
         if (art == null || blobHash(art) != charonBlob) {
-            def connection = new URL("https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+charonRevision+"/Extra%20Content/Images/New%20Charon.jpg").openConnection()
+            def connection = new URL("https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/"+charonRevision+"/Extra%20Content/Images/New%20Charon.jpg").openConnection()
             connection.connectTimeout = 15000
             connection.readTimeout = 30000
             connection.inputStream.withCloseable { stream -> art = stream.readNBytes(1157929) }

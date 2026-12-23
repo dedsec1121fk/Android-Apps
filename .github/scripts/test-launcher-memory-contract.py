@@ -228,7 +228,7 @@ content_updates=(java/"OfflineContentUpdates.java").read_text()
 updater=(java/"LauncherUpdateManager.java").read_text()
 assert 'dockSlots(Context c)' in advanced and 'positions.put(displaced,from)' in advanced
 assert 'showDockHoldMenu(app)' in home and 'items.containsKey(index)' in home
-assert 'dedsec1121fk/DedSec/main/launcher-updates/stable.json' in updater
+assert 'dedsec1121fk/DedSec-Project/main/launcher-updates/stable.json' in updater
 assert 'certificateHash(proposed).equals(certificateHash(current))' in updater
 assert 'https://ded-sec.space/startup-manifest.json' in content_updates
 assert 'https://raw.githubusercontent.com/dedsec1121fk/' in content_updates

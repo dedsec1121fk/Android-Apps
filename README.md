@@ -8,7 +8,7 @@
 
 **[Human maintenance handbook](Documentation/Maintenance/README.md)** — complete starting point for source navigation, local builds, testing, signing, debugging, desktop packaging, publication and preservation. No assistant is required. [Optional assistant-assisted development](Documentation/Maintenance/Optional-AI-Workflow.md) remains separate. The existing APK source/build toolkit paths are retained for compatibility.
 
-For the public distribution catalog, see [DedSec Project](https://github.com/dedsec1121fk/DedSec). TEST build descriptions below are historical release records, not a claim that the latest queued build has succeeded. Refer to the exact successful workflow and immutable release assets for the current version.
+For the public distribution catalog, see [DedSec Project](https://github.com/dedsec1121fk/DedSec-Project). TEST build descriptions below are historical release records, not a claim that the latest queued build has succeeded. Refer to the exact successful workflow and immutable release assets for the current version.
 
 
 
@@ -22,7 +22,7 @@ For the public distribution catalog, see [DedSec Project](https://github.com/ded
 
 ## DedSec Launcher 3.3.132 ARM64 TEST
 
-[Launcher APK](https://github.com/dedsec1121fk/DedSec/releases/download/apps-v3.3.132-test-51000835731/DedSec-Launcher-3.3.132-ARM64-test.apk) · [Standalone apps](https://github.com/dedsec1121fk/DedSec/tree/main/Apps/Android) · [SHA-256](https://github.com/dedsec1121fk/DedSec/releases/download/apps-v3.3.132-test-51000835731/SHA256SUMS.txt) · [Android checks](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51000835731)
+[Launcher APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.132-test-51000835731/DedSec-Launcher-3.3.132-ARM64-test.apk) · [Standalone apps](https://github.com/dedsec1121fk/DedSec-Project/tree/main/Apps/Android) · [SHA-256](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.132-test-51000835731/SHA256SUMS.txt) · [Android checks](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51000835731)
 
 Thunderbird, Fennec, F-Droid, Unstoppable Wallet, ButSystem and File Explorer appear outside the default folders. HeliBoard and the five Termux packages stay in **F-Droid Apps**. Automatic Favorites updates preserve custom folders. You can turn off automatic updates for Favorites in settings.
 

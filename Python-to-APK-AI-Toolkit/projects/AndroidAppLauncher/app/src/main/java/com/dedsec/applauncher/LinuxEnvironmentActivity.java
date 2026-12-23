@@ -55,7 +55,7 @@ public final class LinuxEnvironmentActivity extends Activity {
         text(t("Original DedSec OS · Linux mode","Αρχικό DedSec OS · Linux"),21);
         text(t("Use the complete Settings.py in the original project. Install prerequisites, clone only if you do not already have the project, then launch. Review commands before running.","Χρησιμοποίησε το πλήρες Settings.py. Εγκατάστησε προαπαιτούμενα, κλωνοποίησε μόνο αν δεν υπάρχει ήδη το έργο και έλεγξε τις εντολές."),15);
         button(t("Copy prerequisites","Αντιγραφή προαπαιτούμενων"),()->copy("pkg update && pkg install python python-requests git termux-api proot-distro"));
-        button(t("Copy project setup (new installation only)","Αντιγραφή εγκατάστασης (μόνο νέα)"),()->copy("git clone https://github.com/dedsec1121fk/DedSec.git \"$HOME/DedSec\""));
+        button(t("Copy project setup (new installation only)","Αντιγραφή εγκατάστασης (μόνο νέα)"),()->copy("git clone https://github.com/dedsec1121fk/DedSec-Project.git \"$HOME/DedSec\""));
         button(t("Copy original desktop command","Αντιγραφή εντολής desktop"),()->copy(COMMAND));
         if(version(TERMUX)!=null)button(t("Open Termux terminal","Άνοιγμα Termux"),()->open(TERMUX));
         button(t("Export original pinned Settings.py","Εξαγωγή αρχικού Settings.py"),()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,"DedSec-Settings.py"),8211));

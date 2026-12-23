@@ -155,9 +155,9 @@ def check_repository_install():
     assert shell("getprop ro.kernel.qemu")=="1"
     assert not package_present("net.thunderbird.android")
     assert "allow" in shell("appops get "+package+" REQUEST_INSTALL_PACKAGES")
-    for owner in ("dedsec1121fk","sal-scar"):
+    for repository in ("dedsec1121fk/DedSec-Project","sal-scar/DedSec"):
         result=subprocess.run(["curl","-fsSL","--retry","1","--proto","=https","--proto-redir","=https","--max-filesize","11754721","--max-time","60",
-            f"https://media.githubusercontent.com/media/{owner}/DedSec/main/Apps/F-Droid/Thunderbird.apk"],capture_output=True,timeout=140)
+            f"https://media.githubusercontent.com/media/{repository}/main/Apps/F-Droid/Thunderbird.apk"],capture_output=True,timeout=140)
         if result.returncode==0 and hashlib.sha256(result.stdout).hexdigest()=="d1c5e82481cfb1b3506c64da61c8788a94d2549ab6af5e007b8409322743d866":
             break
     else:

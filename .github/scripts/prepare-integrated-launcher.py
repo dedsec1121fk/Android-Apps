@@ -210,7 +210,7 @@ def stage_english_core(name:str,prefix:str)->None:
     import urllib.request
     import urllib.parse
     original,blob,module=OFFICIAL_ENGLISH[name]
-    url="https://raw.githubusercontent.com/dedsec1121fk/DedSec/"+OFFICIAL_REV+"/"+urllib.parse.quote(original)
+    url="https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/"+OFFICIAL_REV+"/"+urllib.parse.quote(original)
     with urllib.request.urlopen(url,timeout=45) as response:
         data=response.read(1_000_001)
     actual=hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()

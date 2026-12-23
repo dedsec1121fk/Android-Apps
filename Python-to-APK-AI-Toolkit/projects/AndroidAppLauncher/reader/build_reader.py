@@ -217,7 +217,7 @@ def build(destination, checkout=None):
             if checkout:
                 data = (checkout / name).read_bytes()
             else:
-                url = "https://raw.githubusercontent.com/dedsec1121fk/DedSec/" + catalog["revision"] + "/" + quote(name)
+                url = "https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/" + catalog["revision"] + "/" + quote(name)
                 with urlopen(url, timeout=90) as src:
                     data = src.read()
             if hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest() != record["blob"]:
