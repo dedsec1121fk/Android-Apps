@@ -349,6 +349,13 @@ jobs:
               local gradle_log
               gradle_log="$(mktemp)"
               if ! gradle -p "$launcher" --no-daemon --max-workers=2 -PdedsecPreservationPrepared=true "$@" :app:assembleDebug 2>&1 | tee "$gradle_log"; then
+                if grep -Fq '429 from server' "$gradle_log" && grep -Fq repo.maven.apache.org "$gradle_log"; then
+                  rm -f "$gradle_log"
+                  echo "::warning::Maven Central rate limited this build. Retrying once via the Google mirror."
+                  sleep 30
+                  gradle -p "$launcher" --no-daemon --max-workers=2 -PuseCentralMirror=true -PdedsecPreservationPrepared=true "$@" :app:assembleDebug
+                  return
+                fi
                 if ! grep -Eq 'Could not find gradle-.*[.]jar [(]com[.]chaquo[.]python:gradle:' "$gradle_log"; then
                   rm -f "$gradle_log"
                   return 1
