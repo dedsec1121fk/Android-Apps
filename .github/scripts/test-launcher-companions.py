@@ -20,6 +20,17 @@ companions = {
 }
 
 
+def installer_done(nodes):
+    # The package manager can report installation before the result UI opens.
+    installers = {"com.google.android.packageinstaller", "com.android.packageinstaller"}
+    success = {n.get("package") for n in nodes if n.get("package") in installers
+               and n.get("text", "").strip().casefold() == "app installed."}
+    return next((n for n in nodes if n.get("package") in success
+                 and n.get("class") == "android.widget.Button"
+                 and n.get("enabled") == "true"
+                 and n.get("text", "").strip().casefold() == "done"), None)
+
+
 def tap(node):
     x, y = qa["visible_center"](node)
     shell(f"input tap {x} {y}")
@@ -167,6 +178,10 @@ def check_repository_install():
     while time.monotonic()<deadline and not package_present("net.thunderbird.android"):
         time.sleep(2)
     assert package_present("net.thunderbird.android")
+    done = qa["wait_nodes"](installer_done, "Thunderbird installation success", timeout=60)
+    tap(done)
+    qa["wait_nodes"](lambda ns: bool(ns) and all(n.get("package") != done["package"] for n in ns),
+                     "Thunderbird installer did not close", timeout=30)
     qa["fixture"]()
     qa["open_drawer"]()
     search("Thunderbird",1)
