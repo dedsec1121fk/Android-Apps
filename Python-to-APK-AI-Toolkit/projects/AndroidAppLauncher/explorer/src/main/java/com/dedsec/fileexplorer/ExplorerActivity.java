@@ -891,22 +891,37 @@ public final class ExplorerActivity extends Activity {
         }
     }
     private void copyTree(Uri src,Uri dest,String name,String type,int depth,Set<Uri> ancestors) throws Exception{
+        if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException();
         if(depth>128||!ancestors.add(src))throw new java.io.IOException(tr("Folder nesting limit","Όριο εμφώλευσης φακέλων"));
         android.content.ContentResolver resolver=getContentResolver();
         Uri out=DocumentsContract.createDocument(resolver,dest,type==null?"application/octet-stream":type,name);
         if(out==null)throw new java.io.IOException(tr("Cannot create copy","Αδυναμία δημιουργίας αντιγράφου"));
+        // A provider returning the original document must never trigger truncation or cleanup.
+        if(src.getAuthority().equals(out.getAuthority()) &&
+                DocumentsContract.getDocumentId(src).equals(DocumentsContract.getDocumentId(out)))
+            throw new java.io.IOException(tr("Copy points to the original file","Το αντίγραφο δείχνει στο αρχικό αρχείο"));
         try{
             if(Document.MIME_TYPE_DIR.equals(type)){
                 String id=DocumentsContract.getDocumentId(src);
                 try(Cursor c=resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(src,id),columns(),null,null,null)){
                     if(c==null)throw new java.io.IOException(tr("Folder unavailable","Μη διαθέσιμος φάκελος"));
+                    Bundle status=c.getExtras();
+                    if(status!=null && (status.getBoolean(DocumentsContract.EXTRA_LOADING,false) ||
+                            status.getString(DocumentsContract.EXTRA_ERROR)!=null))
+                        throw new java.io.IOException(tr("Folder listing incomplete. Refresh and retry.","Η λίστα φακέλου είναι ελλιπής. Κάντε ανανέωση και δοκιμάστε ξανά."));
                     while(c.moveToNext()){Entry child=new Entry(c);copyTree(DocumentsContract.buildDocumentUriUsingTree(src,child.id),out,child.name,child.type,depth+1,ancestors);}
                 }
             }else try(java.io.InputStream in=resolver.openInputStream(src);java.io.OutputStream stream=resolver.openOutputStream(out)){
                 if(in==null||stream==null)throw new java.io.IOException(tr("File unavailable","Μη διαθέσιμο αρχείο"));
-                byte[] buffer=new byte[65536];int count;while((count=in.read(buffer))!=-1)stream.write(buffer,0,count);
+                byte[] buffer=new byte[65536];int count;while((count=in.read(buffer))!=-1){
+                    if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException();
+                    stream.write(buffer,0,count);
+                }
             }
-        }catch(Exception e){DocumentsContract.deleteDocument(resolver,out);throw e;}finally{ancestors.remove(src);}
+        }catch(Exception e){try{
+            if(!DocumentsContract.deleteDocument(resolver,out))
+                e.addSuppressed(new java.io.IOException("Partial copy could not be removed"));
+        }catch(Exception cleanup){e.addSuppressed(cleanup);}throw e;}finally{ancestors.remove(src);}
     }
     private void open(Entry e){
         if(e.albumLabel!=null){album=e.parentId;search.setText("");list();return;}
