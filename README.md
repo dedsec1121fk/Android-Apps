@@ -20,15 +20,15 @@ For the public distribution catalog, see [DedSec Project](https://github.com/ded
 
 > **Για να μεταβείτε στην πλήρη Ελληνική έκδοση, συνεχίστε [Πατώντας Εδώ](#greek-readme).**
 
-## DedSec Launcher 3.3.132 ARM64 TEST
+## DedSec Launcher 3.3.134 ARM64
 
-[Launcher APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.132-test-51000835731/DedSec-Launcher-3.3.132-ARM64-test.apk) · [Standalone apps](https://github.com/dedsec1121fk/DedSec-Project/tree/main/Apps/Android) · [SHA-256](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.132-test-51000835731/SHA256SUMS.txt) · [Android checks](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51000835731)
+[Launcher APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.134-test-51304964933/DedSec-Launcher-3.3.134-ARM64.apk) · [Standalone apps](https://github.com/dedsec1121fk/DedSec-Project/tree/main/Apps/Android) · [SHA-256](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.134-test-51304964933/SHA256SUMS.txt) · [Android checks](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51304964933)
 
-Thunderbird, Fennec, F-Droid, Unstoppable Wallet, ButSystem and File Explorer appear outside the default folders. HeliBoard and the five Termux packages stay in **F-Droid Apps**. Automatic Favorites updates preserve custom folders. You can turn off automatic updates for Favorites in settings.
+Home packs folders first, then apps, using the selected order. Dragging to a specific slot enables manual placement. FK offers optional 167 MB and 547 MB model downloads. ButSystem loads its logo from packaged artwork.\n\nThunderbird, Fennec, F-Droid, Unstoppable Wallet, ButSystem and File Explorer appear outside the default folders. HeliBoard and the five Termux packages stay in **F-Droid Apps**. Automatic Favorites updates preserve custom folders. You can turn off automatic updates for Favorites in settings.
 
 Tap a gray icon to choose **Install From Repository**, **Install From F-Droid Store** or **Uninstall**. Confirm the repository download with **Yes**. The launcher checks the package name, size and SHA-256 and falls back to the second repository if the first download fails verification. Android asks before installing. The F-Droid store itself can be installed offline. Uninstall on a missing app removes its shortcut after confirmation. Restore it from launcher settings. To remove an installed copy, long-press its icon and select **Uninstall installed Android copy**.
 
-File Explorer 1.25 compares checksums. Android Savior 0.5 shows restore progress. Scripts Reader 1.3 supports zoom and Anti-Virus 0.2 reports scan progress. Back up your data before replacing an older standalone TEST build signed with a different key.
+File Explorer 1.27 accepts a SHA-256 digest or a SHA256SUMS list. Android Savior 0.5 shows restore progress. Scripts Reader 1.3 supports zoom and Anti-Virus 0.2 reports scan progress. Back up your data before replacing an older standalone TEST build signed with a different key.
 
 ### Ελληνικά
 
@@ -36,7 +36,7 @@ File Explorer 1.25 compares checksums. Android Savior 0.5 shows restore progress
 
 Πάτησε ένα γκρι εικονίδιο και διάλεξε **Εγκατάσταση από αποθετήριο**, **Εγκατάσταση από F-Droid** ή **Απεγκατάσταση**. Με το **Ναι** ξεκινά η λήψη. Ο launcher ελέγχει το όνομα του πακέτου, το μέγεθος και το SHA-256 και δοκιμάζει το δεύτερο αποθετήριο αν αποτύχει η λήψη ή ο έλεγχος. Το Android ζητά επιβεβαίωση εγκατάστασης. Το κατάστημα F-Droid εγκαθίσταται και εκτός σύνδεσης. Αν η εφαρμογή λείπει, η απεγκατάσταση αφαιρεί μόνο τη συντόμευση μετά από επιβεβαίωση. Μπορείς να την επαναφέρεις από τις ρυθμίσεις. Για εγκατεστημένη εφαρμογή, πάτησε παρατεταμένα και επίλεξε **Απεγκατάσταση αντιγράφου Android**.
 
-Το File Explorer 1.25 συγκρίνει αθροίσματα ελέγχου. Το Android Savior 0.5 δείχνει την πρόοδο επαναφοράς. Το Scripts Reader 1.3 υποστηρίζει μεγέθυνση και το Anti-Virus 0.2 δείχνει την πρόοδο της σάρωσης. Κράτησε αντίγραφα των δεδομένων σου πριν αντικαταστήσεις παλαιότερη αυτόνομη δοκιμαστική έκδοση με διαφορετική υπογραφή.
+Το File Explorer 1.27 συγκρίνει αθροίσματα ελέγχου. Το Android Savior 0.5 δείχνει την πρόοδο επαναφοράς. Το Scripts Reader 1.3 υποστηρίζει μεγέθυνση και το Anti-Virus 0.2 δείχνει την πρόοδο της σάρωσης. Κράτησε αντίγραφα των δεδομένων σου πριν αντικαταστήσεις παλαιότερη αυτόνομη δοκιμαστική έκδοση με διαφορετική υπογραφή.
 
 ## Historical Launcher TEST v3.3.23 — DedSec hardware theme
 
