@@ -491,7 +491,7 @@ public final class HomeActivity extends Activity {
         return BitmapFactory.decodeResource(getResources(),resource,options);
     }
     private Bitmap sampledLogo(int resource,int maxEdge){
-        Bitmap image=decodeLogo(resource,maxEdge*2);
+        Bitmap image=decodeLogo(resource,memoryConstrained?maxEdge:maxEdge*2);
         if(image==null)return null;
         int actual=Math.max(image.getWidth(),image.getHeight());
         if(actual<=maxEdge)return image;
@@ -814,7 +814,7 @@ public final class HomeActivity extends Activity {
         background.setBackgroundColor(config.getBoolean("hardware_show_logo",true)?wallpaperColor(wallpaper):backgroundColor);
         wallpaperPreview=new ImageView(this);
         if(!useSystemWallpaperSurface()&&(!hardware()||config.getBoolean("hardware_show_logo",true))&&wallpaperResource(wallpaper)!=0)
-            wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?480:1024));
+            wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?384:1024));
         wallpaperPreview.setScaleType(wallpaperScale());
         if(hardware()&&!config.getBoolean("hardware_show_logo",true))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
@@ -1936,8 +1936,9 @@ public final class HomeActivity extends Activity {
                         try(java.io.InputStream in=getAssets().open(path)){android.graphics.BitmapFactory.decodeStream(in,null,opts);}
                         opts.inJustDecodeBounds=false;
                         opts.inSampleSize=1;
-                        while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>edge*2)opts.inSampleSize*=2;
-                        try(java.io.InputStream in=getAssets().open(path)){
+                        while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>(memoryConstrained?edge:edge*2))opts.inSampleSize*=2;
+                        // Resource archives have no raster bounds. Avoid a second failed decode.
+                        if(opts.outWidth>0&&opts.outHeight>0)try(java.io.InputStream in=getAssets().open(path)){
                             Bitmap bitmap=android.graphics.BitmapFactory.decodeStream(in,null,opts);
                             if(bitmap!=null)icon=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);
                         }
@@ -3926,7 +3927,7 @@ public final class HomeActivity extends Activity {
             Drawable homeLogo=wallpaperPreview==null?null:wallpaperPreview.getDrawable();
             if(homeLogo instanceof android.graphics.drawable.BitmapDrawable)
                 drawerLogo.setImageBitmap(((android.graphics.drawable.BitmapDrawable)homeLogo).getBitmap());
-            else drawerLogo.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?480:1024));
+            else drawerLogo.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?384:1024));
             drawerBackground.addView(drawerLogo,new FrameLayout.LayoutParams(-1,-1));
             View dim=new View(this);
             int shade=lightTheme?255:0;dim.setBackgroundColor(Color.argb(wallpaperDim*255/100,shade,shade,shade));
@@ -5399,7 +5400,7 @@ public final class HomeActivity extends Activity {
             wallpaperPreview.setVisibility(View.INVISIBLE);
         }else{
             if(show&&wallpaperResource(wallpaper)!=0&&wallpaperPreview.getDrawable()==null)
-                wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?480:1024));
+                wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?384:1024));
             wallpaperPreview.setVisibility(show?View.VISIBLE:View.INVISIBLE);
         }
         android.util.Log.i("DedSecWallpaper","HOME wallpaper surface="+(system?"system":"local fallback"));
@@ -5408,7 +5409,7 @@ public final class HomeActivity extends Activity {
         if(wallpaperPreview==null)return;
         int resource=wallpaperResource(wallpaper);
         wallpaperPreview.setScaleType(wallpaperScale());
-        wallpaperPreview.setImageBitmap(resource==0?null:previewLogo(resource,memoryConstrained?480:1024));
+        wallpaperPreview.setImageBitmap(resource==0?null:previewLogo(resource,memoryConstrained?384:1024));
         wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
         View parent=(View)wallpaperPreview.getParent();
         if(parent!=null)parent.setBackgroundColor(wallpaperColor(wallpaper));

@@ -177,3 +177,4 @@ Verify 3.3.134 code 154 with compact folder-first favorites, no built-in marker,
 Verify 3.3.135 code 155 and Explorer 1.28 with Termux Family and weekly consent.
 Exercise idle pause in lifecycle fixture and include ZIP compression presets.
 Retry 3.3.135 with a bounded fallback for Maven Central rate limiting.
+Recheck cold start with lower transient bitmap allocations on constrained devices.
