@@ -192,7 +192,10 @@ public final class LinuxVirtualMachineActivity extends Activity {
                 catch(RuntimeException e){snapshotPicker=null;callback.onReceiveValue(null);}
                 return true;
             }
-            @Override public boolean onConsoleMessage(ConsoleMessage m){if(web!=owner||disposed)return true;if("DEDSEC_VM_STARTED:v86.wasm".equals(m.message())||"DEDSEC_VM_STARTED:v86-fallback.wasm".equals(m.message())){android.util.Log.i("DedSecLinuxBudget",m.message());return true;}if("DEDSEC_SNAPSHOT_EXPORT".equals(m.message())){if(localSnapshotPage())chooseSnapshotExport();return true;}if(recordGuestReservation(m.message()))return true;if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}if("DEDSEC_VM_ROTATE".equals(m.message())){rotateGuest();return true;}return super.onConsoleMessage(m);} });
+            @Override public boolean onConsoleMessage(ConsoleMessage m){if(web!=owner||disposed)return true;if("DEDSEC_VM_STARTED:v86.wasm".equals(m.message())||"DEDSEC_VM_STARTED:v86-fallback.wasm".equals(m.message())){android.util.Log.i("DedSecLinuxBudget",m.message());return true;}if(m.message().startsWith("DEDSEC_FILE_EXPORT:")&&m.message().length()<=115){
+                    if(localSnapshotPage())chooseSnapshotExport(m.message().substring("DEDSEC_FILE_EXPORT:".length()).replaceAll("[^\\p{L}\\p{N}._ -]","_"));
+                    return true;
+                }if("DEDSEC_SNAPSHOT_EXPORT".equals(m.message())){if(localSnapshotPage())chooseSnapshotExport("DedSec-Linux.snapshot");return true;}if(recordGuestReservation(m.message()))return true;if("DEDSEC_VM_EXPAND".equals(m.message())){setExpanded(true);return true;}if("DEDSEC_VM_EXIT".equals(m.message())){setExpanded(false);return true;}if("DEDSEC_VM_ROTATE".equals(m.message())){rotateGuest();return true;}return super.onConsoleMessage(m);} });
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
                 if(v!=web)return true;
@@ -229,12 +232,12 @@ public final class LinuxVirtualMachineActivity extends Activity {
         if(web==null||disposed)return false;
         String url=web.getUrl();return url!=null&&(url.equals(ORIGIN+"index.html")||url.startsWith(ORIGIN+"index.html?"));
     }
-    private void chooseSnapshotExport(){
+    private void chooseSnapshotExport(String name){
         if(exportPicker||snapshotPicker!=null||snapshotBridge.active())return;
         exportPicker=true;
         try{
             Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream");
-            i.putExtra(Intent.EXTRA_TITLE,"DedSec-Linux.snapshot");startActivityForResult(i,EXPORT_SNAPSHOT);
+            i.putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(i,EXPORT_SNAPSHOT);
         }catch(RuntimeException e){exportPicker=false;if(web!=null)web.evaluateJavascript("window.dedsecSnapshotCancelled()",null);}
     }
     // A private staged file prevents incomplete JS transfers from overwriting the
@@ -280,7 +283,7 @@ public final class LinuxVirtualMachineActivity extends Activity {
                     if(data.length<1||data.length>32768||bytes+data.length>SNAPSHOT_MAX)throw new IOException("Snapshot size limit");
                     out.write(data);bytes+=data.length;return true;
                 }
-                if(!encoded.isEmpty()||bytes<2)throw new IOException("Empty snapshot");
+                if(!encoded.isEmpty()||bytes<1)throw new IOException("Empty export");
                 out.getFD().sync();out.close();out=null;
                 try(InputStream input=new FileInputStream(temp);OutputStream destination=getContentResolver().openOutputStream(target,"wt")){
                     if(destination==null)throw new IOException("Cannot open snapshot destination");

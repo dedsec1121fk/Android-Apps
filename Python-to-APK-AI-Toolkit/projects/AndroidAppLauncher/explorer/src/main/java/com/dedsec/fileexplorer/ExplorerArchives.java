@@ -37,11 +37,12 @@ final class ExplorerArchives {
             copy(in,out,Long.MAX_VALUE);out.closeEntry();
         }catch(Exception e){rollback(resolver,zip,e);throw e;}
     }
-    static void compressBatch(ContentResolver resolver,Uri tree,Uri parent,String name,List<Uri> sources,List<String> names,List<String> types,int level)throws Exception{
+    static void compressBatch(ContentResolver resolver,Uri tree,Uri parent,String name,List<Uri> sources,List<String> names,List<String> types,int level,char[] password)throws Exception{
         if(sources.isEmpty()||sources.size()!=names.size()||sources.size()!=types.size())throw new IOException("Invalid selection");
-        Uri archive=create(resolver,parent,"application/zip",name);
-        try(OutputStream raw=resolver.openOutputStream(archive);ZipOutputStream zip=new ZipOutputStream(raw)){
-            zip.setLevel(level);
+        boolean seven=name.endsWith(".7z");
+        Uri archive=create(resolver,parent,seven?"application/x-7z-compressed":"application/zip",name);
+        try(OutputStream raw=seven?openSeekable(resolver,archive):resolver.openOutputStream(archive);
+            ArchiveWriter zip=new ArchiveWriter(Objects.requireNonNull(raw),seven?((FileOutputStream)raw).getChannel():null,level,password)){
             int[] count={0};long[] bytes={0};Set<String> paths=new HashSet<>();
             for(int i=0;i<sources.size();i++){
                 String entry=names.get(i);
@@ -50,13 +51,18 @@ final class ExplorerArchives {
             }
         }catch(Exception e){rollback(resolver,archive,e);throw e;}
     }
-    private static void zipTree(ContentResolver resolver,Uri tree,Uri archive,Uri source,String path,String type,ZipOutputStream zip,Set<String> paths,Set<String> ancestors,int[] count,long[] bytes,int depth)throws Exception{
+    private static FileOutputStream openSeekable(ContentResolver resolver,Uri archive)throws IOException{
+        android.os.ParcelFileDescriptor fd=resolver.openFileDescriptor(archive,"rwt");
+        if(fd==null)throw new IOException("Seekable destination required for 7z");
+        return new android.os.ParcelFileDescriptor.AutoCloseOutputStream(fd);
+    }
+    private static void zipTree(ContentResolver resolver,Uri tree,Uri archive,Uri source,String path,String type,ArchiveWriter zip,Set<String> paths,Set<String> ancestors,int[] count,long[] bytes,int depth)throws Exception{
         if(depth>64||++count[0]>MAX_ENTRIES||!paths.add(path))throw new IOException("Duplicate or too many archive entries");
         String id=DocumentsContract.getDocumentId(source);
         if(id.equals(DocumentsContract.getDocumentId(archive)))return;
         if(!ancestors.add(id))throw new IOException("Circular folder");
         boolean directory=Document.MIME_TYPE_DIR.equals(type);
-        zip.putNextEntry(new ZipEntry(path+(directory?"/":"")));
+        zip.begin(path,directory);
         if(!directory){
             try(InputStream in=resolver.openInputStream(source)){if(in==null)throw new FileNotFoundException(path);bytes[0]+=copy(in,zip,MAX_OUTPUT-bytes[0]);}
         }
@@ -110,18 +116,21 @@ final class ExplorerArchives {
                 }
                 if(count==0)throw new IOException("Empty TAR archive");
             }
-        }catch(Exception e){rollback(resolver,root,e);throw e;}
+        }catch(Exception e){if(root!=null)rollback(resolver,root,e);throw e;}
     }
     static void extract(ContentResolver resolver, Uri source, Uri sourceParent, Uri destination, String name) throws Exception {
+        process(resolver,source,sourceParent,destination,name,new char[0],null,false);
+    }
+    static void process(ContentResolver resolver,Uri source,Uri sourceParent,Uri destination,String name,char[] password,String selected,boolean test)throws Exception{
         String lower=name.toLowerCase(Locale.ROOT);
         if(lower.endsWith(".7z")){
             android.os.ParcelFileDescriptor fd=resolver.openFileDescriptor(source,"r");
             if(fd==null)throw new FileNotFoundException(name);
             try(android.os.ParcelFileDescriptor.AutoCloseInputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd);
                 org.apache.commons.compress.archivers.sevenz.SevenZFile seven=org.apache.commons.compress.archivers.sevenz.SevenZFile.builder()
-                    .setSeekableByteChannel(input.getChannel()).setMaxMemoryLimitKiB(65536).get()){
-                Uri root=create(resolver,destination,Document.MIME_TYPE_DIR,name+" (extracted)");
-                ZipExtraction out=new ZipExtraction(resolver,root);
+                    .setSeekableByteChannel(input.getChannel()).setPassword(password.length==0?(char[])null:password).setMaxMemoryLimitKiB(65536).get()){
+                Uri root=test?null:create(resolver,destination,Document.MIME_TYPE_DIR,name+" (extracted)");
+                ZipExtraction out=new ZipExtraction(resolver,root,selected);
                 try{
                     org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry entry;
                     InputStream data=new InputStream(){
@@ -133,7 +142,7 @@ final class ExplorerArchives {
                         out.entry(entry.getName(),entry.isDirectory(),data);
                     }
                     if(out.count==0)throw new IOException("Empty 7z archive");
-                }catch(Exception e){rollback(resolver,root,e);throw e;}
+                }catch(Exception e){if(root!=null)rollback(resolver,root,e);throw e;}
             }
             return;
         }
@@ -142,13 +151,18 @@ final class ExplorerArchives {
             return;
         }
         List<Uri> parts=lower.endsWith(".zip")?splitParts(resolver,sourceParent,name):Collections.emptyList();
-        Uri root=create(resolver,destination,Document.MIME_TYPE_DIR,name+" (extracted)");
-        ZipExtraction output=new ZipExtraction(resolver,root);
+        Uri root=test?null:create(resolver,destination,Document.MIME_TYPE_DIR,name+" (extracted)");
+        ZipExtraction output=new ZipExtraction(resolver,root,selected);
         try{
             if(parts.isEmpty()){
                 try(InputStream raw=resolver.openInputStream(source)){
                     if(raw==null)throw new FileNotFoundException(name);
-                    try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(raw))){
+                    if(password.length>0){
+                        try(net.lingala.zip4j.io.inputstream.ZipInputStream encrypted=new net.lingala.zip4j.io.inputstream.ZipInputStream(new BufferedInputStream(raw),password)){
+                            net.lingala.zip4j.model.LocalFileHeader entry;
+                            while((entry=encrypted.getNextEntry())!=null)output.entry(entry.getFileName(),entry.isDirectory(),encrypted);
+                        }
+                    }else try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(raw))){
                         ZipEntry entry;
                         while((entry=zip.getNextEntry())!=null){
                             output.entry(entry.getName(),entry.isDirectory(),zip);
@@ -159,8 +173,9 @@ final class ExplorerArchives {
             }else{
                 extractSplit(resolver,parts,source,output);
             }
+            if(selected!=null&&!output.matched)throw new IOException("Selected path no longer exists");
             if(output.count==0)throw new IOException("Empty or unreadable ZIP");
-        }catch(Exception e){rollback(resolver,root,e);throw e;}
+        }catch(Exception e){if(root!=null)rollback(resolver,root,e);throw e;}
     }
 
     private static List<Uri> splitParts(ContentResolver resolver,Uri parent,String name)throws IOException{
@@ -229,7 +244,13 @@ final class ExplorerArchives {
         private int count;
         private long bytes;
 
-        ZipExtraction(ContentResolver resolver,Uri root){this.resolver=resolver;this.root=root;}
+        private final String selected;
+        private boolean matched;
+        private static final OutputStream DISCARD=new OutputStream(){
+            @Override public void write(int b){}
+            @Override public void write(byte[] b,int off,int len){}
+        };
+        ZipExtraction(ContentResolver resolver,Uri root,String selected){this.resolver=resolver;this.root=root;this.selected=selected;}
 
         long entry(String path,boolean directory,InputStream data)throws IOException{
             if(++count>MAX_ENTRIES)throw new IOException("Too many archive entries");
@@ -237,6 +258,15 @@ final class ExplorerArchives {
             String[] parts=path.split("/",-1);
             if(parts.length>64||path.indexOf('\\')>=0||!seen.add(path))throw new IOException("Invalid archive path");
             String key="";
+            for(String part:parts)if(part.isEmpty()||part.equals(".")||part.equals("..")||part.indexOf(0)>=0)throw new IOException("Invalid archive path");
+            boolean include=selected==null||selected.equals(path+(directory?"/":""))||(selected.endsWith("/")&&path.startsWith(selected));
+            matched|=include;
+            if(directory&&data.read()!=-1)throw new IOException("Unexpected folder contents");
+            if(root==null||!include){
+                long n=directory?0:copy(data,DISCARD,MAX_OUTPUT-bytes);
+                bytes+=n;
+                return n;
+            }
             Uri parent=root;
             for(int index=0;index<parts.length;index++){
                 String part=parts[index];

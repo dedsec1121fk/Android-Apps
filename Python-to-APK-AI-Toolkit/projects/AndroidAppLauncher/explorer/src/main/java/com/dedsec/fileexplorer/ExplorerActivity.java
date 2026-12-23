@@ -1449,7 +1449,7 @@ public final class ExplorerActivity extends Activity {
             adapter.notifyDataSetChanged();updateCommands();
         });
         if(batch.stream().allMatch(e->Objects.equals(e.parentId,batch.get(0).parentId))){
-            labels.add(tr("Compress selected to ZIP","Συμπίεση επιλεγμένων σε ZIP"));handlers.add(()->compressSelection(batch));
+            labels.add(tr("Compress selected to ZIP / 7z","Συμπίεση επιλεγμένων σε ZIP / 7z"));handlers.add(()->compressSelection(batch));
         }
         new AlertDialog.Builder(this).setTitle(batch.size()+tr(" selected"," επιλεγμένα")).setItems(labels.toArray(new String[0]),(d,n)->handlers.get(n).run()).setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -1460,16 +1460,28 @@ public final class ExplorerActivity extends Activity {
         android.widget.LinearLayout options=new android.widget.LinearLayout(this);
         options.setOrientation(android.widget.LinearLayout.VERTICAL);
         options.addView(name);
+        Spinner format=new Spinner(this);
+        format.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"ZIP","7z"}));
+        options.addView(format);
+        format.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> v){}
+            public void onItemSelected(AdapterView<?> v,View row,int pos,long id){
+                name.setText(name.getText().toString().replaceFirst("(?i)[.](zip|7z)$","")+(pos==0?".zip":".7z"));
+            }
+        });
         android.widget.Spinner mode=new android.widget.Spinner(this);
         mode.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{
             tr("Balanced","Ισορροπημένη"),tr("Fast","Γρήγορη"),tr("Maximum compression","Μέγιστη συμπίεση"),tr("Store without compression","Χωρίς συμπίεση")}));
         options.addView(mode);
-        new AlertDialog.Builder(this).setTitle(tr("Compress to ZIP","Συμπίεση σε ZIP")).setView(options).setNegativeButton(android.R.string.cancel,null)
+        EditText password=archivePassword();options.addView(password);
+        new AlertDialog.Builder(this).setTitle(tr("Compress to ZIP / 7z","Συμπίεση σε ZIP / 7z")).setView(options).setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(android.R.string.ok,(d,w)->{
                 String value=name.getText().toString().trim();if(value.isEmpty()||value.contains("/")||value.contains("\\"))return;
-                String output=value.toLowerCase(Locale.ROOT).endsWith(".zip")?value:value+".zip";
+                String output=value.replaceFirst("(?i)[.](zip|7z)$","")+(format.getSelectedItemPosition()==1?".7z":".zip");
                 int level=new int[]{6,1,9,0}[Math.max(0,mode.getSelectedItemPosition())];
-                edit(()->ExplorerArchives.compressBatch(getContentResolver(),scope,parent,output,items,names,types,level));
+                char[] key=takePassword(password);
+                edit(()->{try{ExplorerArchives.compressBatch(getContentResolver(),scope,parent,output,items,names,types,level,key);}
+                    finally{Arrays.fill(key,(char)0);}});
             }).show();
     }
     private void properties(Entry e){
@@ -1556,7 +1568,32 @@ public final class ExplorerActivity extends Activity {
                 if(!DocumentsContract.deleteDocument(getContentResolver(),item))throw new java.io.IOException(tr("Delete failed","Η διαγραφή απέτυχε"));
             })).show();
     }
-    private void previewZip(Uri source,String name){
+    private EditText archivePassword(){
+        EditText field=new EditText(this);
+        field.setHint(tr("Password (optional)","Κωδικός (προαιρετικός)"));
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setSaveEnabled(false);field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        return field;
+    }
+    private char[] takePassword(EditText field){
+        char[] key=new char[field.length()];
+        field.getText().getChars(0,key.length,key,0);field.getText().clear();return key;
+    }
+    private void archiveAction(Uri source,Uri parent,String name,boolean check,String selected){
+        EditText field=archivePassword();
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(check?tr("Test archive","Έλεγχος αρχείου"):tr("Extract here","Εξαγωγή εδώ"));
+        if(selected==null)b.setView(field);else b.setMessage(selected);
+        b.setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{
+            char[] key=takePassword(field);
+            edit(()->{
+                try{
+                    ExplorerArchives.process(getContentResolver(),source,parent,parent,name,key,selected,check);
+                    if(check)runOnUiThread(()->Toast.makeText(this,tr("All entries read successfully","Όλες οι καταχωρίσεις διαβάστηκαν επιτυχώς"),Toast.LENGTH_LONG).show());
+                }finally{Arrays.fill(key,(char)0);}
+            });
+        }).show();
+    }
+    private void previewZip(Uri source,Uri parent,String name){
         java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);
         TextView status=new TextView(this);status.setPadding(dp(18),dp(10),dp(18),dp(10));
@@ -1578,6 +1615,13 @@ public final class ExplorerActivity extends Activity {
                         +(index.limited?tr(" · partial preview"," · μερική προεπισκόπηση"):"");
                     status.setText(total);
                     ArrayAdapter<String> rows=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>(index.names));
+                    names.setOnItemClickListener((v,row,pos,id)->{
+                        String path=rows.getItem(pos);
+                        if(path==null||path.contains("?")||path.endsWith("…")){
+                            Toast.makeText(this,tr("Cannot select a shortened path","Μη διαθέσιμη σύντομη διαδρομή"),Toast.LENGTH_SHORT).show();return;
+                        }
+                        dialog.dismiss();archiveAction(source,parent,name,false,path);
+                    });
                     names.setAdapter(rows);filter.setVisibility(View.VISIBLE);
                     filter.addTextChangedListener(new android.text.TextWatcher(){
                         public void beforeTextChanged(CharSequence value,int start,int count,int after){}
@@ -1617,13 +1661,17 @@ public final class ExplorerActivity extends Activity {
             Toast.makeText(this,tr("Path copied","Η διαδρομή αντιγράφηκε"),Toast.LENGTH_SHORT).show();
         });
         names.add(tr("Properties","Ιδιότητες"));handlers.add(()->properties(entry));
-        names.add(tr("Compress to ZIP","Συμπίεση σε ZIP"));handlers.add(()->compressSelection(new ArrayList<>(Collections.singletonList(entry))));
+        names.add(tr("Compress to ZIP / 7z","Συμπίεση σε ZIP / 7z"));handlers.add(()->compressSelection(new ArrayList<>(Collections.singletonList(entry))));
         if(!entry.directory()){
             names.add(tr("Open with…","Άνοιγμα με…"));
             handlers.add(()->openWith(entry));
             Uri parent=document(entry.parentId);
             if(entry.name.toLowerCase(Locale.ROOT).matches(".*[.](zip|jar|cbz)")){
-                names.add(tr("Preview ZIP contents","Προεπισκόπηση ZIP"));handlers.add(()->previewZip(item,entry.name));
+                names.add(tr("Preview ZIP contents","Προεπισκόπηση ZIP"));handlers.add(()->previewZip(item,parent,entry.name));
+            }
+            if(entry.name.toLowerCase(Locale.ROOT).matches(".*[.](zip|jar|cbz|7z)")){
+                names.add(tr("Extract with password…","Εξαγωγή με κωδικό…"));handlers.add(()->archiveAction(item,parent,entry.name,false,null));
+                names.add(tr("Test archive","Έλεγχος αρχείου"));handlers.add(()->archiveAction(item,parent,entry.name,true,null));
             }
             if(ExplorerArchives.supported(entry.name)){
                 names.add(tr("Extract here","Εξαγωγή εδώ"));handlers.add(()->edit(()->ExplorerArchives.extract(getContentResolver(),item,parent,parent,entry.name)));

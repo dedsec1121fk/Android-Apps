@@ -27,7 +27,14 @@ const env={location:{search:""},URLSearchParams,URL,requestAnimationFrame:()=>1,
 env.window=env;
 await runInNewContext(source+`
 (async()=>{
+ assert.equal(keyForSelection(),"v2:buildroot:128");
+ $("workspace").value="2";
+ assert.equal(keyForSelection(),"slot2:v2:buildroot:128");
+ assert.equal(exchangePath("α.txt"),"/α.txt");
+ for(const bad of ["..","../x","","/etc/passwd","dir/name"])assert.throws(()=>exchangePath(bad));
+ $("workspace").value="0";
  await start(false);
+ assert.ok($("workspace").disabled);
  const broken=vm;
  await broken.listeners["download-error"]("missing");
  assert.ok(broken.released && !vm && !busy && !ready,"failed download retained guest");

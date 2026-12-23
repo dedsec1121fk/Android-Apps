@@ -1,0 +1,88 @@
+package com.dedsec.checks;
+
+import android.app.Instrumentation;
+import android.app.job.*;
+import android.content.*;
+import android.os.*;
+import android.view.*;
+import android.widget.FrameLayout;
+import java.lang.reflect.*;
+import java.time.*;
+import java.time.temporal.TemporalAdjusters;
+
+/** Isolated instrumentation package. Run on a disposable Android 13 AVD only. */
+public final class LauncherChecks extends Instrumentation {
+    private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
+    private Class<?> target(String name)throws Exception{
+        return getTargetContext().getClassLoader().loadClass("com.dedsec.applauncher."+name);
+    }
+    private void invoke(String method)throws Exception{
+        Method m=target("LauncherUpdateJobs").getDeclaredMethod(method,Context.class);
+        m.setAccessible(true);m.invoke(null,getTargetContext());
+    }
+    private void schedule()throws Exception{
+        Context c=getTargetContext();
+        JobScheduler scheduler=c.getSystemService(JobScheduler.class);
+        SharedPreferences p=c.getSharedPreferences("launcher_updates",0);
+        p.edit().putBoolean("enabled",true).putBoolean("wifi_only",true).commit();
+        try{
+            invoke("cancelChecks");
+            invoke("scheduleWeekly");
+            JobInfo j=scheduler.getPendingJob(9241);
+            check(j!=null&&j.isPersisted()&&j.getExtras().getBoolean("weekly"),"weekly job missing");
+            long now=System.currentTimeMillis();
+            long sunday=LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.SUNDAY)).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            check(Math.abs(now+j.getMinLatencyMillis()-sunday)<10000,"not scheduled at Sunday midnight");
+            Method week=target("WeeklyUpdates").getDeclaredMethod("week");week.setAccessible(true);
+            check(LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)).toString().equals(week.invoke(null)),"wrong week");
+            invoke("checkSoon");invoke("checkSoon");
+            j=scheduler.getPendingJob(9241);
+            check(j!=null&&j.getExtras().getBoolean("catch_up")&&j.isRequireDeviceIdle()&&scheduler.getPendingJob(9243)==null,"missed check");
+            invoke("cancelChecks");
+            p.edit().putBoolean("enabled",false).commit();
+            invoke("scheduleWeekly");invoke("checkSoon");
+            check(scheduler.getPendingJob(9241)==null,"disabled checks");
+        }finally{invoke("cancelChecks");}
+    }
+    private void drag(View v,int end){
+        long t=SystemClock.uptimeMillis();
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE,end}){
+            float pos=action==MotionEvent.ACTION_DOWN?5:205;
+            MotionEvent event=MotionEvent.obtain(t,t+10,action,pos,pos,0);
+            v.dispatchTouchEvent(event);event.recycle();
+        }
+    }
+    private void widgets()throws Exception{
+        Context c=getTargetContext();
+        SharedPreferences p=c.getSharedPreferences("launcher",0);
+        p.edit().putBoolean("lock_layout",false).apply();
+        FrameLayout area=new FrameLayout(c);area.layout(0,0,1000,1000);
+        Class<?> type=target("WidgetTile");
+        Constructor<?> ctor=type.getDeclaredConstructor(Context.class,int.class,int.class,int.class,Runnable.class);
+        ctor.setAccessible(true);
+        FrameLayout tile=(FrameLayout)ctor.newInstance(c,987654,5,5,(Runnable)()->{});
+        area.addView(tile,new FrameLayout.LayoutParams(300,300));tile.layout(0,0,300,300);
+        Method handle=type.getDeclaredMethod("handle",View.class,boolean.class);handle.setAccessible(true);
+        View v=new View(c);tile.addView(v);handle.invoke(tile,v,false);
+        drag(v,MotionEvent.ACTION_UP);
+        String prefix="widget_grid_987654_";
+        check(p.getInt(prefix+"x",-1)==2&&p.getInt(prefix+"y",-1)==2,"move");
+        tile.layout(200,200,500,500);handle.invoke(tile,v,true);
+        drag(v,MotionEvent.ACTION_CANCEL);
+        check(p.getInt(prefix+"w",-1)==3,"cancelled resize");
+        drag(v,MotionEvent.ACTION_UP);
+        check(p.getInt(prefix+"w",-1)==5&&p.getInt(prefix+"h",-1)==5,"resize");
+    }
+    @Override public void onCreate(Bundle b){super.onCreate(b);start();}
+    @Override public void onStart(){
+        Bundle result=new Bundle();
+        try{
+            schedule();
+            Throwable[] error={null};
+            runOnMainSync(()->{try{widgets();}catch(Throwable e){error[0]=e;}});
+            if(error[0]!=null)throw error[0];
+            result.putString("result","PASS_WIDGETS_AND_SUNDAY");
+            finish(-1,result);
+        }catch(Throwable e){result.putString("failure",android.util.Log.getStackTraceString(e));finish(0,result);}
+    }
+}

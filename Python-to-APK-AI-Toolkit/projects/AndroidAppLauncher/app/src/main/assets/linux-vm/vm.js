@@ -55,7 +55,27 @@ function bootChoice(distro,offlineOnce=false){if(vm||busy)return;$("distro").val
 $("boot-desktop").onclick=()=>bootChoice("tinycore");
 $("boot-terminal").onclick=()=>bootChoice("buildroot");
 function status(message){$("status").textContent=message;}
-function keyForSelection(){const p=$("distro").value;return (p==="tinycore"?"v5:":"v2:")+p+":"+$("ram").value+(p.startsWith("custom")?":"+custom:"");}
+const workspace=$("workspace"),workspaceName=$("workspace-name");
+$("workspace-label").textContent=t("Workspace","Χώρος εργασίας");
+$("name-label").textContent=t("Name","Όνομα");
+function workspaceId(){return /^[1-3]$/.test(workspace.value)?workspace.value:"0";}
+function labelWorkspaces(){
+ for(const opt of workspace.options){
+  const name=localStorage.getItem("desk-name-"+opt.value)||"";
+  opt.textContent=String(Number(opt.value)+1)+(name?" · "+name:"");
+ }
+ workspaceName.value=localStorage.getItem("desk-name-"+workspaceId())||"";
+}
+workspaceName.onchange=()=>{localStorage.setItem("desk-name-"+workspaceId(),workspaceName.value.trim().slice(0,28));labelWorkspaces();};
+workspace.onchange=()=>{
+ labelWorkspaces();
+ const [distro,ram]=(localStorage.getItem("desk-config-"+workspaceId())||"").split(":");
+ if(Array.from($("distro").options).some(o=>o.value===distro&&!o.disabled)&&ramProfiles.has(Number(ram))){
+  $("distro").value=distro;$("ram").value=ram;selectProfile();
+ }
+};
+labelWorkspaces();
+function keyForSelection(){const p=$("distro").value,slot=workspaceId();return (slot==="0"?"":"slot"+slot+":")+(p==="tinycore"?"v5:":"v2:")+p+":"+$("ram").value+(p.startsWith("custom")?":"+custom:"");}
 // v86 scales text about its own center and can double small VGA modes.
  // Measure its actual unscaled child, then fit the entire screen once.
 function fitGeometry(boxW,boxH,w,h){
@@ -94,7 +114,11 @@ function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(b
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("dedsec-linux-vm-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("sessions");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function getState(key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>{d.close();reject(r.error);};tx.oncomplete=()=>d.close();});}
 async function putState(state,key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,key);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
-function controls(){$("pause").textContent=ready&&!running?t("Resume","Συνέχεια"):t("Pause","Παύση");$("snapshot-export").disabled=$("snapshot-import").disabled=!!vm||busy;$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","suspend","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
+function controls(){
+ workspace.disabled=workspaceName.disabled=!!vm||busy;
+ $("exchange").hidden=!ready||activeDistro!=="buildroot";
+ $("guest-import").disabled=$("guest-export").disabled=busy||!ready;
+ $("pause").textContent=ready&&!running?t("Resume","Συνέχεια"):t("Pause","Παύση");$("snapshot-export").disabled=$("snapshot-import").disabled=!!vm||busy;$("desktop-save").disabled=$("desktop-pause").disabled=!ready||busy;$("desktop-pause").textContent=running?t("Pause","Παύση"):t("Resume","Συνέχεια");relay.disabled=internetButton.disabled=offlineButton.disabled=!!vm||busy;for(const id of ["save","suspend","pause","command","send","enter","backspace"])$(id).disabled=!ready||busy;$("stop").disabled=!vm||busy;$("boot").disabled=$("boot-desktop").disabled=$("boot-terminal").disabled=!!vm||busy;$("restore").disabled=!!vm||busy;$("distro").disabled=!!vm||busy;$("ram").disabled=!!vm||busy;$("clear").disabled=!!vm||busy;}
 async function start(saved,offlineOnce=false){
  if(vm||busy)return;const token=++generation;sessionKey=keyForSelection();activeDistro=$("distro").value;busy=true;controls();status(t("Loading emulator…","Φόρτωση emulator…"));$("terminal").textContent="";
  try{
@@ -118,6 +142,7 @@ async function start(saved,offlineOnce=false){
   if(activeDistro==="buildroot"){options.bzimage={url:"buildroot.bin",async:false};options.filesystem={};options.cmdline="tsc=reliable random.trust_cpu=on";$("terminal").hidden=false;}
   else if(activeDistro==="tinycore"){options.cdrom={url:"tinycore.iso",async:false};options.boot_order=0x123;$("terminal").hidden=true;}
   else{options[activeDistro==="custom-cd"?"cdrom":"hda"]={url:"custom.img",async:false};$("terminal").hidden=true;}
+  localStorage.setItem("desk-config-"+workspaceId(),activeDistro+":"+$("ram").value);
   vm=new V86(options);busy=false;controls();let setupNetwork=Boolean(address)&&!saved&&activeDistro==="buildroot",promptTail="";
   vm.add_listener("serial0-output-byte",byte=>{
     if(token!==generation)return;
@@ -291,17 +316,56 @@ async function readPortableSnapshot(file,key,identity){
 $("snapshot-export").textContent=t("Export saved snapshot (64 MiB max)","Εξαγωγή στιγμιοτύπου (έως 64 MiB)");
 $("snapshot-import").textContent=t("Import saved snapshot","Εισαγωγή στιγμιοτύπου");
 $("snapshot-export").onclick=()=>{if(vm||busy)return;if(!confirm(t("Exported snapshots may contain private guest data. Save only to a trusted location.","Τα στιγμιότυπα μπορεί να περιέχουν ιδιωτικά δεδομένα του guest. Αποθήκευσε μόνο σε ασφαλή θέση.")))return;busy=true;controls();console.log("DEDSEC_SNAPSHOT_EXPORT");};
-window.dedsecSnapshotCancelled=()=>{busy=false;controls();status(t("Snapshot export cancelled","Η εξαγωγή ακυρώθηκε"));};
+let outgoing=null;
+const exchangeLimit=8*1024*1024;
+$("exchange-note").textContent=t("Terminal · Share one file up to 8 MiB. Enter its name under /mnt to save it to Android.","Τερματικό · Ένα αρχείο έως 8 MiB. Γράψε το όνομά του στο /mnt για αποθήκευση στο Android.");
+$("guest-import").textContent=t("Send to /mnt","Αποστολή στο /mnt");
+$("guest-export").textContent=t("Save to Android","Αποθήκευση στο Android");
+function exchangePath(name){
+ if(!name||name==="."||name===".."||name.length>96||/[\/\\\x00-\x1f\x7f]/.test(name))throw Error(t("Choose a filename without folders","Επίλεξε όνομα χωρίς φακέλους"));
+ return "/"+name;
+}
+$("guest-import").onclick=()=>{if(vm&&ready&&!busy&&activeDistro==="buildroot")$("guest-file").click();};
+$("guest-file").onchange=async()=>{
+ const input=$("guest-file"),file=input.files[0];input.value="";
+ if(!file||!vm||!ready||busy||activeDistro!=="buildroot")return;
+ busy=true;controls();
+ try{
+  if(file.size>exchangeLimit)throw Error("8 MiB max");
+  const path=exchangePath(file.name);
+  const old=await vm.read_file(path).catch(()=>null);
+  if(old)throw Error(t("File already exists in /mnt","Υπάρχει ήδη αρχείο στο /mnt"));
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(bytes.length!==file.size)throw Error("File size changed");
+  await vm.create_file(path,bytes);
+  $("guest-name").value=file.name;status("/mnt"+path);
+ }catch(e){status(String(e));}finally{busy=false;controls();await reconcileActivity();}
+};
+$("guest-export").onclick=async()=>{
+ if(!vm||!ready||busy||activeDistro!=="buildroot")return;
+ busy=true;controls();
+ try{
+  const path=exchangePath($("guest-name").value);
+  const data=await vm.read_file(path);
+  if(!data||!data.length||data.length>exchangeLimit)throw Error("1 B – 8 MiB");
+  outgoing=new Uint8Array(data);
+  console.log("DEDSEC_FILE_EXPORT:"+path.slice(1));
+ }catch(e){outgoing=null;busy=false;controls();status(String(e));}
+};
+window.dedsecSnapshotCancelled=()=>{outgoing=null;busy=false;controls();status(t("Export cancelled","Η εξαγωγή ακυρώθηκε"));reconcileActivity();};
 window.dedsecExportSnapshot=async token=>{
  try{
-  if(vm||!busy||!window.DedSecSnapshot)throw Error("Snapshot export unavailable");
+  if(!busy||!window.DedSecSnapshot||!!vm!==!!outgoing)throw Error("Export unavailable");
+  const write=bytes=>{if(!window.DedSecSnapshot.write(token,btoa(String.fromCharCode.apply(null,bytes)),false))throw Error("Write failed");};
+  let bytes=outgoing;
+  if(!outgoing){
   const key=keyForSelection(),state=await getState(key),header=await snapshotHeader(state,key,await snapshotIdentity());
-  const write=bytes=>{if(!window.DedSecSnapshot.write(token,btoa(String.fromCharCode.apply(null,bytes)),false))throw Error("Snapshot write failed");};
-  write(header);const bytes=new Uint8Array(state);
+  write(header);bytes=new Uint8Array(state);
+  }
   for(let offset=0;offset<bytes.length;offset+=32768){write(bytes.subarray(offset,offset+32768));if(offset%(32768*16)===0)await new Promise(resolve=>setTimeout(resolve,0));}
   if(!window.DedSecSnapshot.write(token,"",true))throw Error(t("Snapshot write or verification failed. Keep the original session.","Αποτυχία εγγραφής ή επαλήθευσης. Κράτησε την αρχική συνεδρία."));
-  status(t("Portable snapshot exported","Το στιγμιότυπο εξήχθη"));
- }catch(e){if(window.DedSecSnapshot)window.DedSecSnapshot.abort(token);status(String(e));}finally{busy=false;controls();}
+  status(outgoing?t("File exported","Το αρχείο εξήχθη"):t("Portable snapshot exported","Το στιγμιότυπο εξήχθη"));
+ }catch(e){if(window.DedSecSnapshot)window.DedSecSnapshot.abort(token);status(String(e));}finally{outgoing=null;busy=false;controls();await reconcileActivity();}
 };
 $("snapshot-import").onclick=()=>{if(!vm&&!busy)$("snapshot-file").click();};
 $("snapshot-file").onchange=async()=>{
