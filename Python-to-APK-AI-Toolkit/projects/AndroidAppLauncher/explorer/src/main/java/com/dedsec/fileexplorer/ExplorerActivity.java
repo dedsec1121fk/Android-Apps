@@ -954,7 +954,7 @@ public final class ExplorerActivity extends Activity {
         if(e.directory()){
             folders.add(e.id);if(search.length()>0)search.setText("");search.setVisibility(View.GONE);list();return;
         }
-        if(e.name.toLowerCase(Locale.ROOT).matches(".*[.](zip|jar|cbz)")){previewZip(document(e.id),e.name);return;}
+        if(e.name.toLowerCase(Locale.ROOT).matches(".*[.](zip|jar|cbz)")){previewZip(document(e.id),document(e.parentId),e.name);return;}
         if(ExplorerArchives.supported(e.name)){actions(e);return;}
         try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(document(e.id),e.type).addFlags(READ));}catch(Exception ex){error(ex);}
     }
@@ -1471,7 +1471,7 @@ public final class ExplorerActivity extends Activity {
         });
         android.widget.Spinner mode=new android.widget.Spinner(this);
         mode.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{
-            tr("Balanced","Ισορροπημένη"),tr("Fast","Γρήγορη"),tr("Maximum compression","Μέγιστη συμπίεση"),tr("Store without compression","Χωρίς συμπίεση")}));
+            tr("Balanced","Ισορροπημένη"),tr("Fast","Γρήγορη"),tr("Maximum compression","Μέγιστη συμπίεση"),tr("Store (encrypted ZIP uses Balanced)","Χωρίς συμπίεση (ισορροπημένη για ZIP με κωδικό)")}));
         options.addView(mode);
         EditText password=archivePassword();options.addView(password);
         new AlertDialog.Builder(this).setTitle(tr("Compress to ZIP / 7z","Συμπίεση σε ZIP / 7z")).setView(options).setNegativeButton(android.R.string.cancel,null)
