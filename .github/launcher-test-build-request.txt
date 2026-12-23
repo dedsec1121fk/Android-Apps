@@ -165,3 +165,5 @@ Build 3.3.131 code 151 with F-Droid as the only bundled companion, four reposito
 Build 3.3.132 code 152 with verified on-demand F-Droid shortcuts, ARM64 upgrade from 3.3.131, companion dialogs and standalone verification.
 
 Build 3.3.132 with six top-level favorites, preserve custom folders and verify Android installation of Thunderbird from a checked repository copy. Update File Explorer 1.25.
+
+Verify 3.3.132 code 152 with Android 13 Quick Settings and mock GPS enabled, report compressed APK sizes, and retain signed upgrade and standalone checks. TEST only.
