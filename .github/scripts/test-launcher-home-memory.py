@@ -50,8 +50,8 @@ def check_builtin_drawer_count():
     standalone=TOP_LEVEL
     assert TOP_LEVEL<=expected
     assert set(members)==expected-standalone, (expected-set(members), set(members)-expected)
-    assert set(folders["F-Droid Apps"])=={k for k in expected-standalone if k.startswith("embedded:bundle.")}
-    assert "Termux Family" not in folders
+    assert set(folders["F-Droid Apps"])=={k for k in expected-standalone if k.startswith("embedded:bundle.") and not k.startswith("embedded:bundle.com.termux")}
+    assert set(folders["Termux Family"])=={"embedded:bundle.com.termux"+s for s in ("",".api",".styling",".widget",".window")}
     label = f"Pre-Installed Apps · {len(expected)}"
     wait_nodes(lambda nodes: next((n for n in nodes
         if n.get("package") == PKG and n.get("text") == label), None),
@@ -998,9 +998,9 @@ def check_favorite_upgrade():
     assert pins[:2]==old and len(set(pins))==len(pins)
     assert set(pins)==(all_keys-{unpinned,hidden,removed})|set(old),pins
     assert set(seen)==all_keys-{hidden,removed}
-    assert "Termux Family" not in folders and folders["Custom"]==[manual]
-    assert game in folders["Games"] and set(folders["F-Droid Apps"])=={k for k in all_keys-TOP_LEVEL if k.startswith("embedded:bundle.")}
-    assert termux in folders["F-Droid Apps"] and len(folders["F-Droid Apps"])==6
+    assert folders["Custom"]==[manual]
+    assert game in folders["Games"] and set(folders["F-Droid Apps"])=={k for k in all_keys-TOP_LEVEL if k.startswith("embedded:bundle.") and not k.startswith("embedded:bundle.com.termux")}
+    assert termux in folders["Termux Family"] and len(folders["Termux Family"])==5 and len(folders["F-Droid Apps"])==1
     assert "embedded:com.dedsec.androidsavior" in folders["DedSec Tools"]
     assert "embedded:com.dedsec.butsystem" not in folders["DedSec Tools"]
     assert "embedded:bundle.io.horizontalsystems.bankwallet" not in folders["DedSec Tools"]
@@ -1017,7 +1017,8 @@ def check_favorite_upgrade():
     data=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
     moved=json.loads(next(n.text for n in data if n.get("name")=="folders"))
     assert moved["Custom"]==[manual] and TOP_LEVEL.isdisjoint(k for group in moved.values() for k in group)
-    assert set(moved["F-Droid Apps"])=={k for k in all_keys-TOP_LEVEL if k.startswith("embedded:bundle.")}
+    assert set(moved["F-Droid Apps"])=={k for k in all_keys-TOP_LEVEL if k.startswith("embedded:bundle.") and not k.startswith("embedded:bundle.com.termux")}
+    assert set(moved["Termux Family"])=={"embedded:bundle.com.termux"+s for s in ("",".api",".styling",".widget",".window")}
     print("[PASS] Favorites upgrade across",len(all_keys),"IDs: off/on, standalone, groups, custom order, hidden, removed and unpinned",flush=True)
 
 def check_module_visibility():

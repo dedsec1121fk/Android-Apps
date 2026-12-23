@@ -81,8 +81,8 @@ final class LauncherUpdateManager {
         }
         if(!enabled(c))return;
         LauncherUpdateJobs.scheduleDaily(c);
-        String today=LocalDate.now().toString();
-        if(!today.equals(prefs(c).getString("last_day",""))) {
+        String today=WeeklyUpdates.week();
+        if(!today.equals(p.getString("complete_week",""))) {
             LauncherUpdateJobs.checkSoon(c);
         }
         recoverDownload(c);
@@ -90,6 +90,7 @@ final class LauncherUpdateManager {
     static void checkManually(Activity a,Runnable completion) {
         new Thread(()->{
             checkOnce(a.getApplicationContext(),true);
+            WeeklyUpdates.checkContent(a.getApplicationContext(),true);
             if(completion!=null)a.runOnUiThread(completion);
         },"dedsec-update-manual-check").start();
     }
@@ -107,6 +108,8 @@ final class LauncherUpdateManager {
             result=greek?"Η ενημέρωση κατεβαίνει στο παρασκήνιο.":"Update downloading in background.";
         }else if("checking".equals(status)){
             result=greek?"Έλεγχος ενημερώσεων…":"Checking for updates…";
+        }else if("offered".equals(status)){
+            result=greek?"Διαθέσιμη ενημέρωση. Δες τις εκκρεμότητες.":"Update available. Review pending downloads.";
         }else if("no_release".equals(status)){
             result=greek?"Δεν έχει δημοσιευτεί νεότερη έκδοση στο δημόσιο κανάλι.":"No new version published to the public channel.";
         }else if("up_to_date".equals(status)){
@@ -137,13 +140,16 @@ final class LauncherUpdateManager {
         return "el".equals(c.getResources().getConfiguration().getLocales().get(0).getLanguage());
     }
 
-    static synchronized void checkOnce(Context c,boolean manual) {
+    static void checkOnce(Context c,boolean manual){checkOnce(c,manual,"");}
+    static synchronized void checkOnce(Context c,boolean manual,String approval) {
         if(!enabled(c) && !manual)return;
         SharedPreferences p=prefs(c);
         p.edit().putString("state","checking").apply();
         changed(c);
         try{
-            JSONObject m=fetchManifest();
+            int flags=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
+            boolean preview="8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d".equalsIgnoreCase(certificateHash(c.getPackageManager().getPackageInfo(c.getPackageName(),flags)));
+            JSONObject m=fetchManifest(preview);
             int candidate=m.getInt("versionCode");
             String name=m.optString("versionName","");
             long ownVersion=installedVersion(c);
@@ -174,8 +180,14 @@ final class LauncherUpdateManager {
                 || !url.endsWith(".apk") || !digest.matches("[a-f0-9]{64}")
                 || bytes<MIN_BYTES || bytes>MAX_BYTES
                 || !c.getPackageName().equals(m.getString("packageName"))
-                || m.getInt("schema")!=1 || !"stable".equals(m.getString("channel")))
+                || m.getInt("schema")!=1 || !(preview?"preview":"stable").equals(m.getString("channel")))
                 throw new SecurityException("Update manifest did not pass validation");
+            String revision=candidate+"-"+digest;
+            if(!revision.equals(approval)){
+                WeeklyUpdates.offer(c,0,revision,manual);
+                p.edit().putString("state","offered").apply();
+                return;
+            }
             String safeName="DedSecLauncher-v"+candidate+".apk";
             File target=file(c,safeName);
             if(target==null)throw new IllegalStateException("App download storage unavailable");
@@ -221,8 +233,8 @@ final class LauncherUpdateManager {
         }finally{changed(c);}
     }
 
-    private static JSONObject fetchManifest() throws Exception{
-        URL url=new URL(FEED);
+    private static JSONObject fetchManifest(boolean preview) throws Exception{
+        URL url=new URL(preview?FEED.replace("stable.json","preview.json"):FEED);
         HttpURLConnection connection=(HttpURLConnection)url.openConnection();
         connection.setConnectTimeout(7000);
         connection.setReadTimeout(7000);

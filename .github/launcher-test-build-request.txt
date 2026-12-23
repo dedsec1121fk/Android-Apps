@@ -173,3 +173,5 @@ Recheck 3.3.132 after handling the verified Thunderbird installer Done screen be
 Verify 3.3.133 code 153 from public signed 3.3.132 (#345) after the DedSec-Project rename. Check both installer paths and File Explorer 1.26 folder copy safeguards.
 
 Verify 3.3.134 code 154 with compact folder-first favorites, no built-in marker, offline FK model downloads, ButSystem logo and Explorer 1.27. Retain all upgrade and memory tests.
+
+Verify 3.3.135 code 155 and Explorer 1.28 with Termux Family and weekly consent.

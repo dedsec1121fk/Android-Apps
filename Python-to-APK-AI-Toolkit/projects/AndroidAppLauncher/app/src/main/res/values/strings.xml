@@ -67,14 +67,14 @@
 <string name="apk_package_mismatch">APK package identity did not match the app catalog.</string>
 <string name="tap_to_install">Integrated module</string>
 <string name="updates_heading">Repository updates</string>
-<string name="updates_auto">Automatic daily update checks (local midnight)</string>
+<string name="updates_auto">Sunday checks at 00:00 local time</string>
 <string name="updates_wifi">Wi-Fi only downloads</string>
 <string name="updates_wifi_yes">Wi-Fi only: ON</string>
 <string name="updates_wifi_no">Wi-Fi only: OFF (mobile data allowed)</string>
 <string name="updates_check">Check repository now</string>
 <string name="updates_install">Install downloaded update</string>
 <string name="updates_discard">Delete downloaded update</string>
-<string name="updates_note">Checks aim for 00:00 local time. Android may delay the check for battery or network reasons; a missed day is checked when the launcher is opened. New APKs download automatically after a published release is found, but installation ALWAYS requires your approval.</string>
+<string name="updates_note">Launcher, offline website and Save DedSec Project. Android may delay the check until idle and connected. Missed checks retry. You choose Download, Later or No for each update. APK installation needs separate approval.</string>
 <string name="update_missing">No verified update has finished downloading.</string>
 <string name="update_install">Install update</string>
 <string name="update_install_title">Install DedSec Launcher %1$s?</string>

@@ -1,100 +1,77 @@
 package com.dedsec.applauncher;
 
-import android.app.job.JobInfo;
-import android.app.job.JobParameters;
-import android.app.job.JobScheduler;
-import android.app.job.JobService;
-import android.content.ComponentName;
-import android.content.Context;
-import android.os.Build;
-import android.util.Log;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
+import android.app.job.*;
+import android.content.*;
+import android.os.PersistableBundle;
+import java.time.*;
+import java.time.temporal.TemporalAdjusters;
+import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Inexact local-midnight update check (the Android battery-optimized way).
- * JobScheduler cannot promise 00:00:00 while sleeping or offline, so we also
- * schedule a catch-up idle job on next launcher use if a local calendar date was missed.
- */
 public final class LauncherUpdateJobs extends JobService {
-    private static final int CHECK=9241, VERIFY=9242;
-    private volatile Thread running;
-    private static final String TAG="DedSecUpdateJobs";
-
-    static void scheduleDaily(Context context) {
-        if(!LauncherUpdateManager.enabled(context))return;
-        JobScheduler jobs=(JobScheduler)context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if(jobs==null || jobs.getPendingJob(CHECK)!=null)return;
-        ZonedDateTime next=ZonedDateTime.now(ZoneId.systemDefault()).toLocalDate()
-            .plusDays(1).atStartOfDay(ZoneId.systemDefault());
-        long delay=Math.max(1000L,
-            next.toInstant().toEpochMilli()-System.currentTimeMillis());
-        schedule(context,CHECK,delay,true,false);
+    private static final int CHECK=9241, VERIFY=9242, NEXT=9243, DOWNLOAD=9250, REMIND=9260;
+    private final ConcurrentHashMap<Integer,Thread> running=new ConcurrentHashMap<>();
+    private static JobScheduler jobs(Context c){return c.getSystemService(JobScheduler.class);}
+    static void scheduleDaily(Context c){
+        if(!LauncherUpdateManager.enabled(c))return;
+        JobInfo pending=jobs(c).getPendingJob(CHECK);
+        if(pending!=null&&!pending.getExtras().getBoolean("weekly",false))jobs(c).cancel(CHECK);
+        if(jobs(c).getPendingJob(CHECK)==null&&jobs(c).getPendingJob(NEXT)==null)sunday(c,CHECK);
     }
-    static void checkSoon(Context context) {
-        if(!LauncherUpdateManager.enabled(context))return;
-        JobScheduler jobs=(JobScheduler)context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if(jobs==null)return;
-        JobInfo pending=jobs.getPendingJob(CHECK);
+    static void sunday(Context c,int id){
+        long target=LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.SUNDAY)).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        schedule(c,id,Math.max(1000,target-System.currentTimeMillis()),true,false);
+    }
+    static void checkSoon(Context c){
+        if(!LauncherUpdateManager.enabled(c))return;
+        int id=jobs(c).getPendingJob(NEXT)!=null?NEXT:CHECK;
+        JobInfo pending=jobs(c).getPendingJob(id);
         if(pending!=null&&pending.getExtras().getBoolean("catch_up",false))return;
-        schedule(context,CHECK,1000L,true,true);
+        schedule(c,id,1000,true,true);
     }
-    static void scheduleVerification(Context context) {
-        JobScheduler jobs=(JobScheduler)context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if(jobs!=null && jobs.getPendingJob(VERIFY)!=null)return;
-        schedule(context,VERIFY,1000L,false,false);
+    static void scheduleVerification(Context c){
+        if(jobs(c).getPendingJob(VERIFY)==null)schedule(c,VERIFY,1000,false,false);
     }
-    static void cancelChecks(Context context) {
-        JobScheduler scheduler=(JobScheduler)context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if(scheduler!=null)scheduler.cancel(CHECK);
+    static void cancelChecks(Context c){jobs(c).cancel(CHECK);jobs(c).cancel(NEXT);}
+    static boolean queue(Context c,int i,boolean later){
+        jobs(c).cancel(REMIND+i);
+        return schedule(c,(later?REMIND:DOWNLOAD)+i,later?86400000L:1000L,!later,false);
     }
-    private static void schedule(Context context,int id,long delay,boolean networkRequired,boolean catchUp) {
-        JobScheduler scheduler=(JobScheduler)context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if(scheduler==null)return;
-        JobInfo.Builder builder=new JobInfo.Builder(id,
-            new ComponentName(context,LauncherUpdateJobs.class))
-            .setMinimumLatency(delay)
-            .setPersisted(id==CHECK);
-        if(networkRequired)builder.setRequiredNetworkType(
-            LauncherUpdateManager.wifiOnly(context)?
-                JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY);
-        if(id==CHECK){
-            // Automatic TLS work belongs to device-idle maintenance, not the
-            // initial HOME render or wallpaper-driven activity recreation.
-            // Explicit "Check now" still runs immediately through checkManually.
-            android.os.PersistableBundle extras=new android.os.PersistableBundle();
-            extras.putBoolean("catch_up",catchUp);
-            builder.setExtras(extras).setRequiresDeviceIdle(true);
+    static boolean schedule(Context c,int id,long delay,boolean network,boolean catchUp){
+        JobInfo.Builder builder=new JobInfo.Builder(id,new ComponentName(c,LauncherUpdateJobs.class))
+            .setMinimumLatency(delay).setPersisted(id!=VERIFY);
+        if(network)builder.setRequiredNetworkType(LauncherUpdateManager.wifiOnly(c)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY);
+        if(id==CHECK||id==NEXT){
+            PersistableBundle extras=new PersistableBundle();
+            extras.putBoolean("weekly",true);extras.putBoolean("catch_up",catchUp);
+            if(catchUp)builder.setExtras(extras).setRequiresDeviceIdle(true);
+            else builder.setExtras(extras);
         }
-        int code=scheduler.schedule(builder.build());
-        if(code!=JobScheduler.RESULT_SUCCESS)
-            Log.w(TAG,"Could not schedule update job "+id);
+        return jobs(c).schedule(builder.build())==JobScheduler.RESULT_SUCCESS;
     }
-
     @Override public boolean onStartJob(JobParameters params){
         int id=params.getJobId();
-        running=new Thread(()->{
+        Context c=getApplicationContext();
+        Thread worker=new Thread(()->{
+            boolean retry=false;
             try{
-                if(id==CHECK){
-                    LauncherUpdateManager.checkOnce(getApplicationContext(),false);
-                }else if(id==VERIFY){
-                    LauncherUpdateManager.verifyDownload(getApplicationContext());
-                }
-            }finally{
-                jobFinished(params,false);
-                if(id==CHECK) {
-                    // Respect local timezone and daylight-saving transitions instead
-                    // of running every 24 fixed UTC hours.
-                    scheduleDaily(getApplicationContext());
-                }
-            }
-        },id==CHECK?"launcher-midnight-update":"launcher-update-validation");
-        running.start();
-        return true;
+                if(id==CHECK||id==NEXT){
+                    boolean done=WeeklyUpdates.checkWeek(c);
+                    if(!Thread.currentThread().isInterrupted()&&LauncherUpdateManager.enabled(c)){
+                        int other=id==CHECK?NEXT:CHECK;
+                        if(done)sunday(c,other);
+                        else schedule(c,other,10800000L,true,true);
+                    }
+                }else if(id==VERIFY)LauncherUpdateManager.verifyDownload(c);
+                else if(id>=REMIND){
+                    int i=id-REMIND;
+                    if(!LauncherUpdateManager.prefs(c).getString("offer"+i,"").isEmpty())WeeklyUpdates.notice(c,i,false);
+                }else if(id>=DOWNLOAD)WeeklyUpdates.download(c,id-DOWNLOAD);
+            }catch(Exception e){retry=true;android.util.Log.w("DedSecUpdates","Job interrupted",e);}
+            finally{if(running.remove(id,Thread.currentThread()))jobFinished(params,retry);}
+        },"dedsec-update-"+id);
+        running.put(id,worker);worker.start();return true;
     }
     @Override public boolean onStopJob(JobParameters params){
-        Thread t=running;
-        if(t!=null)t.interrupt();
-        return false;
+        Thread t=running.remove(params.getJobId());if(t!=null)t.interrupt();return true;
     }
 }

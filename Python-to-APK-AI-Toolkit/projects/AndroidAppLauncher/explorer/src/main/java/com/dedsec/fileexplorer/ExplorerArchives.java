@@ -73,7 +73,7 @@ final class ExplorerArchives {
         }
         ancestors.remove(id);
     }
-    static boolean supported(String name){return name.toLowerCase(Locale.ROOT).matches(".*\\.(zip|gz|xz|tgz|txz|tar|bz2|tbz|tbz2)$");}
+    static boolean supported(String name){return name.toLowerCase(Locale.ROOT).matches(".*\\.(zip|cbz|jar|7z|gz|xz|tgz|txz|tar|bz2|tbz|tbz2)$");}
     static void extractOther(ContentResolver resolver,Uri source,Uri parent,String name)throws Exception{
         String lower=name.toLowerCase(Locale.ROOT);
         boolean tar=lower.endsWith(".tar")||lower.endsWith(".tar.gz")||lower.endsWith(".tar.xz")||lower.endsWith(".tgz")||lower.endsWith(".txz")||lower.endsWith(".tar.bz2")||lower.endsWith(".tbz")||lower.endsWith(".tbz2");
@@ -112,11 +112,35 @@ final class ExplorerArchives {
         }catch(Exception e){rollback(resolver,root,e);throw e;}
     }
     static void extract(ContentResolver resolver, Uri source, Uri sourceParent, Uri destination, String name) throws Exception {
-        if(!name.toLowerCase(Locale.ROOT).endsWith(".zip")){
+        String lower=name.toLowerCase(Locale.ROOT);
+        if(lower.endsWith(".7z")){
+            android.os.ParcelFileDescriptor fd=resolver.openFileDescriptor(source,"r");
+            if(fd==null)throw new FileNotFoundException(name);
+            try(android.os.ParcelFileDescriptor.AutoCloseInputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd);
+                org.apache.commons.compress.archivers.sevenz.SevenZFile seven=org.apache.commons.compress.archivers.sevenz.SevenZFile.builder()
+                    .setSeekableByteChannel(input.getChannel()).setMaxMemoryLimitKb(65536).get()){
+                Uri root=create(resolver,destination,Document.MIME_TYPE_DIR,name+" (extracted)");
+                ZipExtraction out=new ZipExtraction(resolver,root);
+                try{
+                    org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry entry;
+                    InputStream data=new InputStream(){
+                        public int read()throws IOException{return seven.read();}
+                        public int read(byte[] b,int off,int len)throws IOException{return seven.read(b,off,len);}
+                    };
+                    while((entry=seven.getNextEntry())!=null){
+                        if(entry.isAntiItem()||entry.getName()==null||entry.getSize()>MAX_OUTPUT)throw new IOException("Unsupported 7z entry");
+                        out.entry(entry.getName(),entry.isDirectory(),data);
+                    }
+                    if(out.count==0)throw new IOException("Empty 7z archive");
+                }catch(Exception e){rollback(resolver,root,e);throw e;}
+            }
+            return;
+        }
+        if(!lower.endsWith(".zip")&&!lower.endsWith(".jar")&&!lower.endsWith(".cbz")){
             extractOther(resolver,source,destination,name);
             return;
         }
-        List<Uri> parts=splitParts(resolver,sourceParent,name);
+        List<Uri> parts=lower.endsWith(".zip")?splitParts(resolver,sourceParent,name):Collections.emptyList();
         Uri root=create(resolver,destination,Document.MIME_TYPE_DIR,name+" (extracted)");
         ZipExtraction output=new ZipExtraction(resolver,root);
         try{

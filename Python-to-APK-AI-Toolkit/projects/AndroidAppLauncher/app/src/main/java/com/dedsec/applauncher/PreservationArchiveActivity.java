@@ -90,7 +90,16 @@ public final class PreservationArchiveActivity extends Activity {
         new Thread(()->{
             String message;
             try{
-                if(item.length>=0){
+                if(WeeklyArchive.local(this).isFile()){
+                    if(item==complete){
+                        try(InputStream input=new FileInputStream(WeeklyArchive.local(this))){copy(input,uri,-1);}
+                    }else{
+                        String path=item.name.substring(0,item.name.length()-7)+"/current-working-tree.tar.gz";
+                        try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(WeeklyArchive.local(this));InputStream input=zip.getInputStream(zip.getEntry(path))){
+                            copy(input,uri,-1);
+                        }
+                    }
+                }else if(item.length>=0){
                     try(AssetFileDescriptor fd=getAssets().openFd(ZIP);FileInputStream input=fd.createInputStream()){
                         if(input.skip(item.offset)!=item.offset)throw new EOFException();
                         copy(input,uri,item.length);

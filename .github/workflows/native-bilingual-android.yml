@@ -251,7 +251,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/standalones"
           mkdir -p "$out"
-          cp "$RUNNER_TEMP/native-apks/File-Explorer-debug.apk" "$out/File-Explorer-1.27.apk"
+          cp "$RUNNER_TEMP/native-apks/File-Explorer-debug.apk" "$out/File-Explorer-1.28.apk"
           python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/savior-artifacts/Android-Savior-debug.apk" "$out/Android-Savior-0.5.apk"
           python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/savior-artifacts/DedSec-Scripts-Reader.apk" "$out/DedSec-Scripts-Reader-1.3.apk"
           python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/savior-artifacts/Anti-Virus-debug.apk" "$out/Anti-Virus-0.2.apk"
@@ -280,11 +280,11 @@ jobs:
           set -euo pipefail
           prior="$RUNNER_TEMP/prior-launcher"
           mkdir -p "$prior"
-          gh release download dedsec-launcher-v3.3.133-test-51288636613 --repo "$GITHUB_REPOSITORY" \
-            --pattern DedSec-Launcher-3.3.133-ARM64-test.apk --pattern launcher-arm64-SHA256SUMS.txt --dir "$prior"
-          (cd "$prior" && grep -F '  DedSec-Launcher-3.3.133-ARM64-test.apk' launcher-arm64-SHA256SUMS.txt | sha256sum -c -)
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$prior/DedSec-Launcher-3.3.133-ARM64-test.apk"
-          echo "DEDSEC_PRIOR_LAUNCHER=$prior/DedSec-Launcher-3.3.133-ARM64-test.apk" >> "$GITHUB_ENV"
+          gh release download dedsec-launcher-v3.3.134-test-51304964933 --repo "$GITHUB_REPOSITORY" \
+            --pattern DedSec-Launcher-3.3.134-ARM64.apk --pattern launcher-arm64-SHA256SUMS.txt --dir "$prior"
+          (cd "$prior" && grep -F '  DedSec-Launcher-3.3.134-ARM64.apk' launcher-arm64-SHA256SUMS.txt | sha256sum -c -)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$prior/DedSec-Launcher-3.3.134-ARM64.apk"
+          echo "DEDSEC_PRIOR_LAUNCHER=$prior/DedSec-Launcher-3.3.134-ARM64.apk" >> "$GITHUB_ENV"
 
       - name: Build only selected independent APKs
         id: build_apks
@@ -379,7 +379,7 @@ jobs:
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
             if [[ "$LAUNCHER_ABI" == "arm64-v8a" ]]; then
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'arm64-v8a'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.134'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.135'"
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
             else
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
@@ -396,7 +396,7 @@ jobs:
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "targetSdkVersion:'36'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.134'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.135'"
               python3 - "$app_apk" "$abi" <<'PY'
           import sys, zipfile, struct
           apk, abi = sys.argv[1:]
@@ -509,7 +509,7 @@ jobs:
         if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         env:
           TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
-          EXPECTED_LAUNCHER_VERSION: '3.3.134'
+          EXPECTED_LAUNCHER_VERSION: '3.3.135'
         shell: bash
         run: bash .github/scripts/sign-launcher-test.sh "$RUNNER_TEMP/native-apks"
 
@@ -641,7 +641,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: >-
-            EXPECTED_LAUNCHER_VERSION=3.3.134 EXPECTED_LAUNCHER_CODE=154 PREVIOUS_LAUNCHER_VERSION=3.3.133 bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk" "$RUNNER_TEMP/prior-launcher/DedSec-Launcher-3.3.133-ARM64-test.apk" &&
+            EXPECTED_LAUNCHER_VERSION=3.3.135 EXPECTED_LAUNCHER_CODE=155 PREVIOUS_LAUNCHER_VERSION=3.3.134 bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk" "$RUNNER_TEMP/prior-launcher/DedSec-Launcher-3.3.134-ARM64.apk" &&
             python3 .github/scripts/test-launcher-companions.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
 
       - name: Enforce exact signed ARM64 install evidence
@@ -653,7 +653,7 @@ jobs:
           proof="$RUNNER_TEMP/launcher-arm64-install-proof.txt"
           test -s "$proof"
           grep -Fx 'PASS signed ARM64 install and same-certificate update' "$proof"
-          grep -Fx 'PASS upgrade from previous 3.3.133 APK with automatic ABI selection' "$proof"
+          grep -Fx 'PASS upgrade from previous 3.3.134 APK with automatic ABI selection' "$proof"
           rm -rf "$RUNNER_TEMP/prior-launcher"
           head -n 1 "$proof" | sha256sum -c -
           (cd "$RUNNER_TEMP/native-apks" && sha256sum -c SHA256SUMS.txt)
@@ -712,7 +712,7 @@ jobs:
         if: always() && steps.sign_apks.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.134-ARM64
+          name: DedSec-Launcher-3.3.135-ARM64
           path: ${{ runner.temp }}/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk
           retention-days: 7
           compression-level: 0
@@ -727,10 +727,10 @@ jobs:
           set -euo pipefail
           apk="$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
-          name=DedSec-Launcher-3.3.134-ARM64.apk
+          name=DedSec-Launcher-3.3.135-ARM64.apk
           cp "$apk" "$RUNNER_TEMP/$name"
           (cd "$RUNNER_TEMP" && sha256sum "$name" > launcher-arm64-SHA256SUMS.txt)
-          tag="dedsec-launcher-v3.3.134-test-${GITHUB_RUN_ID}"
+          tag="dedsec-launcher-v3.3.135-test-${GITHUB_RUN_ID}"
           expected_sha="sha256:$(sha256sum "$RUNNER_TEMP/$name" | cut -d' ' -f1)"
           expected_size="$(stat -c %s "$RUNNER_TEMP/$name")"
           checksum_size="$(stat -c %s "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt")"
@@ -765,7 +765,7 @@ jobs:
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber || true
             else
-              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.134 ARM64 TEST" --notes "Signed TEST build. Commit $GITHUB_SHA. Nine optional F-Droid shortcuts use verified GitHub downloads or open the F-Droid store. The store installer is available offline. Thunderbird, Fennec, F-Droid, Unstoppable Wallet, ButSystem and File Explorer stay outside default folders. Save DedSec Project keeps four source archives. Uses DedSec-Project download and update URLs. Folders first, compact favorites, optional local models, ButSystem startup logo and File Explorer 1.27 checksum list handling." || true
+              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.135 ARM64" --notes "Signed preview. Commit $GITHUB_SHA. Nine optional F-Droid shortcuts use verified GitHub downloads or open the F-Droid store. The store installer is available offline. Thunderbird, Fennec, F-Droid, Unstoppable Wallet, ButSystem and File Explorer stay outside default folders. Save DedSec Project keeps four source archives. Uses DedSec-Project download and update URLs. Termux Family, weekly consent prompts, Linux pause and File Explorer 1.28 archive support." || true
             fi
             if verify_assets && verify_downloaded_apk; then
               echo "Signed ARM64 APK release asset verified: $expected_size bytes"
@@ -783,7 +783,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="dedsec-launcher-v3.3.134-test-${GITHUB_RUN_ID}"
+          tag="dedsec-launcher-v3.3.135-test-${GITHUB_RUN_ID}"
           cd "$RUNNER_TEMP/standalones"
           sha256sum -c standalone-SHA256SUMS.txt
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" *.apk standalone-SHA256SUMS.txt

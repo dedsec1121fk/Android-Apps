@@ -2499,10 +2499,29 @@ public final class HomeActivity extends Activity {
     private final java.util.concurrent.atomic.AtomicBoolean cancelRepository=new java.util.concurrent.atomic.AtomicBoolean();
     private android.app.ProgressDialog repositoryProgress;
     private RepositoryApp pendingStoreApp;
+    private TextView appComparison(RepositoryApp app){
+        String other,en,el;
+        switch(app.pkg){
+            case "org.mozilla.fennec_fdroid":other="Chrome";en="Firefox extensions and tracking protection. Some Chrome-only sites may break.";el="Πρόσθετα Firefox και προστασία από παρακολούθηση. Πιθανά προβλήματα σε σελίδες μόνο για Chrome.";break;
+            case "helium314.keyboard":other="Gboard";en="Offline typing and custom layouts. No built-in cloud voice typing.";el="Γραφή εκτός σύνδεσης και δικές σου διατάξεις. Χωρίς ενσωματωμένη φωνητική πληκτρολόγηση cloud.";break;
+            case "net.thunderbird.android":other="Gmail";en="One inbox for multiple providers. Gmail categories work differently.";el="Ενιαία εισερχόμενα για πολλούς παρόχους. Οι κατηγορίες Gmail λειτουργούν διαφορετικά.";break;
+            case "io.horizontalsystems.bankwallet":other="Trust Wallet";en="Self-custody across multiple chains. You must protect your recovery phrase. Check network support first.";el="Έχεις τα κλειδιά σε πολλά δίκτυα. Φύλαξε τη φράση ανάκτησης και έλεγξε τη συμβατότητα δικτύου.";break;
+            case "com.termux.api":other="Tasker";en="Use device features in scripts. Requires Termux and Android permissions.";el="Λειτουργίες συσκευής σε σενάρια. Χρειάζεται Termux και άδειες Android.";break;
+            case "com.termux.widget":other="Tasker widgets";en="Launch scripts from Home. Requires Termux and script setup.";el="Εκτέλεση από την αρχική. Χρειάζεται Termux και ρύθμιση σεναρίων.";break;
+            case "com.termux.styling":other="Manual terminal themes";en="Quick fonts and colours. Only for Termux.";el="Εύκολη αλλαγή γραμματοσειρών και χρωμάτων. Μόνο για Termux.";break;
+            case "com.termux.window":other="Split screen";en="Floating terminal. Requires Termux and overlay access.";el="Αιωρούμενο τερματικό. Χρειάζεται Termux και άδεια επικάλυψης.";break;
+            default:other="Android Terminal Emulator";en="Install Linux packages. Some desktop software requires a separate environment.";el="Εγκατάσταση πακέτων Linux. Ορισμένα προγράμματα χρειάζονται ξεχωριστό περιβάλλον.";
+        }
+        TextView info=new TextView(this);
+        info.setPadding(dp(22),dp(10),dp(22),dp(6));
+        info.setTextSize(13);
+        info.setText((greek()?"Εναλλακτική για ":"Alternative to ")+other+"\n"+(greek()?el:en));
+        return info;
+    }
     private void repositoryOptions(RepositoryApp app){
         String[] actions=greek()?new String[]{"Εγκατάσταση από αποθετήριο","Εγκατάσταση από F-Droid","Απεγκατάσταση"}:
             new String[]{"Install From Repository","Install From F-Droid Store","Uninstall"};
-        new AlertDialog.Builder(this).setTitle(app.name).setItems(actions,(dialog,index)->{
+        new AlertDialog.Builder(this).setTitle(app.name).setView(appComparison(app)).setItems(actions,(dialog,index)->{
             if(index==0){
                 new AlertDialog.Builder(this).setTitle(app.name)
                     .setMessage((greek()?"Λήψη από το GitHub και εγκατάσταση του ":"Download from GitHub and install ")+app.name+
@@ -5265,6 +5284,14 @@ public final class HomeActivity extends Activity {
             refreshUpdateSettings();
         });
         body.addView(automatic,new LinearLayout.LayoutParams(-1,-2));
+        Button pending=button(greek()?"Εκκρεμείς λήψεις":"Review pending downloads");
+        pending.setOnClickListener(v->startActivity(new Intent(this,WeeklyUpdates.class)));
+        body.addView(pending);
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+            Button notify=button(greek()?"Ενεργοποίηση ειδοποιήσεων":"Enable update notifications");
+            notify.setOnClickListener(v->requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},6422));
+            body.addView(notify);
+        }
 
         Button wifi=button(getString(LauncherUpdateManager.wifiOnly(this)?
             R.string.updates_wifi_yes:R.string.updates_wifi_no));

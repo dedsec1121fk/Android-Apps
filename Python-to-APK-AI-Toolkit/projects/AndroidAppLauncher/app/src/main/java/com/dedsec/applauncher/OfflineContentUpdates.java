@@ -43,7 +43,7 @@ final class OfflineContentUpdates {
         if(!value.matches("[0-9a-f]{40}"))throw new SecurityException("Invalid source revision");
         return value;
     }
-    private static JSONObject commit(String repo)throws Exception{
+    static JSONObject commit(String repo)throws Exception{
         return object(fetch(API+repo+"/commits/main",MAX_METADATA));
     }
     static final class WebsiteStatus {

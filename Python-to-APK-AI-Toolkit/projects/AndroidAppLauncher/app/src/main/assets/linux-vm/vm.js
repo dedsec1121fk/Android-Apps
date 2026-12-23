@@ -7,6 +7,24 @@ let vm=null,ready=false,running=false,busy=false,pausedByActivity=false,buffer="
 if(/^[a-f0-9]{64}$/.test(custom))for(const option of $("distro").options)if(option.value.startsWith("custom"))option.disabled=false;
 if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="Αποθήκευσε πριν το κλείσιμο. Λειτουργία εκτός σύνδεσης.";}
 const setup=$("setup");
+const idle=$("idle");
+$("idle-label").textContent=t("Pause when idle","Παύση μετά από αδράνεια");
+idle.options[0].textContent=t("Off","Ανενεργό");
+idle.value=localStorage.getItem("idleMinutes")||"0";
+let idleTimer;
+function restartIdle(){
+ clearTimeout(idleTimer);
+ const delay=Number(idle.value)*60000;
+ if(!delay||activityHidden||!running)return;
+ idleTimer=setTimeout(()=>{
+  if(activityHidden||!running)return;
+  if(busy||!ready){restartIdle();return;}
+  $("pause").click();
+ },delay);
+}
+idle.onchange=()=>{localStorage.setItem("idleMinutes",idle.value);restartIdle();};
+for(const event of ["pointerdown","keydown","input","wheel","touchstart"])
+ document.addEventListener(event,restartIdle,{passive:true,capture:true});
 function setSetup(show){setup.hidden=!show;$("settings-toggle").setAttribute("aria-expanded",String(show));scheduleFit();}
 $("settings-toggle").textContent=t("Settings","Ρυθμίσεις");
 $("desktop-settings").textContent=t("Settings","Ρυθμίσεις");
@@ -130,7 +148,7 @@ async function start(saved,offlineOnce=false){
     }else{
      await guest.run();
      if(token!==generation)return;
-     running=true;console.log("DEDSEC_VM_STARTED:"+options.wasm_path);
+     running=true;restartIdle();console.log("DEDSEC_VM_STARTED:"+options.wasm_path);
      status(activeDistro==="tinycore"?t("Starting graphical desktop · please allow guest boot","Εκκίνηση γραφικού περιβάλλοντος"):t("VM running · guest may still be booting","VM ενεργή · πιθανή εκκίνηση guest"));
     }
     ready=true;busy=false;document.body.classList.add("desktop-active");setSetup(false);
@@ -192,7 +210,7 @@ $("pause").onclick=async()=>{
   }else{
    await current.run();
    if(token!==generation)return;
-   running=true;pausedByActivity=false;
+   running=true;pausedByActivity=false;restartIdle();
    status(t("Linux running","Linux ενεργό"));
   }
  }catch(e){if(token===generation)status(String(e));}
@@ -301,11 +319,11 @@ function reconcileActivity(){
   if(!vm||!ready||busy)return;
   const token=generation,current=vm;
   if(activityHidden&&running){await current.stop();if(token!==generation)return;pausedByActivity=true;running=false;status(t("Paused in background","Παύση στο παρασκήνιο"));}
-  if(!activityHidden&&pausedByActivity){await current.run();if(token!==generation)return;pausedByActivity=false;running=true;status(t("Linux running","Linux ενεργό"));}
+  if(!activityHidden&&pausedByActivity){await current.run();if(token!==generation)return;pausedByActivity=false;running=true;restartIdle();status(t("Linux running","Linux ενεργό"));}
   controls();
  }).catch(e=>status(String(e)));return activityTransition;
 }
-window.dedsecPause=()=>{activityHidden=true;return reconcileActivity();};
+window.dedsecPause=()=>{activityHidden=true;clearTimeout(idleTimer);return reconcileActivity();};
 window.dedsecResume=()=>{activityHidden=false;scheduleFit();return reconcileActivity();};
 window.dedsecMemoryWarning=()=>{if(activityHidden){window.dedsecPause();return;}status(t("Android memory pressure · save your session when safe","Χαμηλή μνήμη Android · αποθήκευσε τη συνεδρία όταν είναι ασφαλές"));};
 window.addEventListener("error",e=>status(t("VM error: ","Σφάλμα VM: ")+e.message));controls();
