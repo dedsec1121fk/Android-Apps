@@ -22,16 +22,53 @@ final class LauncherStatusStrip extends android.view.ViewGroup {
     private final int ink;
     private String[] lines={"BATTERY --","NETWORK --","RAM --","STORAGE --","ROOT --","UI --","PROCESSOR --","CPU --","ANDROID --","UPTIME --","DISPLAY --","RADIOS --"};
     private boolean measuring;
+    private long previousRx=-1,previousTx=-1,previousTime;
+    private static String rate(long delta,long elapsed){
+        double bytes=1000.0*delta/elapsed;
+        if(bytes>=1000000)return String.format(Locale.US,"%.1fM",bytes/1000000);
+        if(bytes>=1000)return Math.round(bytes/1000)+"K";
+        return Long.toString(Math.round(bytes));
+    }
+    private final Runnable traffic=new Runnable(){
+        public void run(){
+            if(!isShown()||!hasWindowFocus()||getWindowVisibility()!=VISIBLE)return;
+            try{
+                ConnectivityManager cm=(ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+                NetworkCapabilities cap=cm==null?null:cm.getNetworkCapabilities(cm.getActiveNetwork());
+                if(cap==null||!cap.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)||cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)){
+                    previousRx=previousTx=-1;
+                    if(lines[1].startsWith("NETWORK CELL"))refresh();
+                    return;
+                }
+                long rx=android.net.TrafficStats.getMobileRxBytes(),tx=android.net.TrafficStats.getMobileTxBytes(),now=android.os.SystemClock.elapsedRealtime();
+                long elapsed=now-previousTime;
+                String value="NETWORK CELL …";
+                if(rx<0||tx<0)value="NETWORK CELL —";
+                else if(previousRx>=0&&previousTx>=0&&elapsed>0&&rx>=previousRx&&tx>=previousTx)
+                    value="NETWORK CELL ↓"+rate(rx-previousRx,elapsed)+" ↑"+rate(tx-previousTx,elapsed)+" B/s";
+                previousRx=rx;previousTx=tx;previousTime=now;
+                if(!value.equals(lines[1])){
+                    lines[1]=value;getChildAt(1).invalidate();setContentDescription(String.join(", ",lines));
+                }
+                postDelayed(this,2000);
+            }catch(RuntimeException ignored){previousRx=previousTx=-1;}
+        }
+    };
     private final Runnable tick=new Runnable(){public void run(){if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE){refresh();postDelayed(this,15000);}}};
     LauncherStatusStrip(Context c,int ink){super(c);this.ink=ink;paint.setTypeface(Typeface.MONOSPACE);
         for(int i=0;i<lines.length;i++)addView(new MetricCell(c,i));
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();restart();}
-    @Override protected void onDetachedFromWindow(){removeCallbacks(tick);super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(tick);removeCallbacks(traffic);super.onDetachedFromWindow();}
     @Override protected void onWindowVisibilityChanged(int v){super.onWindowVisibilityChanged(v);restart();}
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);restart();}
-    private void restart(){removeCallbacks(tick);if(isAttachedToWindow()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(tick,800);}
-    private void refresh(){if(measuring)return;measuring=true;final Context context=getContext();new Thread(()->{String[] result=measure(context);post(()->{measuring=false;if(!isAttachedToWindow()||java.util.Arrays.equals(lines,result))return;
+    private void restart(){removeCallbacks(tick);removeCallbacks(traffic);previousRx=previousTx=-1;if(isAttachedToWindow()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(tick,800);}
+    private void refresh(){if(measuring)return;measuring=true;final Context context=getContext();new Thread(()->{String[] result=measure(context);post(()->{measuring=false;if(!isAttachedToWindow()||!hasWindowFocus())return;
+        if(result[1].startsWith("NETWORK CELL")){
+            if(lines[1].startsWith("NETWORK CELL")&&previousRx>=0)result[1]=lines[1];
+            else{removeCallbacks(traffic);post(traffic);}
+        }else{removeCallbacks(traffic);previousRx=previousTx=-1;}
+        if(java.util.Arrays.equals(lines,result))return;
         String[] previous=lines;
         lines=result;
         setContentDescription(String.join(", ",lines));

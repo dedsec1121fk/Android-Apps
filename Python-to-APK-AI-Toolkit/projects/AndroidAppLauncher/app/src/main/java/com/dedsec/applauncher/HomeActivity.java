@@ -620,7 +620,7 @@ public final class HomeActivity extends Activity {
         hintTextColor=LauncherPersonalization.muted(this,config);
         badgeStyle=clamp(config.getInt("badge_style",0),0,1);
         widgetCornerRadius=clamp(config.getInt("widget_corner_radius",12),0,28);
-        widgetsOnHome=config.getBoolean("widgets_on_home",false);
+        widgetsOnHome=config.getBoolean("widgets_on_home",true);
         drawerScrollMode=clamp(config.getInt("drawer_scroll_mode",0),0,1);
         if(saved!=null){pendingIconPkg=saved.getString("pending_icon_pkg");pendingWidget=saved.getInt("pending_widget",-1);
             homePage=saved.getInt("home_page",0);
@@ -886,7 +886,39 @@ public final class HomeActivity extends Activity {
                 brand.setOnLongClickListener(v->{showDashboardResize();return true;});
                 stripes.setContentDescription(greek()?"Αλλαγή μεγέθους πληροφοριών συστήματος":"Resize system information");
                 stripes.setOnClickListener(v->showDashboardResize());
-                stripes.setOnLongClickListener(v->{showDashboardResize();return true;});
+                stripes.setOnTouchListener(new View.OnTouchListener(){
+                    float startX,startY;
+                    int width,height;
+                    boolean moved;
+                    public boolean onTouch(View v,MotionEvent event){
+                        if(layoutLocked)return false;
+                        switch(event.getActionMasked()){
+                            case MotionEvent.ACTION_DOWN:
+                                startX=event.getRawX();startY=event.getRawY();moved=false;
+                                width=dashboardWidth;height=telemetryHeight;
+                                v.getParent().requestDisallowInterceptTouchEvent(true);return true;
+                            case MotionEvent.ACTION_MOVE:
+                                float dx=event.getRawX()-startX,dy=event.getRawY()-startY;
+                                if(!moved&&Math.hypot(dx,dy)<dp(6))return true;
+                                moved=true;
+                                width=clamp(dashboardWidth+Math.round(200*dx/Math.max(1,root.getWidth())),60,100);
+                                height=clamp(telemetryHeight+Math.round(dy/getResources().getDisplayMetrics().density),84,240);
+                                telemetry.getLayoutParams().height=dp(height);telemetry.requestLayout();
+                                clockPanel.setScaleX(width/(float)dashboardWidth);
+                                return true;
+                            case MotionEvent.ACTION_UP:
+                            case MotionEvent.ACTION_CANCEL:
+                                v.getParent().requestDisallowInterceptTouchEvent(false);
+                                clockPanel.setScaleX(1);
+                                if(event.getActionMasked()==MotionEvent.ACTION_UP){
+                                    if(!moved){v.performClick();return true;}
+                                    config.edit().putInt("dashboard_width_percent",width).putInt("dashboard_telemetry_height",height).apply();
+                                }
+                                v.post(()->{buildHome();showHomeApps();});return true;
+                        }
+                        return true;
+                    }
+                });
             }
         }
         if(config.getBoolean("dashboard_butterfly",true)){
@@ -898,7 +930,7 @@ public final class HomeActivity extends Activity {
         }
         LinearLayout.LayoutParams dashboardParams=new LinearLayout.LayoutParams(-1,-2);
         dashboardParams.gravity=Gravity.CENTER_HORIZONTAL;
-        root.addView(clockPanel,dashboardParams);
+        if(!config.getBoolean("dashboard_bottom",false))root.addView(clockPanel,dashboardParams);
         clockPanel.setOnLongClickListener(v->{showDashboardResize();return true;});
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             int available=r-l-root.getPaddingLeft()-root.getPaddingRight();
@@ -1050,6 +1082,7 @@ public final class HomeActivity extends Activity {
             return true;
         });
         root.addView(homeWorkspaceFrame,new LinearLayout.LayoutParams(-1,0,1));
+        if(config.getBoolean("dashboard_bottom",false))root.addView(clockPanel,dashboardParams);
         pageStatus=text("",12,false);
         pageStatus.setTextColor(hintTextColor);
         pageStatus.setGravity(Gravity.CENTER);
@@ -1247,7 +1280,19 @@ public final class HomeActivity extends Activity {
     private void quickAppInfo(LaunchEntry app){
         if(app.pkg.startsWith("embedded:")){
             DedSecCatalog.Item item=DedSecCatalog.byPackage(app.pkg.substring(9));
-            if(item==null)return;
+            if(app.pkg.startsWith("embedded:bundle.")){
+                String pkg=app.pkg.substring("embedded:bundle.".length());
+                try{getPackageManager().getApplicationInfo(pkg,0);openSystemAppInfo(pkg);return;}
+                catch(PackageManager.NameNotFoundException missing){
+                    RepositoryApp optional=RepositoryApp.tile(app.pkg);
+                    AlertDialog.Builder preview=new AlertDialog.Builder(this).setTitle(app.label)
+                        .setMessage(pkg+"\n"+(greek()?"Δεν έχει εγκατασταθεί":"Not installed"))
+                        .setPositiveButton(android.R.string.ok,null);
+                    if(optional!=null)preview.setView(appComparison(optional));
+                    preview.show();return;
+                }
+            }
+            if(item==null){openSystemAppInfo(getPackageName());return;}
             String detail=item.detail(greek())+"\n\n"+item.packageName+"\n"+
                 (greek()?"Ενσωματωμένη εφαρμογή · χρησιμοποιεί το πακέτο και τις άδειες του Launcher.":"Built-in app · shares the Launcher package and permissions.");
             new AlertDialog.Builder(this).setTitle(app.label).setMessage(detail)
@@ -2251,17 +2296,20 @@ public final class HomeActivity extends Activity {
     private void showDashboardResize(){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20),dp(12),dp(20),dp(12));
+        CheckBox bottom=new CheckBox(this);
+        bottom.setText(greek()?"Κάτω από τα εικονίδια":"Place below icons");
+        bottom.setChecked(config.getBoolean("dashboard_bottom",false));panel.addView(bottom);
         SeekBar width=dashboardSlider(panel,greek()?"Πλάτος (%)":"Width (%)",60,100,config.getInt("dashboard_width_percent",100));
         SeekBar height=dashboardSlider(panel,greek()?"Ύψος πληροφοριών":"Information height",84,240,config.getInt("dashboard_telemetry_height",config.getBoolean("dashboard_extended",false)?205:125));
         SeekBar butterfly=dashboardSlider(panel,greek()?"Ύψος πεταλούδας":"Butterfly height",32,120,config.getInt("butterfly_height",87));
         new AlertDialog.Builder(this).setTitle(greek()?"Μέγεθος πληροφοριών συστήματος":"Resize system information")
             .setView(panel).setPositiveButton(R.string.save,(d,w)->{
-                config.edit().putInt("dashboard_width_percent",60+width.getProgress())
+                config.edit().putBoolean("dashboard_bottom",bottom.isChecked()).putInt("dashboard_width_percent",60+width.getProgress())
                     .putInt("dashboard_telemetry_height",84+height.getProgress())
                     .putInt("butterfly_height",32+butterfly.getProgress()).apply();
                 buildHome();showHomeApps();
             }).setNeutralButton(greek()?"Επαναφορά":"Reset",(d,w)->{
-                config.edit().remove("dashboard_width_percent").remove("dashboard_telemetry_height").remove("butterfly_height").apply();
+                config.edit().remove("dashboard_bottom").remove("dashboard_width_percent").remove("dashboard_telemetry_height").remove("butterfly_height").apply();
                 buildHome();showHomeApps();
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -2891,8 +2939,7 @@ public final class HomeActivity extends Activity {
         ArrayList<Integer> ids=widgetIds();
         if(!ids.contains(id))ids.add(id);
         saveWidgets(ids);
-        if(widgetsOnHome)LauncherWidgetGrid.set(this,id,homePage,0,0,
-            Math.min(columns*2,4),Math.min(rows*2,3),columns,rows);
+        if(widgetsOnHome){homePage=LauncherWidgetGrid.placeNew(this,id,homePage,columns,rows,ids);showHomeApps();}
         pendingWidget=-1;
         if(settingsDialog!=null&&settingsDialog.isShowing())settingsDialog.dismiss();
         populateWidgets();
@@ -2906,6 +2953,16 @@ public final class HomeActivity extends Activity {
         configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);
         try{startActivityForResult(configure,CONFIG_WIDGET);}
         catch(Exception error){discardPendingWidget();Toast.makeText(this,getString(R.string.error,error.getMessage()),Toast.LENGTH_LONG).show();}
+    }
+    private void enableWidgetGrid(){
+        widgetsOnHome=true;
+        ArrayList<Integer> placed=new ArrayList<>();
+        for(int id:widgetIds())if(config.contains("widget_grid_"+id+"_page"))placed.add(id);
+        for(int id:widgetIds())if(!placed.contains(id)){
+            LauncherWidgetGrid.placeNew(this,id,homePage,columns,rows,placed);
+            placed.add(id);
+        }
+        config.edit().putBoolean("widgets_on_home",true).apply();
     }
     private void resizeWidget(int id){
         String[] sizes={getString(R.string.widget_size_small),
@@ -2931,12 +2988,13 @@ public final class HomeActivity extends Activity {
     }
 
     private void widgetHomeMenu(int id){
+        if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}
         new AlertDialog.Builder(this)
             .setTitle(R.string.widget_placement)
             .setItems(new String[]{getString(R.string.widget_move),
                     getString(R.string.remove_widget)},(dialog,option)->{
                 if(option==0){
-                    LauncherWidgetGrid.configure(this,id,columns,rows,this::populateWidgets);
+                    LauncherWidgetGrid.configure(this,id,columns,rows,this::showHomeApps);
                 }else{
                     new AlertDialog.Builder(this)
                         .setMessage(R.string.remove_widget)
@@ -3013,19 +3071,21 @@ public final class HomeActivity extends Activity {
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,realWidth);
                     options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,realHeight);
                     updateWidgetSize(id,options);
-                    FrameLayout tile=new FrameLayout(this);
+                    WidgetTile tile=new WidgetTile(this,id,columns,rows,this::populateWidgets);
                     tile.addView(widget,new FrameLayout.LayoutParams(-1,-1));
                     Button move=button("⋮");
                     move.setTextSize(16);
                     move.setContentDescription(getString(R.string.widget_move));
                     move.setOnClickListener(v->widgetHomeMenu(id));
-                    move.setOnLongClickListener(v->{
-                        tile.startDragAndDrop(ClipData.newPlainText("widget",String.valueOf(id)),
-                            new View.DragShadowBuilder(tile),Integer.valueOf(id),0);
-                        return true;
-                    });
+                    tile.handle(move,false);
+                    Button grip=button("⤡");
+                    grip.setPadding(0,0,0,0);
+                    grip.setContentDescription(getString(R.string.resize_widget));
+                    grip.setOnClickListener(v->{if(!layoutLocked)LauncherWidgetGrid.configure(this,id,columns,rows,this::showHomeApps);});
+                    tile.handle(grip,true);
+                    tile.addView(grip,new FrameLayout.LayoutParams(Math.min(width,dp(40)),Math.min(height/2,dp(40)),Gravity.END|Gravity.BOTTOM));
                     FrameLayout.LayoutParams action=new FrameLayout.LayoutParams(
-                        Math.min(width,dp(48)),Math.min(height,dp(48)),Gravity.END|Gravity.TOP);
+                        Math.min(width,dp(48)),Math.min(height/2,dp(48)),Gravity.END|Gravity.TOP);
                     tile.addView(move,action);
                     FrameLayout.LayoutParams location=new FrameLayout.LayoutParams(width,height);
                     location.leftMargin=left;
@@ -3055,6 +3115,15 @@ public final class HomeActivity extends Activity {
                 column.addView(widget,new LinearLayout.LayoutParams(dp(width),dp(height)));
                 LinearLayout controls=new LinearLayout(this);
                 controls.setGravity(Gravity.CENTER_VERTICAL);
+                Button place=button("↗");
+                place.setContentDescription(getString(R.string.widget_move));
+                place.setOnClickListener(v->{
+                    if(layoutLocked){Toast.makeText(this,R.string.layout_locked_tip,Toast.LENGTH_SHORT).show();return;}
+                    enableWidgetGrid();
+                    homePage=LauncherWidgetGrid.get(this,id,"page",0);
+                    buildHome();showHomeApps();
+                });
+                controls.addView(place,new LinearLayout.LayoutParams(dp(42),dp(48)));
                 Button resize=button(getString(R.string.resize_widget));
                 resize.setTextSize(10);
                 resize.setOnClickListener(v->resizeWidget(id));
@@ -3077,6 +3146,30 @@ public final class HomeActivity extends Activity {
             View.GONE:View.VISIBLE);
     }
 
+    private void addLayoutReset(LinearLayout body){
+        Button reset=button(greek()?"Επαναφορά αρχικής και συρταριού":"Reset Home and drawer");
+        reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(reset.getText())
+            .setMessage(greek()?"Θα αντικατασταθούν οι φάκελοι, τα αγαπημένα, οι κατηγορίες, το dock και οι θέσεις. Οι κρυφές εφαρμογές θα εμφανιστούν ξανά. Οι εφαρμογές, τα δεδομένα και τα αντίγραφα ασφαλείας παραμένουν.":"Replace folders, favorites, categories, dock and positions? Hidden apps will be visible again. Apps, app data and backups are kept.")
+            .setPositiveButton(R.string.reset,(d,w)->resetHomeLayout())
+            .setNegativeButton(android.R.string.cancel,null).show());
+        body.addView(reset,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private void resetHomeLayout(){
+        boolean sync=config.getBoolean(LauncherFavorites.AUTO,true);
+        SharedPreferences.Editor edit=config.edit();
+        String keys="folders pinned hidden builtin_groups_v2 repository_folders_v1 repository_shortcuts_v1 standalone_apps_v1 termux_family_v1 termux_family_v2 builtin_favorites_seen embedded_favorites_v334 manual_positions_v134 manual_favorites_v134 workspace_pages workspace_slots free_layout lock_layout columns rows grid_gap compact_home icon_size text home_label_lines drawer drawer_columns drawer_icon_size drawer_label_size drawer_labels drawer_label_lines drawer_scroll_mode drawer_gap drawer_groups drawer_manual_order drawer_sections drawer_selection drawer_sort drawer_show_search drawer_show_tabs dock_apps dock_slots dock_page dock_height dock_icon_size show_dock show_dock_apps show_drawer_button show_page_indicator layout_preserve_missing dashboard_width_percent dashboard_telemetry_height dashboard_bottom butterfly_height widgets_on_home";
+        for(String key:keys.split(" "))edit.remove(key);
+        for(String key:config.getAll().keySet())if(key.startsWith("drawer_builtin_tab_")||key.startsWith("widget_grid_")||key.startsWith("widget_width_")||key.startsWith("widget_height_")||key.startsWith("label_folder:")||key.startsWith("folder_icon_"))edit.remove(key);
+        edit.putBoolean(LauncherFavorites.AUTO,true).apply();
+        pinned.clear();hidden.clear();
+        reconcileBuiltInFavorites();LauncherFolders.seedRepositoryFolders(this);
+        config.edit().putBoolean(LauncherFavorites.AUTO,sync).apply();
+        homePage=0;drawerSelection="tab:0";pendingDrawerState=null;
+        columns=4;rows=5;enableWidgetGrid();
+        if(settingsDialog!=null)settingsDialog.dismiss();
+        if(drawer!=null)drawer.dismiss();
+        recreate();
+    }
     private void saveHidden(){
         config.edit().putString("hidden",TextUtils.join("|",hidden)).apply();
     }
@@ -3253,7 +3346,13 @@ public final class HomeActivity extends Activity {
                 actions=java.util.Arrays.copyOf(actions,actions.length+1);
                 actions[actions.length-1]=greek()?"Αφαίρεση με διατήρηση δεδομένων":"Remove and keep data";
             }
-            new AlertDialog.Builder(this).setTitle(e.label).setItems(actions,(d,n)->{
+            String[] menu=new String[actions.length+1];
+            menu[0]=actions[0];
+            menu[1]=greek()?"Πληροφορίες εφαρμογής":"App info";
+            System.arraycopy(actions,1,menu,2,actions.length-1);
+            new AlertDialog.Builder(this).setTitle(e.label).setItems(menu,(d,which)->{
+                if(which==1){quickAppInfo(e);return;}
+                int n=which>1?which-1:which;
                 if(n==0)open(e);
                 else if(n==2)hideApp(e);
                 else if(n==3)LauncherFolders.addToFolder(this,e.pkg,this::refreshFolderLayout);
@@ -4901,6 +5000,7 @@ public final class HomeActivity extends Activity {
                 homePage=0;showHomeApps();
             }).setNegativeButton(android.R.string.cancel,null).show());
         body.addView(resetLayout,new LinearLayout.LayoutParams(-1,dp(48)));
+        addLayoutReset(body);
         toggle(body,R.string.compact_home,compactHome,on->{
             compactHome=on;
             config.edit().putBoolean("compact_home",on).apply();
@@ -4915,6 +5015,7 @@ public final class HomeActivity extends Activity {
         });
         toggle(body,R.string.widgets_on_home,widgetsOnHome,enabled->{
             widgetsOnHome=enabled;
+            if(enabled)enableWidgetGrid();
             config.edit().putBoolean("widgets_on_home",enabled).apply();
             buildHome();showHomeApps();
         });
@@ -5088,6 +5189,7 @@ public final class HomeActivity extends Activity {
         });
         body.addView(language,new LinearLayout.LayoutParams(-1,dp(48)));
         transferSettings(body,systemSection);
+        addLayoutReset(body);
         TextView backupNote=text(getString(R.string.layout_backup_note),12,false);
         backupNote.setTextColor(hintTextColor);
         body.addView(backupNote);

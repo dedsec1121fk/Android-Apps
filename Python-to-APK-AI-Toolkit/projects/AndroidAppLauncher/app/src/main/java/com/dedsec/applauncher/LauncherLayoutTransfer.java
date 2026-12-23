@@ -64,7 +64,7 @@ final class LauncherLayoutTransfer {
                 j.put("accent_preset",bounded(p.getInt("accent_preset",0),0,7,"accent"));
                 j.put("badge_style",bounded(p.getInt("badge_style",0),0,1,"badge"));
                 j.put("widget_corner_radius",bounded(p.getInt("widget_corner_radius",12),0,28,"widget radius"));
-                j.put("widgets_on_home",p.getBoolean("widgets_on_home",false));
+                j.put("widgets_on_home",p.getBoolean("widgets_on_home",true));
                 j.put("drawer_scroll_mode",bounded(p.getInt("drawer_scroll_mode",0),0,1,"drawer scroll"));
                 j.put("drawer_gap",bounded(p.getInt("drawer_gap",5),0,24,"drawer spacing"));
                 j.put("drawer_show_tabs",p.getBoolean("drawer_show_tabs",true));
@@ -359,7 +359,7 @@ final class LauncherLayoutTransfer {
     // Explicit cosmetic keys: never export security credentials or device-bound IDs.
     private static final String[] EXTRA_BOOL={"drawer_sections","drawer_wallpaper","wallpaper_follow_theme",
         "wallpaper_match_contrast","hardware_skin","hardware_tile_frames","hardware_show_logo",
-        "dashboard_butterfly","dashboard_extended","dashboard_status","show_dock_apps",
+        "dashboard_butterfly","dashboard_bottom","dashboard_extended","dashboard_status","show_dock_apps",
         "show_embedded_notification_dots","show_fk_bar"};
     private static final java.util.Map<String,int[]> EXTRA_INT=new java.util.LinkedHashMap<>();
     static {

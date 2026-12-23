@@ -233,7 +233,7 @@
 <string name="gesture_accessibility_settings">Accessibility settings</string>
 <string name="search_result_copied">Search result copied to clipboard.</string>
 <string name="widgets_on_home">Place widgets on home workspace</string>
-<string name="widget_grid_note">When enabled, widgets occupy home pages on a half-cell grid. Tap the widget\'s menu to set page, column, row, width and height. Long-press that menu and drag to move a widget. Switch off for the original scrolling widget strip.</string>
+<string name="widget_grid_note">Drag ⋮ to move a widget, or hold its body and drag. Drag the lower corner to resize. Tap ⋮ to choose a page and exact dimensions. In strip mode, tap ↗ to switch to the grid.</string>
 <string name="widget_move">Move or resize widget</string>
 <string name="widget_placement">Widget location and size</string>
 <string name="widget_position_page">Home page</string>

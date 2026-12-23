@@ -18,7 +18,7 @@ final class LauncherWidgetGrid {
 
     static boolean enabled(Context c){
         return c.getSharedPreferences(PREF,Context.MODE_PRIVATE)
-            .getBoolean("widgets_on_home",false);
+            .getBoolean("widgets_on_home",true);
     }
     static int clamp(int v,int lo,int hi){return Math.max(lo,Math.min(hi,v));}
     static int get(Context c,int id,String part,int fallback){
@@ -29,16 +29,31 @@ final class LauncherWidgetGrid {
                     int columns,int rows){
         int maxX=Math.max(2,columns*2),maxY=Math.max(2,rows*2);
         page=clamp(page,0,LauncherWorkspace.MAX_PAGES-1);
-        x=clamp(x,0,maxX-1);
-        y=clamp(y,0,maxY-1);
-        width=clamp(width,1,maxX-x);
-        height=clamp(height,1,maxY-y);
+        width=clamp(width,1,maxX);
+        height=clamp(height,1,maxY);
+        x=clamp(x,0,maxX-width);
+        y=clamp(y,0,maxY-height);
         SharedPreferences.Editor prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit();
         prefs.putInt("widget_grid_"+id+"_page",page)
             .putInt("widget_grid_"+id+"_x",x)
             .putInt("widget_grid_"+id+"_y",y)
             .putInt("widget_grid_"+id+"_w",width)
             .putInt("widget_grid_"+id+"_h",height).apply();
+    }
+    static int placeNew(Context c,int id,int start,int cols,int rows,java.util.List<Integer> ids){
+        int w=Math.min(cols*2,4),h=Math.min(rows*2,3);
+        for(int p=0;p<LauncherWorkspace.MAX_PAGES;p++){
+            int page=(start+p)%LauncherWorkspace.MAX_PAGES;
+            for(int y=0;y+h<=rows*2;y++)for(int x=0;x+w<=cols*2;x++){
+                boolean free=true;
+                for(int other:ids)if(other!=id&&get(c,other,"page",0)==page){
+                    int left=get(c,other,"x",0),top=get(c,other,"y",0);
+                    if(x<left+get(c,other,"w",4)&&x+w>left&&y<top+get(c,other,"h",3)&&y+h>top){free=false;break;}
+                }
+                if(free){set(c,id,page,x,y,w,h,cols,rows);return page;}
+            }
+        }
+        set(c,id,start,0,0,w,h,cols,rows);return start;
     }
     static void move(Context c,int id,int x,int y,int columns,int rows){
         set(c,id,get(c,id,"page",0),x,y,
