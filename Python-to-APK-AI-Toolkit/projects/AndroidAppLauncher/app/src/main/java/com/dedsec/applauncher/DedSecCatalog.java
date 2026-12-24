@@ -80,7 +80,7 @@ final class DedSecCatalog {
         new Item("Fennec", "bundle.org.mozilla.fennec_fdroid", "Install from the repository or F-Droid", "Εγκατάσταση από αποθετήριο ή F-Droid", "APP", 0xFFC99EF1, 44),
         new Item("HeliBoard", "bundle.helium314.keyboard", "Install from the repository or F-Droid", "Εγκατάσταση από αποθετήριο ή F-Droid", "APP", 0xFFC99EF1, 45),
         new Item("Thunderbird", "bundle.net.thunderbird.android", "Install from the repository or F-Droid", "Εγκατάσταση από αποθετήριο ή F-Droid", "APP", 0xFFC99EF1, 43),
-        new Item("Unstoppable Wallet", "bundle.io.horizontalsystems.bankwallet", "Install offline with Android confirmation", "Εγκατάσταση εκτός σύνδεσης με επιβεβαίωση Android", "APP", 0xFFC99EF1, 42),
+        new Item("Unstoppable Wallet", "bundle.io.horizontalsystems.bankwallet", "Install from the repository or F-Droid", "Εγκατάσταση από αποθετήριο ή F-Droid", "APP", 0xFFC99EF1, 42),
         new Item("F-Droid", "bundle.org.fdroid.fdroid", "Open or install the bundled APK offline", "Άνοιγμα ή εγκατάσταση εκτός σύνδεσης από το ενσωματωμένο APK", "APK", 0xFFC99EF1, 39),
         new Item("DedSec Scripts Reader", "com.dedsec.scriptsreader", "Read project source by section", "Ανάγνωση πηγαίου κώδικα ανά ενότητα", "READ", 0xFFC99EF1, 40),
         new Item("Android Savior", "com.dedsec.androidsavior", "Portable file and APK backups; account migration guide", "Φορητά αντίγραφα αρχείων και APK· οδηγός μεταφοράς λογαριασμών", "SAVE", 0xFFC99EF1, 33),

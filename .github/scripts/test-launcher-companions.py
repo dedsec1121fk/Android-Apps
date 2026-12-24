@@ -16,7 +16,6 @@ qa = runpy.run_path(str(Path(__file__).with_name("test-launcher-home-memory.py")
 shell = qa["shell"]
 package = qa["PKG"]
 companions = {
-    "UnstoppableWallet.apk": "io.horizontalsystems.bankwallet",
     "FDroid.apk": "org.fdroid.fdroid",
 }
 
@@ -59,19 +58,19 @@ def search(name, count):
     qa["wait_nodes"](expected, f"{name} must appear only under Pre-Installed Apps")
 
 
-def check_repository_menu():
-    search("Thunderbird",1)
+def check_repository_menu(label="Thunderbird",pkg="net.thunderbird.android"):
+    search(label.split()[0],1)
     def option(name):
         return qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("text","").casefold()==name.casefold()),None),name)
     def open_menu():
-        tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("class")=="android.widget.Button" and n.get("content-desc")=="Thunderbird"),None),"Thunderbird shortcut"))
+        tap(qa["wait_nodes"](lambda ns:next((n for n in ns if n.get("class")=="android.widget.Button" and n.get("content-desc")==label),None),label+" shortcut"))
         option("Install From F-Droid Store")
         option("Uninstall")
     open_menu()
     tap(option("Install From Repository"))
     option("Yes")
     tap(option("No"))
-    assert not package_present("net.thunderbird.android")
+    assert not package_present(pkg)
     open_menu()
     tap(option("Install From F-Droid Store"))
     option("Yes")
@@ -79,7 +78,7 @@ def check_repository_menu():
     assert not package_present("org.fdroid.fdroid")
     open_menu()
     tap(option("Uninstall"))
-    option("Remove shortcut for Thunderbird?")
+    option("Remove shortcut for "+label+"?")
     shell("input keyevent KEYCODE_BACK")
     print("[PASS] Repository, store and shortcut confirmations, no install on cancel",flush=True)
 
@@ -238,6 +237,7 @@ def main(apk):
     check_monitor()
     qa["fixture"]()
     qa["open_drawer"]()
+    check_repository_menu("Unstoppable Wallet","io.horizontalsystems.bankwallet")
     check_repository_menu()
     check_drawer()
     check_fdroid_offline_install()

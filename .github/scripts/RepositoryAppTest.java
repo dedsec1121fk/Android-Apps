@@ -13,7 +13,7 @@ class RepositoryAppTest {
     static byte[] source;
     public static void main(String[] args)throws Exception{
         RepositoryApp app=RepositoryApp.find("com.termux.window");
-        if(app==null||RepositoryApp.ALL.length!=8||RepositoryApp.find("io.horizontalsystems.bankwallet")!=null||RepositoryApp.find("org.fdroid.fdroid")!=null)throw new AssertionError();
+        if(app==null||RepositoryApp.ALL.length!=9||RepositoryApp.find("org.fdroid.fdroid")!=null)throw new AssertionError();
         File file=File.createTempFile("verified",".apk");
         try{
             if(args.length==0){

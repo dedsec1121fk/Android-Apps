@@ -2672,7 +2672,6 @@ public final class HomeActivity extends Activity {
     private static String companionInstaller(String packageName){
         switch(packageName){
             case "org.fdroid.fdroid":return "FDroid.apk";
-            case "io.horizontalsystems.bankwallet":return "UnstoppableWallet.apk";
             default:return null;
         }
     }
