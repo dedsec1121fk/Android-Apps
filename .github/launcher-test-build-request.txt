@@ -184,3 +184,4 @@ Validate direct ZIP selection and the action menu with their original folder per
 Retry 3.3.137 using verified F-Droid index mirrors and a longer bounded download window.
 Verify session selection, 7z browsing and non-writing archive checks in the 3.3.137 preview
 Verify 3.3.138 with offline wallet, upgraded F-Droid folder, retired Loading Screen and four-edge widget resizing.
+Check eight repository shortcuts and two offline installers, and initialize widget dismissal safely

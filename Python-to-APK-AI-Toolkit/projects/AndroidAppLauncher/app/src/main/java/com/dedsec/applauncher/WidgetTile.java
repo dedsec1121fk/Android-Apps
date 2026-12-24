@@ -14,13 +14,14 @@ final class WidgetTile extends FrameLayout {
     private boolean active,resizing,editing,changed;
     private static final int LEFT=1,RIGHT=2,TOP=4,BOTTOM=8;
     private int edge,minWidth,minHeight,maxWidth,maxHeight;
-    private final Runnable dismiss=()->{
+    private final Runnable dismiss=this::finishEditing;
+    private void finishEditing(){
         if(active)return;
         editing=false;
         for(int i=1;i<getChildCount();i++)getChildAt(i).setVisibility(GONE);
         setForeground(null);
         if(changed){changed=false;refresh.run();}
-    };
+    }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     void configure(android.appwidget.AppWidgetProviderInfo info,Runnable menu){
         if(locked())return;
