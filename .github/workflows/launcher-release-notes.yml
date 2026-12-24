@@ -1,0 +1,29 @@
+name: Update launcher release notes
+on:
+  push:
+    branches: [main]
+    paths: ['.github/releases/*.md']
+permissions:
+  contents: write
+jobs:
+  notes:
+    if: github.repository == 'dedsec1121fk/Android-Apps' && startsWith(github.event.head_commit.message, 'Update launcher release notes for ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update the existing signed preview without changing its tag or files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          tag="${SUBJECT#Update launcher release notes for }"
+          [[ "$tag" =~ ^dedsec-launcher-v([0-9]+\.[0-9]+\.[0-9]+)-test-[0-9]+$ ]]
+          version="${BASH_REMATCH[1]}"
+          notes=".github/releases/$version.md"
+          test -s "$notes"
+          gh release view "$tag" --json isDraft,isPrerelease,assets | jq -e --arg apk "DedSec-Launcher-$version-ARM64.apk" '.isPrerelease and (.isDraft|not) and any(.assets[]; .name==$apk)' >/dev/null
+          gh release edit "$tag" --notes-file "$notes"
