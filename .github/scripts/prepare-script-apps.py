@@ -106,8 +106,8 @@ def stage():
         for lang,path,expected in (("en",en,enhash),("el","Ελληνική Έκδοση/"+el,elhash)):
             path="Scripts/"+path
             url="https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/"+REV+"/"+urllib.parse.quote(path)
-            with urllib.request.urlopen(url,timeout=60) as response:
-                data=response.read(3_500_001)
+            from release_input import read_input
+            data=read_input(url,3_500_001)
             actual=hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()
             if actual!=expected:raise ValueError("Uploaded revision mismatch: "+path)
             raw=data.decode("utf-8-sig")

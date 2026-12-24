@@ -186,3 +186,4 @@ Verify session selection, 7z browsing and non-writing archive checks in the 3.3.
 Verify 3.3.138 with offline wallet, upgraded F-Droid folder, retired Loading Screen and four-edge widget resizing.
 Check eight repository shortcuts and two offline installers, and initialize widget dismissal safely
 Keep Unstoppable Wallet optional and removable, test both installation choices, reserve retired icon ID 30
+Reuse pinned downloads within each build and retry temporary GitHub throttling

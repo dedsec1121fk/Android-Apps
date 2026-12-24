@@ -211,8 +211,8 @@ def stage_english_core(name:str,prefix:str)->None:
     import urllib.parse
     original,blob,module=OFFICIAL_ENGLISH[name]
     url="https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/"+OFFICIAL_REV+"/"+urllib.parse.quote(original)
-    with urllib.request.urlopen(url,timeout=45) as response:
-        data=response.read(1_000_001)
+    from release_input import read_input
+    data=read_input(url,1_000_001)
     actual=hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()
     if actual!=blob:raise ValueError("Official English script hash mismatch: "+name)
     source=data.decode("utf-8")
