@@ -5,8 +5,10 @@ dependencyResolutionManagement {
     google()
     if (providers.gradleProperty("useCentralMirror").isPresent()) {
       maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+      maven { url "https://repo1.maven.org/maven2/" }
     }
-    mavenCentral(); maven { url "https://raw.githubusercontent.com/guardianproject/gpmaven/master" }; maven { url "https://jitpack.io"; content { includeGroup("com.github.MuntashirAkon"); includeGroup("com.github.MuntashirAkon.spake2-java") } } }
+    if (!providers.gradleProperty("useCentralMirror").isPresent()) { mavenCentral() }
+    maven { url "https://raw.githubusercontent.com/guardianproject/gpmaven/master" }; maven { url "https://jitpack.io"; content { includeGroup("com.github.MuntashirAkon"); includeGroup("com.github.MuntashirAkon.spake2-java") } } }
 }
 rootProject.name = "AndroidAppLauncher"
 include(":app")
