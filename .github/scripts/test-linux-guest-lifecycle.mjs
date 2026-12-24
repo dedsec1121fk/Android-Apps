@@ -30,6 +30,9 @@ await runInNewContext(source+`
  assert.equal(keyForSelection(),"v2:buildroot:128");
  $("workspace").value="2";
  assert.equal(keyForSelection(),"slot2:v2:buildroot:128");
+ assert.equal(savedProfile(keyForSelection()).slot,"2");
+ assert.equal(savedProfile("v5:tinycore:160").slot,"0");
+ for(const bad of ["slot4:v2:buildroot:128","v2:custom-hd:160","v5:tinycore:128","v2:tinycore:192","v5:tinycore:256"])assert.equal(savedProfile(bad),null);
  assert.equal(exchangePath("α.txt"),"/α.txt");
  for(const bad of ["..","../x","","/etc/passwd","dir/name"])assert.throws(()=>exchangePath(bad));
  $("workspace").value="0";

@@ -114,7 +114,50 @@ function output(byte){if(byte===13)return;buffer+=String.fromCharCode(byte);if(b
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open("dedsec-linux-vm-v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("sessions");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function getState(key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readonly"),r=tx.objectStore("sessions").get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>{d.close();reject(r.error);};tx.oncomplete=()=>d.close();});}
 async function putState(state,key=sessionKey){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction("sessions","readwrite"),store=tx.objectStore("sessions");store.put(state,key);tx.oncomplete=()=>{d.close();resolve();};tx.onerror=()=>{d.close();reject(tx.error);};tx.onabort=()=>{d.close();reject(tx.error);};});}
+// Read only IndexedDB keys. Loading every snapshot can exceed the guest budget.
+const sessions=$("sessions"),sessionList=$("session-list");
+sessions.textContent=t("Saved sessions","Αποθηκευμένες συνεδρίες");
+sessionList.setAttribute("aria-label",sessions.textContent);
+function savedProfile(key){
+ const m=/^(?:slot([123]):)?(v[25]):(tinycore|buildroot|custom-cd|custom-hd):(128|160|192|256)(?::([a-f0-9]{64}))?$/.exec(key);
+ if(!m||Number(m[4])>maxGuestRam)return null;
+ const [,slot="0",version,distro,ram,hash]=m;
+ if(version!==(distro==="tinycore"?"v5":"v2")||(distro==="tinycore"&&ram==="128"))return null;
+ if(distro.startsWith("custom")?(!hash||hash!==custom):!!hash)return null;
+ return {slot,distro,ram};
+}
+sessions.onclick=async()=>{
+ if(vm||busy)return;
+ busy=true;controls();
+ let database;
+ try{
+  database=await db();
+  const keys=await new Promise((resolve,reject)=>{
+   const request=database.transaction("sessions","readonly").objectStore("sessions").getAllKeys();
+   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+  sessionList.options.length=0;
+  sessionList.add(new Option(t("Select a session","Επιλογή συνεδρίας"),""));
+  for(const key of keys){
+   const profile=savedProfile(key);if(!profile)continue;
+   const {slot,distro,ram}=profile;
+   sessionList.add(new Option(workspace.options[Number(slot)].textContent+" · "+distro+" · "+ram+" MiB",key));
+  }
+  sessionList.hidden=sessionList.options.length===1;
+  status(sessionList.hidden?t("No compatible saves","Δεν υπάρχουν συμβατές αποθηκεύσεις"):t("Choose a session, then Restore","Επίλεξε συνεδρία και μετά Επαναφορά"));
+ }catch(e){status(String(e));}finally{if(database)database.close();busy=false;controls();}
+};
+sessionList.onchange=()=>{
+ const profile=savedProfile(sessionList.value);
+ if(!profile||vm||busy)return;
+ workspace.value=profile.slot;labelWorkspaces();
+ $("distro").value=profile.distro;$("ram").value=profile.ram;selectProfile();
+ sessionList.hidden=true;
+ $("restore").focus();
+};
 function controls(){
+ sessions.disabled=!!vm||busy;
+ if(sessions.disabled)sessionList.hidden=true;
  workspace.disabled=workspaceName.disabled=!!vm||busy;
  $("exchange").hidden=!ready||activeDistro!=="buildroot";
  $("guest-import").disabled=$("guest-export").disabled=busy||!ready;

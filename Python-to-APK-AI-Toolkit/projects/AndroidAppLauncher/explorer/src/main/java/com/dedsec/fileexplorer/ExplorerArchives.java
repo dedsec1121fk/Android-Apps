@@ -81,45 +81,58 @@ final class ExplorerArchives {
         ancestors.remove(id);
     }
     static boolean supported(String name){return name.toLowerCase(Locale.ROOT).matches(".*\\.(zip|cbz|jar|7z|gz|xz|tgz|txz|tar|bz2|tbz|tbz2)$");}
-    static void extractOther(ContentResolver resolver,Uri source,Uri parent,String name)throws Exception{
+    static void extractOther(ContentResolver resolver,Uri source,Uri parent,String name,boolean test)throws Exception{
         String lower=name.toLowerCase(Locale.ROOT);
         boolean tar=lower.endsWith(".tar")||lower.endsWith(".tar.gz")||lower.endsWith(".tar.xz")||lower.endsWith(".tgz")||lower.endsWith(".txz")||lower.endsWith(".tar.bz2")||lower.endsWith(".tbz")||lower.endsWith(".tbz2");
-        Uri root=create(resolver,parent,Document.MIME_TYPE_DIR,name+" (extracted)");
+        Uri root=test?null:create(resolver,parent,Document.MIME_TYPE_DIR,name+" (extracted)");
         try(InputStream raw=resolver.openInputStream(source);InputStream decoded=lower.endsWith("gz")?new GZIPInputStream(raw):
                 lower.endsWith("xz")?new org.tukaani.xz.XZInputStream(raw,65536):
                 lower.endsWith("bz2")||lower.endsWith(".tbz")?new org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(raw,true):raw){
             if(!tar){
+                if(test){copy(decoded,ZipExtraction.DISCARD,MAX_OUTPUT);return;}
                 String file=name.substring(0,name.lastIndexOf('.'));if(file.isEmpty())file="output";
                 Uri target=create(resolver,root,"application/octet-stream",file);
                 try(OutputStream out=resolver.openOutputStream(target)){copy(decoded,out,MAX_OUTPUT);}
                 return;
             }
             try(org.apache.commons.compress.archivers.tar.TarArchiveInputStream in=new org.apache.commons.compress.archivers.tar.TarArchiveInputStream(decoded)){
-                Map<String,Uri> dirs=new HashMap<>();dirs.put("",root);Set<String> seen=new HashSet<>();long bytes=0;int count=0;
+                ZipExtraction output=new ZipExtraction(resolver,root,null);int count=0;
                 org.apache.commons.compress.archivers.tar.TarArchiveEntry e;
                 while((e=in.getNextTarEntry())!=null){
                     if(++count>MAX_ENTRIES||!(e.isDirectory()||e.isFile())||e.isSymbolicLink()||e.isLink()||e.isSparse())throw new IOException("Unsupported TAR entry");
                     String path=e.getName();while(path.startsWith("./"))path=path.substring(2);
                     if(e.isDirectory()&&path.endsWith("/"))path=path.substring(0,path.length()-1);
                     if(e.isDirectory()&&(path.isEmpty()||path.equals(".")))continue;
-                    String[] parts=path.split("/",-1);
-                    if(parts.length>64||!seen.add(path))throw new IOException("Invalid TAR path");
-                    String key="";Uri dir=root;
-                    for(int i=0;i<parts.length;i++){
-                        String part=parts[i];if(part.isEmpty()||part.equals("..")||part.equals(".")||part.indexOf('\\')>=0)throw new IOException("Invalid TAR path");
-                        key+="/"+part;
-                        if(i==parts.length-1&&!e.isDirectory()){
-                            Uri target=create(resolver,dir,"application/octet-stream",part);
-                            try(OutputStream out=resolver.openOutputStream(target)){bytes+=copy(in,out,MAX_OUTPUT-bytes);}
-                        }else{Uri next=dirs.get(key);if(next==null){next=create(resolver,dir,Document.MIME_TYPE_DIR,part);dirs.put(key,next);}dir=next;}
-                    }
+                    if(!e.isCheckSumOK()||e.getSize()<0||e.getSize()>MAX_OUTPUT-output.bytes)throw new IOException("Invalid TAR header");
+                    long actual=output.entry(path,e.isDirectory(),in);
+                    if(actual!=e.getSize())throw new IOException("Truncated TAR entry");
                 }
                 if(count==0)throw new IOException("Empty TAR archive");
+                if(test)copy(decoded,ZipExtraction.DISCARD,MAX_OUTPUT-output.bytes);
             }
         }catch(Exception e){if(root!=null)rollback(resolver,root,e);throw e;}
     }
     static void extract(ContentResolver resolver, Uri source, Uri sourceParent, Uri destination, String name) throws Exception {
         process(resolver,source,sourceParent,destination,name,new char[0],null,false);
+    }
+    static ExplorerZipIndex listSeven(ContentResolver resolver,Uri source,java.util.concurrent.atomic.AtomicBoolean cancelled)throws IOException{
+        android.os.ParcelFileDescriptor fd=resolver.openFileDescriptor(source,"r");
+        if(fd==null)throw new FileNotFoundException();
+        ExplorerZipIndex result=new ExplorerZipIndex();
+        try(android.os.ParcelFileDescriptor.AutoCloseInputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd);
+            org.apache.commons.compress.archivers.sevenz.SevenZFile seven=org.apache.commons.compress.archivers.sevenz.SevenZFile.builder()
+                .setSeekableByteChannel(input.getChannel()).setMaxMemoryLimitKiB(65536).get()){
+            for(org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry entry:seven.getEntries()){
+                if(cancelled.get()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                if(result.names.size()>=ExplorerZipIndex.MAX_ENTRIES){result.limited=true;break;}
+                String label=entry.getName();
+                if(entry.isAntiItem()||label==null||label.isEmpty())throw new IOException("Unsupported 7z entry");
+                if(entry.isDirectory()&&!label.endsWith("/"))label+="/";
+                if(label.length()>400)label=label.substring(0,397)+"…";
+                result.names.add(label.replaceAll("[\\p{Cntrl}\\u202A-\\u202E\\u2066-\\u2069]","?"));
+            }
+        }
+        return result;
     }
     static void process(ContentResolver resolver,Uri source,Uri sourceParent,Uri destination,String name,char[] password,String selected,boolean test)throws Exception{
         String lower=name.toLowerCase(Locale.ROOT);
@@ -141,13 +154,13 @@ final class ExplorerArchives {
                         if(entry.isAntiItem()||entry.getName()==null||entry.getSize()>MAX_OUTPUT)throw new IOException("Unsupported 7z entry");
                         out.entry(entry.getName(),entry.isDirectory(),data);
                     }
-                    if(out.count==0)throw new IOException("Empty 7z archive");
+                    if(out.count==0||!out.matched)throw new IOException("Missing 7z entry");
                 }catch(Exception e){if(root!=null)rollback(resolver,root,e);throw e;}
             }
             return;
         }
         if(!lower.endsWith(".zip")&&!lower.endsWith(".jar")&&!lower.endsWith(".cbz")){
-            extractOther(resolver,source,destination,name);
+            extractOther(resolver,source,destination,name,test);
             return;
         }
         List<Uri> parts=lower.endsWith(".zip")?splitParts(resolver,sourceParent,name):Collections.emptyList();

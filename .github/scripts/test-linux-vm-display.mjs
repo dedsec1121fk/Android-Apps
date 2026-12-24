@@ -160,6 +160,13 @@ try{
  await portable.evaluate(async()=>{
   const selected=keyForSelection(),other="v5:tinycore:160";
   await putState(new Uint8Array([77]).buffer,other);
+  await $("sessions").onclick();
+  if($("session-list").hidden)throw Error("Saved session list hidden");
+  $("session-list").value=other;$("session-list").onchange();
+  if(keyForSelection()!==other||vm)throw Error("Wrong profile selected or booted automatically");
+  await $("sessions").onclick();
+  $("session-list").value=selected;$("session-list").onchange();
+  if(keyForSelection()!==selected)throw Error("Session selection lost");
   const open=db;
   let unlock;
   db=()=>new Promise(resolve=>{unlock=()=>resolve(open());});

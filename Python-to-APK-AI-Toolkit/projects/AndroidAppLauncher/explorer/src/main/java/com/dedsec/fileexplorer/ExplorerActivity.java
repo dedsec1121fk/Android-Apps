@@ -1582,7 +1582,8 @@ public final class ExplorerActivity extends Activity {
     private void archiveAction(Uri source,Uri parent,String name,boolean check,String selected){
         EditText field=archivePassword();
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(check?tr("Test archive","Έλεγχος αρχείου"):tr("Extract here","Εξαγωγή εδώ"));
-        if(selected==null)b.setView(field);else b.setMessage(selected);
+        if(selected!=null)b.setMessage(selected);
+        if(name.toLowerCase(Locale.ROOT).endsWith(".7z")||selected==null&&name.toLowerCase(Locale.ROOT).matches(".*[.](zip|jar|cbz)"))b.setView(field);
         b.setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{
             char[] key=takePassword(field);
             edit(()->{
@@ -1597,18 +1598,23 @@ public final class ExplorerActivity extends Activity {
         java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);
         TextView status=new TextView(this);status.setPadding(dp(18),dp(10),dp(18),dp(10));
-        status.setText(tr("Reading ZIP…","Ανάγνωση ZIP…"));panel.addView(status);
+        boolean seven=name.toLowerCase(Locale.ROOT).endsWith(".7z");
+        status.setText(seven?tr("Reading 7z…","Ανάγνωση 7z…"):tr("Reading ZIP…","Ανάγνωση ZIP…"));panel.addView(status);
         EditText filter=new EditText(this);filter.setSingleLine(true);
-        filter.setHint(tr("Search ZIP paths","Αναζήτηση διαδρομών ZIP"));
+        filter.setHint(seven?tr("Search 7z paths","Αναζήτηση διαδρομών 7z"):tr("Search ZIP paths","Αναζήτηση διαδρομών ZIP"));
         filter.setVisibility(View.GONE);panel.addView(filter);
         ListView names=new ListView(this);panel.addView(names,new LinearLayout.LayoutParams(-1,dp(300)));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(name).setView(panel).setNegativeButton(android.R.string.cancel,null).create();
         dialog.setOnDismissListener(d->cancelled.set(true));dialog.show();
         worker.execute(()->{
             if(cancelled.get())return;
-            try(java.io.InputStream input=getContentResolver().openInputStream(source)){
-                if(input==null)throw new java.io.FileNotFoundException(name);
-                ExplorerZipIndex index=ExplorerZipIndex.read(input,cancelled);
+            try{
+                final ExplorerZipIndex index;
+                if(seven)index=ExplorerArchives.listSeven(getContentResolver(),source,cancelled);
+                else try(java.io.InputStream input=getContentResolver().openInputStream(source)){
+                    if(input==null)throw new java.io.FileNotFoundException(name);
+                    index=ExplorerZipIndex.read(input,cancelled);
+                }
                 runOnUiThread(()->{
                     if(isDestroyed()||!dialog.isShowing())return;
                     String total=index.names.size()+tr(" entries"," καταχωρίσεις")
@@ -1635,7 +1641,7 @@ public final class ExplorerActivity extends Activity {
                         }
                     });
                 });
-            }catch(Exception error){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())status.setText(tr("Cannot preview ZIP","Αδυναμία προεπισκόπησης ZIP")+": "+error.getMessage());});}
+            }catch(Exception error){runOnUiThread(()->{if(!isDestroyed()&&dialog.isShowing())status.setText(tr("Cannot preview archive","Αδυναμία προεπισκόπησης αρχείου")+": "+error.getMessage());});}
         });
     }
     private void actions(Entry entry){
@@ -1669,8 +1675,13 @@ public final class ExplorerActivity extends Activity {
             if(entry.name.toLowerCase(Locale.ROOT).matches(".*[.](zip|jar|cbz)")){
                 names.add(tr("Preview ZIP contents","Προεπισκόπηση ZIP"));handlers.add(()->previewZip(item,parent,entry.name));
             }
+            if(entry.name.toLowerCase(Locale.ROOT).endsWith(".7z")){
+                names.add(tr("Preview 7z contents","Προεπισκόπηση 7z"));handlers.add(()->previewZip(item,parent,entry.name));
+            }
             if(entry.name.toLowerCase(Locale.ROOT).matches(".*[.](zip|jar|cbz|7z)")){
                 names.add(tr("Extract with password…","Εξαγωγή με κωδικό…"));handlers.add(()->archiveAction(item,parent,entry.name,false,null));
+            }
+            if(ExplorerArchives.supported(entry.name)){
                 names.add(tr("Test archive","Έλεγχος αρχείου"));handlers.add(()->archiveAction(item,parent,entry.name,true,null));
             }
             if(ExplorerArchives.supported(entry.name)){
