@@ -181,3 +181,4 @@ Recheck cold start with lower transient bitmap allocations on constrained device
 Verify 3.3.136 code 156 with movable resizable widgets, recoverable layout, app details and mobile transfer rates.
 Verify 3.3.137 code 157, Explorer 1.29, Linux session isolation, widget drags and Sunday scheduling.
 Validate direct ZIP selection and the action menu with their original folder permissions.
+Retry 3.3.137 using verified F-Droid index mirrors and a longer bounded download window.

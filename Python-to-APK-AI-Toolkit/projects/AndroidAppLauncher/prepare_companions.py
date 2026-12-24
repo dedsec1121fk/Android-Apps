@@ -40,7 +40,7 @@ def transfer_budget(seconds):
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous)
 
-MIRROR = "https://mirror.f-droid.org/fdroid/repo/"
+MIRROR = "https://ftp.fau.de/fdroid/repo/"
 
 def download(name, target, limit, expected=None, repositories=(REPO, MIRROR)):
     if not re.fullmatch(r"[a-zA-Z0-9._+-]+", name) or name in (".", ".."):
@@ -48,8 +48,8 @@ def download(name, target, limit, expected=None, repositories=(REPO, MIRROR)):
     for number, repo in enumerate(repositories):
         print("[FETCH]", repo + name, flush=True)
         try:
-            with transfer_budget(120 if limit > 8*1024**2 else 35):
-                with urllib.request.urlopen(repo + name, timeout=18) as src, target.open("wb") as out:
+            with transfer_budget(180 if limit > 8*1024**2 else 35):
+                with urllib.request.urlopen(repo + name, timeout=30) as src, target.open("wb") as out:
                     size = 0
                     while chunk := src.read(65536):
                         size += len(chunk)
@@ -87,11 +87,12 @@ def reuse_companion(previous, alias, target, rec):
 
 def signed_index(work):
     # Fetch entry and index as a pair, even while the mirror is syncing.
-    for repo in (REPO, MIRROR):
+    repositories = (REPO, MIRROR, "https://mirror.cyberbits.eu/fdroid/repo/")
+    for repo in repositories:
         try:
             return fetch_index(work, repo)
         except (OSError, http.client.HTTPException, ValueError, subprocess.SubprocessError) as error:
-            if repo == MIRROR:
+            if repo == repositories[-1]:
                 raise
             print("[INDEX] Retrying with mirror:", str(error)[:180], flush=True)
 
