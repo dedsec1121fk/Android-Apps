@@ -31,8 +31,8 @@ with zipfile.ZipFile(apk) as z:
     assert manifest["policySha256"] == hashlib.sha256((project / "companion-apks.json").read_bytes()).hexdigest()
     assert manifest["repositorySigner"] == "43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab"
     companions = manifest["apps"]
-    assert set(companions) == set(policy) == set(manifest["artworkSha256"]) == {"FDroid"}
-    assert {n for n in z.namelist() if n.startswith("assets/companion-icons/") and not n.endswith("/")} == {"assets/companion-icons/FDroid.img"}
+    assert set(companions) == set(policy) == set(manifest["artworkSha256"]) == {"FDroid","UnstoppableWallet"}
+    assert {n for n in z.namelist() if n.startswith("assets/companion-icons/") and not n.endswith("/")} == {f"assets/companion-icons/{alias}.img" for alias in policy}
     remote={"Fennec","HeliBoard","Thunderbird","UnstoppableWallet","Termux","TermuxAPI","TermuxFloat","TermuxStyling","TermuxWidget"}
     assert {n for n in names if n.startswith("assets/repository-icons/") and not n.endswith("/")}=={"assets/repository-icons/"+a+".img" for a in remote}
     for alias in remote:
@@ -45,7 +45,7 @@ with zipfile.ZipFile(apk) as z:
             assert raw.startswith((b"\x89PNG",b"RIFF",b"\xff\xd8"))
     for name, metadata in companions.items():
         assert metadata["package"] == policy[name]["package"] and metadata["versionCode"] >= policy[name]["minVersionCode"]
-    print("[PASS] F-Droid is the only bundled companion and has verified artwork metadata")
+    print("[PASS] F-Droid and Unstoppable Wallet have verified artwork metadata")
     expected_apks = {f"assets/restore/{n}.apk" for n in restore_names}
     for name, metadata in companions.items():
         image = z.read(f"assets/companion-icons/{name}.img")

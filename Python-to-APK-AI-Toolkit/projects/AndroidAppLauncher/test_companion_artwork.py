@@ -88,7 +88,7 @@ class ArtworkTests(unittest.TestCase):
             p.download("fixture.apk", target, 4, record)
             self.assertEqual(target.read_bytes(), b"good")
             self.assertEqual(fetch.call_args.args[0], p.MIRROR+"fixture.apk")
-        with patch.object(p.urllib.request, "urlopen", side_effect=[io.BytesIO(b"bad!"), io.BytesIO(b"bad!")]):
+        with patch.object(p.urllib.request, "urlopen", side_effect=[io.BytesIO(b"bad!") for _ in range(3)]):
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 p.download("fixture.apk", target, 4, record)
             self.assertFalse(target.exists())

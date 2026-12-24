@@ -36,12 +36,26 @@ final class LauncherFolders {
     static final String FDROID="F-Droid Apps";
     static boolean standalone(String pkg){
         return "com.dedsec.fileexplorer".equals(pkg)||"com.dedsec.butsystem".equals(pkg)
-            ||"bundle.net.thunderbird.android".equals(pkg)||"bundle.org.mozilla.fennec_fdroid".equals(pkg)
-            ||"bundle.org.fdroid.fdroid".equals(pkg)||"bundle.io.horizontalsystems.bankwallet".equals(pkg);
+            ||"bundle.org.mozilla.fennec_fdroid".equals(pkg);
     }
     // Move only managed tiles. Custom folders and non-catalog packages are never reset.
     static void seedRepositoryFolders(Context c){
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+        if(!p.getBoolean("retired_loading_v1",false)){
+            String retired="embedded:script.loadingscreen";
+            SharedPreferences.Editor cleanup=p.edit();
+            for(String field:new String[]{"pinned","builtin_favorites_seen","hidden"}){
+                LinkedHashSet<String> values=LauncherFavorites.parse(p.getString(field,""));
+                if(values.remove(retired))cleanup.putString(field,android.text.TextUtils.join("|",values));
+            }
+            LinkedHashMap<String,LinkedHashSet<String>> prior=read(c);
+            boolean changed=false;
+            for(LinkedHashSet<String> group:prior.values())changed|=group.remove(retired);
+            try{
+                if(changed)cleanup.putString(KEY,encode(prior));
+                cleanup.putBoolean("retired_loading_v1",true).apply();
+            }catch(Exception invalid){android.util.Log.w("DedSecLayout","Keeping original layout",invalid);}
+        }
         if(!p.getBoolean(LauncherFavorites.AUTO,true))return;
         LinkedHashMap<String,LinkedHashSet<String>> folders=read(c);
         boolean cleaned=false,upgradeFamily=false;
@@ -94,11 +108,24 @@ final class LauncherFolders {
                         cleaned|=LauncherFavorites.place(folders,key,repositoryFolder("bundle."+app.pkg),MAX_MEMBERS);
                 }
             }
-            if(cleaned||upgradeFamily||upgrade||!p.getBoolean("repository_shortcuts_v1",false)){
+            boolean regroup=!p.getBoolean("fdroid_group_v138",false);
+            if(regroup){
+                LinkedHashSet<String> pins=LauncherFavorites.parse(p.getString("pinned",""));
+                LinkedHashSet<String> hidden=LauncherFavorites.parse(p.getString("hidden",""));
+                for(String id:new String[]{"net.thunderbird.android","org.fdroid.fdroid","io.horizontalsystems.bankwallet"}){
+                    String key="embedded:bundle."+id;
+                    if(!pins.contains(key)||hidden.contains(key)||p.getBoolean("removed_module_bundle."+id,false))continue;
+                    if(folders.values().stream().anyMatch(group->group.contains(key)))continue;
+                    if(!folders.containsKey(FDROID)&&folders.size()>=MAX_FOLDERS)continue;
+                    folders.computeIfAbsent(FDROID,k->new LinkedHashSet<>());
+                    cleaned|=LauncherFavorites.place(folders,key,FDROID,MAX_MEMBERS);
+                }
+            }
+            if(regroup||cleaned||upgradeFamily||upgrade||!p.getBoolean("repository_shortcuts_v1",false)){
                 try{
                     SharedPreferences.Editor edit=p.edit();
                     if(cleaned)edit.putString(KEY,encode(folders));
-                    edit.putBoolean("repository_shortcuts_v1",true).putBoolean("termux_family_v2",true).putBoolean(TOP_LEVEL,true).apply();
+                    edit.putBoolean("repository_shortcuts_v1",true).putBoolean("termux_family_v2",true).putBoolean("fdroid_group_v138",true).putBoolean(TOP_LEVEL,true).apply();
                 }catch(Exception error){android.util.Log.w("DedSecLayout","Preserving existing folder layout",error);}
             }
             return;
@@ -109,7 +136,7 @@ final class LauncherFolders {
         migrate(folders,pins,hidden,fresh);
         try{
             p.edit().putString(KEY,encode(folders)).putBoolean("repository_folders_v1",true)
-                .putBoolean("termux_family_v1",true).putBoolean(MIGRATED,true).putBoolean("repository_shortcuts_v1",true).putBoolean("termux_family_v2",true).putBoolean(TOP_LEVEL,true).apply();
+                .putBoolean("termux_family_v1",true).putBoolean(MIGRATED,true).putBoolean("repository_shortcuts_v1",true).putBoolean("termux_family_v2",true).putBoolean("fdroid_group_v138",true).putBoolean(TOP_LEVEL,true).apply();
         }catch(Exception error){android.util.Log.w("DedSecLayout","Preserving existing folder layout",error);}
     }
     static void migrate(LinkedHashMap<String,LinkedHashSet<String>> folders,LinkedHashSet<String> pins,
@@ -148,7 +175,7 @@ final class LauncherFolders {
                 return "Games";
             case "com.dedsec.network":case "com.dedsec.connections":case "com.dedsec.digitalfootprint":case "script.qr":case "script.linkshield":
                 return "Network Tools";
-            case "script.password":case "script.loadingscreen":return "Other Tools";
+            case "script.password":return "Other Tools";
             default:return "DedSec Tools";
         }
     }

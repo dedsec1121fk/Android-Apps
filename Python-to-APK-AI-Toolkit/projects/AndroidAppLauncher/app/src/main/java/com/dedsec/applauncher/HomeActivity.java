@@ -2672,6 +2672,7 @@ public final class HomeActivity extends Activity {
     private static String companionInstaller(String packageName){
         switch(packageName){
             case "org.fdroid.fdroid":return "FDroid.apk";
+            case "io.horizontalsystems.bankwallet":return "UnstoppableWallet.apk";
             default:return null;
         }
     }
@@ -3073,20 +3074,7 @@ public final class HomeActivity extends Activity {
                     updateWidgetSize(id,options);
                     WidgetTile tile=new WidgetTile(this,id,columns,rows,this::populateWidgets);
                     tile.addView(widget,new FrameLayout.LayoutParams(-1,-1));
-                    Button move=button("⋮");
-                    move.setTextSize(16);
-                    move.setContentDescription(getString(R.string.widget_move));
-                    move.setOnClickListener(v->widgetHomeMenu(id));
-                    tile.handle(move,false);
-                    Button grip=button("⤡");
-                    grip.setPadding(0,0,0,0);
-                    grip.setContentDescription(getString(R.string.resize_widget));
-                    grip.setOnClickListener(v->{if(!layoutLocked)LauncherWidgetGrid.configure(this,id,columns,rows,this::showHomeApps);});
-                    tile.handle(grip,true);
-                    tile.addView(grip,new FrameLayout.LayoutParams(Math.min(width,dp(40)),Math.min(height/2,dp(40)),Gravity.END|Gravity.BOTTOM));
-                    FrameLayout.LayoutParams action=new FrameLayout.LayoutParams(
-                        Math.min(width,dp(48)),Math.min(height/2,dp(48)),Gravity.END|Gravity.TOP);
-                    tile.addView(move,action);
+                    tile.configure(info,()->widgetHomeMenu(id));
                     FrameLayout.LayoutParams location=new FrameLayout.LayoutParams(width,height);
                     location.leftMargin=left;
                     location.topMargin=top;

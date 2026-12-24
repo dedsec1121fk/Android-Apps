@@ -62,16 +62,24 @@ public final class LauncherChecks extends Instrumentation {
         ctor.setAccessible(true);
         FrameLayout tile=(FrameLayout)ctor.newInstance(c,987654,5,5,(Runnable)()->{});
         area.addView(tile,new FrameLayout.LayoutParams(300,300));tile.layout(0,0,300,300);
-        Method handle=type.getDeclaredMethod("handle",View.class,boolean.class);handle.setAccessible(true);
-        View v=new View(c);tile.addView(v);handle.invoke(tile,v,false);
-        drag(v,MotionEvent.ACTION_UP);
+        tile.addView(new View(c));
+        Method select=type.getDeclaredMethod("select");select.setAccessible(true);
+        Method bind=type.getDeclaredMethod("bind",View.class,int.class);bind.setAccessible(true);
+        View v=new View(c);tile.addView(v);select.invoke(tile);
+        drag(tile,MotionEvent.ACTION_UP);
         String prefix="widget_grid_987654_";
         check(p.getInt(prefix+"x",-1)==2&&p.getInt(prefix+"y",-1)==2,"move");
-        tile.layout(200,200,500,500);handle.invoke(tile,v,true);
+        tile.layout(200,200,500,500);bind.invoke(tile,v,2);
         drag(v,MotionEvent.ACTION_CANCEL);
         check(p.getInt(prefix+"w",-1)==3,"cancelled resize");
         drag(v,MotionEvent.ACTION_UP);
-        check(p.getInt(prefix+"w",-1)==5&&p.getInt(prefix+"h",-1)==5,"resize");
+        check(p.getInt(prefix+"w",-1)==5&&p.getInt(prefix+"h",-1)==3,"right edge");
+        tile.layout(200,200,700,500);bind.invoke(tile,v,8);drag(v,MotionEvent.ACTION_UP);
+        check(p.getInt(prefix+"h",-1)==5,"bottom edge");
+        tile.layout(200,200,700,700);bind.invoke(tile,v,1);drag(v,MotionEvent.ACTION_UP);
+        check(p.getInt(prefix+"x",-1)==4&&p.getInt(prefix+"w",-1)==3,"left anchor");
+        tile.layout(400,200,700,700);bind.invoke(tile,v,4);drag(v,MotionEvent.ACTION_UP);
+        check(p.getInt(prefix+"y",-1)==4&&p.getInt(prefix+"h",-1)==3,"top anchor");
     }
     @Override public void onCreate(Bundle b){super.onCreate(b);start();}
     @Override public void onStart(){

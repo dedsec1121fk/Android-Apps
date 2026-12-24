@@ -6,5 +6,10 @@
     "ipfsCIDv1": "bafybeihc6n3zoc6x4cnmyf3tlcetwspyt75wywl2hqvpc3phzvhryair4u",
     "package": "org.fdroid.fdroid",
     "minVersionCode": 2000053
+  },
+  "UnstoppableWallet": {
+    "package": "io.horizontalsystems.bankwallet",
+    "minVersionCode": 1,
+    "maxSdkFloor": 30
   }
 }

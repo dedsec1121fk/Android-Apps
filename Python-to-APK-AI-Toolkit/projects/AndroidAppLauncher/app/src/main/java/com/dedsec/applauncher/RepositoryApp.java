@@ -24,7 +24,6 @@ final class RepositoryApp {
         new RepositoryApp("org.mozilla.fennec_fdroid","Fennec","Fennec.apk",133518220L,"741ddd6ecf8487d9517b53dddbe7a86ceee6500f1ccf2234203ec68b00f4f9c3"),
         new RepositoryApp("helium314.keyboard","HeliBoard","HeliBoard.apk",22431797L,"69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86"),
         new RepositoryApp("net.thunderbird.android","Thunderbird","Thunderbird.apk",11754721L,"d1c5e82481cfb1b3506c64da61c8788a94d2549ab6af5e007b8409322743d866"),
-        new RepositoryApp("io.horizontalsystems.bankwallet","Unstoppable Wallet","UnstoppableWallet.apk",92874119L,"5f156c95f68d2d476d593011546bb9a7e0e20569bf6df59ea3abcc25999cd925"),
     };
     static RepositoryApp find(String pkg){
         for(RepositoryApp app:ALL)if(app.pkg.equals(pkg))return app;

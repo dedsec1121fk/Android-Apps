@@ -23,6 +23,7 @@ def catalog_labels():
         catalog = Path(os.environ["RUNNER_TEMP"]) / "launcher-validation-catalog.java"
     packages = re.findall(r'^\s*new Item\("[^"\n]+",\s*"([^"]+)"',
                           catalog.read_text(encoding="utf-8"), re.M)
+    assert "script.loadingscreen" not in packages
     assert packages, "No built-in packages found in the source catalog"
     assert len(packages) == len(set(packages)), "Duplicate built-in package IDs"
     labels={key:name for name,key in re.findall(r'^\s*new Item\("([^"\n]+)",\s*"([^"]+)"',catalog.read_text(encoding="utf-8"),re.M)}
@@ -33,8 +34,7 @@ def expected_builtin_packages():
     return {"embedded:" + package for package in catalog_labels()}
 
 TOP_LEVEL={"embedded:com.dedsec.fileexplorer","embedded:com.dedsec.butsystem",
-           "embedded:bundle.org.mozilla.fennec_fdroid","embedded:bundle.net.thunderbird.android",
-           "embedded:bundle.org.fdroid.fdroid","embedded:bundle.io.horizontalsystems.bankwallet"}
+           "embedded:bundle.org.mozilla.fennec_fdroid"}
 
 def check_builtin_drawer_count():
     expected = expected_builtin_packages()
@@ -1000,7 +1000,7 @@ def check_favorite_upgrade():
     assert set(seen)==all_keys-{hidden,removed}
     assert folders["Custom"]==[manual]
     assert game in folders["Games"] and set(folders["F-Droid Apps"])=={k for k in all_keys-TOP_LEVEL if k.startswith("embedded:bundle.") and not k.startswith("embedded:bundle.com.termux")}
-    assert termux in folders["Termux Family"] and len(folders["Termux Family"])==5 and len(folders["F-Droid Apps"])==1
+    assert termux in folders["Termux Family"] and len(folders["Termux Family"])==5 and len(folders["F-Droid Apps"])==4
     assert "embedded:com.dedsec.androidsavior" in folders["DedSec Tools"]
     assert "embedded:com.dedsec.butsystem" not in folders["DedSec Tools"]
     assert "embedded:bundle.io.horizontalsystems.bankwallet" not in folders["DedSec Tools"]

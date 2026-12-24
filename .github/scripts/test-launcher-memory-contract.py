@@ -456,7 +456,7 @@ print("[PASS] HOME handles wallpaper asset changes without rebuilding the launch
 # A browser/F-Droid/Play Store redirect cannot substitute for an installer.
 companion_policy=__import__("json").loads((main.parents[2]/"companion-apks.json").read_text())
 companion_routes=home.split("private static String companionInstaller(String packageName)",1)[1].split("private void openCompanion(",1)[0]
-assert set(companion_policy)=={"FDroid"} and companion_routes.count('return "')==1
+assert set(companion_policy)=={"FDroid","UnstoppableWallet"} and companion_routes.count('return "')==2
 for alias, metadata in companion_policy.items():
     pkg=metadata["package"]
     case='case "'+pkg+'":'

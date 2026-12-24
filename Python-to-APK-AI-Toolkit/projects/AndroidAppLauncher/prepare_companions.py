@@ -42,7 +42,7 @@ def transfer_budget(seconds):
 
 MIRROR = "https://ftp.fau.de/fdroid/repo/"
 
-def download(name, target, limit, expected=None, repositories=(REPO, MIRROR)):
+def download(name, target, limit, expected=None, repositories=(REPO, MIRROR, "https://mirror.cyberbits.eu/fdroid/repo/")):
     if not re.fullmatch(r"[a-zA-Z0-9._+-]+", name) or name in (".", ".."):
         raise ValueError("Invalid repository file name")
     for number, repo in enumerate(repositories):
@@ -270,7 +270,7 @@ def prepare(destination):
         manifest.write_text(json.dumps(result, indent=2) + "\n")
 
 def repository_icons(destination):
-    # Reuse the exact original artwork. The nine APKs never enter generated assets.
+    # Reuse the exact original artwork. Only the verified companion policy supplies offline installers.
     icons=destination/"repository-icons"
     icons.mkdir(exist_ok=True)
     names={"Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","Fennec","HeliBoard","Thunderbird","UnstoppableWallet"}

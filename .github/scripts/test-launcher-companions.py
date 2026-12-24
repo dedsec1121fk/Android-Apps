@@ -16,6 +16,7 @@ qa = runpy.run_path(str(Path(__file__).with_name("test-launcher-home-memory.py")
 shell = qa["shell"]
 package = qa["PKG"]
 companions = {
+    "UnstoppableWallet.apk": "io.horizontalsystems.bankwallet",
     "FDroid.apk": "org.fdroid.fdroid",
 }
 
