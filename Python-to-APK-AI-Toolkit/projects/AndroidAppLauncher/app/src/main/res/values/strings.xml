@@ -183,7 +183,7 @@
 <string name="add_workspace_page">Add empty home page</string>
 <string name="workspace_page_limit">Up to 8 manually added pages.</string>
 <string name="reset_workspace">Reset icon positions</string>
-<string name="reset_workspace_confirm">Reset all home icon positions and remove extra empty pages? Your favorite apps and folders remain saved.</string>
+<string name="reset_workspace_confirm">Reset icon positions and remove extra empty pages? This restores the Unstoppable Wallet shortcut to Favorites and F-Droid Apps without installing it. Other favorites and folders are kept.</string>
 <string name="place_on_home">Place on home grid</string>
 <string name="workspace_page">Home page</string>
 <string name="workspace_row">Row</string>

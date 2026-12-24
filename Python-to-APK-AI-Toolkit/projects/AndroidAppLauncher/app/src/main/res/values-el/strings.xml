@@ -183,7 +183,7 @@
 <string name="add_workspace_page">Προσθήκη κενής σελίδας αρχικής</string>
 <string name="workspace_page_limit">Έως 8 σελίδες προστίθενται χειροκίνητα.</string>
 <string name="reset_workspace">Επαναφορά θέσεων εικονιδίων</string>
-<string name="reset_workspace_confirm">Επαναφορά θέσεων και αφαίρεση πρόσθετων κενών σελίδων; Τα αγαπημένα και οι φάκελοι παραμένουν αποθηκευμένα.</string>
+<string name="reset_workspace_confirm">Επαναφορά θέσεων και αφαίρεση κενών σελίδων; Η συντόμευση του Unstoppable Wallet θα επιστρέψει στα Αγαπημένα και στο F-Droid Apps χωρίς εγκατάσταση. Τα υπόλοιπα αγαπημένα και οι φάκελοι διατηρούνται.</string>
 <string name="place_on_home">Τοποθέτηση στην αρχική οθόνη</string>
 <string name="workspace_page">Σελίδα αρχικής</string>
 <string name="workspace_row">Γραμμή</string>

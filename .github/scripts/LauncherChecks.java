@@ -52,6 +52,31 @@ public final class LauncherChecks extends Instrumentation {
             v.dispatchTouchEvent(event);event.recycle();
         }
     }
+    private void walletReset()throws Exception{
+        Context c=getTargetContext();
+        SharedPreferences prefs=c.getSharedPreferences("launcher",0);
+        String module="bundle.io.horizontalsystems.bankwallet",key="embedded:"+module;
+        Method reset=target("LauncherFolders").getDeclaredMethod("stageWalletReset",Context.class,SharedPreferences.Editor.class,boolean.class);
+        reset.setAccessible(true);
+        prefs.edit().putString("pinned","old.app").putString("hidden","other.app|"+key)
+            .putBoolean("auto_builtin_favorites",false).putBoolean("removed_module_"+module,true)
+            .putBoolean("removed_module_script.tree",true).putString("folders","{\"Custom\":[\"old.app\"]}").apply();
+        for(int i=0;i<2;i++){
+            SharedPreferences.Editor e=prefs.edit();
+            reset.invoke(null,c,e,false);e.apply();
+            check(!prefs.getBoolean("removed_module_"+module,false),"removed wallet");
+            check(prefs.getString("pinned","").equals("old.app|"+key),"wallet pin");
+            check(prefs.getString("hidden","").equals("other.app"),"wallet visibility");
+            org.json.JSONObject groups=new org.json.JSONObject(prefs.getString("folders",""));
+            check(groups.getJSONArray("Custom").getString(0).equals("old.app"),"custom folder lost");
+            org.json.JSONArray apps=groups.getJSONArray("F-Droid Apps");
+            check(apps.length()==1&&apps.getString(0).equals(key),"wallet grouping");
+        }
+        prefs.edit().putBoolean("removed_module_"+module,true).apply();
+        SharedPreferences.Editor e=prefs.edit();
+        reset.invoke(null,c,e,true);e.apply();
+        check(!prefs.getBoolean("removed_module_"+module,false)&&prefs.getBoolean("removed_module_script.tree",false),"full reset");
+    }
     private void widgets()throws Exception{
         Context c=getTargetContext();
         SharedPreferences p=c.getSharedPreferences("launcher",0);
@@ -87,8 +112,9 @@ public final class LauncherChecks extends Instrumentation {
         try{
             schedule();
             Throwable[] error={null};
-            runOnMainSync(()->{try{widgets();}catch(Throwable e){error[0]=e;}});
+            runOnMainSync(()->{try{widgets();walletReset();}catch(Throwable e){error[0]=e;}});
             if(error[0]!=null)throw error[0];
+            result.putString("wallet","PASS_WALLET_RESET");
             result.putString("result","PASS_WIDGETS_AND_SUNDAY");
             finish(-1,result);
         }catch(Throwable e){result.putString("failure",android.util.Log.getStackTraceString(e));finish(0,result);}

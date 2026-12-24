@@ -3136,7 +3136,7 @@ public final class HomeActivity extends Activity {
     private void addLayoutReset(LinearLayout body){
         Button reset=button(greek()?"Επαναφορά αρχικής και συρταριού":"Reset Home and drawer");
         reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(reset.getText())
-            .setMessage(greek()?"Θα αντικατασταθούν οι φάκελοι, τα αγαπημένα, οι κατηγορίες, το dock και οι θέσεις. Οι κρυφές εφαρμογές θα εμφανιστούν ξανά. Οι εφαρμογές, τα δεδομένα και τα αντίγραφα ασφαλείας παραμένουν.":"Replace folders, favorites, categories, dock and positions? Hidden apps will be visible again. Apps, app data and backups are kept.")
+            .setMessage(greek()?"Θα αντικατασταθούν οι φάκελοι, τα αγαπημένα, οι κατηγορίες, το dock και οι θέσεις. Οι κρυφές εφαρμογές και η συντόμευση του Unstoppable Wallet θα εμφανιστούν ξανά. Οι εφαρμογές, τα δεδομένα και τα αντίγραφα ασφαλείας παραμένουν.":"Replace folders, favorites, categories, dock and positions? Hidden apps and the Unstoppable Wallet shortcut will be visible again. Apps, app data and backups are kept.")
             .setPositiveButton(R.string.reset,(d,w)->resetHomeLayout())
             .setNegativeButton(android.R.string.cancel,null).show());
         body.addView(reset,new LinearLayout.LayoutParams(-1,-2));
@@ -3144,9 +3144,10 @@ public final class HomeActivity extends Activity {
     private void resetHomeLayout(){
         boolean sync=config.getBoolean(LauncherFavorites.AUTO,true);
         SharedPreferences.Editor edit=config.edit();
-        String keys="folders pinned hidden builtin_groups_v2 repository_folders_v1 repository_shortcuts_v1 standalone_apps_v1 termux_family_v1 termux_family_v2 builtin_favorites_seen embedded_favorites_v334 manual_positions_v134 manual_favorites_v134 workspace_pages workspace_slots free_layout lock_layout columns rows grid_gap compact_home icon_size text home_label_lines drawer drawer_columns drawer_icon_size drawer_label_size drawer_labels drawer_label_lines drawer_scroll_mode drawer_gap drawer_groups drawer_manual_order drawer_sections drawer_selection drawer_sort drawer_show_search drawer_show_tabs dock_apps dock_slots dock_page dock_height dock_icon_size show_dock show_dock_apps show_drawer_button show_page_indicator layout_preserve_missing dashboard_width_percent dashboard_telemetry_height dashboard_bottom butterfly_height widgets_on_home";
+        String keys="folders pinned hidden fdroid_group_v138 builtin_groups_v2 repository_folders_v1 repository_shortcuts_v1 standalone_apps_v1 termux_family_v1 termux_family_v2 builtin_favorites_seen embedded_favorites_v334 manual_positions_v134 manual_favorites_v134 workspace_pages workspace_slots free_layout lock_layout columns rows grid_gap compact_home icon_size text home_label_lines drawer drawer_columns drawer_icon_size drawer_label_size drawer_labels drawer_label_lines drawer_scroll_mode drawer_gap drawer_groups drawer_manual_order drawer_sections drawer_selection drawer_sort drawer_show_search drawer_show_tabs dock_apps dock_slots dock_page dock_height dock_icon_size show_dock show_dock_apps show_drawer_button show_page_indicator layout_preserve_missing dashboard_width_percent dashboard_telemetry_height dashboard_bottom butterfly_height widgets_on_home";
         for(String key:keys.split(" "))edit.remove(key);
         for(String key:config.getAll().keySet())if(key.startsWith("drawer_builtin_tab_")||key.startsWith("widget_grid_")||key.startsWith("widget_width_")||key.startsWith("widget_height_")||key.startsWith("label_folder:")||key.startsWith("folder_icon_"))edit.remove(key);
+        LauncherFolders.stageWalletReset(this,edit,true);
         edit.putBoolean(LauncherFavorites.AUTO,true).apply();
         pinned.clear();hidden.clear();
         reconcileBuiltInFavorites();LauncherFolders.seedRepositoryFolders(this);
@@ -3792,7 +3793,8 @@ public final class HomeActivity extends Activity {
             UniversalSearchData.Query filter=query.isEmpty()?null:new UniversalSearchData.Query(query);
             Set<String> grouped=query.isEmpty()&&(drawerTab[0]==0||drawerTab[0]==2)?LauncherFolders.grouped(this):Collections.emptySet();
             for(LaunchEntry entry:installed){
-                if(hidden.contains(entry.pkg)||grouped.contains(entry.pkg))continue;
+                // Keep the optional wallet reachable directly as well as inside F-Droid Apps.
+                if(hidden.contains(entry.pkg)||(grouped.contains(entry.pkg)&&!LauncherFolders.WALLET.equals(entry.pkg)))continue;
                 if(drawerTab[0]==1 && !pinned.contains(entry.pkg))continue;
                 if(drawerTab[0]==2 && !entry.pkg.startsWith("embedded:"))continue;
                 if(drawerTab[0]==3)continue;
@@ -4982,9 +4984,16 @@ public final class HomeActivity extends Activity {
             .setTitle(R.string.reset_workspace)
             .setMessage(R.string.reset_workspace_confirm)
             .setPositiveButton(R.string.reset,(dialog,n)->{
-                config.edit().remove("workspace_slots")
-                    .putInt("workspace_pages",1).apply();
-                homePage=0;showHomeApps();
+                SharedPreferences.Editor edit=config.edit().remove("workspace_slots")
+                    .remove("manual_positions_v134").putInt("workspace_pages",1);
+                LauncherFolders.stageWalletReset(this,edit,false);
+                edit.apply();
+                pinned.add(LauncherFolders.WALLET);
+                hidden.remove(LauncherFolders.WALLET);
+                homePage=0;
+                dirtyPackages.add(LauncherFolders.WALLET);
+                refreshApps();
+                refreshFolderLayout();
             }).setNegativeButton(android.R.string.cancel,null).show());
         body.addView(resetLayout,new LinearLayout.LayoutParams(-1,dp(48)));
         addLayoutReset(body);

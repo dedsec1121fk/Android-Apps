@@ -34,6 +34,31 @@ final class LauncherFolders {
     private static final String MIGRATED="builtin_groups_v2";
     private static final String TOP_LEVEL="standalone_apps_v1";
     static final String FDROID="F-Droid Apps";
+    private static final String WALLET_MODULE="bundle.io.horizontalsystems.bankwallet";
+    static final String WALLET="embedded:"+WALLET_MODULE;
+
+    // Explicit resets restore the optional tile. Normal launches still respect removal.
+    static void stageWalletReset(Context c,SharedPreferences.Editor edit,boolean resetAll){
+        edit.remove("removed_module_"+WALLET_MODULE);
+        if(resetAll)return; // HomeActivity reseeds the entire catalog after applying the edit.
+        SharedPreferences prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+        LinkedHashSet<String> pins=LauncherFavorites.parse(prefs.getString("pinned",""));
+        LinkedHashSet<String> hidden=LauncherFavorites.parse(prefs.getString("hidden",""));
+        pins.add(WALLET);
+        hidden.remove(WALLET);
+        edit.putString("pinned",android.text.TextUtils.join("|",pins))
+            .putString("hidden",android.text.TextUtils.join("|",hidden));
+        LinkedHashMap<String,LinkedHashSet<String>> folders=read(c);
+        if(folders.isEmpty()&&!prefs.getString(KEY,"{}").trim().equals("{}"))return;
+        if(!folders.containsKey(FDROID)&&folders.size()>=MAX_FOLDERS)return;
+        LinkedHashSet<String> target=folders.computeIfAbsent(FDROID,k->new LinkedHashSet<>());
+        if(target.size()>=MAX_MEMBERS&&!target.contains(WALLET))return;
+        for(LinkedHashSet<String> members:folders.values())if(members!=target)members.remove(WALLET);
+        target.add(WALLET);
+        try{edit.putString(KEY,encode(folders));}
+        catch(Exception e){android.util.Log.w("DedSecLayout","Keeping existing folders",e);}
+    }
+
     static boolean standalone(String pkg){
         return "com.dedsec.fileexplorer".equals(pkg)||"com.dedsec.butsystem".equals(pkg)
             ||"bundle.org.mozilla.fennec_fdroid".equals(pkg);
