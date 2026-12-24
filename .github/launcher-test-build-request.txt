@@ -187,3 +187,4 @@ Verify 3.3.138 with offline wallet, upgraded F-Droid folder, retired Loading Scr
 Check eight repository shortcuts and two offline installers, and initialize widget dismissal safely
 Keep Unstoppable Wallet optional and removable, test both installation choices, reserve retired icon ID 30
 Reuse pinned downloads within each build and retry temporary GitHub throttling
+Verify that the terminal loading helper is absent from the launcher app catalog

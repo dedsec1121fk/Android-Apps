@@ -12,7 +12,7 @@ assert len(keys)==14 and len(data)==28
 catalog=(java/"DedSecCatalog.java").read_text()
 activity=(java/"OriginalScriptActivity.java").read_text()
 host=(app/"src/main/python/dedsec_script_console.py").read_text()
-assert set(re.findall(r'new Item\("[^"]+", "script\.([a-z]+)"',catalog))==keys
+assert set(re.findall(r'new Item\("[^"]+", "script\.([a-z]+)"',catalog))==keys-{'loadingscreen'}
 for key in keys:
     assert '"'+key+'"' in activity and '"'+key+'"' in host
     assert {x["locale"] for x in data if x["app"]==key}=={"en","el"}
@@ -42,4 +42,4 @@ assert "public int terminalRows()" in activity and "public int terminalColumns()
 network=(stage/"java/com/dedsec/network/MainActivity.java").read_text()
 assert "LauncherLanguage.wrap(original)" in network and "Button language=button(" not in network
 assert "ACTION_OPEN_DOCUMENT" in activity and "ACTION_CREATE_DOCUMENT" in activity
-print("[PASS] fourteen built-ins, 28 exact bilingual editions, Java catalog and console bridge agree")
+print("[PASS] thirteen visible built-ins and one terminal helper, 28 exact bilingual editions, Java catalog and console bridge agree")
