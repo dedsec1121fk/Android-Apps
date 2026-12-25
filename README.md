@@ -20,13 +20,21 @@ For the public distribution catalog, see [DedSec Project](https://github.com/ded
 
 > **Για να μεταβείτε στην πλήρη Ελληνική έκδοση, συνεχίστε [Πατώντας Εδώ](#greek-readme).**
 
-## DedSec Launcher 3.3.138 ARM64
+## DedSec Launcher 3.3.139 ARM64
 
-[Launcher APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.138-test-51618035852/DedSec-Launcher-3.3.138-ARM64.apk) · [ZIP](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.138-test-51618035852/DedSec-Launcher-3.3.138-ARM64.zip) · [Standalone apps](https://github.com/dedsec1121fk/DedSec-Project/tree/main/Apps/Android) · [SHA-256](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.138-test-51618035852/SHA256SUMS.txt) · [Android checks](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51618035852)
+[Launcher APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.139-test-51683074561/DedSec-Launcher-3.3.139-ARM64.apk) · [ZIP](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.139-test-51683074561/DedSec-Launcher-3.3.139-ARM64.zip) · [Standalone apps](https://github.com/dedsec1121fk/DedSec-Project/tree/main/Apps/Android) · [SHA-256](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.139-test-51683074561/SHA256SUMS.txt) · [Android checks](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51683074561)
 
 Home packs folders first, then apps, using the selected order. Dragging to a specific slot enables manual placement. FK offers optional 167 MB and 547 MB model downloads. ButSystem loads its logo from packaged artwork.
 
-Fennec, ButSystem and File Explorer stay outside the default folders. Long-press a widget to move it. Drag a handle to resize it from that edge. Only supported edges show handles. In Settings, choose Reset Home and drawer to rebuild folders after restoring a backup. This makes hidden apps visible again. CELL shows download and upload rates in bytes per second. The five Termux shortcuts share **Termux Family**. **F-Droid Apps** contains F-Droid, Thunderbird, HeliBoard and Unstoppable Wallet. The wallet is an optional shortcut. Tap it to install from the repository or F-Droid, or choose **Uninstall** to remove the shortcut. Loading Screen has been removed from the launcher. The launcher checks for updates on Sunday at 00:00 local time and retries missed checks. Choose Download, No or Later separately for the launcher, offline website and Save DedSec Project. Later reminds you in about 24 hours. Review pending downloads in Settings if notifications are off. Installing an APK still needs confirmation. Automatic Favorites updates preserve custom folders. You can turn off automatic updates for Favorites in settings.
+Fennec, ButSystem and File Explorer stay outside the default folders.
+
+Long-press a widget to move it. Drag one of the handles to resize it.
+
+**Missing the Unstoppable Wallet shortcut?** Choose **Settings → Reset icon positions**. This resets icon positions and restores the shortcut in Favorites, Pre-Installed Apps and F-Droid Apps. It keeps your other favorites and folders. **Reset Home and drawer** also restores the shortcut, rebuilds the layout and makes hidden apps visible again. Neither option installs the wallet.
+
+CELL shows download and upload rates in bytes per second. The five Termux shortcuts share **Termux Family**. **F-Droid Apps** contains F-Droid, Thunderbird, HeliBoard and Unstoppable Wallet. The wallet is an optional shortcut. Tap it to install from the repository or F-Droid, or choose **Uninstall** to remove the shortcut.
+
+The launcher checks for updates on Sunday at 00:00 local time and retries missed checks. Choose Download, No or Later separately for the launcher, offline website and Save DedSec Project. Later reminds you in about 24 hours. Review pending downloads in Settings if notifications are off. Installing an APK still needs confirmation. Automatic Favorites updates preserve custom folders. You can turn off automatic updates for Favorites in settings.
 
 Tap a gray icon to choose **Install From Repository**, **Install From F-Droid Store** or **Uninstall**. Confirm the repository download with **Yes**. The launcher checks the package name, size and SHA-256 and falls back to the second repository if the first download fails verification. Android asks before installing. The F-Droid store itself can be installed offline. Uninstall on a missing app removes its shortcut after confirmation. Restore it from launcher settings. To remove an installed copy, long-press its icon and select **Uninstall installed Android copy**.
 
@@ -34,7 +42,15 @@ Linux now has four workspaces per profile, a saved-session picker and Buildroot 
 
 ### Ελληνικά
 
-Τα Fennec, ButSystem και File Explorer παραμένουν έξω από τους προεπιλεγμένους φακέλους. Κράτησε πατημένο ένα widget για μετακίνηση. Για αλλαγή μεγέθους σύρε μία από τις λαβές που εμφανίζονται στις διαθέσιμες πλευρές. Στις Ρυθμίσεις επίλεξε Επαναφορά αρχικής και συρταριού για επαναφορά φακέλων μετά από αντίγραφο ασφαλείας. Οι κρυφές εφαρμογές θα εμφανιστούν ξανά. Το CELL δείχνει ταχύτητα λήψης και αποστολής σε byte ανά δευτερόλεπτο. Οι πέντε συντομεύσεις Termux βρίσκονται στο **Termux Family**. Στον φάκελο **F-Droid Apps** θα βρεις F-Droid, Thunderbird, HeliBoard και Unstoppable Wallet. Το πορτοφόλι είναι προαιρετικό. Πάτησε τη συντόμευση για εγκατάσταση από το αποθετήριο ή το F-Droid ή επίλεξε **Απεγκατάσταση** για να αφαιρέσεις τη συντόμευση. Το Loading Screen αφαιρέθηκε από τον launcher. Ο έλεγχος γίνεται κάθε Κυριακή στις 00:00 τοπική ώρα και επαναλαμβάνεται αν χαθεί. Επίλεξε Λήψη, Όχι ή Αργότερα χωριστά για launcher, τοπικό ιστότοπο και Save DedSec Project. Η υπενθύμιση έρχεται περίπου σε 24 ώρες. Αν έκλεισες τις ειδοποιήσεις, δες τις εκκρεμείς λήψεις στις ρυθμίσεις. Η εγκατάσταση APK χρειάζεται επιβεβαίωση. Η αυτόματη ενημέρωση των Αγαπημένων διατηρεί τους προσωπικούς φακέλους. Μπορείς να την απενεργοποιήσεις στις ρυθμίσεις.
+Τα Fennec, ButSystem και File Explorer παραμένουν έξω από τους προεπιλεγμένους φακέλους.
+
+Κράτησε πατημένο ένα widget για να το μετακινήσεις. Για αλλαγή μεγέθους σύρε μία από τις λαβές του.
+
+**Λείπει η συντόμευση του Unstoppable Wallet;** Επίλεξε **Ρυθμίσεις → Επαναφορά θέσεων εικονιδίων**. Η συντόμευση επιστρέφει στα Αγαπημένα, στις Προεγκατεστημένες εφαρμογές και στον φάκελο F-Droid Apps. Τα εικονίδια αλλάζουν θέση, αλλά διατηρείς τα υπόλοιπα αγαπημένα και τους φακέλους σου. Η **Επαναφορά αρχικής και συρταριού** επαναφέρει επίσης τη συντόμευση, δημιουργεί ξανά τη διάταξη και εμφανίζει τις κρυφές εφαρμογές. Καμία επιλογή δεν εγκαθιστά το πορτοφόλι.
+
+Το CELL δείχνει ταχύτητα λήψης και αποστολής σε byte ανά δευτερόλεπτο. Οι πέντε συντομεύσεις Termux βρίσκονται στο **Termux Family**. Στον φάκελο **F-Droid Apps** θα βρεις F-Droid, Thunderbird, HeliBoard και Unstoppable Wallet. Το πορτοφόλι είναι προαιρετικό. Πάτησε τη συντόμευση για εγκατάσταση από το αποθετήριο ή το F-Droid ή επίλεξε **Απεγκατάσταση** για να αφαιρέσεις τη συντόμευση.
+
+Ο έλεγχος γίνεται κάθε Κυριακή στις 00:00 τοπική ώρα και επαναλαμβάνεται αν χαθεί. Επίλεξε Λήψη, Όχι ή Αργότερα χωριστά για launcher, τοπικό ιστότοπο και Save DedSec Project. Η υπενθύμιση έρχεται περίπου σε 24 ώρες. Αν έκλεισες τις ειδοποιήσεις, δες τις εκκρεμείς λήψεις στις ρυθμίσεις. Η εγκατάσταση APK χρειάζεται επιβεβαίωση. Η αυτόματη ενημέρωση των Αγαπημένων διατηρεί τους προσωπικούς φακέλους. Μπορείς να την απενεργοποιήσεις στις ρυθμίσεις.
 
 Πάτησε ένα γκρι εικονίδιο και διάλεξε **Εγκατάσταση από αποθετήριο**, **Εγκατάσταση από F-Droid** ή **Απεγκατάσταση**. Με το **Ναι** ξεκινά η λήψη. Ο launcher ελέγχει το όνομα του πακέτου, το μέγεθος και το SHA-256 και δοκιμάζει το δεύτερο αποθετήριο αν αποτύχει η λήψη ή ο έλεγχος. Το Android ζητά επιβεβαίωση εγκατάστασης. Το κατάστημα F-Droid εγκαθίσταται και εκτός σύνδεσης. Αν η εφαρμογή λείπει, η απεγκατάσταση αφαιρεί μόνο τη συντόμευση μετά από επιβεβαίωση. Μπορείς να την επαναφέρεις από τις ρυθμίσεις. Για εγκατεστημένη εφαρμογή, πάτησε παρατεταμένα και επίλεξε **Απεγκατάσταση αντιγράφου Android**.
 
