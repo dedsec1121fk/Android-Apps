@@ -1,6 +1,8 @@
 # Launcher memory measurements for 3.3.140
 
-The [Android 13 emulator run](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51932764743) with 3 GB of RAM measured peak PSS of **104 MB** across 20 samples of Home and the drawer. The 80 MB goal remains open. The existing CI regression threshold is 130 MB.
+The [Android 13 emulator run](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51932764743) with 3 GB of RAM measured peak PSS of **104 MB** across 20 samples of Home and the drawer. The revised goal is 100 MB. Version 3.3.140 exceeded it by 4 MB. Starting with the 3.3.141 candidate, CI rejects Home and drawer peaks above 100,000,000 bytes.
+
+Στον εξομοιωτή Android 13 με 3 GB RAM η μέγιστη τιμή PSS του launcher ήταν 104 MB σε 20 μετρήσεις. Ο νέος στόχος των 100 MB ισχύει ως όριο στις δοκιμές από την υποψήφια έκδοση 3.3.141.
 
 The test covers the main launcher process during cold starts, navigation and icon movement. PSS apportions shared pages between processes. Other workspaces and WebView renderers consume additional memory. Samples can miss short spikes. Phone measurements are still required.
 
