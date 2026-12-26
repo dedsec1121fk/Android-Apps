@@ -6,6 +6,12 @@ on:
         description: Completed native-bilingual-android.yml run
         required: true
         type: string
+      coverage:
+        description: Test every API level, just 8.1 and 17, or only 17
+        required: true
+        type: choice
+        default: full
+        options: [full, remaining, latest]
 permissions:
   actions: read
   contents: read
@@ -18,7 +24,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        api: [26, 28, 29, 30, 31, 32, 34, 35, 36, 37]
+        api: ${{ fromJSON(inputs.coverage == 'latest' && '[37]' || inputs.coverage == 'remaining' && '[27,37]' || '[26,27,28,29,30,31,32,33,34,35,36,37]') }}
     steps:
       - name: Check signed build provenance
         shell: bash
@@ -64,7 +70,54 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Prepare common installation checks
+        shell: bash
+        run: |
+          cat > check-install.sh <<'CHECKS'
+          set -euo pipefail
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "${{ matrix.api }}"
+          adb shell getprop ro.product.cpu.abilist
+          adb install --no-streaming target.apk
+          adb install --no-streaming -r target.apk
+          adb shell am start -W -n com.dedsec.applauncher/.HomeActivity
+          sleep 4
+          adb shell pidof com.dedsec.applauncher
+          adb install --no-streaming standalones/DedSec-Terminal-*.apk
+          adb shell am start -W -n com.dedsec.terminal/.TerminalActivity
+          sleep 3
+          adb shell pidof com.dedsec.terminal
+          adb install --no-streaming standalones/File-Explorer-*.apk
+          adb install --no-streaming standalones/Anti-Virus-*.apk
+          adb install --no-streaming standalones/Android-Savior-*.apk
+          adb install --no-streaming standalones/DedSec-Scripts-Reader-*.apk
+          adb shell dumpsys package com.dedsec.applauncher | grep -E 'versionName=|primaryCpuAbi='
+          bash -c '! adb logcat -d -b crash | grep -E "Process: com.dedsec.(applauncher|terminal)"'
+          CHECKS
+          bash -n check-install.sh
+      - name: Boot Android 17 using its SDK image identifier
+        if: matrix.api == 37
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager --list > available.txt
+          image=$(awk '$1 ~ /^system-images;android-37([.]0)?;google_apis;x86_64$/ {print $1}' available.txt | sort -u | head -1)
+          if [[ -z "$image" ]]; then grep "android-37" available.txt || true; exit 1; fi
+          sdkmanager --install platform-tools emulator "$image"
+          echo no | avdmanager create avd --force --name check17 --package "$image" --device pixel_2
+          emulator @check17 -no-window -gpu swiftshader -no-snapshot -no-boot-anim -noaudio -memory 3072 -partition-size 6144 > emulator.log 2>&1 &
+          pid=$!
+          trap 'adb emu kill || true; tail -50 emulator.log' EXIT
+          for i in {1..120}; do
+            kill -0 "$pid"
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          bash check-install.sh
       - name: Install, start and reinstall on a clean emulator
+        if: matrix.api != 37
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api }}
@@ -74,20 +127,4 @@ jobs:
           disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
-          script: |
-            adb shell getprop ro.product.cpu.abilist
-            adb install --no-streaming target.apk
-            adb install --no-streaming -r target.apk
-            adb shell am start -W -n com.dedsec.applauncher/.HomeActivity
-            sleep 4
-            adb shell pidof com.dedsec.applauncher
-            adb install --no-streaming standalones/DedSec-Terminal-*.apk
-            adb shell am start -W -n com.dedsec.terminal/.TerminalActivity
-            sleep 3
-            adb shell pidof com.dedsec.terminal
-            adb install --no-streaming standalones/File-Explorer-*.apk
-            adb install --no-streaming standalones/Anti-Virus-*.apk
-            adb install --no-streaming standalones/Android-Savior-*.apk
-            adb install --no-streaming standalones/DedSec-Scripts-Reader-*.apk
-            adb shell dumpsys package com.dedsec.applauncher | grep -E 'versionName=|primaryCpuAbi='
-            bash -c '! adb logcat -d -b crash | grep -E "Process: com.dedsec.(applauncher|terminal)"'
+          script: bash check-install.sh
