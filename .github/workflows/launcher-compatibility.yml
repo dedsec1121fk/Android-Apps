@@ -1,0 +1,92 @@
+name: Signed launcher and standalone install matrix
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Completed native-bilingual-android.yml run
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        api: [26, 28, 29, 30, 31, 32, 34, 35, 36, 37]
+    steps:
+      - name: Check signed build provenance
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '
+            .conclusion=="success" and .head_branch=="main" and
+            .path==".github/workflows/native-bilingual-android.yml" and
+            .head_repository.full_name==.repository.full_name'
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-standalones
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: standalones
+      - uses: actions/download-artifact@v4
+        if: matrix.api != 30
+        with:
+          name: dedsec-android-main-debug
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+          path: launcher
+      - name: Verify the test certificate and both package sets
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd standalones && sha256sum -c standalone-SHA256SUMS.txt)
+          if [[ -d launcher ]]; then
+            (cd launcher && sha256sum -c SHA256SUMS.txt)
+            cp launcher/AndroidAppLauncher-debug.apk target.apk
+          else
+            cp standalones/DedSec-Launcher-*-ARMv7.apk target.apk
+          fi
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          for apk in target.apk standalones/*.apk; do
+            "$signer" verify --print-certs "$apk" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          done
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install, start and reinstall on a clean emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: ${{ matrix.api == 30 && 'x86' || 'x86_64' }}
+          profile: pixel_2
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: |
+            adb shell getprop ro.product.cpu.abilist
+            adb install --no-streaming target.apk
+            adb install --no-streaming -r target.apk
+            adb shell am start -W -n com.dedsec.applauncher/.HomeActivity
+            sleep 4
+            adb shell pidof com.dedsec.applauncher
+            adb install --no-streaming standalones/DedSec-Terminal-*.apk
+            adb shell am start -W -n com.dedsec.terminal/.TerminalActivity
+            sleep 3
+            adb shell pidof com.dedsec.terminal
+            adb install --no-streaming standalones/File-Explorer-*.apk
+            adb install --no-streaming standalones/Anti-Virus-*.apk
+            adb install --no-streaming standalones/Android-Savior-*.apk
+            adb install --no-streaming standalones/DedSec-Scripts-Reader-*.apk
+            adb shell dumpsys package com.dedsec.applauncher | grep -E 'versionName=|primaryCpuAbi='
+            bash -c '! adb logcat -d -b crash | grep -E "Process: com.dedsec.(applauncher|terminal)"'
