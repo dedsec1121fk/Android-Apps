@@ -45,6 +45,27 @@ def main():
     ui["wait_home"]()
     ui["open_built_in"]("Phone Specs")
     print("[PASS] Settings icon, pause, Home process restart, blocked launch, resume and drawer launch")
+    # Use an independently installed app. Built-ins share the launcher UID.
+    shell("am force-stop " + package)
+    shell("appops set " + package + " GET_USAGE_STATS allow")
+    try:
+        ui["fixture"]()
+        shell("am start -W -n " + package + "/.LauncherSettingsActivity")
+        tap("System & language")
+        tap("Screen time and app pauses")
+        tap("File Explorer (standalone)")
+        tap("Today's usage and daily limit")
+        ui["wait_nodes"](lambda ns: any("Today, about " in n.get("text","") for n in ns),
+                         "No foreground usage report with access granted")
+        tap("15 min/day")
+        time.sleep(1)
+        shell("am force-stop " + package)
+        import xml.etree.ElementTree as ET
+        saved = ET.fromstring(shell(f"run-as {package} cat shared_prefs/launch_limits.xml"))
+        assert any(n.get("name")=="limit.com.dedsec.fileexplorer" and n.get("value")=="15" for n in saved)
+        print("[PASS] Usage report and daily limit persisted for standalone File Explorer")
+    finally:
+        shell("appops set " + package + " GET_USAGE_STATS default")
 
 if __name__=="__main__":
     main()

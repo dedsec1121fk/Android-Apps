@@ -1,0 +1,50 @@
+name: Terminal PTY smoke test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  terminal:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      PROJECT: Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/scripts/test-terminal-preview.sh
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/terminal/
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/terminal-native.gradle
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/*.gradle
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/gradle.properties
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build debug Terminal in isolation
+        run: |
+          cd "$PROJECT"
+          sed -i '/^rootProject.name/,$d' settings.gradle
+          echo 'include(":terminal")' >> settings.gradle
+          gradle --no-daemon :terminal:assembleDebug
+          mkdir -p "$RUNNER_TEMP/standalones"
+          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$RUNNER_TEMP/standalones/DedSec-Terminal-0.2.apk"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 4G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: bash .github/scripts/test-terminal-preview.sh

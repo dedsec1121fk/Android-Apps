@@ -114,7 +114,7 @@ public final class TerminalActivity extends Activity {
         super.onPictureInPictureModeChanged(floating,config);
         bar.setVisibility(floating?View.GONE:View.VISIBLE);
         footer.setVisibility(floating?View.GONE:View.VISIBLE);
-        scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        scroll.post(()->scroll.scrollTo(0,output.getBottom()));
     }
     private void chooseScript(){
         try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -193,6 +193,7 @@ public final class TerminalActivity extends Activity {
         hasPty=false;
         new Thread(()->{
             Process child=null;
+            File startup=null;
             try{
                 File home=new File(getFilesDir(),"dedsec-os/workspace");
                 if(!home.isDirectory()&&!home.mkdirs()&&!home.isDirectory())throw new IOException("HOME");
@@ -205,6 +206,9 @@ public final class TerminalActivity extends Activity {
                     +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.2 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
                     +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { echo '{\"percentage\":"+(percent>=0&&percent<=100?percent:"null")+"}'; }\n"
                     +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";
+                startup=File.createTempFile("session-",".rc",getCacheDir());
+                try(FileOutputStream file=new FileOutputStream(startup)){file.write(init.getBytes(StandardCharsets.UTF_8));}
+                builder.environment().put("ENV",startup.getAbsolutePath());
                 builder.environment().put("TERM","dumb");
                 builder.environment().put("PS1","");
                 builder.environment().put("HOME",home.getAbsolutePath());
@@ -215,8 +219,10 @@ public final class TerminalActivity extends Activity {
                     usePty=false;
                     child=builder.command("/system/bin/sh").start();
                 }
-                child.getOutputStream().write(init.getBytes(StandardCharsets.UTF_8));
-                child.getOutputStream().flush();
+                if(!usePty){
+                    child.getOutputStream().write(init.getBytes(StandardCharsets.UTF_8));
+                    child.getOutputStream().flush();
+                }
                 final boolean interactive=usePty;
                 synchronized(lock){
                     if(closed||ticket!=generation)return;
@@ -234,6 +240,7 @@ public final class TerminalActivity extends Activity {
                 });
             }catch(Exception e){if(ticket==generation)queue(ticket,e.toString().toCharArray(),e.toString().length());}
             finally{
+                if(startup!=null)startup.delete();
                 if(child!=null&&child.isAlive())child.destroyForcibly();
                 ui.post(()->{if(!closed&&ticket==generation){shell=null;input.setEnabled(false);append(t("\nSession ended. Tap Restart.\n","\nΗ συνεδρία έληξε. Πάτησε Επανεκκίνηση.\n"));}});
             }
@@ -277,7 +284,7 @@ public final class TerminalActivity extends Activity {
         if(closed)return;
         CharSequence prior=output.getText();
         if(prior.length()+text.length()>65536)output.setText(prior.subSequence(Math.max(0,prior.length()-24576),prior.length()));
-        output.append(text);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        output.append(text);scroll.post(()->scroll.scrollTo(0,output.getBottom()));
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
