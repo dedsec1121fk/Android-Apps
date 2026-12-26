@@ -8,7 +8,7 @@ import json, os, re, subprocess, sys, time, xml.etree.ElementTree as ET
 from pathlib import Path
 
 PKG="com.dedsec.applauncher"
-LIMIT_BYTES=130_000_000
+LIMIT_BYTES=100_000_000
 RESULT=Path(os.environ.get("RUNNER_TEMP","/tmp"))/"launcher-home-memory.json"
 SYSTEM_UI_FAILURE=RESULT.with_name("launcher-system-ui-failure.json")
 

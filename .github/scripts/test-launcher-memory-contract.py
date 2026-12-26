@@ -367,19 +367,22 @@ providers={n.get(ns+"name"):n for n in manifest.getroot().find("application").fi
 assert providers[".WallpaperImageProvider"].get(ns+"exported")=="false"
 assert providers[".WallpaperImageProvider"].get(ns+"grantUriPermissions")=="true"
 
-# Preserve actual 130 MB HOME runtime gate while optimizing bytecode and placement work.
+# Preserve actual 100 MB HOME runtime gate while optimizing bytecode and placement work.
 memory_test=(root/'.github/scripts/test-launcher-home-memory.py').read_text()
-assert 'LIMIT_BYTES=130_000_000' in memory_test
+assert 'LIMIT_BYTES=100_000_000' in memory_test
 workflow=(root/'.github/workflows/native-bilingual-android.yml').read_text()
-assert 'data["limit_bytes"]==130_000_000' in workflow
+assert 'data["limit_bytes"]==100_000_000' in workflow
 assert '0<s["pss_kib"]*1024<=data["limit_bytes"]' in workflow
-assert 'dex {' in build and 'useLegacyPackaging = true' in build
+assert 'dex {' in build and 'useLegacyPackaging = false' in build
+catalog_entry=home.split("private LaunchEntry embeddedEntry(",1)[1].split("private Drawable companionArtwork(",1)[0]
+assert "getApplicationIcon" not in catalog_entry and "BitmapFactory" not in catalog_entry
+assert "bindDefaultIcon(image,app)" in home and "return companionArtwork(getPackageManager()," in home
 assert 'private void collectHomeEntries(String needle,boolean searching)' in home
 placement=home.split('private void commitPlacement(int slot)',1)[1].split('private boolean routePlacementTouch',1)[0]
 assert 'collectHomeEntries("",false);' in placement
 assert placement.count('showHomeApps();') == 1, 'Placement must render once after saving'
 assert 'homeGrid.post(()->{if(movingApp!=null)updateHomeGridSizing();});' in home
-print("[PASS] Compressed DEX packaging and single-render workspace placement source guards")
+print("[PASS] Direct DEX mapping and single-render workspace placement source guards")
 
 
 # Compile the actual pure Java reconciliation logic, not a duplicate implementation.

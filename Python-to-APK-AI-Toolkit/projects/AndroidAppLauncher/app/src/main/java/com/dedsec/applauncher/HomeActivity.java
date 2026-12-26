@@ -340,7 +340,7 @@ public final class HomeActivity extends Activity {
     private void bindDefaultIcon(ImageView view,LaunchEntry entry){
         requestedIcons.remove(view);
         if(entry.icon!=null){view.setImageDrawable(entry.icon);return;}
-        if(entry.launcherClass==null){view.setImageResource(android.R.drawable.sym_def_app_icon);return;}
+        if(entry.launcherClass==null&&!entry.pkg.startsWith("embedded:bundle.")){view.setImageResource(android.R.drawable.sym_def_app_icon);return;}
         String key=iconCacheKey(entry,artworkStyleSignature());
         Bitmap cached=originalIcons.get(key);
         if(cached!=null){view.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(),cached));return;}
@@ -386,6 +386,8 @@ public final class HomeActivity extends Activity {
 
     private Drawable originalIcon(LaunchEntry entry){
         if(entry.icon!=null)return entry.icon;
+        if(entry.pkg.startsWith("embedded:bundle."))
+            return companionArtwork(getPackageManager(),entry.pkg.substring("embedded:bundle.".length()));
         if(entry.launcherClass==null||entry.pkg.startsWith("embedded:"))return null;
         String key=entry.pkg+"/"+entry.launcherClass;
         try{
@@ -439,7 +441,7 @@ public final class HomeActivity extends Activity {
         if(android.util.Log.isLoggable("DedSecIconDecode",android.util.Log.DEBUG))android.util.Log.d("DedSecIconDecode",entry.pkg);
         Drawable raw=LauncherIconOverrides.load(this,entry.pkg);
         String stamp=null;
-        if(raw==null&&memoryConstrained&&defaultArtwork()&&entry.updatedAt>0){
+        if(raw==null&&memoryConstrained&&defaultArtwork()&&entry.updatedAt>0&&entry.launcherClass!=null){
             stamp=resourceStamp(entry.launcherClass,entry.updatedAt)+":"+entry.artworkBinding()+":"+artworkEdge;
             try(java.io.DataInputStream in=readTile(entry.pkg,"icon")){
                 if(stamp.equals(in.readUTF())){
@@ -1722,6 +1724,13 @@ public final class HomeActivity extends Activity {
         if(app.pkg.startsWith("folder:")){
             content=LauncherFolders.icon(this,app.pkg.substring(7));
         }else if(chosen==null && item!=null && defaultArtwork() && LauncherAdvanced.iconColor(this,app.pkg,0)==0){
+            if(app.pkg.startsWith("embedded:bundle.")){
+                ImageView image=new ImageView(this);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                image.setImageResource(android.R.drawable.sym_def_app_icon);
+                bindDefaultIcon(image,app);
+                return image;
+            }
             if(app.icon!=null){
                 ImageView image=new ImageView(this);
                 image.setImageDrawable(app.icon.getConstantState()==null?app.icon:app.icon.getConstantState().newDrawable(getResources()));
@@ -1965,65 +1974,73 @@ public final class HomeActivity extends Activity {
             return new android.graphics.drawable.BitmapDrawable(getResources(),image);
         }finally{if(!file.delete())file.deleteOnExit();}
     }
-    // Called on the discovery worker. Never inflate an entire companion APK on HOME.
+    // Catalog entries retain only installation state. Hidden shortcuts and
+    // closed folders never need their package resources or archive artwork.
     private LaunchEntry embeddedEntry(PackageManager pm,DedSecCatalog.Item item){
-        Drawable icon=null;
-        long revision=0;
+        LaunchEntry entry=new LaunchEntry(item.name,"embedded:"+item.packageName,null);
         if(item.packageName.startsWith("bundle.")){
-            String pkg=item.packageName.substring(7);
-            int edge=memoryConstrained?LOW_RAM_ICON_EDGE:MAX_ICON_EDGE;
             try{
-                android.content.pm.PackageInfo info=pm.getPackageInfo(pkg,0);
-                Drawable source=pm.getApplicationIcon(info.applicationInfo);
-                Bitmap image=Bitmap.createBitmap(edge,edge,Bitmap.Config.ARGB_8888);
-                source.setBounds(0,0,edge,edge);
-                source.draw(new Canvas(image));
-                icon=new android.graphics.drawable.BitmapDrawable(getResources(),image);
-                revision=info.lastUpdateTime;
+                entry.updatedAt=pm.getPackageInfo(item.packageName.substring(7),0).lastUpdateTime;
             }catch(PackageManager.NameNotFoundException|RuntimeException missing){
-                RepositoryApp remote=RepositoryApp.find(pkg);
-                String file=remote!=null?remote.file:companionInstaller(pkg);
-                if(file!=null){
-                    String path=(remote!=null?"repository-icons/":"companion-icons/")+file.replace(".apk",".img");
-                    long revisionStamp=0;
-                    try{revisionStamp=pm.getPackageInfo(getPackageName(),0).lastUpdateTime;}
-                    catch(PackageManager.NameNotFoundException ignored){}
-                    String stamp=resourceStamp(path+":"+edge,revisionStamp);
-                    try(java.io.DataInputStream cached=readTile(pkg,"companion")){
-                        if(stamp.equals(cached.readUTF())){
-                            Bitmap saved=BitmapFactory.decodeStream(cached);
-                            if(saved!=null&&saved.getWidth()<=2*edge&&saved.getHeight()<=2*edge)
-                                icon=new android.graphics.drawable.BitmapDrawable(getResources(),saved);
-                        }
-                    }catch(java.io.IOException|RuntimeException ignored){}
-                    if(icon==null)try{
-                        // A ZIP resource icon needs PackageManager, never a bitmap decoder.
-                        boolean archive;
-                        try(java.io.InputStream in=getAssets().open(path)){archive=in.read()==80&&in.read()==75;}
-                        if(!archive){
-                            BitmapFactory.Options opts=new BitmapFactory.Options();
-                            opts.inJustDecodeBounds=true;
-                            try(java.io.InputStream in=getAssets().open(path)){BitmapFactory.decodeStream(in,null,opts);}
-                            opts.inJustDecodeBounds=false;
-                            opts.inSampleSize=1;
-                            while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>edge)opts.inSampleSize*=2;
-                            if(opts.outWidth>0&&opts.outHeight>0)try(java.io.InputStream in=getAssets().open(path)){
-                                Bitmap bitmap=BitmapFactory.decodeStream(in,null,opts);
-                                if(bitmap!=null)icon=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);
-                            }
-                        }
-                        if(icon==null)icon=resourceIcon(pm,pkg,path,edge);
-                        if(icon instanceof android.graphics.drawable.BitmapDrawable)
-                            writeTile(pkg,"companion",stamp,null,((android.graphics.drawable.BitmapDrawable)icon).getBitmap());
-                    }catch(java.io.IOException|RuntimeException error){
-                        android.util.Log.w("DedSecLayout","Unable to render "+pkg,error);
+                entry.updatedAt=0;
+            }
+        }
+        return entry;
+    }
+    // Called only by the bounded icon worker, once per uncached visible image.
+    private Drawable companionArtwork(PackageManager pm,String pkg){
+        Drawable icon=null;
+        int edge=memoryConstrained?LOW_RAM_ICON_EDGE:MAX_ICON_EDGE;
+        try{
+            android.content.pm.PackageInfo info=pm.getPackageInfo(pkg,0);
+            Drawable source=pm.getApplicationIcon(info.applicationInfo);
+            Bitmap image=Bitmap.createBitmap(edge,edge,Bitmap.Config.ARGB_8888);
+            source.setBounds(0,0,edge,edge);
+            source.draw(new Canvas(image));
+            icon=new android.graphics.drawable.BitmapDrawable(getResources(),image);
+
+        }catch(PackageManager.NameNotFoundException|RuntimeException missing){
+            RepositoryApp remote=RepositoryApp.find(pkg);
+            String file=remote!=null?remote.file:companionInstaller(pkg);
+            if(file!=null){
+                String path=(remote!=null?"repository-icons/":"companion-icons/")+file.replace(".apk",".img");
+                long revisionStamp=0;
+                try{revisionStamp=pm.getPackageInfo(getPackageName(),0).lastUpdateTime;}
+                catch(PackageManager.NameNotFoundException ignored){}
+                String stamp=resourceStamp(path+":"+edge,revisionStamp);
+                try(java.io.DataInputStream cached=readTile(pkg,"companion")){
+                    if(stamp.equals(cached.readUTF())){
+                        Bitmap saved=BitmapFactory.decodeStream(cached);
+                        if(saved!=null&&saved.getWidth()<=2*edge&&saved.getHeight()<=2*edge)
+                            icon=new android.graphics.drawable.BitmapDrawable(getResources(),saved);
                     }
+                }catch(java.io.IOException|RuntimeException ignored){}
+                if(icon==null)try{
+                    // A ZIP resource icon needs PackageManager, never a bitmap decoder.
+                    boolean archive;
+                    try(java.io.InputStream in=getAssets().open(path)){archive=in.read()==80&&in.read()==75;}
+                    if(!archive){
+                        BitmapFactory.Options opts=new BitmapFactory.Options();
+                        opts.inJustDecodeBounds=true;
+                        try(java.io.InputStream in=getAssets().open(path)){BitmapFactory.decodeStream(in,null,opts);}
+                        opts.inJustDecodeBounds=false;
+                        opts.inSampleSize=1;
+                        while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>edge)opts.inSampleSize*=2;
+                        if(opts.outWidth>0&&opts.outHeight>0)try(java.io.InputStream in=getAssets().open(path)){
+                            Bitmap bitmap=BitmapFactory.decodeStream(in,null,opts);
+                            if(bitmap!=null)icon=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);
+                        }
+                    }
+                    if(icon==null)icon=resourceIcon(pm,pkg,path,edge);
+                    if(icon instanceof android.graphics.drawable.BitmapDrawable)
+                        writeTile(pkg,"companion",stamp,null,((android.graphics.drawable.BitmapDrawable)icon).getBitmap());
+                }catch(java.io.IOException|RuntimeException error){
+                    android.util.Log.w("DedSecLayout","Unable to render "+pkg,error);
                 }
             }
         }
-        LaunchEntry entry=new LaunchEntry(item.name,"embedded:"+item.packageName,icon);
-        entry.updatedAt=revision;
-        return entry;
+
+        return icon;
     }
     private void refreshApps(){
         if(appRefreshRunning||(!firstLoad&&dirtyPackages.isEmpty()))return;
