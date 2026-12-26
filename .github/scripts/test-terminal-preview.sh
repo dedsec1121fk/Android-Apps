@@ -3,27 +3,60 @@ set -euo pipefail
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=com.dedsec.terminal
 adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.2.apk"
-adb shell am start -W -n "$pkg/.TerminalActivity"
-sleep 2
-adb shell input text 'X=dedsectest'
-adb shell input keyevent 66
-sleep 1
-adb shell 'input text "echo%s\$X"'
-adb shell input keyevent 66
-sleep 1
-adb shell input text 'readlink%s/proc/self/fd/0'
-adb shell input keyevent 66
-sleep 1
-adb shell input text 'termux-battery-status'
-adb shell input keyevent 66
-sleep 1
-adb shell uiautomator dump /sdcard/terminal-check.xml
-adb exec-out cat /sdcard/terminal-check.xml | python3 -c '
-import sys,xml.etree.ElementTree as ET
-nodes=list(ET.parse(sys.stdin).iter("node"))
-output=" ".join(n.get("text","") for n in nodes)
-print(output[:1500])
-assert "/dev/pts/" in output and "percentage" in output, "No PTY or battery snapshot"
-assert any("dedsectest\n" in n.get("text","").split("echo $X")[-1] and "echo $X" in n.get("text","") for n in nodes), "No persistent shell output"'
+timeout 90 adb shell am start -W -n "$pkg/.TerminalActivity"
+python3 - <<'PY'
+import re, shlex, subprocess, time, xml.etree.ElementTree as ET
+
+def shell(command):
+    return subprocess.check_output(["adb","shell",command],timeout=30,text=True)
+
+def window():
+    path="/sdcard/terminal-check.xml"
+    for attempt in range(5):
+        dump=shell(f"rm -f {path}; uiautomator dump {path} >/dev/null && cat {path}")
+        try:
+            nodes=list(ET.fromstring(dump).iter("node"))
+        except ET.ParseError:
+            continue
+        nodes=[n for n in nodes if n.get("package")=="com.dedsec.terminal"]
+        field=next((n for n in nodes if n.get("class")=="android.widget.EditText" and n.get("enabled")=="true"),None)
+        if field is not None:
+            return field,"\n".join(n.get("text","") for n in nodes if n is not field)
+        time.sleep(1)
+    raise AssertionError("Terminal input never became available")
+
+def tap(field):
+    l,t,r,b=map(int,re.findall(r"\d+",field.get("bounds")))
+    shell(f"input tap {(l+r)//2} {(t+b)//2}")
+
+def submit(line):
+    # Some emulator IMEs replay the first injected key after an editor focus
+    # change. Never execute a malformed input or retry a submitted command.
+    field,_=window()
+    for attempt in range(3):
+        if field.get("focused")!="true":
+            tap(field)
+            time.sleep(.6)
+        value=field.get("text","")
+        if value and value!="Enter command":
+            shell("input keyevent 123 "+"67 "*(len(value)+2))
+        prefix="" if attempt==0 else " "
+        shell("input text "+shlex.quote((prefix+line).replace(" ","%s")))
+        field,_=window()
+        if field.get("text","").strip()==line and field.get("focused")=="true":
+            shell("input keyevent 66")
+            time.sleep(.6)
+            return
+        print("Input mismatch before Send",repr(field.get("text")),flush=True)
+    raise AssertionError("Keyboard injection failed for "+line)
+
+for line in ["X=dedsectest","echo $X","readlink /proc/self/fd/0","termux-battery-status"]:
+    submit(line)
+_,output=window()
+print(output[:1700],flush=True)
+assert re.search(r"(?m)^\$ +echo \$X\ndedsectest$",output), "No persistent shell output"
+assert re.search(r"(?m)^/dev/pts/\d+$",output), "No PTY"
+assert re.search(r'(?m)^\{"percentage":(?:[0-9]+|null)\}$',output), "No battery snapshot"
+PY
 adb shell am force-stop "$pkg"
 echo "PASS terminal install, PTY, battery snapshot and shell session state"

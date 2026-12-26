@@ -7,11 +7,11 @@ on:
         required: true
         type: string
       coverage:
-        description: Full matrix, remaining (8.1 and 17), latest (17), or controls (8.1 and 13)
+        description: Full matrix, remaining (8.1 and 17), latest (17), controls (8.1 and 13), input (26,28,29,30,33,34) or daily (33)
         required: true
         type: choice
         default: full
-        options: [full, remaining, latest, controls]
+        options: [full, remaining, latest, controls, input, daily]
 permissions:
   actions: read
   contents: read
@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        api: ${{ fromJSON(inputs.coverage == 'controls' && '[27,33]' || inputs.coverage == 'latest' && '[37]' || inputs.coverage == 'remaining' && '[27,37]' || '[26,27,28,29,30,31,32,33,34,35,36,37]') }}
+        api: ${{ fromJSON(inputs.coverage == 'input' && '[26,28,29,30,33,34]' || inputs.coverage == 'daily' && '[33]' || inputs.coverage == 'controls' && '[27,33]' || inputs.coverage == 'latest' && '[37]' || inputs.coverage == 'remaining' && '[27,37]' || '[26,27,28,29,30,31,32,33,34,35,36,37]') }}
     steps:
       - name: Check signed build provenance
         shell: bash
@@ -87,7 +87,17 @@ jobs:
           adb shell getprop ro.product.cpu.abilist
           adb install --no-streaming target.apk
           adb install --no-streaming -r target.apk
-          adb shell am start -W -n com.dedsec.applauncher/.HomeActivity
+          timeout 60 adb shell am start -n com.dedsec.applauncher/.HomeActivity
+          for i in {1..30}; do
+            focus="$(timeout 15 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true)"
+            if grep -q 'com.dedsec.applauncher' <<<"$focus"; then break; fi
+            sleep 2
+          done
+          echo "$focus"
+          if ! grep -q 'com.dedsec.applauncher' <<<"$focus"; then
+            adb logcat -d -t 200
+            exit 1
+          fi
           sleep 4
           adb shell pidof com.dedsec.applauncher
           RUNNER_TEMP="$PWD" bash .github/scripts/test-terminal-preview.sh
