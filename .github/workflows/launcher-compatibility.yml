@@ -7,11 +7,11 @@ on:
         required: true
         type: string
       coverage:
-        description: Test every API level, just 8.1 and 17, or only 17
+        description: Full matrix, remaining (8.1 and 17), latest (17), or controls (8.1 and 13)
         required: true
         type: choice
         default: full
-        options: [full, remaining, latest]
+        options: [full, remaining, latest, controls]
 permissions:
   actions: read
   contents: read
@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        api: ${{ fromJSON(inputs.coverage == 'latest' && '[37]' || inputs.coverage == 'remaining' && '[27,37]' || '[26,27,28,29,30,31,32,33,34,35,36,37]') }}
+        api: ${{ fromJSON(inputs.coverage == 'controls' && '[27,33]' || inputs.coverage == 'latest' && '[37]' || inputs.coverage == 'remaining' && '[27,37]' || '[26,27,28,29,30,31,32,33,34,35,36,37]') }}
     steps:
       - name: Check signed build provenance
         shell: bash
@@ -38,6 +38,11 @@ jobs:
             .conclusion=="success" and .head_branch=="main" and
             .path==".github/workflows/native-bilingual-android.yml" and
             .head_repository.full_name==.repository.full_name'
+      - uses: actions/checkout@v4
+        if: matrix.api == 33
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - uses: actions/download-artifact@v4
         with:
           name: signed-standalones
@@ -92,6 +97,9 @@ jobs:
           adb install --no-streaming standalones/DedSec-Scripts-Reader-*.apk
           adb shell dumpsys package com.dedsec.applauncher | grep -E 'versionName=|primaryCpuAbi='
           bash -c '! adb logcat -d -b crash | grep -E "Process: com.dedsec.(applauncher|terminal)"'
+          if [[ "${{ matrix.api }}" == 33 ]]; then
+            python3 .github/scripts/test-launcher-pauses.py
+          fi
           CHECKS
           bash -n check-install.sh
       - name: Boot Android 17 using its SDK image identifier
@@ -121,7 +129,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ matrix.api == 27 && 'default' || 'google_apis' }}
           arch: ${{ matrix.api == 30 && 'x86' || 'x86_64' }}
           profile: pixel_2
           disk-size: 6G

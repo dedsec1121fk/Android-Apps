@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure the real HOME process on a disposable Android emulator.
 PSS is proportional resident memory, not Java heap size or total phone RAM.
-The test fails if any sampled HOME/drawer PSS exceeds 130 decimal MB.
+The test fails if any sampled HOME/drawer PSS exceeds 100 decimal MB.
 No personal data or permissions are accessed. The fixture is emulator-only.
 """
 import json, os, re, subprocess, sys, time, xml.etree.ElementTree as ET
