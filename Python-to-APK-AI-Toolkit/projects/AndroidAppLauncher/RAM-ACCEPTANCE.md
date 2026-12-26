@@ -1,3 +1,11 @@
+# Launcher memory measurements for 3.3.140
+
+The [Android 13 emulator run](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51932764743) with 3 GB of RAM measured peak PSS of **104 MB** across 20 samples of Home and the drawer. The 80 MB goal remains open. The existing CI regression threshold is 130 MB.
+
+The test covers the main launcher process during cold starts, navigation and icon movement. PSS apportions shared pages between processes. Other workspaces and WebView renderers consume additional memory. Samples can miss short spikes. Phone measurements are still required.
+
+## Historical test plan
+
 # Launcher RAM acceptance — 3.3.40 TEST
 
 The launcher loads external icon artwork only when a visible tile requests it. The catalog stores package/component metadata. Original-icon cache: 20 entries on low-RAM or under-4-GiB devices, 48 otherwise. Drawer view cache: 12/24 entries. Icon-pack cache: 32 entries. Generated monochrome cache: 2 MiB, with at most 16 queued artwork jobs and a worker that times out when idle. The drawer drops adapters on dismiss; Android memory callbacks clear artwork caches. Linux releases the large restore-state reference after use and bounds serial console output. Linux guest RAM is fixed to approved profiles before boot or restore; unverified root defaults to the unrooted policy.

@@ -20,9 +20,21 @@ For the public distribution catalog, see [DedSec Project](https://github.com/ded
 
 > **Για να μεταβείτε στην πλήρη Ελληνική έκδοση, συνεχίστε [Πατώντας Εδώ](#greek-readme).**
 
-## DedSec Launcher 3.3.139 ARM64
+## Apps
 
-[Launcher APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.139-test-51683074561/DedSec-Launcher-3.3.139-ARM64.apk) · [ZIP](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.139-test-51683074561/DedSec-Launcher-3.3.139-ARM64.zip) · [Standalone apps](https://github.com/dedsec1121fk/DedSec-Project/tree/main/Apps/Android) · [SHA-256](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.139-test-51683074561/SHA256SUMS.txt) · [Android checks](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51683074561)
+[ARM64 APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSec-Launcher-3.3.140-ARM64.apk) · [ARMv7 APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSec-Launcher-3.3.140-ARMv7.apk) · [DedSec Terminal](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSec-Terminal-0.1.apk) · [Portable Linux](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSecDesktop-Linux.tar.gz) · [Linux runtime](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/dedsec-desktop-runtime_0.2.6_amd64.deb) · [Linux launcher](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/dedsec-desktop_0.2.6_all.deb) · [Test coverage](https://github.com/dedsec1121fk/DedSec-Project/blob/main/Apps/Release-Notes/3.3.140-tests.md)
+
+Signed preview for Android 8 and later. Choose ARM64 for 64-bit ARM Android or ARMv7 for 32-bit ARM Android. Check the operating system, even on a 64-bit phone. If Android reports an invalid package, compare the file size and SHA-256, check free space and make sure the installed app uses the same signing certificate. Back up your data before reinstalling.
+
+Open Launcher Settings → Screen time and app pauses to pause launches for 15, 30 or 60 minutes or until midnight. Daily limits on installed apps use Android usage access. These controls cover launches through DedSec only. Running apps stay open. Termux Family is still available.
+
+Υπογεγραμμένη δοκιμαστική έκδοση για Android 8 ή νεότερο. Επίλεξε ARM64 για λειτουργικό ARM 64 bit ή ARMv7 για λειτουργικό ARM 32 bit, ακόμη και σε κινητό 64 bit. Σε σφάλμα μη έγκυρου πακέτου, έλεγξε μέγεθος αρχείου, SHA-256, ελεύθερο χώρο και αν η εγκατεστημένη εφαρμογή έχει την ίδια υπογραφή. Κράτησε αντίγραφα πριν από επανεγκατάσταση.
+
+Άνοιξε Ρυθμίσεις Launcher → Χρόνος οθόνης και παύση εφαρμογών για παύση 15, 30 ή 60 λεπτών ή μέχρι τα μεσάνυχτα. Τα ημερήσια όρια εγκατεστημένων εφαρμογών χρειάζονται πρόσβαση χρήσης. Ισχύουν μόνο για εκκινήσεις μέσω DedSec. Οι ανοιχτές εφαρμογές συνεχίζουν να λειτουργούν. Ο φάκελος Termux Family παραμένει διαθέσιμος.
+
+## DedSec Launcher 3.3.140
+
+[ARM64 launcher APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSec-Launcher-3.3.140-ARM64.apk) · [ZIP](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSec-Launcher-3.3.140-ARM64.zip) · [Standalone apps](https://github.com/dedsec1121fk/DedSec-Project/tree/main/Apps/Android) · [SHA-256](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/SHA256SUMS.txt) · [Android checks](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51683074561)
 
 Home packs folders first, then apps, using the selected order. Dragging to a specific slot enables manual placement. FK offers optional 167 MB and 547 MB model downloads. ButSystem loads its logo from packaged artwork.
 
@@ -169,7 +181,7 @@ The **Lite** APK is small; the **Offline** APK includes all **eight companion AP
 
 ## DedSec Launcher 2.1 — Offline is primary; automatic verified updates
 
-**The full Offline launcher (eight bundled signed companion APKs) is now the DEFAULT main build on `main`.** Run [Build Bilingual Native Android Apps (manual)](https://github.com/dedsec1121fk/Android-Apps/actions/workflows/native-bilingual-android.yml) with default inputs. The single main downloadable artifact is `dedsec-android-main-debug` containing the full launcher and DedSec's Network. The older Lite edition is an explicit alternative (`include_offline_bundle=false`), not the default. [Successful main Offline build 42488919537](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42488919537).
+**Historical build notes** Run [Build Android packages (manual)](https://github.com/dedsec1121fk/Android-Apps/actions/workflows/native-bilingual-android.yml) with default inputs. The single main downloadable artifact is `dedsec-android-main-debug` containing the full launcher and DedSec's Network. The older Lite edition is an explicit alternative (`include_offline_bundle=false`), not the default. [Successful main Offline build 42488919537](https://github.com/dedsec1121fk/Android-Apps/actions/runs/42488919537).
 
 Update downloads default to Wi-Fi. The launcher checks APK size, SHA-256, package, version and signing identity before installation. Preview builds check the preview feed.
 
@@ -235,7 +247,7 @@ The five converted DedSec utility apps are built by `.github/workflows/standalon
 
 ### Easy installation on Android
 
-For normal phone use, open the repository **Releases** page and choose **DedSec Standalone Android Apps v1.0.3**. It contains one installable APK for each of the six requested apps plus `SHA256SUMS.txt` for integrity checking. Connections, DedSec's Server, Devices Finder, Digital Footprint Finder, and Simple Websites Creator are v1.0.3; the bundled Dead Man's Switch universal APK is v1.0.1 and also has a separate release with ABI-specific APKs. The apps run directly on Android; Termux is not required at runtime.
+Use the [Apps catalogue](https://ded-sec.space/android-apps-test) for current Android and Linux downloads.
 
 Every Android app in this repository should show an immediate loading/splash screen while its runtime or WebView initializes. ButSystem already provides the reference loading screen; Dead Man's Switch follows the same repository-wide rule.
 
@@ -490,7 +502,7 @@ APPS/<AppName>/Maintenance/*.json
 
 ### Εύκολη εγκατάσταση στο Android
 
-Για κανονική χρήση στο κινητό, ανοίξτε τη σελίδα **Releases** του repository και επιλέξτε **DedSec Standalone Android Apps v1.0.3**. Περιέχει ένα εγκαταστάσιμο APK για καθεμία από τις έξι ζητούμενες εφαρμογές και το `SHA256SUMS.txt` για έλεγχο ακεραιότητας. Τα Connections, DedSec's Server, Devices Finder, Digital Footprint Finder και Simple Websites Creator είναι v1.0.3, ενώ το bundled universal APK του Dead Man's Switch είναι v1.0.1 και διαθέτει επίσης ξεχωριστό release με ABI-specific APKs. Οι εφαρμογές εκτελούνται απευθείας στο Android και δεν απαιτούν Termux κατά το runtime.
+Για τις τρέχουσες λήψεις Android και Linux άνοιξε τον [κατάλογο εφαρμογών](https://ded-sec.space/android-apps-test).
 
 Κάθε Android εφαρμογή σε αυτό το repository πρέπει να εμφανίζει άμεσα loading/splash screen όσο αρχικοποιείται το runtime ή το WebView. Το ButSystem αποτελεί το reference loading screen και το Dead Man's Switch ακολουθεί τον ίδιο γενικό κανόνα.
 
