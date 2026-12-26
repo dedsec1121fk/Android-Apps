@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from dedsec_desktop import APP_LIST, DESKTOP_VERSION
+from dedsec_desktop import check_linux_payload, APP_LIST, DESKTOP_VERSION
 
 VERSION = DESKTOP_VERSION
 RUNTIME = "dedsec-desktop-runtime"
@@ -69,6 +69,7 @@ def build(folder, target):
     folder, target = folder.resolve(), target.resolve()
     if not (folder / "DedSecDesktop").is_file():
         raise FileNotFoundError("Frozen Linux executable required")
+    check_linux_payload(folder)
     target.mkdir(parents=True, exist_ok=True)
     arch = subprocess.check_output(["dpkg", "--print-architecture"], text=True).strip()
     if arch not in {"amd64", "arm64"}:

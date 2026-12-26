@@ -28,7 +28,7 @@ import sys
 import threading
 import webbrowser
 
-DESKTOP_VERSION = "0.2.5"
+DESKTOP_VERSION = "0.2.6"
 
 try:
     from . import dedsec_transfer, fk_assistant
@@ -45,11 +45,11 @@ APP_LIST = [
     ("devices", "Devices Finder", "Εντοπισμός συσκευών", "native"),
     ("footprint", "Digital Footprint Finder", "Ψηφιακό αποτύπωμα", "original"),
     ("webcreator", "Simple Websites Creator", "Δημιουργία ιστοσελίδων", "native"),
-    ("phonespecs", "Phone / PC Specs", "Στοιχεία υπολογιστή", "native"),
+    ("phonespecs", "PC Specs", "Στοιχεία υπολογιστή", "native"),
     ("fk", "FK — Personal Assistant", "FK — Προσωπικός βοηθός", "native"),
     ("transfer", "DedSec Transfer", "Μεταφορά DedSec", "native"),
     ("reader", "DedSec Scripts Reader", "Αναγνώστης σεναρίων DedSec", "offline"),
-    ("savior", "Android Savior", "Android Savior", "portable"),
+    ("savior", "Savior Backup", "Αντίγραφα Savior", "portable"),
     ("survival", "Offline Survival Project", "Offline Survival Project", "original-local-web"),
 ]
 APP_NAMES = {key: (en, el, kind) for key, en, el, kind in APP_LIST}
@@ -61,6 +61,38 @@ ENGINE_FILES = {
     "deadmansswitch": "dead_switch_core.py",
 }
 SUPPORTED_PLATFORMS = ("Windows", "Linux")
+
+
+def check_linux_payload(folder: Path) -> None:
+    """Reject Android installation packages before creating either Linux archive."""
+    for entry in folder.rglob("*"):
+        if entry.suffix.lower() in {".apk", ".aab", ".apks", ".xapk", ".apkm", ".dex", ".aar"}:
+            raise ValueError(f"Android payload in Linux bundle: {entry.relative_to(folder)}")
+        if entry.name.lower() in {"com.termux", "f-droid", "fdroid", "termux family", "androidmanifest.xml"}:
+            raise ValueError(f"Android component in Linux bundle: {entry.relative_to(folder)}")
+
+
+def inspect_local_file(path: Path) -> tuple[str, int, str]:
+    """Read the selected file once, with bounded memory. Never open it as a program."""
+    import hashlib
+    if not path.is_file():
+        raise ValueError("Choose a regular file / Επίλεξε κανονικό αρχείο")
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as source:
+        header = source.read(32)
+        digest.update(header)
+        size += len(header)
+        for block in iter(lambda: source.read(256 * 1024), b""):
+            digest.update(block)
+            size += len(block)
+    formats = ((b"%PDF-", "PDF"), (bytes.fromhex("89504e470d0a1a0a"), "PNG"),
+               (bytes.fromhex("ffd8ff"), "JPEG"), (b"GIF87a","GIF"), (b"GIF89a","GIF"),
+               (bytes.fromhex("504b0304"), "ZIP"), (bytes.fromhex("504b0506"), "ZIP"),
+               (bytes.fromhex("1f8b"), "GZIP"), (bytes.fromhex("7f454c46"), "ELF"),
+               (b"SQLite format 3", "SQLite"), (b"fLaC", "FLAC"))
+    kind = next((name for prefix,name in formats if header.startswith(prefix)), "Unknown / Άγνωστο")
+    return kind, size, digest.hexdigest()
 
 
 def generated_dir() -> Path:
@@ -437,8 +469,18 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
             self.status = tk.StringVar(value="")
             shell = tk.Frame(self, bg="#151515")
             shell.pack(fill="both", expand=True, padx=14, pady=12)
-            self.side = tk.Frame(shell, bg="#242424", width=220)
-            self.side.pack(side="left", fill="y", padx=(0, 12))
+            sidebar = tk.Frame(shell, bg="#242424")
+            sidebar.pack(side="left",fill="y",padx=(0,12))
+            scroll = ttk.Scrollbar(sidebar,orient="vertical")
+            scroll.pack(side="right",fill="y")
+            menu = tk.Canvas(sidebar, bg="#242424", width=220, highlightthickness=0,
+                             yscrollcommand=scroll.set)
+            scroll.configure(command=menu.yview)
+            menu.pack(side="left",fill="y")
+            self.side = tk.Frame(menu, bg="#242424")
+            item = menu.create_window(0,0,anchor="nw",window=self.side)
+            self.side.bind("<Configure>",lambda e:menu.configure(scrollregion=menu.bbox("all")))
+            menu.bind("<Configure>",lambda e:menu.itemconfigure(item,width=e.width))
             self.body = tk.Frame(shell, bg="#151515")
             self.body.pack(side="left", fill="both", expand=True)
             self.content = tk.Frame(self.body, bg="#151515")
@@ -948,6 +990,18 @@ def launch_gui(initial: str | None = None, *, smoke: bool = False, interaction_s
             self.button("Refresh hardware info", "Ανανέωση στοιχείων",
                         lambda:self.log(pc_report()))
             self.log(pc_report())
+            def inspect():
+                filename = filedialog.askopenfilename(title=self.t("Check a file", "Έλεγχος αρχείου"))
+                if not filename:
+                    return
+                def work():
+                    try:
+                        kind, size, sha = inspect_local_file(Path(filename))
+                        self.log(f"{Path(filename).name} · {kind} · {size:,} bytes\nSHA-256  {sha}")
+                    except (OSError, ValueError) as error:
+                        self.log(str(error))
+                threading.Thread(target=work, daemon=True).start()
+            self.button("File Type Checker and SHA-256", "Τύπος αρχείου και SHA-256", inspect)
 
         def switch_panel(self):
             self.label(

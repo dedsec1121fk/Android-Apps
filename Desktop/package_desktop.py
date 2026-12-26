@@ -7,7 +7,7 @@ from pathlib import Path
 import tarfile
 import zipfile
 
-from dedsec_desktop import APP_LIST
+from dedsec_desktop import check_linux_payload, APP_LIST
 
 
 def package(folder: Path, target: Path, system: str) -> Path:
@@ -16,6 +16,8 @@ def package(folder: Path, target: Path, system: str) -> Path:
     binary = folder / ("DedSecDesktop.exe" if system == "Windows" else "DedSecDesktop")
     if not binary.is_file():
         raise FileNotFoundError(str(binary))
+    if system == "Linux":
+        check_linux_payload(folder)
     names = [("suite", None)] + [(key, key) for key, *_ in APP_LIST]
     for label, app in names:
         if system == "Windows":

@@ -171,7 +171,7 @@
         <activity android:name=".DedSecTransferActivity" android:label="DedSec Transfer" android:taskAffinity="${applicationId}.module6" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />
         <activity android:name=".LinuxEnvironmentActivity" android:label="Linux Environment" android:taskAffinity="${applicationId}.module7" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />
         <activity android:name="com.dedsec.terminal.TerminalActivity" android:label="DedSec Terminal"
-            android:icon="@drawable/dedsec_terminal_icon" android:exported="false" android:process=":terminal"
+            android:icon="@drawable/dedsec_terminal_icon" android:exported="false" android:process=":terminal" android:excludeFromRecents="false" android:noHistory="false"
             android:taskAffinity="${applicationId}.terminal" android:documentLaunchMode="intoExisting"
             android:theme="@android:style/Theme.Material.NoActionBar" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize" />

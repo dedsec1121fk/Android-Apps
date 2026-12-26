@@ -1,8 +1,14 @@
 > **Current supported platforms:** Android (including Termux-compatible tools), Ubuntu, Kali Linux and Linux Mint. Windows builds and distribution are retired. Any older Windows references below are historical only. Linux Mint runtime verification remains pending.
 
-# DedSec Desktop — Windows / Linux (TEST)
+# DedSec Desktop for Linux
 
 This is a **native desktop suite** for the DedSec Android apps, not a Linux replacement OS launcher or a copy of Nova Launcher. It uses Tkinter and retains the maintained Python engines where they are actually available.
+
+## Linux 0.2.6
+
+Open **PC Specs → File Type Checker and SHA-256** to inspect a local file without executing it. The check reads the file in chunks. A recognized header alone cannot prove a file is safe. Use **Savior Backup** for PC folders. The Linux packages contain desktop tools and reject Android installers during packaging.
+
+Άνοιξε **Στοιχεία υπολογιστή → Τύπος αρχείου και SHA-256** για τοπικό έλεγχο χωρίς εκτέλεση. Η αναγνώριση τύπου δεν εγγυάται την ασφάλεια του αρχείου. Για αντίγραφα φακέλων του υπολογιστή επίλεξε **Αντίγραφα Savior**. Η δημιουργία πακέτων Linux σταματά αν εντοπιστούν πακέτα εγκατάστασης Android.
 
 ## Feature support — distinguish source reuse from full parity
 
@@ -69,7 +75,7 @@ The Linux binary is assembled on Ubuntu 22.04 (older glibc baseline) and receive
 Service Stop/Exit now terminates the spawned process tree: Linux uses a dedicated process group and Windows uses `taskkill /T /F`. This prevents the original Connections child HTTP service from continuing after its launcher process is stopped. Normal OS shutdown is still recommended for graceful server data persistence.
 
 
-## Linux 0.2.0 TEST — individual native packages
+## Linux 0.2.6 TEST — individual native packages
 
 The new Debian-family packaging job targets Ubuntu, Kali Linux and Linux Mint on 64-bit x86 (amd64). One `dedsec-desktop-runtime` package holds the executable and libraries; eleven individual app packages and the optional `dedsec-desktop` suite package share it. Each installs a distinct application menu entry, icon and command under `/usr/bin`. No Android APK, Termux, root-running GUI, or multiple copies of the runtime are required.
 
@@ -80,7 +86,7 @@ Download and verify the new release assets only after CI succeeds. From a folder
 
 For a single application, install its own DEB together with the shared runtime in the same apt transaction, rather than installing the entire collection. Example:
 
-    sudo apt install ./dedsec-desktop-runtime_0.2.0_amd64.deb ./dedsec-phonespecs_0.2.0_all.deb
+    sudo apt install ./dedsec-desktop-runtime_0.2.6_amd64.deb ./dedsec-phonespecs_0.2.6_all.deb
     dedsec-phonespecs
 
 The Linux CI checks real package creation, checksums, installation and every individual GUI in Ubuntu 22.04, Ubuntu 24.04 and Kali rolling containers. Ubuntu 22.04 is the binary build baseline; Linux Mint 21/22 target that Ubuntu/glibc family, but an actual Mint desktop test is still required. The packages currently target amd64; an ARM64 binary has not been built. The prior portable TAR remains available independently.
