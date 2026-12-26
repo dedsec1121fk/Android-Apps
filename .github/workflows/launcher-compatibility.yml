@@ -7,11 +7,11 @@ on:
         required: true
         type: string
       coverage:
-        description: Full matrix, remaining (8.1 and 17), latest (17), controls (8.1 and 13), input (26,28,29,30,33,34) or daily (33)
+        description: Full matrix, remaining (8.1 and 17), latest (17), controls (8.1 and 13), input (26,28,29,30,33,34) daily (33) or one Android API level
         required: true
         type: choice
         default: full
-        options: [full, remaining, latest, controls, input, daily]
+        options: [full, remaining, latest, controls, input, daily, '26', '27', '28', '29', '30', '31', '32', '33', '34', '35', '36', '37']
 permissions:
   actions: read
   contents: read
@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        api: ${{ fromJSON(inputs.coverage == 'input' && '[26,28,29,30,33,34]' || inputs.coverage == 'daily' && '[33]' || inputs.coverage == 'controls' && '[27,33]' || inputs.coverage == 'latest' && '[37]' || inputs.coverage == 'remaining' && '[27,37]' || '[26,27,28,29,30,31,32,33,34,35,36,37]') }}
+        api: ${{ fromJSON(inputs.coverage == 'input' && '[26,28,29,30,33,34]' || inputs.coverage == 'daily' && '[33]' || inputs.coverage == 'controls' && '[27,33]' || inputs.coverage == 'latest' && '[37]' || inputs.coverage == 'remaining' && '[27,37]' || inputs.coverage == 'full' && '[26,27,28,29,30,31,32,33,34,35,36,37]' || format('[{0}]', inputs.coverage)) }}
     steps:
       - name: Check signed build provenance
         shell: bash

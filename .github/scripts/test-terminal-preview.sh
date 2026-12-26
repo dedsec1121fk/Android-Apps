@@ -10,10 +10,23 @@ import re, shlex, subprocess, time, xml.etree.ElementTree as ET
 def shell(command):
     return subprocess.check_output(["adb","shell",command],timeout=30,text=True)
 
-def window():
+def hierarchy():
+    # A null root during a window transition may leave no XML even when
+    # uiautomator returned zero. Discard old data and only retry the read.
     path="/sdcard/terminal-check.xml"
+    for attempt in range(4):
+        try:
+            xml=shell(f"rm -f {path}; uiautomator dump {path} >/dev/null && cat {path}")
+            ET.fromstring(xml)
+            return xml
+        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if attempt==3:
+                raise
+            time.sleep(.5)
+
+def window():
     for attempt in range(10):
-        dump=shell(f"rm -f {path}; uiautomator dump {path} >/dev/null && cat {path}")
+        dump=hierarchy()
         try:
             nodes=list(ET.fromstring(dump).iter("node"))
         except ET.ParseError:
@@ -60,7 +73,7 @@ assert re.search(r'(?m)^\{"percentage":(?:[0-9]+|null)\}$',output), "No battery 
 # The same in-app buttons and keyboard as a person would use. No commands from intents.
 def button(name):
     for _ in range(6):
-        xml=shell("uiautomator dump /sdcard/terminal-button.xml >/dev/null && cat /sdcard/terminal-button.xml")
+        xml=hierarchy()
         try:
             tree=ET.fromstring(xml)
         except ET.ParseError:
@@ -92,7 +105,7 @@ if "PythonActivity" in shell("dumpsys window | grep mCurrentFocus || true"):
 button("Tools")
 button("File Type Checker")
 for _ in range(10):
-    report=shell("uiautomator dump /sdcard/tool-result.xml >/dev/null && cat /sdcard/tool-result.xml")
+    report=hierarchy()
     if "Session ended." in report:
         break
     time.sleep(1)
