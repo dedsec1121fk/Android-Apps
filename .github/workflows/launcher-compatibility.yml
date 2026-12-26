@@ -63,7 +63,7 @@ jobs:
             cp standalones/DedSec-Launcher-*-ARMv7.apk target.apk
           fi
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          if [[ ! -x "$signer" ]]; then sdkmanager "build-tools;36.0.0"; fi
+          if [[ ! -x "$signer" ]]; then "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "build-tools;36.0.0"; fi
           for apk in target.apk standalones/*.apk; do
             "$signer" verify --print-certs "$apk" | tee /dev/stderr | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
           done
@@ -99,7 +99,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export PATH="$(dirname "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"):$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager --list > available.txt
           image=$(awk '$1 ~ /^system-images;android-37([.]0)?;google_apis;x86_64$/ {print $1}' available.txt | sort -u | head -1)
           if [[ -z "$image" ]]; then grep "android-37" available.txt || true; exit 1; fi
