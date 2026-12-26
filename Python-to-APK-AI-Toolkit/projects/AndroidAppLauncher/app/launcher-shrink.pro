@@ -12,7 +12,8 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 # MediaPipe loads its JNI wrappers and generated protobuf messages by name.
--keep class com.google.mediapipe.** { *; }
+-keep class com.google.mediapipe.tasks.genai.llminference.jni.proto.** { *; }
+-keepclassmembers class com.google.mediapipe.** { native <methods>; }
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
 -keep class org.conscrypt.** { *; }
 -keep class org.bouncycastle.**$Mappings { *; }
