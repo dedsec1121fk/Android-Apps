@@ -23,11 +23,14 @@ perms=read("LauncherPermissionsActivity.java")
 # All built-ins have unique first-party icon IDs; never display a legacy
 # signed APK's duplicate bundled artwork instead.
 entries=re.findall(r'new Item\("([^"]+)",\s*"([^"]+)"[\s\S]*?0xFF[0-9A-Fa-f]{6},\s*(\d+)\)',catalog)
-assert len(entries)==44,f"Catalog unexpectedly contains {len(entries)} icon entries"
+assert len(entries)==45,f"Catalog unexpectedly contains {len(entries)} icon entries"
 ids=[int(entry[2]) for entry in entries]
-assert sorted(ids)==[i for i in range(46) if i not in (14,30)], f"Built-in icon IDs are duplicated: {ids}"
+assert ("DedSec Terminal","com.dedsec.terminal","46") in entries
+palette=icons.split("COLORS={",1)[1].split("}",1)[0].split(",")
+assert len(palette)>max(ids), "Missing full-color artwork"
+assert sorted(ids)==[i for i in range(47) if i not in (14,30)], f"Built-in icon IDs are duplicated: {ids}"
 cases=[int(number) for number in re.findall(r'case\s+(\d+)\s*:',icons)]
-assert sorted(cases)==list(range(46)),f"Missing original glyphs: {cases}"
+assert sorted(cases)==list(range(47)),f"Missing original glyphs: {cases}"
 
 # The current frame must use original artwork and must not start bitmap
 # scans on the UI thread, which caused plain violet squares and stutter.
