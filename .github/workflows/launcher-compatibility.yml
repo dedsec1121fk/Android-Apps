@@ -56,9 +56,10 @@ jobs:
           else
             cp standalones/DedSec-Launcher-*-ARMv7.apk target.apk
           fi
-          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          if [[ ! -x "$signer" ]]; then sdkmanager "build-tools;36.0.0"; fi
           for apk in target.apk standalones/*.apk; do
-            "$signer" verify --print-certs "$apk" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+            "$signer" verify --print-certs "$apk" | tee /dev/stderr | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
           done
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
