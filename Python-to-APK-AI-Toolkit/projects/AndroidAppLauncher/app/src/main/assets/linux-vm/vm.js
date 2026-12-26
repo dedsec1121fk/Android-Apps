@@ -316,6 +316,16 @@ $("command").addEventListener("beforeinput",e=>{if(e.inputType==="deleteContentB
 $("command").addEventListener("keydown",e=>{if(e.key==="Enter"&&$("input-form").classList.contains("keyboard-open")&&!composing){e.preventDefault();key([28,156],"\n");}});
 function key(code,serial){if(!ready||!running)return;if(activeDistro==="buildroot")vm.serial0_send(serial);else vm.keyboard_send_scancodes(code);}
 const keyMap={
+ "ctrl-a":{code:[29, 30, 158, 157],serial:"\x01"},
+ "ctrl-e":{code:[29, 18, 146, 157],serial:"\x05"},
+ "ctrl-u":{code:[29, 22, 150, 157],serial:"\x15"},
+ "ctrl-z":{code:[29, 44, 172, 157],serial:"\x1a"},
+ "del":{code:[224, 83, 224, 211],serial:"\x1b[3~"},
+ "f1":{code:[59, 187],serial:"\x1bOP"},
+ "f2":{code:[60, 188],serial:"\x1bOQ"},
+ "f3":{code:[61, 189],serial:"\x1bOR"},
+ "f4":{code:[62, 190],serial:"\x1bOS"},
+
  home:{code:[224,71,224,199],serial:"\x1b[H"},end:{code:[224,79,224,207],serial:"\x1b[F"},
  pgup:{code:[224,73,224,201],serial:"\x1b[5~"},pgdn:{code:[224,81,224,209],serial:"\x1b[6~"},
  "ctrl-l":{code:[29,38,166,157],serial:"\x0c"},"ctrl-d":{code:[29,32,160,157],serial:"\x04"},

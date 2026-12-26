@@ -15,7 +15,7 @@ import java.util.ArrayDeque;
 import java.util.concurrent.*;
 import java.lang.Process;
 
-/** Local, interactive line-mode shell. Never consume a command from a launch intent. */
+/** Local, interactive shell. Never consume a command from a launch intent. */
 public final class TerminalActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
@@ -25,7 +25,9 @@ public final class TerminalActivity extends Activity {
     private volatile Process shell;
     private volatile int generation;
     private volatile boolean closed;
-    private boolean scheduled, greek, compact;
+    private boolean scheduled, greek, compact, lineMode, hasPty;
+    private LinearLayout footer;
+    private HorizontalScrollView bar;
     private TextView output;
     private EditText input;
     private ScrollView scroll;
@@ -53,7 +55,7 @@ public final class TerminalActivity extends Activity {
             return WindowInsets.CONSUMED;
         });
         LinearLayout row=new LinearLayout(this);
-        HorizontalScrollView bar=new HorizontalScrollView(this);
+        bar=new HorizontalScrollView(this);
         bar.addView(row); panel.addView(bar);
         output=new TextView(this); output.setTextIsSelectable(true);
         output.setTypeface(Typeface.MONOSPACE); output.setTextColor(0xfff3eaff);
@@ -69,9 +71,13 @@ public final class TerminalActivity extends Activity {
             if(e!=null && e.getAction()!=KeyEvent.ACTION_DOWN)return true;
             submit();return true;
         });
-        LinearLayout footer=new LinearLayout(this);
+        footer=new LinearLayout(this);
         footer.addView(input,new LinearLayout.LayoutParams(0,-2,1));
         action(footer,t("Send","Αποστολή"),this::submit); panel.addView(footer);
+        action(row,"Ctrl+C",()->control("\003"));
+        action(row,"Ctrl+D",()->control("\004"));
+        action(row,t("Script","Σενάριο"),this::chooseScript);
+        action(row,t("Float","Παράθυρο"),this::floatOutput);
         action(row,t("History","Ιστορικό"),()->{
             String[] lines=history.toArray(new String[0]);
             new AlertDialog.Builder(this).setTitle(t("Session history","Ιστορικό συνεδρίας"))
@@ -87,13 +93,75 @@ public final class TerminalActivity extends Activity {
         });
         action(row,t("Reset image","Χωρίς εικόνα"),()->setPicture(null));
         action(row,"A−",()->scale(-1)); action(row,"A+",()->scale(1));
-        action(row,t("Float","Παράθυρο"),this::resize);
+        action(row,t("Compact","Σμίκρυνση"),this::resize);
+        action(row,t("Switch PTY / line mode","Αλλαγή PTY / γραμμής"),()->{
+            lineMode=!lineMode;startSession();
+        });
         setContentView(panel);
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText("DedSec Terminal 0.1\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText("DedSec Terminal 0.2\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         startSession();
     }
+    private void floatOutput(){
+        try{
+            if(getPackageManager().hasSystemFeature("android.software.picture_in_picture")
+                    && enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().build()))return;
+        }catch(RuntimeException ignored){}
+        Toast.makeText(this,t("Floating output unavailable","Η αιωρούμενη έξοδος δεν είναι διαθέσιμη"),Toast.LENGTH_SHORT).show();
+    }
+    @Override public void onPictureInPictureModeChanged(boolean floating,android.content.res.Configuration config){
+        super.onPictureInPictureModeChanged(floating,config);
+        bar.setVisibility(floating?View.GONE:View.VISIBLE);
+        footer.setVisibility(floating?View.GONE:View.VISIBLE);
+        scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
+    private void chooseScript(){
+        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),72);}
+        catch(ActivityNotFoundException e){Toast.makeText(this,t("No file picker","Δεν υπάρχει επιλογέας αρχείων"),Toast.LENGTH_SHORT).show();}
+    }
+    private void review(Uri uri){
+        int ticket=generation;
+        new Thread(()->{
+            try(InputStream stream=getContentResolver().openInputStream(uri)){
+                if(stream==null)throw new IOException();
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                byte[] buf=new byte[4096];int n;
+                while((n=stream.read(buf))!=-1){
+                    if(bytes.size()+n>262144)throw new IOException();
+                    bytes.write(buf,0,n);
+                }
+                String script=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes.toByteArray()))
+                        .toString().replace("\r\n","\n");
+                if(script.trim().isEmpty()||java.util.regex.Pattern.compile("[\\x00-\\x08\\x0b-\\x1f\\x7f\\u202a-\\u202e\\u2066-\\u2069]").matcher(script).find())throw new IOException();
+                ui.post(()->{
+                    if(closed||ticket!=generation||isFinishing())return;
+                    new AlertDialog.Builder(this).setTitle(t("Review shell script","Έλεγχος σεναρίου"))
+                        .setMessage(t("Only run trusted code. It can access this app’s data and permissions. Review all lines before pressing Send.",
+                          "Εκτέλεσε μόνο έμπιστο κώδικα. Έχει πρόσβαση στα δεδομένα και τα δικαιώματα της εφαρμογής. Διάβασε όλες τις γραμμές πριν πατήσεις Αποστολή.")+"\n\n"+script)
+                        .setNegativeButton(android.R.string.cancel,null)
+                        .setPositiveButton(t("Prepare command","Προετοιμασία εντολής"),(d,i)->stage(ticket,script)).show();
+                });
+            }catch(Exception e){ui.post(()->{if(!closed)append(t("Choose a plain UTF-8 shell script up to 256 KiB.\n","Επίλεξε απλό αρχείο κελύφους UTF-8 έως 256 KiB.\n"));});}
+        },"review-script").start();
+    }
+    private void stage(int ticket,String script){
+        if(closed||ticket!=generation)return;
+        writer.execute(()->{
+            try{
+                File file=File.createTempFile("review-",".sh",getCacheDir());
+                try(FileOutputStream out=new FileOutputStream(file)){out.write(script.getBytes(StandardCharsets.UTF_8));}
+                ui.post(()->{
+                    if(closed||ticket!=generation){file.delete();return;}
+                    staged.add(file);
+                    input.setText("/system/bin/sh '"+file.getAbsolutePath()+"'");
+                    input.setSelection(input.length());
+                });
+            }catch(IOException e){ui.post(()->append(t("Script unavailable\n","Το σενάριο δεν είναι διαθέσιμο\n")));}
+        });
+    }
+    private final ArrayDeque<File> staged=new ArrayDeque<>();
     private void resize(){
         compact=!compact;
         Window w=getWindow();
@@ -104,6 +172,8 @@ public final class TerminalActivity extends Activity {
     private void deviceReport(){
         BatteryManager bm=(BatteryManager)getSystemService(BATTERY_SERVICE);
         int level=bm==null?-1:bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        append(t("Shell functions · termux-info, termux-battery-status (session snapshot), dedsec-hash FILE\n",
+                 "Συναρτήσεις · termux-info, termux-battery-status (στην έναρξη), dedsec-hash ΑΡΧΕΙΟ\n"));
         append("Android "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS)
             +"\n"+t("Battery","Μπαταρία")+" "+(level>=0&&level<=100?level+"%":"—")+" · "+
             t("Free space","Ελεύθερος χώρος")+" "+getFilesDir().getUsableSpace()/1048576+" MiB\n");
@@ -119,25 +189,49 @@ public final class TerminalActivity extends Activity {
         if(old!=null)old.destroyForcibly();
         history.clear(); input.setText(""); input.setEnabled(false);
         synchronized(lock){pending.setLength(0);}
+        final boolean forceLine=lineMode;
+        hasPty=false;
         new Thread(()->{
             Process child=null;
             try{
                 File home=new File(getFilesDir(),"dedsec-os/workspace");
                 if(!home.isDirectory()&&!home.mkdirs()&&!home.isDirectory())throw new IOException("HOME");
-                ProcessBuilder builder=new ProcessBuilder("/system/bin/sh").directory(home).redirectErrorStream(true);
+                File bridge=new File(getApplicationInfo().nativeLibraryDir,"libdedsecpty.so");
+                boolean usePty=!forceLine&&bridge.canExecute();
+                ProcessBuilder builder=new ProcessBuilder(usePty?bridge.getAbsolutePath():"/system/bin/sh").directory(home).redirectErrorStream(true);
+                BatteryManager battery=(BatteryManager)getSystemService(BATTERY_SERVICE);
+                int percent=battery==null?-1:battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                String init="set +o emacs 2>/dev/null || :\n"
+                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.2 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
+                    +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { echo '{\"percentage\":"+(percent>=0&&percent<=100?percent:"null")+"}'; }\n"
+                    +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";
+                builder.environment().put("TERM","dumb");
+                builder.environment().put("PS1","");
                 builder.environment().put("HOME",home.getAbsolutePath());
                 builder.environment().put("TMPDIR",getCacheDir().getAbsolutePath());
-                child=builder.start();
+                try{child=builder.start();}
+                catch(IOException failed){
+                    if(!usePty)throw failed;
+                    usePty=false;
+                    child=builder.command("/system/bin/sh").start();
+                }
+                child.getOutputStream().write(init.getBytes(StandardCharsets.UTF_8));
+                child.getOutputStream().flush();
+                final boolean interactive=usePty;
                 synchronized(lock){
                     if(closed||ticket!=generation)return;
                     shell=child;
                 }
-                ui.post(()->{if(!closed&&ticket==generation){input.setEnabled(true);input.requestFocus();}});
+                ui.post(()->{if(!closed&&ticket==generation){hasPty=interactive;
+                    append(interactive?"PTY · 80×24\n":t("Line mode\n","Λειτουργία γραμμής\n"));
+                    input.setEnabled(true);input.requestFocus();}});
                 try(Reader reader=new InputStreamReader(child.getInputStream(),StandardCharsets.UTF_8)){
                     char[] buf=new char[2048]; int count;
                     while(ticket==generation && (count=reader.read(buf))!=-1)queue(ticket,buf,count);
                 }
-                child.waitFor();
+                if(child.waitFor()==125&&interactive)ui.post(()->{
+                    if(ticket==generation&&!closed){lineMode=true;append(t("PTY unavailable. Restart for line mode.\n","Το PTY δεν είναι διαθέσιμο. Επανεκκίνησε σε λειτουργία γραμμής.\n"));}
+                });
             }catch(Exception e){if(ticket==generation)queue(ticket,e.toString().toCharArray(),e.toString().length());}
             finally{
                 if(child!=null&&child.isAlive())child.destroyForcibly();
@@ -148,12 +242,19 @@ public final class TerminalActivity extends Activity {
     private void submit(){
         Process current=shell; if(current==null||!input.isEnabled())return;
         String line=input.getText().toString();
-        if(line.length()>8192){input.setError(t("Line too long","Πολύ μεγάλη γραμμή"));return;}
+        if(line.getBytes(StandardCharsets.UTF_8).length>(hasPty?4000:8192)){input.setError(t("Line too long","Πολύ μεγάλη γραμμή"));return;}
         input.setText(""); append("$ "+line+"\n");
         if(!line.isEmpty()&&!line.startsWith(" ")){history.addFirst(line);if(history.size()>40)history.removeLast();}
+        transmit(current,line+"\n");
+    }
+    private void control(String code){
+        if(!hasPty||shell==null||!input.isEnabled())return;
+        transmit(shell,code);
+    }
+    private void transmit(Process current,String data){
         input.setEnabled(false);
         writer.execute(()->{
-            try{current.getOutputStream().write((line+"\n").getBytes(StandardCharsets.UTF_8));current.getOutputStream().flush();}
+            try{current.getOutputStream().write(data.getBytes(StandardCharsets.UTF_8));current.getOutputStream().flush();}
             catch(IOException ignored){}
             ui.post(()->{if(!closed&&shell==current){input.setEnabled(true);input.requestFocus();}});
         });
@@ -168,7 +269,7 @@ public final class TerminalActivity extends Activity {
             ui.postDelayed(()->{
                 String text;
                 synchronized(lock){text=pending.toString();pending.setLength(0);scheduled=false;}
-                if(!closed)append(text);
+                if(!closed)append(text.replace("\r","").replaceAll("\\x1b\\[[0-9;?]*[ -/]*[@-~]",""));
             },48);
         }
     }
@@ -180,6 +281,7 @@ public final class TerminalActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==72&&result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme()))review(data.getData());
         if(request==71&&result==RESULT_OK&&data!=null&&data.getData()!=null){
             Uri uri=data.getData();
             try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
@@ -218,6 +320,7 @@ public final class TerminalActivity extends Activity {
     }
     @Override protected void onDestroy(){
         synchronized(lock){closed=true;generation++;if(shell!=null)shell.destroyForcibly();}
+        for(File file:staged)file.delete();
         writer.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();
     }
 }

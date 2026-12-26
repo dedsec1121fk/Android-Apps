@@ -174,7 +174,7 @@
             android:icon="@drawable/dedsec_terminal_icon" android:exported="false" android:process=":terminal" android:excludeFromRecents="false" android:noHistory="false"
             android:taskAffinity="${applicationId}.terminal" android:documentLaunchMode="intoExisting"
             android:theme="@android:style/Theme.Material.NoActionBar" android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize" />
+            android:supportsPictureInPicture="true" android:configChanges="screenLayout|orientation|screenSize|keyboardHidden|smallestScreenSize" />
         <receiver android:name="com.dedsec.terminal.TerminalWidget" android:label="DedSec Terminal" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/dedsec_terminal_widget"/>

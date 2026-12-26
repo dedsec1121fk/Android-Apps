@@ -1,0 +1,32 @@
+// Bundle the unprivileged bridge as a PIE executable for Android's native library directory.
+def source = rootProject.file("terminal/src/main/c/terminal-pty.c")
+def outputDir = layout.buildDirectory.dir("generated/terminal-native")
+def selected = (project.name == "terminal" ? null : project.findProperty("dedsecAbis"))
+def triples = ["armeabi-v7a":"armv7a-linux-androideabi","arm64-v8a":"aarch64-linux-android","x86":"i686-linux-android","x86_64":"x86_64-linux-android"]
+def arches = selected ? selected.toString().tokenize(",") : triples.keySet().toList()
+def androidSdk = android.sdkDirectory
+android.sourceSets.main.jniLibs.srcDir(outputDir)
+tasks.register("prepareTerminalPty") {
+    inputs.file(source)
+    inputs.property("abis", arches.join(","))
+    outputs.dir(outputDir)
+    doLast {
+        def host = System.getProperty("os.name").toLowerCase().contains("mac") ? "darwin-x86_64" : "linux-x86_64"
+        def candidates = (new File(androidSdk,"ndk").listFiles() ?: []).findAll { new File(it,"toolchains/llvm/prebuilt/"+host+"/bin/clang").canExecute() }.sort { it.name }
+        if (!candidates) throw new GradleException("Install an Android NDK in the SDK before building Terminal")
+        def compiler = new File(candidates.last(),"toolchains/llvm/prebuilt/"+host+"/bin/clang")
+        def base=outputDir.get().asFile
+        project.delete(base)
+        arches.each { abi ->
+            if (!triples.containsKey(abi)) throw new GradleException("Unknown terminal ABI "+abi)
+            def target=new File(base,abi+"/libdedsecpty.so")
+            target.parentFile.mkdirs()
+            project.exec {
+                commandLine compiler.absolutePath, "--target="+triples[abi]+"26", "-std=c11", "-O2",
+                    "-Wall","-Wextra","-Werror","-fPIE","-pie","-fstack-protector-strong",
+                    "-Wl,-z,relro,-z,now,-z,max-page-size=16384","-s",source.absolutePath,"-o",target.absolutePath
+            }
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn("prepareTerminalPty") }

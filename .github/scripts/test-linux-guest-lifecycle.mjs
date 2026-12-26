@@ -164,6 +164,16 @@ await runInNewContext(source+`
  await resumeLast.onclick();assert.equal(restored,null);
  busy=false;
  await resumeLast.onclick();assert.equal(JSON.stringify(restored),'["0","buildroot","128",true,true]');
+ const sent=[];
+ vm={keyboard_send_scancodes:c=>sent.push(c.join(",")),serial0_send:c=>sent.push(c.charCodeAt(0))};
+ ready=running=true;
+ activeDistro="buildroot";
+ for(const k of ["ctrl-a","ctrl-e","ctrl-u","ctrl-z"])key(keyMap[k].code,keyMap[k].serial);
+ activeDistro="tinycore";
+ for(const k of ["del","f1","f4"])key(keyMap[k].code,keyMap[k].serial);
+ running=false;
+ key(keyMap.f2.code,keyMap.f2.serial);
+ assert.equal(JSON.stringify(sent),'[1,5,21,26,"224,83,224,211","59,187","62,190"]');
  assert.equal(keyMap.home.code[1],71);assert.equal(keyMap.end.code[1],79);
  assert.equal(keyMap.pgup.serial.charCodeAt(0),27);
  assert.equal(keyMap["ctrl-d"].serial.charCodeAt(0),4);

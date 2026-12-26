@@ -87,10 +87,7 @@ jobs:
           adb shell am start -W -n com.dedsec.applauncher/.HomeActivity
           sleep 4
           adb shell pidof com.dedsec.applauncher
-          adb install --no-streaming standalones/DedSec-Terminal-*.apk
-          adb shell am start -W -n com.dedsec.terminal/.TerminalActivity
-          sleep 3
-          adb shell pidof com.dedsec.terminal
+          RUNNER_TEMP="$PWD" bash .github/scripts/test-terminal-preview.sh
           adb install --no-streaming standalones/File-Explorer-*.apk
           adb install --no-streaming standalones/Anti-Virus-*.apk
           adb install --no-streaming standalones/Android-Savior-*.apk
