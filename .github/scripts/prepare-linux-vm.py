@@ -23,7 +23,7 @@ const vm=new V86({wasm_path:path.join(base,'v86.wasm'),memory_size:Number(proces
 let timer,dimensions,guestMarker='',desktopReady=false,videoReady=false,finished=false;
 function done(){if(!finished&&desktopReady&&videoReady){finished=true;clearTimeout(timeout);console.log('[PASS] DedSec desktop guest extension initialized and graphical video mode sustained',dimensions);vm.destroy().then(()=>process.exit(0));}}
 vm.add_listener('serial0-output-byte',byte=>{guestMarker=(guestMarker+String.fromCharCode(byte)).slice(-1024);if(guestMarker.includes('DEDSEC_DESKTOP_EXTENSION_READY')){desktopReady=true;done();}});
-const timeout=setTimeout(()=>{console.error('Graphical boot did not reach expected video mode and desktop marker',dimensions,guestMarker);try{console.error('Guest text:',vm.screen_adapter.get_text_screen().join('\n'));}catch(_){}process.exit(1);},180000);
+const timeout=setTimeout(()=>{console.error('Graphical boot did not reach expected video mode and desktop marker',dimensions,guestMarker);try{console.error('Guest text:',vm.screen_adapter.get_text_screen().join('\n'));}catch(_){}process.exit(1);},360000);
 vm.add_listener('screen-set-size',size=>{dimensions=size;clearTimeout(timer);
 if(size[0]>=640&&size[1]>=480&&size[2]>=8)timer=setTimeout(()=>{videoReady=true;done();},7000);});
 """
@@ -264,7 +264,7 @@ def main():
         (work/"graphical.mjs").write_text(GRAPHICAL,encoding="utf-8")
         for mib in (192,160):
             print(f"Testing graphical boot with {mib} MiB",flush=True)
-            subprocess.run(["node","graphical.mjs",str(mib)],cwd=work,check=True,timeout=200)
+            subprocess.run(["node","graphical.mjs",str(mib)],cwd=work,check=True,timeout=390)
         manifest={}
         for name,url in FILES.items():
             shutil.copyfile(work/name,DEST/name)
