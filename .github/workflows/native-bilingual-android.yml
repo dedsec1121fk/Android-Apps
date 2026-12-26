@@ -233,7 +233,7 @@ jobs:
           python3 "Android Savior.py" verify "$fixture/backup.zip"
           python3 "Android Savior.py" restore "$fixture/backup.zip" "$fixture/restored"
           cmp "$fixture/sample.txt" "$fixture/restored/files/0/sample.txt"
-          gradle -p "$launcher" --no-daemon --max-workers=2 :savior:assembleDebug :reader:assembleDebug :antivirus:assembleDebug
+          gradle -p "$launcher" --no-daemon --max-workers=2 :savior:assembleDebug :reader:assembleDebug :antivirus:assembleDebug :terminal:assembleDebug
           apk="$launcher/savior/build/outputs/apk/debug/savior-debug.apk"
           test -s "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
@@ -262,6 +262,8 @@ jobs:
           python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/savior-artifacts/Android-Savior-debug.apk" "$out/Android-Savior-0.5.apk"
           python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/savior-artifacts/DedSec-Scripts-Reader.apk" "$out/DedSec-Scripts-Reader-1.3.apk"
           python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/savior-artifacts/Anti-Virus-debug.apk" "$out/Anti-Virus-0.2.apk"
+          launcher="Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher"
+          python3 .github/scripts/sign-explorer.py "$launcher/terminal/build/outputs/apk/debug/terminal-debug.apk" "$out/DedSec-Terminal-0.1.apk"
           for apk in "$out"/*.apk; do
             version="${apk%.apk}"; version="${version##*-}"
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
@@ -287,11 +289,11 @@ jobs:
           set -euo pipefail
           prior="$RUNNER_TEMP/prior-launcher"
           mkdir -p "$prior"
-          gh release download dedsec-launcher-v3.3.138-test-51618035852 --repo "$GITHUB_REPOSITORY" \
-            --pattern DedSec-Launcher-3.3.138-ARM64.apk --pattern launcher-arm64-SHA256SUMS.txt --dir "$prior"
-          (cd "$prior" && grep -F '  DedSec-Launcher-3.3.138-ARM64.apk' launcher-arm64-SHA256SUMS.txt | sha256sum -c -)
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$prior/DedSec-Launcher-3.3.138-ARM64.apk"
-          echo "DEDSEC_PRIOR_LAUNCHER=$prior/DedSec-Launcher-3.3.138-ARM64.apk" >> "$GITHUB_ENV"
+          gh release download dedsec-launcher-v3.3.139-test-51683074561 --repo "$GITHUB_REPOSITORY" \
+            --pattern DedSec-Launcher-3.3.139-ARM64.apk --pattern launcher-arm64-SHA256SUMS.txt --dir "$prior"
+          (cd "$prior" && grep -F '  DedSec-Launcher-3.3.139-ARM64.apk' launcher-arm64-SHA256SUMS.txt | sha256sum -c -)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$prior/DedSec-Launcher-3.3.139-ARM64.apk"
+          echo "DEDSEC_PRIOR_LAUNCHER=$prior/DedSec-Launcher-3.3.139-ARM64.apk" >> "$GITHUB_ENV"
 
       - name: Build only selected independent APKs
         id: build_apks
@@ -323,6 +325,8 @@ jobs:
             mkdir -p "$RUNNER_TEMP/archive-qa"
             javac -d "$RUNNER_TEMP/archive-qa" "$launcher/app/src/main/java/com/dedsec/applauncher/ProtectedBackup.java" .github/scripts/ProtectedBackupTest.java
             java -cp "$RUNNER_TEMP/archive-qa" com.dedsec.applauncher.ProtectedBackupTest
+            javac -d "$RUNNER_TEMP/archive-qa" "$launcher/app/src/main/java/com/dedsec/applauncher/TimeRules.java" .github/scripts/TimeRulesTest.java
+            java -ea -cp "$RUNNER_TEMP/archive-qa" com.dedsec.applauncher.TimeRulesTest
             python3 .github/scripts/test-launcher-search.py
             python3 .github/scripts/test-launcher-recovery-boundaries.py
             python3 .github/scripts/test-fk-local-intents.py
@@ -393,7 +397,7 @@ jobs:
             python3 .github/scripts/verify-launcher-source-bundle.py "$app_apk" "$launcher/app/generated-embedded/source-inventory.json"
             if [[ "$LAUNCHER_ABI" == "arm64-v8a" ]]; then
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'arm64-v8a'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.139'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.140'"
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
             else
               cp "$app_apk" "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk"
@@ -403,14 +407,14 @@ jobs:
             # outputs do not reduce size enough: rebuild with ABI filters.
             if [[ "$LAUNCHER_ABI" == "all" || "$LAUNCHER_ABI" == "arm64-and-emulator" ]]; then
             variants=(arm64-v8a)
-            if [[ "$LAUNCHER_ABI" == "all" ]]; then variants+=(armeabi-v7a); fi
+            variants+=(armeabi-v7a)
             for abi in "${variants[@]}"; do
               launcher_gradle -PdedsecAbis="$abi"
               test -s "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$app_apk"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "native-code:" | grep -F "'$abi'"
               "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "targetSdkVersion:'36'"
-              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.139'"
+              "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$app_apk" | grep -F "versionName='3.3.140'"
               python3 - "$app_apk" "$abi" <<'PY'
           import sys, zipfile, struct
           apk, abi = sys.argv[1:]
@@ -523,10 +527,14 @@ jobs:
         if: github.event_name == 'push' || inputs.application == 'AndroidAppLauncher' || inputs.application == 'both' || inputs.application == 'all'
         env:
           TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
-          EXPECTED_LAUNCHER_VERSION: '3.3.139'
+          EXPECTED_LAUNCHER_VERSION: '3.3.140'
         shell: bash
         run: |
           bash .github/scripts/sign-launcher-test.sh "$RUNNER_TEMP/native-apks"
+          if [[ -f "$RUNNER_TEMP/native-apks/AndroidAppLauncher-armeabi-v7a-debug.apk" ]]; then
+            cp "$RUNNER_TEMP/native-apks/AndroidAppLauncher-armeabi-v7a-debug.apk" "$RUNNER_TEMP/standalones/DedSec-Launcher-3.3.140-ARMv7.apk"
+            (cd "$RUNNER_TEMP/standalones" && sha256sum *.apk > standalone-SHA256SUMS.txt)
+          fi
           bash .github/scripts/check-launcher-avd.sh prepare
 
       - name: Verify offline Reader pages and Savior in signed launcher variants
@@ -556,6 +564,7 @@ jobs:
           script: >-
             bash -c 'status=0;
             python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" || status=$?;
+            if [ "$status" -eq 0 ]; then bash .github/scripts/test-terminal-preview.sh || exit $?; fi;
             python3 .github/scripts/test-portable-layout-backup.py || exit $?;
             if [ "$status" -eq 0 ]; then python3 .github/scripts/test-explorer-actions.py || exit $?; fi;
             if [ "$status" -eq 0 ]; then bash .github/scripts/check-launcher-avd.sh run || exit $?; fi;
@@ -595,6 +604,7 @@ jobs:
           script: >-
             bash -c 'status=0;
             python3 .github/scripts/test-launcher-home-memory.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-debug.apk" || status=$?;
+            if [ "$status" -eq 0 ]; then bash .github/scripts/test-terminal-preview.sh || exit $?; fi;
             python3 .github/scripts/test-portable-layout-backup.py || exit $?;
             if [ "$status" -eq 0 ]; then python3 .github/scripts/test-explorer-actions.py || exit $?; fi;
             if [ "$status" -eq 0 ]; then bash .github/scripts/check-launcher-avd.sh run || exit $?; fi;
@@ -627,6 +637,10 @@ jobs:
               assert len(pid)==1, "HOME restarted within a trial"
               pids.extend(pid)
           assert len(set(pids))==3, "Expected three independent cold-start processes"
+          peak=max(s["pss_kib"]*1024 for s in samples)
+          print("HOME PSS peak %.2f MB over %d samples"%(peak/1e6,len(samples)))
+          if peak>80_000_000:
+              print("::warning::HOME missed the 80 MB target by %.2f MB"%((peak-80_000_000)/1e6))
           assert data["limit_bytes"]==130_000_000, "Unexpected HOME memory budget"
           assert all(0<s["pss_kib"]*1024<=data["limit_bytes"] for s in samples)
           PY
@@ -659,7 +673,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
           script: >-
-            EXPECTED_LAUNCHER_VERSION=3.3.139 EXPECTED_LAUNCHER_CODE=159 PREVIOUS_LAUNCHER_VERSION=3.3.138 bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk" "$RUNNER_TEMP/prior-launcher/DedSec-Launcher-3.3.138-ARM64.apk" &&
+            EXPECTED_LAUNCHER_VERSION=3.3.140 EXPECTED_LAUNCHER_CODE=160 PREVIOUS_LAUNCHER_VERSION=3.3.139 bash .github/scripts/test-signed-arm64-install.sh "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk" "$RUNNER_TEMP/prior-launcher/DedSec-Launcher-3.3.139-ARM64.apk" &&
             python3 .github/scripts/test-launcher-companions.py "$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
 
       - name: Enforce exact signed ARM64 install evidence
@@ -671,7 +685,7 @@ jobs:
           proof="$RUNNER_TEMP/launcher-arm64-install-proof.txt"
           test -s "$proof"
           grep -Fx 'PASS signed ARM64 install and same-certificate update' "$proof"
-          grep -Fx 'PASS upgrade from previous 3.3.138 APK with automatic ABI selection' "$proof"
+          grep -Fx 'PASS upgrade from previous 3.3.139 APK with automatic ABI selection' "$proof"
           rm -rf "$RUNNER_TEMP/prior-launcher"
           head -n 1 "$proof" | sha256sum -c -
           (cd "$RUNNER_TEMP/native-apks" && sha256sum -c SHA256SUMS.txt)
@@ -708,6 +722,16 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+      - name: Save signed standalone builds
+        if: steps.sign_apks.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-standalones
+          path: ${{ runner.temp }}/standalones/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
       - name: Upload selected independent application APKs
         uses: actions/upload-artifact@v4
         with:
@@ -730,7 +754,7 @@ jobs:
         if: always() && steps.sign_apks.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: DedSec-Launcher-3.3.139-ARM64
+          name: DedSec-Launcher-3.3.140-ARM64
           path: ${{ runner.temp }}/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk
           retention-days: 7
           compression-level: 0
@@ -745,10 +769,10 @@ jobs:
           set -euo pipefail
           apk="$RUNNER_TEMP/native-apks/AndroidAppLauncher-arm64-v8a-debug.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
-          name=DedSec-Launcher-3.3.139-ARM64.apk
+          name=DedSec-Launcher-3.3.140-ARM64.apk
           cp "$apk" "$RUNNER_TEMP/$name"
           (cd "$RUNNER_TEMP" && sha256sum "$name" > launcher-arm64-SHA256SUMS.txt)
-          tag="dedsec-launcher-v3.3.139-test-${GITHUB_RUN_ID}"
+          tag="dedsec-launcher-v3.3.140-test-${GITHUB_RUN_ID}"
           expected_sha="sha256:$(sha256sum "$RUNNER_TEMP/$name" | cut -d' ' -f1)"
           expected_size="$(stat -c %s "$RUNNER_TEMP/$name")"
           checksum_size="$(stat -c %s "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt")"
@@ -783,7 +807,7 @@ jobs:
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber || true
             else
-              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.139 ARM64" --notes "Signed preview. Commit $GITHUB_SHA. Reset icon positions or Reset Home and drawer to restore the optional Unstoppable Wallet shortcut in Favorites, Pre-Installed Apps and F-Droid Apps. No wallet APK is installed." || true
+              gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/launcher-arm64-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DedSec Launcher 3.3.140 ARM64" --notes "Signed preview. Commit $GITHUB_SHA. Includes DedSec Terminal 0.1, clock and date choices and offline Linux session resume. The ARMv7 package is for 32-bit Android. Memory usage varies by device." || true
             fi
             if verify_assets && verify_downloaded_apk; then
               echo "Signed ARM64 APK release asset verified: $expected_size bytes"
@@ -801,7 +825,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="dedsec-launcher-v3.3.139-test-${GITHUB_RUN_ID}"
+          tag="dedsec-launcher-v3.3.140-test-${GITHUB_RUN_ID}"
           cd "$RUNNER_TEMP/standalones"
           sha256sum -c standalone-SHA256SUMS.txt
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" *.apk standalone-SHA256SUMS.txt
@@ -811,7 +835,7 @@ jobs:
           for apk in check/*.apk; do echo "VERIFIED-ASSET $(basename "$apk") $(stat -c %s "$apk") $(sha256sum "$apk" | cut -d' ' -f1)"; done
 
           cd check
-          apk=DedSec-Launcher-3.3.139-ARM64.apk
+          apk=DedSec-Launcher-3.3.140-ARM64.apk
           archive="${apk%.apk}.zip"
           zip -9 "$archive" "$apk"
           unzip -p "$archive" "$apk" | cmp - "$apk"

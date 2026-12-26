@@ -155,7 +155,25 @@ sessionList.onchange=()=>{
  sessionList.hidden=true;
  $("restore").focus();
 };
+const resumeLast=$("resume-last");
+resumeLast.textContent=t("Resume last save offline","Συνέχεια τελευταίας αποθήκευσης εκτός σύνδεσης");
+function lastProfile(){
+ try{return savedProfile(localStorage.getItem("desktop-last-save")||"");}catch(ignore){return null;}
+}
+resumeLast.disabled=!lastProfile();
+resumeLast.onclick=async()=>{
+ if(vm||busy)return;
+ const profile=lastProfile();
+ if(!profile)return;
+ workspace.value=profile.slot;
+ labelWorkspaces();
+ $("distro").value=profile.distro;
+ $("ram").value=profile.ram;
+ selectProfile();
+ await start(true,true);
+};
 function controls(){
+ resumeLast.disabled=!!vm||busy||!lastProfile();
  sessions.disabled=!!vm||busy;
  if(sessions.disabled)sessionList.hidden=true;
  workspace.disabled=workspaceName.disabled=!!vm||busy;
@@ -248,6 +266,7 @@ async function saveSession(release){
    throw Error(t("Invalid session size","Μη έγκυρο μέγεθος συνεδρίας"));
   // Only release the guest when the IndexedDB transaction has committed.
   await putState(state,sessionKey);
+  try{localStorage.setItem("desktop-last-save",sessionKey);}catch(ignore){}
   if(release){
    await releaseGuest();
    status(t("Session saved · RAM released · choose Restore session","Αποθηκεύτηκε · Η RAM αποδεσμεύτηκε · Επίλεξε Επαναφορά συνεδρίας"));
@@ -296,7 +315,11 @@ $("command").addEventListener("input",forwardIme);
 $("command").addEventListener("beforeinput",e=>{if(e.inputType==="deleteContentBackward"&&$("input-form").classList.contains("keyboard-open")&&!composing){e.preventDefault();key([14,142],"\x7f");}});
 $("command").addEventListener("keydown",e=>{if(e.key==="Enter"&&$("input-form").classList.contains("keyboard-open")&&!composing){e.preventDefault();key([28,156],"\n");}});
 function key(code,serial){if(!ready||!running)return;if(activeDistro==="buildroot")vm.serial0_send(serial);else vm.keyboard_send_scancodes(code);}
-const keyMap={"ctrl-c":{code:[29,46,174,157],serial:"\x03"},esc:{code:[1,129],serial:"\x1b"},tab:{code:[15,143],serial:"\t"},up:{code:[224,72,224,200],serial:"\x1b[A"},down:{code:[224,80,224,208],serial:"\x1b[B"},left:{code:[224,75,224,203],serial:"\x1b[D"},right:{code:[224,77,224,205],serial:"\x1b[C"}};
+const keyMap={
+ home:{code:[224,71,224,199],serial:"\x1b[H"},end:{code:[224,79,224,207],serial:"\x1b[F"},
+ pgup:{code:[224,73,224,201],serial:"\x1b[5~"},pgdn:{code:[224,81,224,209],serial:"\x1b[6~"},
+ "ctrl-l":{code:[29,38,166,157],serial:"\x0c"},"ctrl-d":{code:[29,32,160,157],serial:"\x04"},
+ "ctrl-c":{code:[29,46,174,157],serial:"\x03"},esc:{code:[1,129],serial:"\x1b"},tab:{code:[15,143],serial:"\t"},up:{code:[224,72,224,200],serial:"\x1b[A"},down:{code:[224,80,224,208],serial:"\x1b[B"},left:{code:[224,75,224,203],serial:"\x1b[D"},right:{code:[224,77,224,205],serial:"\x1b[C"}};
 for(const button of document.querySelectorAll("[data-key]"))button.onclick=()=>{const item=keyMap[button.dataset.key];key(item.code,item.serial);};
 $("enter").onclick=()=>key([28,156],"\n");$("backspace").onclick=()=>key([14,142],"\x7f");
 $("toggle-terminal").onclick=()=>{$("terminal").hidden=!$("terminal").hidden;};

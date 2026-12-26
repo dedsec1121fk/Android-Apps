@@ -291,9 +291,9 @@ public final class HomeActivity extends Activity {
         return !memoryConstrained&&config.getInt("performance_profile",1)==2;
     }
     private int iconBudgetForProfile(){
-        if(memoryConstrained)return LOW_RAM_ICON_BUDGET;
+        if(memoryConstrained)return Math.min(LOW_RAM_ICON_BUDGET,1024*1024);
         int mode=config.getInt("performance_profile",1);
-        return mode==2?ORIGINAL_ICON_BUDGET*2:mode==0?ORIGINAL_ICON_BUDGET/2:ORIGINAL_ICON_BUDGET;
+        return mode==2?ORIGINAL_ICON_BUDGET:mode==0?LOW_RAM_ICON_BUDGET:ORIGINAL_ICON_BUDGET/2;
     }
     private final java.util.concurrent.ExecutorService artworkWarmWorker=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"launcher-artwork-warm");t.setDaemon(true);return t;});
     private volatile int artworkWarmRequest=0;
@@ -491,7 +491,7 @@ public final class HomeActivity extends Activity {
         return BitmapFactory.decodeResource(getResources(),resource,options);
     }
     private Bitmap sampledLogo(int resource,int maxEdge){
-        Bitmap image=decodeLogo(resource,memoryConstrained?maxEdge:maxEdge*2);
+        Bitmap image=decodeLogo(resource,maxEdge);
         if(image==null)return null;
         int actual=Math.max(image.getWidth(),image.getHeight());
         if(actual<=maxEdge)return image;
@@ -814,7 +814,7 @@ public final class HomeActivity extends Activity {
         background.setBackgroundColor(config.getBoolean("hardware_show_logo",true)?wallpaperColor(wallpaper):backgroundColor);
         wallpaperPreview=new ImageView(this);
         if(!useSystemWallpaperSurface()&&(!hardware()||config.getBoolean("hardware_show_logo",true))&&wallpaperResource(wallpaper)!=0)
-            wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?384:1024));
+            wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?320:640));
         wallpaperPreview.setScaleType(wallpaperScale());
         if(hardware()&&!config.getBoolean("hardware_show_logo",true))wallpaperPreview.setVisibility(View.INVISIBLE);
         background.addView(wallpaperPreview,new FrameLayout.LayoutParams(-1,-1));
@@ -841,10 +841,13 @@ public final class HomeActivity extends Activity {
         background.addView(root,new FrameLayout.LayoutParams(-1,-1));
 
         TextClock clock=new TextClock(this);
-        clock.setFormat24Hour("HH:mm");
-        clock.setFormat12Hour("h:mm");
+        int clockMode=clamp(config.getInt("clock_mode",0),0,3);
+        clock.setFormat24Hour(clockMode==1?"h:mm a":clockMode==3?"HH:mm:ss":"HH:mm");
+        clock.setFormat12Hour(clockMode==1?"h:mm a":clockMode==2?"HH:mm":clockMode==3?"h:mm:ss":"h:mm");
+        clock.setAutoSizeTextTypeUniformWithConfiguration(16,compactHome?34:44,2,android.util.TypedValue.COMPLEX_UNIT_SP);
+        clock.setSingleLine(true);
         clock.setTextColor(foregroundColor);
-        clock.setTextSize(compactHome?34:44);
+        clock.setMaxLines(1);
         clock.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         int dashboardStyle=clamp(config.getInt("dashboard_style",1),0,3);
         LinearLayout clockPanel=new LinearLayout(this);
@@ -877,6 +880,11 @@ public final class HomeActivity extends Activity {
                 brandRow.addView(brand,new LinearLayout.LayoutParams(0,dp(36),1));
                 TextView stripes=text(" ▰▰▰",18,true);stripes.setTextColor(ink);brandRow.addView(stripes,new LinearLayout.LayoutParams(-2,dp(36)));stripes.setGravity(Gravity.CENTER_VERTICAL);
 
+                TextView gear=text("⚙",25,true);
+                gear.setGravity(Gravity.CENTER);gear.setTextColor(ink);
+                gear.setContentDescription(getString(R.string.launcher_settings));
+                gear.setOnClickListener(v->showSettings());
+                brandRow.addView(gear,new LinearLayout.LayoutParams(dp(46),dp(40)));
                 clockPanel.addView(brandRow,new LinearLayout.LayoutParams(-1,dp(40)));
                 LauncherStatusStrip telemetry=new LauncherStatusStrip(this,ink);
                 telemetry.setOnClickListener(v->startModule(localActivity("com.dedsec.applauncher.PhoneSpecsActivity")));
@@ -942,14 +950,16 @@ public final class HomeActivity extends Activity {
         clockView=clock;
         clockView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
         TextClock date=new TextClock(this);
-        date.setFormat24Hour("EEEE, d MMMM");
-        date.setFormat12Hour("EEEE, d MMMM");
+        int dateMode=clamp(config.getInt("date_mode",0),0,3);
+        String pattern=new String[]{"EEEE, d MMMM","EEE, d MMM","yyyy-MM-dd","EEEE, d MMMM"}[dateMode];
+        date.setFormat24Hour(pattern);
+        date.setFormat12Hour(pattern);
         date.setTextColor(hintTextColor);
         date.setTextSize(15);
         if(dashboardStyle!=0){date.setTypeface(Typeface.MONOSPACE);date.setTextColor(hardware()?hintTextColor:0xFFCDDCE4);}
         clockPanel.addView(date,new LinearLayout.LayoutParams(-1,dp(compactHome?24:27)));
         dateView=date;
-        dateView.setVisibility(clockVisible?View.VISIBLE:View.GONE);
+        dateView.setVisibility(clockVisible&&dateMode!=3?View.VISIBLE:View.GONE);
         date.setGravity(Gravity.CENTER);
 
         // No persistent shortcuts bar: empty-space long press opens the edit menu.
@@ -2293,6 +2303,20 @@ public final class HomeActivity extends Activity {
         if(!homeCanScroll()&&homeGrid.getFirstVisiblePosition()>0)homeGrid.setSelection(0);
     }
 
+    private void chooseTimeStyle(boolean date){
+        String[] options=date?(greek()?new String[]{"Ολόκληρη","Σύντομη","ISO","Χωρίς ημερομηνία"}:
+                new String[]{"Full","Short","ISO","Hide date"}):
+                (greek()?new String[]{"Σύστημα","12 ώρες","24 ώρες","Με δευτερόλεπτα"}:
+                new String[]{"System","12 hour","24 hour","Show seconds"});
+        String key=date?"date_mode":"clock_mode";
+        new android.app.AlertDialog.Builder(this).setTitle(date?(greek()?"Ημερομηνία":"Date"):(greek()?"Ώρα":"Clock"))
+            .setSingleChoiceItems(options,clamp(config.getInt(key,0),0,3),(dialog,which)->{
+                dialog.dismiss();
+                clockVisible=true;
+                config.edit().putBoolean("show_clock",true).putInt(key,which).apply();
+                buildHome();showHomeApps();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+    }
     private void showDashboardResize(){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20),dp(12),dp(20),dp(12));
@@ -2324,6 +2348,11 @@ public final class HomeActivity extends Activity {
         parent.addView(bar,new LinearLayout.LayoutParams(-1,-2));return bar;
     }
 
+    private ScreenTime timeControls;
+    private ScreenTime limits(){
+        if(timeControls==null)timeControls=new ScreenTime(this,greek());
+        return timeControls;
+    }
     private void open(LaunchEntry e){
         if(e.pkg.startsWith("result:"))hideDrawer();
         if(e.pkg.startsWith("result:")){
@@ -2344,6 +2373,9 @@ public final class HomeActivity extends Activity {
         launchUnlocked(e);
     }
     private void launchUnlocked(LaunchEntry e){
+        limits().check(e.pkg,()->launchAllowed(e));
+    }
+    private void launchAllowed(LaunchEntry e){
         try{
             Intent launch=null;
             if(e.launcherClass!=null){
@@ -2718,6 +2750,9 @@ public final class HomeActivity extends Activity {
         openEmbeddedUnlocked(packageName);
     }
     private void openEmbeddedUnlocked(String packageName){
+        limits().check("embedded:"+packageName,()->openEmbeddedAllowed(packageName));
+    }
+    private void openEmbeddedAllowed(String packageName){
         String key="embedded:"+packageName;
         try {
             launchEmbeddedModule(packageName);
@@ -2765,6 +2800,9 @@ public final class HomeActivity extends Activity {
         if("com.dedsec.fk".equals(packageName)){
             startModule(localActivity("com.dedsec.applauncher.FKAssistantActivity"));
             return;
+        }
+        if("com.dedsec.terminal".equals(packageName)){
+            startModule(localActivity("com.dedsec.terminal.TerminalActivity"));return;
         }
         if("com.dedsec.linuxenvironment".equals(packageName)){
             if(config.getBoolean("linux_local_terminal",false)){
@@ -3269,7 +3307,8 @@ public final class HomeActivity extends Activity {
                         try{launcherApps.startShortcut(shortcut.getPackage(),shortcut.getId(),null,null,shortcut.getUserHandle());}
                         catch(Exception e){Toast.makeText(this,getString(R.string.error,e.getMessage()),Toast.LENGTH_LONG).show();}
                     };
-                    if(!GhostAppLock.protect(this,shortcut.getPackage(),launch))launch.run();
+                    Runnable checked=()->limits().check(shortcut.getPackage(),launch);
+                    if(!GhostAppLock.protect(this,shortcut.getPackage(),checked))checked.run();
                 }).setNegativeButton(R.string.close,null).show();
         }catch(Exception error){
             Toast.makeText(this,getString(R.string.error,error.getMessage()),
@@ -4015,7 +4054,7 @@ public final class HomeActivity extends Activity {
             Drawable homeLogo=wallpaperPreview==null?null:wallpaperPreview.getDrawable();
             if(homeLogo instanceof android.graphics.drawable.BitmapDrawable)
                 drawerLogo.setImageBitmap(((android.graphics.drawable.BitmapDrawable)homeLogo).getBitmap());
-            else drawerLogo.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?384:1024));
+            else drawerLogo.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?320:640));
             drawerBackground.addView(drawerLogo,new FrameLayout.LayoutParams(-1,-1));
             View dim=new View(this);
             int shade=lightTheme?255:0;dim.setBackgroundColor(Color.argb(wallpaperDim*255/100,shade,shade,shade));
@@ -4572,6 +4611,10 @@ public final class HomeActivity extends Activity {
         permissionSetup.setOnClickListener(v->
             startActivity(localActivity("com.dedsec.applauncher.LauncherPermissionsActivity")));
         body.addView(permissionSetup,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button timeButton=button(greek()?"Χρόνος οθόνης και παύση εφαρμογών":"Screen time and app pauses");
+        timeButton.setOnClickListener(v->limits().show(installed));
+        body.addView(timeButton);
+        body.addView(text(greek()?"Ισχύει για νέα ανοίγματα μέσω DedSec. Δεν κλείνει εφαρμογές. Τα ημερήσια όρια χρειάζονται πρόσβαση χρήσης.":"Applies to new launches through DedSec. Running apps stay open. Daily limits need usage access.",13,false));
         Button health=button(greek()?"Υγεία Launcher":"Launcher Health Center");health.setOnClickListener(v->showLauncherHealth());body.addView(health);
         Button versions=button(greek()?"Εκδόσεις ενσωματωμένων APK":"Bundled app versions");versions.setOnClickListener(v->showCompanionVersions());body.addView(versions);
         Button profiles=button(greek()?"Προφίλ απόδοσης":"Performance profiles");profiles.setOnClickListener(v->showPerformanceProfiles());body.addView(profiles);
@@ -4718,6 +4761,10 @@ public final class HomeActivity extends Activity {
         });
         toggle(body,R.string.dashboard_extended,config.getBoolean("dashboard_extended",false),v->{config.edit().putBoolean("dashboard_extended",v).remove("dashboard_telemetry_height").apply();buildHome();showHomeApps();});
         Button resizeDashboard=button(greek()?"Μέγεθος πληροφοριών συστήματος":"Resize system information");resizeDashboard.setOnClickListener(v->showDashboardResize());body.addView(resizeDashboard);
+        Button timeStyle=button(greek()?"Μορφή ώρας":"Clock format");
+        timeStyle.setOnClickListener(v->chooseTimeStyle(false));body.addView(timeStyle);
+        Button dateStyle=button(greek()?"Μορφή ημερομηνίας":"Date format");
+        dateStyle.setOnClickListener(v->chooseTimeStyle(true));body.addView(dateStyle);
         transferSettings(body,lookSection);
         // Home presentation controls remain together instead of a long mixed dialog.
         slider(body,R.string.icon_size,32,76,iconSize,v->{
@@ -4814,7 +4861,7 @@ public final class HomeActivity extends Activity {
         toggle(body,R.string.show_clock,clockVisible,on->{
             clockVisible=on;config.edit().putBoolean("show_clock",on).apply();
             if(clockView!=null)clockView.setVisibility(on?View.VISIBLE:View.GONE);
-            if(dateView!=null)dateView.setVisibility(on?View.VISIBLE:View.GONE);
+            if(dateView!=null)dateView.setVisibility(on&&config.getInt("date_mode",0)!=3?View.VISIBLE:View.GONE);
         });
         slider(body,R.string.icon_label_gap,0,12,clamp(config.getInt("icon_label_gap",3),0,12),v->{
             config.edit().putInt("icon_label_gap",v).apply();showHomeApps();
@@ -5498,7 +5545,7 @@ public final class HomeActivity extends Activity {
             wallpaperPreview.setVisibility(View.INVISIBLE);
         }else{
             if(show&&wallpaperResource(wallpaper)!=0&&wallpaperPreview.getDrawable()==null)
-                wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?384:1024));
+                wallpaperPreview.setImageBitmap(previewLogo(wallpaperResource(wallpaper),memoryConstrained?320:640));
             wallpaperPreview.setVisibility(show?View.VISIBLE:View.INVISIBLE);
         }
         android.util.Log.i("DedSecWallpaper","HOME wallpaper surface="+(system?"system":"local fallback"));
@@ -5507,7 +5554,7 @@ public final class HomeActivity extends Activity {
         if(wallpaperPreview==null)return;
         int resource=wallpaperResource(wallpaper);
         wallpaperPreview.setScaleType(wallpaperScale());
-        wallpaperPreview.setImageBitmap(resource==0?null:previewLogo(resource,memoryConstrained?384:1024));
+        wallpaperPreview.setImageBitmap(resource==0?null:previewLogo(resource,memoryConstrained?320:640));
         wallpaperPreview.setVisibility(View.VISIBLE);updateWallpaperDim();
         View parent=(View)wallpaperPreview.getParent();
         if(parent!=null)parent.setBackgroundColor(wallpaperColor(wallpaper));
@@ -5571,8 +5618,8 @@ public final class HomeActivity extends Activity {
                 if(!manager.isWallpaperSupported()||!manager.isSetWallpaperAllowed())
                     throw new IllegalStateException("Android does not allow changing wallpaper");
                 DisplayMetrics display=getResources().getDisplayMetrics();
-                int width=clamp(display.widthPixels,720,memoryConstrained?900:1440);
-                int height=clamp(display.heightPixels,1280,memoryConstrained?1600:2560);
+                int width=clamp(display.widthPixels,480,memoryConstrained?720:1080);
+                int height=clamp(display.heightPixels,800,memoryConstrained?1280:1920);
                 if(width>height){int swap=width;width=height;height=swap;}
                 bitmap=Bitmap.createBitmap(width,height,memoryConstrained?Bitmap.Config.RGB_565:Bitmap.Config.ARGB_8888);
                 Canvas canvas=new Canvas(bitmap);
@@ -5800,6 +5847,11 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&!fkWakeResumed){
+            logoPreviews.evictAll();
+            homeTileCache.clear();
+            if(originalIcons!=null)originalIcons.trimToSize(artworkBudget/2);
+        }
         if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||
            level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||
            level>=android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE){
@@ -5819,6 +5871,7 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onLowMemory(){super.onLowMemory();trimArtwork();}
     @Override protected void onDestroy(){
+        if(timeControls!=null)timeControls.close();
         cancelRepository.set(true);
         if(repositoryProgress!=null&&repositoryProgress.isShowing())repositoryProgress.dismiss();
         if(config!=null)config.unregisterOnSharedPreferenceChangeListener(layoutWatcher);
@@ -6247,6 +6300,7 @@ public final class HomeActivity extends Activity {
         else wallpaperHandler.removeCallbacks(automaticWallpaper);
     }
     @Override protected void onPause(){
+        if(timeControls!=null)timeControls.cancel();
         if(universalSearchDialog!=null)universalSearchDialog.dismiss();
         updateHandler.removeCallbacks(bootstrapUpdates);
         geometryHandler.removeCallbacks(stableHomeGeometry);

@@ -11,8 +11,8 @@ android {
         applicationId "com.dedsec.applauncher"
         minSdk 26
         targetSdk 36
-        versionCode 159
-        versionName "3.3.139"
+        versionCode 160
+        versionName "3.3.140"
         ndk {
             // Build universal by default; TEST distribution builds small phone-specific APKs.
             def targetAbis = (project.findProperty("dedsecAbis") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
@@ -27,6 +27,8 @@ android {
             java.srcDir("../explorer/src/main/java")
             java.srcDir("../savior/src/main/java")
             java.srcDir("../antivirus/src/main/java")
+            java.srcDir("../terminal/src/main/java")
+            res.srcDir("../terminal/src/main/res")
             res.srcDirs += ["generated-embedded/res", "$buildDir/generated/original-icon/res"]
             assets.srcDirs += ["generated-embedded/assets", "../explorer/src/main/assets"]
             jniLibs.srcDirs += ["generated-embedded/jniLibs"]

@@ -87,6 +87,7 @@ final class DedSecCatalog {
         new Item("File Explorer", "com.dedsec.fileexplorer", "Browse, open and manage documents", "Περιήγηση και διαχείριση αρχείων", "FILES", 0xFFC99EF1, 32),
         new Item("Anti-Virus", "com.dedsec.antivirus", "Local security review of apps and selected files", "Τοπικός έλεγχος ασφάλειας εφαρμογών και αρχείων", "AV", 0xFFC99EF1, 41),
         new Item("App Monitor", "com.dedsec.monitor", "View and stop active built-in modules", "Προβολή και διακοπή ενεργών ενσωματωμένων εφαρμογών", "MON", 0xFFC99EF1, 31),
+        new Item("DedSec Terminal", "com.dedsec.terminal", "Local shell, history, device info and a clock widget", "Τοπικό κέλυφος, ιστορικό, πληροφορίες συσκευής και γραφικό ρολόι", ">_", 0xFFC99EF1, 46),
         new Item("Linux Environment", "com.dedsec.linuxenvironment", "Standalone offline Linux virtual machine", "Ανεξάρτητη εικονική μηχανή Linux", "LINUX", 0xFFC99EF1, 15),
         new Item("Save DedSec Project", "com.dedsec.archive", "Permanent offline preservation ZIP; export a copy", "Μόνιμο ενσωματωμένο ZIP διατήρησης· εξαγωγή αντιγράφου", "ZIP", 0xFFC99EF1, 16),
         new Item("CTF God", "script.ctfgod", "Original offline CTF puzzle game", "Αρχικό παιχνίδι γρίφων CTF", "CTF", 0xFFC99EF1, 17),

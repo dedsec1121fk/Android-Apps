@@ -175,9 +175,25 @@ final class LauncherUpdateManager {
                 recoverDownload(c);
                 return;
             }
-            String url=m.getString("apkUrl");
-            String digest=m.getString("apkSha256").toLowerCase(Locale.ROOT);
-            long bytes=m.getLong("apkBytes");
+            // Older feeds have only the ARM64 asset. Never hand a mismatched APK to PackageInstaller.
+            JSONArray variants=m.optJSONArray("variants");
+            JSONObject selected=null;
+            for(String abi:Build.SUPPORTED_ABIS){
+                if(variants!=null)for(int i=0;i<variants.length();i++){
+                    JSONObject file=variants.optJSONObject(i);
+                    if(file!=null&&abi.equals(file.optString("abi"))){selected=file;break;}
+                }
+                if(selected!=null)break;
+                if("arm64-v8a".equals(abi)){selected=m;break;}
+            }
+            if(selected==null){
+                WeeklyUpdates.clear(c,0);
+                p.edit().putString("state","no_release").apply();
+                return;
+            }
+            String url=selected.getString("apkUrl");
+            String digest=selected.getString("apkSha256").toLowerCase(Locale.ROOT);
+            long bytes=selected.getLong("apkBytes");
             if(!url.startsWith(RELEASE_PREFIX) || url.contains("..")
                 || !url.endsWith(".apk") || !digest.matches("[a-f0-9]{64}")
                 || bytes<MIN_BYTES || bytes>MAX_BYTES

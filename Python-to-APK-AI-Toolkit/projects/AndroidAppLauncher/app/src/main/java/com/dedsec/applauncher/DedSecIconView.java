@@ -254,6 +254,10 @@ final class DedSecIconView extends View {
             case 44:
                 canvas.drawCircle(50,50,33,p);canvas.drawOval(35,17,65,83,p);
                 canvas.drawLine(18,50,82,50,p);canvas.drawLine(28,30,72,30,p);canvas.drawLine(28,70,72,70,p);break;
+            case 46:
+                canvas.drawRoundRect(10,18,90,82,9,9,p);
+                canvas.drawLine(25,36,39,50,p);canvas.drawLine(39,50,25,64,p);
+                canvas.drawLine(50,64,74,64,p);break;
             case 45:
                 canvas.drawRoundRect(10,24,90,76,6,6,p);
                 for(int row=0;row<2;row++)for(int col=0;col<5;col++)canvas.drawPoint(24+13*col,37+13*row,p);

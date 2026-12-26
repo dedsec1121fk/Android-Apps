@@ -106,6 +106,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity android:name=".LauncherSettingsActivity" android:label="@string/launcher_settings"
+            android:icon="@android:drawable/ic_menu_preferences" android:exported="true"
+            android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
         <activity-alias android:name=".LauncherIconOriginal" android:targetActivity=".HomeActivity"
             android:enabled="true" android:exported="true" android:label="@string/app_name" android:icon="@mipmap/ic_launcher">
             <intent-filter>
@@ -162,6 +170,15 @@
         <activity android:name="com.dedsec.androidsavior.SaviorActivity" android:label="Android Savior" android:taskAffinity="${applicationId}.savior" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />
         <activity android:name=".DedSecTransferActivity" android:label="DedSec Transfer" android:taskAffinity="${applicationId}.module6" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />
         <activity android:name=".LinuxEnvironmentActivity" android:label="Linux Environment" android:taskAffinity="${applicationId}.module7" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />
+        <activity android:name="com.dedsec.terminal.TerminalActivity" android:label="DedSec Terminal"
+            android:icon="@drawable/dedsec_terminal_icon" android:exported="false" android:process=":terminal"
+            android:taskAffinity="${applicationId}.terminal" android:documentLaunchMode="intoExisting"
+            android:theme="@android:style/Theme.Material.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize" />
+        <receiver android:name="com.dedsec.terminal.TerminalWidget" android:label="DedSec Terminal" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dedsec_terminal_widget"/>
+        </receiver>
         <activity android:name=".LocalTerminalActivity" android:label="Linux Environment" android:taskAffinity="${applicationId}.module8" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" />
         <activity android:name=".LinuxVirtualMachineActivity" android:label="Linux Environment" android:taskAffinity="${applicationId}.module9" android:process=":workspace" android:windowSoftInputMode="adjustResize" android:exported="false" android:excludeFromRecents="false" android:noHistory="false" android:documentLaunchMode="intoExisting" android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".LauncherNotificationDots"

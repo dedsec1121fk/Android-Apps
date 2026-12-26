@@ -44,6 +44,7 @@ public final class ModuleApplication extends Application implements Application.
         String key=null;
         if("com.dedsec.applauncher.OriginalScriptActivity".equals(name))key="script."+a.getIntent().getStringExtra("script");
         else if("com.dedsec.applauncher.SmartNotesActivity".equals(name))key="script.smartnotes";
+        else if(name.equals("com.dedsec.terminal.TerminalActivity"))key="com.dedsec.terminal";
         else if(name.equals("com.dedsec.antivirus.AntiVirusActivity"))key="com.dedsec.antivirus";
         else if(name.equals("com.dedsec.androidsavior.SaviorActivity"))key="com.dedsec.androidsavior";
         else if("com.dedsec.applauncher.OfflineContentActivity".equals(name))key="survival".equals(a.getIntent().getStringExtra("mode"))?"com.dedsec.offlinesurvival":"com.dedsec.projectwebsite";
