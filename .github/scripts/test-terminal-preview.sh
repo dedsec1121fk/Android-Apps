@@ -2,7 +2,7 @@
 set -euo pipefail
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=com.dedsec.terminal
-adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.2.apk"
+adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.3.apk"
 timeout 90 adb shell am start -W -n "$pkg/.TerminalActivity"
 python3 - <<'PY'
 import re, shlex, subprocess, time, xml.etree.ElementTree as ET
@@ -12,7 +12,7 @@ def shell(command):
 
 def window():
     path="/sdcard/terminal-check.xml"
-    for attempt in range(5):
+    for attempt in range(10):
         dump=shell(f"rm -f {path}; uiautomator dump {path} >/dev/null && cat {path}")
         try:
             nodes=list(ET.fromstring(dump).iter("node"))
@@ -38,9 +38,9 @@ def submit(line):
             tap(field)
             time.sleep(.6)
         value=field.get("text","")
-        if value and value!="Enter command":
+        if value and value not in ("Enter command","Type here"):
             shell("input keyevent 123 "+"67 "*(len(value)+2))
-        prefix="" if attempt==0 else " "
+        prefix="" if attempt==0 or line not in ("X=dedsectest", "echo $X", "readlink /proc/self/fd/0", "termux-battery-status") else " "
         shell("input text "+shlex.quote((prefix+line).replace(" ","%s")))
         field,_=window()
         if field.get("text","").strip()==line and field.get("focused")=="true":
@@ -57,6 +57,47 @@ print(output[:1700],flush=True)
 assert re.search(r"(?m)^\$ +echo \$X\ndedsectest$",output), "No persistent shell output"
 assert re.search(r"(?m)^/dev/pts/\d+$",output), "No PTY"
 assert re.search(r'(?m)^\{"percentage":(?:[0-9]+|null)\}$',output), "No battery snapshot"
+# The same in-app buttons and keyboard as a person would use. No commands from intents.
+def button(name):
+    for _ in range(6):
+        xml=shell("uiautomator dump /sdcard/terminal-button.xml >/dev/null && cat /sdcard/terminal-button.xml")
+        try:
+            tree=ET.fromstring(xml)
+        except ET.ParseError:
+            continue
+        for n in tree.iter("node"):
+            if n.get("text")==name and n.get("package")==pkg and n.get("enabled")=="true":
+                tap(n)
+                return
+    raise AssertionError("Missing "+name)
+
+pkg="com.dedsec.terminal"
+button("Python")
+field,output=window()
+assert "Python 3.11" in output,output
+submit("123*321")
+_,output=window()
+assert "39483" in output,output
+submit("import qrcode,PIL,requests,rich")
+_,output=window()
+assert "Error" not in output and "import qrcode" in output,output
+submit("exit()")
+time.sleep(1)
+shell("input keyevent 4")
+time.sleep(2)
+# Dismiss the keyboard if it consumed the first Back event.
+if "PythonActivity" in shell("dumpsys window | grep mCurrentFocus || true"):
+    shell("input keyevent 4")
+    time.sleep(2)
+button("Tools")
+button("File Type Checker")
+for _ in range(10):
+    report=shell("uiautomator dump /sdcard/tool-result.xml >/dev/null && cat /sdcard/tool-result.xml")
+    if "Session ended." in report:
+        break
+    time.sleep(1)
+assert "Session ended." in report and "File Type Checker" in report and "Exception" not in report and "Error:" not in report, report[:2500]
+print("PASS Python 3.11, arithmetic, imports and original File Type Checker")
 PY
 adb shell am force-stop "$pkg"
 echo "PASS terminal install, PTY, battery snapshot and shell session state"

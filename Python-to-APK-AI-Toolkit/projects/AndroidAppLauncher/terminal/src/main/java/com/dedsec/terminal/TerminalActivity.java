@@ -74,6 +74,8 @@ public final class TerminalActivity extends Activity {
         footer=new LinearLayout(this);
         footer.addView(input,new LinearLayout.LayoutParams(0,-2,1));
         action(footer,t("Send","Αποστολή"),this::submit); panel.addView(footer);
+        action(row,"Python",()->startActivity(new Intent(this,PythonActivity.class)));
+        action(row,t("Tools","Εργαλεία"),()->TerminalTools.menu(this,greek));
         action(row,"Ctrl+C",()->control("\003"));
         action(row,"Ctrl+D",()->control("\004"));
         action(row,t("Script","Σενάριο"),this::chooseScript);
@@ -100,7 +102,7 @@ public final class TerminalActivity extends Activity {
         setContentView(panel);
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText("DedSec Terminal 0.2\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText("DedSec Terminal 0.3\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         startSession();
     }
     private void floatOutput(){
@@ -203,7 +205,7 @@ public final class TerminalActivity extends Activity {
                 BatteryManager battery=(BatteryManager)getSystemService(BATTERY_SERVICE);
                 int percent=battery==null?-1:battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
                 String init="set +o emacs 2>/dev/null || :\n"
-                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.2 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
+                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.3 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
                     +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { echo '{\"percentage\":"+(percent>=0&&percent<=100?percent:"null")+"}'; }\n"
                     +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";
                 startup=File.createTempFile("session-",".rc",getCacheDir());
@@ -250,6 +252,7 @@ public final class TerminalActivity extends Activity {
         Process current=shell; if(current==null||!input.isEnabled())return;
         String line=input.getText().toString();
         if(line.getBytes(StandardCharsets.UTF_8).length>(hasPty?4000:8192)){input.setError(t("Line too long","Πολύ μεγάλη γραμμή"));return;}
+        if(writesPending>=8){input.setError(t("Shell busy","Το κέλυφος είναι απασχολημένο"));return;}
         input.setText(""); append("$ "+line+"\n");
         if(!line.isEmpty()&&!line.startsWith(" ")){history.addFirst(line);if(history.size()>40)history.removeLast();}
         transmit(current,line+"\n");
@@ -258,12 +261,16 @@ public final class TerminalActivity extends Activity {
         if(!hasPty||shell==null||!input.isEnabled())return;
         transmit(shell,code);
     }
+    private int writesPending;
     private void transmit(Process current,String data){
-        input.setEnabled(false);
+        if(writesPending>=8)return;
+        // Keep the editor connected to its IME across submissions. Reattaching
+        // after every write can duplicate the first key on older keyboards.
+        writesPending++;
         writer.execute(()->{
             try{current.getOutputStream().write(data.getBytes(StandardCharsets.UTF_8));current.getOutputStream().flush();}
             catch(IOException ignored){}
-            ui.post(()->{if(!closed&&shell==current){input.setEnabled(true);input.requestFocus();}});
+            ui.post(()->writesPending--);
         });
     }
     private void queue(int ticket,char[] data,int size){

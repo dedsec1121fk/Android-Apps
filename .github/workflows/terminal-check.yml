@@ -15,11 +15,17 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /.github/scripts/*.py
             /.github/scripts/test-terminal-preview.sh
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/java/com/dedsec/applauncher/*.java
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/python/
             /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/terminal/
             /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/terminal-native.gradle
             /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/*.gradle
             /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/gradle.properties
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,12 +35,15 @@ jobs:
           gradle-version: '8.13'
       - name: Build debug Terminal in isolation
         run: |
+          python3 .github/scripts/prepare-script-apps.py
+          python3 .github/scripts/stage-terminal.py
+          python3 .github/scripts/check-terminal-tools.py
           cd "$PROJECT"
           sed -i '/^rootProject.name/,$d' settings.gradle
           echo 'include(":terminal")' >> settings.gradle
           gradle --no-daemon :terminal:assembleDebug
           mkdir -p "$RUNNER_TEMP/standalones"
-          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$RUNNER_TEMP/standalones/DedSec-Terminal-0.2.apk"
+          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$RUNNER_TEMP/standalones/DedSec-Terminal-0.3.apk"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm

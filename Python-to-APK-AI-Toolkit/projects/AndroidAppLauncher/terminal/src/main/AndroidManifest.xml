@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application android:allowBackup="false" android:label="DedSec Terminal" android:icon="@drawable/dedsec_terminal_icon" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".TerminalActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:supportsPictureInPicture="true" android:configChanges="screenLayout|orientation|screenSize|keyboardHidden|smallestScreenSize">
             <intent-filter>
@@ -6,6 +9,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name="com.dedsec.terminal.PythonActivity" android:label="Python 3" android:exported="false" android:launchMode="singleTop" android:process=":terminalpython" android:configChanges="screenLayout|orientation|screenSize|keyboardHidden|smallestScreenSize" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.dedsec.applauncher.OriginalScriptActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="com.dedsec.terminal.scripts" android:process=":scriptconsole" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <receiver android:name="com.dedsec.applauncher.SmartNotesReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
         <receiver android:name=".TerminalWidget" android:label="DedSec Terminal" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/dedsec_terminal_widget"/>

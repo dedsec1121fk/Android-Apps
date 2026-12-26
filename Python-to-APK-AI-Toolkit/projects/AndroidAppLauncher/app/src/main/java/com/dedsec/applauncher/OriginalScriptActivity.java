@@ -16,7 +16,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /** Original scripts run in a separate app-owned process, never in the launcher UI interpreter. */
-public final class OriginalScriptActivity extends Activity {
+public class OriginalScriptActivity extends Activity {
     private static final Set<String> KEYS=new HashSet<>(Arrays.asList(
         "ctfgod","detective","tamagotchi","buzz","qr","linkshield","tree","filetype","password","smartnotes","fileconverter","petfriends","terminalarcade","loadingscreen"));
     private static final int IMPORT=814,EXPORT=815;
@@ -48,15 +48,15 @@ public final class OriginalScriptActivity extends Activity {
     private String t(String en,String el){return "el".equals(language)?el:en;}
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
-        key=getIntent().getStringExtra("script");
-        if(key==null||!KEYS.contains(key)){finish();return;}
+        key=pythonSession()?"python":getIntent().getStringExtra("script");
+        if(!pythonSession()&&(key==null||!KEYS.contains(key))){finish();return;}
         if("password".equals(key))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         language=LauncherLanguage.current(this);
         if(!"el".equals(language))language="en";
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff100e18);root.setPadding(dp(10),dp(6),dp(10),dp(8));
-        TextView title=new TextView(this);title.setText(DedSecCatalog.byPackage("script."+key).name);
+        TextView title=new TextView(this);title.setText(pythonSession()?"Python 3":DedSecCatalog.byPackage("script."+key).name);
         title.setTextColor(0xffe9ddff);title.setTextSize(20);root.addView(title);
         status=new TextView(this);status.setTextColor(0xffc4b5fd);root.addView(status);
         LinearLayout files=new LinearLayout(this);
@@ -106,7 +106,7 @@ public final class OriginalScriptActivity extends Activity {
         input.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         row.addView(input,new LinearLayout.LayoutParams(0,-2,1));send=button(row,t("Send","Αποστολή"),this::sendInput);
-        input.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEND){sendInput();return true;}return false;});
+        input.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEND||(event!=null&&event.getKeyCode()==android.view.KeyEvent.KEYCODE_ENTER)){if(event==null||event.getAction()==android.view.KeyEvent.ACTION_DOWN)sendInput();return true;}return false;});
         root.addView(row);
         if("smartnotes".equals(key)||"fileconverter".equals(key)||isTimedGame()){
             LinearLayout arrows=new LinearLayout(this);
@@ -181,15 +181,17 @@ public final class OriginalScriptActivity extends Activity {
         parent.addView(b,new LinearLayout.LayoutParams(0,-2,1));return b;
     }
     private void showWorkspace(){
-        home=new File(getFilesDir(),"original_scripts/"+key+"/"+language);
+        home=new File(getFilesDir(),pythonSession()?"dedsec-os/workspace":"original_scripts/"+key+"/"+language);
         new File(home,"Downloads").mkdirs();
         if("filetype".equals(key))new File(home,"Downloads/File Type Checker").mkdirs();
         importButton.setText(t("Import file","Εισαγωγή αρχείου"));exportButton.setText(t("Export file","Εξαγωγή αρχείου"));
         stop.setText(t("Stop","Διακοπή"));send.setText(t("Send","Αποστολή"));
     }
+    private boolean pythonSession(){return this instanceof com.dedsec.terminal.PythonActivity;}
     private boolean switching;
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
+        if(pythonSession())return;
         String requested=intent.getStringExtra("script");
         String requestedLanguage="el".equals(LauncherLanguage.current(this))?"el":"en";
         if(requested==null||!KEYS.contains(requested)||(!"en".equals(requestedLanguage)&&!"el".equals(requestedLanguage)))return;
@@ -224,12 +226,13 @@ public final class OriginalScriptActivity extends Activity {
         if(running||closed||switching)return;
         language=lang;
         showWorkspace();clearOutput();inputs.clear();cancelled=false;running=true;stop.setText(t("Stop","Διακοπή"));
-        status.setText("smartnotes".equals(key)?t("Reminder notifications require permission; delivery may be delayed by Android.","Οι ειδοποιήσεις υπενθυμίσεων απαιτούν άδεια· το Android μπορεί να καθυστερήσει την παράδοση."):t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
+        status.setText(pythonSession()?t("Local Python session","Τοπική συνεδρία Python"):"smartnotes".equals(key)?t("Reminder notifications require permission; delivery may be delayed by Android.","Οι ειδοποιήσεις υπενθυμίσεων απαιτούν άδεια· το Android μπορεί να καθυστερήσει την παράδοση."):t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
         if("smartnotes".equals(key)&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},816);
         worker=new Thread(()->{
             try{
                 EmbeddedPythonRuntime.start(this);
-                Python.getInstance().getModule("dedsec_script_console").callAttr("run",key,lang,home.getAbsolutePath(),this);
+                if(pythonSession())Python.getInstance().getModule("dedsec_python").callAttr("session",lang,home.getAbsolutePath(),this);
+                else Python.getInstance().getModule("dedsec_script_console").callAttr("run",key,lang,home.getAbsolutePath(),this);
             }catch(Throwable error){if(!cancelled)write("\n"+error.getClass().getSimpleName()+": "+error.getMessage()+"\n");}
             finally{
                 running=false;waiting=false;++inputGeneration;worker=null;
@@ -258,7 +261,7 @@ public final class OriginalScriptActivity extends Activity {
         String combined=output.getText().toString()+text;
         if(combined.length()>65536)combined=combined.substring(combined.length()-65536);
         output.setText(combined);
-        if(autoFollow)scroll.post(()->scroll.fullScroll(ScrollView.FOCUS_DOWN));
+        if(autoFollow)scroll.post(()->scroll.scrollTo(0,terminalHorizontal.getBottom()));
     }
     public void clearOutput(){
         synchronized(outputLock){pending.setLength(0);}
@@ -269,6 +272,7 @@ public final class OriginalScriptActivity extends Activity {
         input.setEnabled(value);send.setEnabled(value);input.setText("");
         input.setInputType(InputType.TYPE_CLASS_TEXT|(secret?InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
         input.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        if(value&&pythonSession())input.requestFocus();
         input.setHint(secret?t("Password","Κωδικός"):t("Type here","Πληκτρολόγησε εδώ"));
     }
     public String readLine(int timeout,boolean secret){
@@ -390,7 +394,7 @@ public final class OriginalScriptActivity extends Activity {
     private void requestStop(){
         if(!running){start(language);return;}
         new AlertDialog.Builder(this).setMessage(t("Stop the original script? Unsaved changes may be lost.","Να σταματήσει το script; Οι μη αποθηκευμένες αλλαγές μπορεί να χαθούν."))
-            .setPositiveButton(android.R.string.ok,(d,w)->cancelSession()).setNegativeButton(android.R.string.cancel,null).show();
+            .setPositiveButton(android.R.string.ok,(d,w)->{cancelSession();if(pythonSession())finish();}).setNegativeButton(android.R.string.cancel,null).show();
     }
     private void pickImport(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
