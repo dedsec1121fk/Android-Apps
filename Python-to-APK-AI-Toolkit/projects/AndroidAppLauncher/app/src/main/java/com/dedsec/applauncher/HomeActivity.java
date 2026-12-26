@@ -2067,11 +2067,12 @@ public final class HomeActivity extends Activity {
                 PackageManager pm=getPackageManager();
                 Intent intent=new Intent(Intent.ACTION_MAIN);
                 intent.addCategory(Intent.CATEGORY_LAUNCHER);
+                DiscoveryResources resources=new DiscoveryResources();
                 boolean fullDiscovery=initial||affected.size()>64;
                 HashMap<String,LaunchEntry> catalog=fullDiscovery?new HashMap<>():new HashMap<>(previous);
                 if(fullDiscovery){
                     for(ResolveInfo activity:pm.queryIntentActivities(intent,0))
-                        addDiscoveredApp(pm,activity,catalog);
+                        addDiscoveredApp(pm,activity,catalog,resources);
                     long launcherInstalled=0;
                     try{launcherInstalled=pm.getPackageInfo(getPackageName(),0).firstInstallTime;}
                     catch(PackageManager.NameNotFoundException ignored){}
@@ -2095,7 +2096,7 @@ public final class HomeActivity extends Activity {
                             continue;
                         }
                         for(ResolveInfo activity:pm.queryIntentActivities(new Intent(intent).setPackage(pkg),0))
-                            addDiscoveredApp(pm,activity,catalog);
+                            addDiscoveredApp(pm,activity,catalog,resources);
                     }
                 }
                 found.addAll(catalog.values());
@@ -2150,7 +2151,15 @@ public final class HomeActivity extends Activity {
                     if(drawer!=null&&drawer.restoreAfterLoad!=null)drawer.restoreAfterLoad.run();
                     if(initial)startLayoutUndo();
                 });
-                if(initial)pruneLauncherCache(catalog.keySet());
+                if(initial){
+                    pruneLauncherCache(catalog.keySet());
+                    // Loading labels can map dozens of APK resource tables on a
+                    // fresh install. Only the resolved strings belong to Home.
+                    // Give ART one opportunity to release the weakly referenced
+                    // Resources after posting the catalog, off the UI thread.
+                    if(memoryConstrained && resources.uncachedLabels>=8)
+                        Runtime.getRuntime().gc();
+                }
             }catch(Exception e){runOnUiThread(()->{
                 if(isDestroyed()||isFinishing()||generation!=refreshGeneration)return;
                 appRefreshRunning=false;
@@ -2166,7 +2175,11 @@ public final class HomeActivity extends Activity {
         },"launcher-app-discovery").start();
     }
 
-    private void addDiscoveredApp(PackageManager pm,ResolveInfo result,Map<String,LaunchEntry> catalog){
+    private static final class DiscoveryResources {
+        int uncachedLabels;
+    }
+    private void addDiscoveredApp(PackageManager pm,ResolveInfo result,Map<String,LaunchEntry> catalog,
+                                  DiscoveryResources resources){
         if(result.activityInfo==null)return;
         String pkg=result.activityInfo.packageName;
         if(pkg.equals(getPackageName())||catalog.containsKey(pkg))return;
@@ -2185,7 +2198,11 @@ public final class HomeActivity extends Activity {
             }catch(java.io.IOException|RuntimeException ignored){}
         }
         if(label==null){
-            CharSequence actual=result.loadLabel(pm);
+            CharSequence actual=result.nonLocalizedLabel;
+            if(actual==null){
+                resources.uncachedLabels++;
+                actual=result.loadLabel(pm);
+            }
             label=actual==null?pkg:actual.toString();
             if(memoryConstrained&&actual!=null)writeTile(pkg,"label",stamp,label,null);
         }
