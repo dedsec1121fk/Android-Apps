@@ -67,5 +67,23 @@ def main():
     finally:
         shell("appops set " + package + " GET_USAGE_STATS default")
 
+    # Launch from the internal tile, so this exercises the launcher APK's
+    # interpreter, permissions and workspace separately from standalone Terminal.
+    ui["fixture"]()
+    shell("am start -W -n " + package + "/.HomeActivity --es fk_open_embedded com.dedsec.terminal")
+    tap("Python")
+    ui["wait_nodes"](lambda ns: any("Python 3.11" in n.get("text","") for n in ns),
+                     "Missing integrated Python prompt", timeout=60)
+    editor=ui["wait_nodes"](lambda ns: next((n for n in ns if n.get("package")==package
+        and n.get("class")=="android.widget.EditText" and n.get("enabled")=="true"),None),"Missing Python input")
+    x,y=center(editor)
+    shell(f"input tap {x} {y}")
+    shell("input text 915+107")
+    ui["wait_nodes"](lambda ns: any(n.get("text")=="915+107" for n in ns),"Keyboard injection failed")
+    shell("input keyevent 66")
+    ui["wait_nodes"](lambda ns: any("1022" in n.get("text","") for n in ns),"No Python calculation result")
+    print("[PASS] Integrated Terminal, Python 3.11 prompt and arithmetic")
+    shell("am force-stop " + package)
+
 if __name__=="__main__":
     main()
