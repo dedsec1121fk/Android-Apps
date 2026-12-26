@@ -242,7 +242,14 @@ jobs:
           python3 .github/scripts/prepare-script-apps.py
           python3 .github/scripts/stage-terminal.py
           python3 .github/scripts/check-terminal-tools.py
-          gradle -p "$launcher" --no-daemon --max-workers=2 :savior:assembleDebug :reader:assembleDebug :antivirus:assembleDebug :terminal:assembleDebug
+          targets=(:savior:assembleDebug :reader:assembleDebug :antivirus:assembleDebug :terminal:assembleDebug)
+          build_log="$RUNNER_TEMP/standalone-build.log"
+          if ! gradle -p "$launcher" --no-daemon --max-workers=2 "${targets[@]}" 2>&1 | tee "$build_log"; then
+            grep -q '429 from server' "$build_log" && grep -q repo.maven.apache.org "$build_log" || exit 1
+            echo "::warning::Maven Central rate limited the standalone build. Retrying once via the configured mirror."
+            sleep 30
+            gradle -p "$launcher" --no-daemon --max-workers=2 -PuseCentralMirror=true "${targets[@]}"
+          fi
           apk="$launcher/savior/build/outputs/apk/debug/savior-debug.apk"
           test -s "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
