@@ -57,7 +57,7 @@ def check_builtin_drawer_count():
         if n.get("package") == PKG and n.get("text") == label), None),
         f"Pre-installed app count must include all {len(expected)} catalog entries")
     print(f"[PASS] Drawer count reports {len(expected)} apps across "
-          f"{len(folders)} seeded folders and six standalone favorites", flush=True)
+          f"{len(folders)} seeded folders and {len(standalone)} standalone favorites", flush=True)
 
 class SystemUiNotResponding(RuntimeError):
     pass
@@ -859,7 +859,7 @@ def sample(label):
     assert kb>0
     record={"phase":label,"pid":int(pid),"pss_kib":kb,"pss_mb":round(kb*1024/1e6,2)}
     print("[HOME RAM]",json.dumps(record),flush=True)
-    if kb*1024>LIMIT_BYTES:
+    if kb*1024>80_000_000:
         print("[HOME RAM breakdown]",label,info,flush=True)
         apk_mapping_breakdown(pid)
         print("[HOME lifecycle evidence]",shell("logcat -d -t 2000 -s DedSecLifecycle:I DedSecWallpaper:I DedSecDrawer:I || true")[-10000:],flush=True)

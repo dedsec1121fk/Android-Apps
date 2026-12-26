@@ -107,7 +107,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".LauncherSettingsActivity" android:label="@string/launcher_settings"
-            android:icon="@android:drawable/ic_menu_preferences" android:exported="true"
+            android:icon="@drawable/ic_launcher_preferences" android:exported="true"
             android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

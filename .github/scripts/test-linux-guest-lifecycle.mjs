@@ -148,3 +148,24 @@ await runInNewContext(source+`
  assert.match($("status").textContent,/Delete failed/);
 })()`,{...env,confirm:()=>true});
 console.log("[PASS] Delayed profile deletion and abort recovery");
+
+await runInNewContext(source+`
+(async()=>{
+ let restored=null,last="slot2:v5:tinycore:160";
+ localStorage.getItem=k=>k==="desktop-last-save"?last:null;
+ start=(saved,offline)=>{restored=[workspace.value,$("distro").value,$("ram").value,saved,offline];};
+ await resumeLast.onclick();
+ assert.equal(JSON.stringify(restored),'["2","tinycore","160",true,true]');
+ restored=null;
+ for(last of ["slot2:v5:tinycore:128","v2:custom-cd:128","v5:tinycore:256","missing"]){
+  await resumeLast.onclick();assert.equal(restored,null);
+ }
+ last="v2:buildroot:128";busy=true;
+ await resumeLast.onclick();assert.equal(restored,null);
+ busy=false;
+ await resumeLast.onclick();assert.equal(JSON.stringify(restored),'["0","buildroot","128",true,true]');
+ assert.equal(keyMap.home.code[1],71);assert.equal(keyMap.end.code[1],79);
+ assert.equal(keyMap.pgup.serial.charCodeAt(0),27);
+ assert.equal(keyMap["ctrl-d"].serial.charCodeAt(0),4);
+})()`,{...env,localStorage:{...env.localStorage}});
+console.log("[PASS] Offline restore across slots, invalid profile filtering, busy state and extended keys");
