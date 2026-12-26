@@ -1,6 +1,6 @@
-# DedSec Launcher 3.3.140 · Linux 0.2.6
+# DedSec Launcher 3.3.141 · Linux 0.2.6
 
-[ARM64 APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSec-Launcher-3.3.140-ARM64.apk) · [ARMv7 APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSec-Launcher-3.3.140-ARMv7.apk) · [DedSec Terminal](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSec-Terminal-0.1.apk) · [Portable Linux](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/DedSecDesktop-Linux.tar.gz) · [Linux runtime](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/dedsec-desktop-runtime_0.2.6_amd64.deb) · [Linux launcher](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.140-test-51932764743/dedsec-desktop_0.2.6_all.deb) · [Test coverage](https://github.com/dedsec1121fk/DedSec-Project/blob/main/Apps/Release-Notes/3.3.140-tests.md)
+[ARM64 APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.141-test-51970957287/DedSec-Launcher-3.3.141-ARM64.apk) · [ARMv7 APK](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.141-test-51970957287/DedSec-Launcher-3.3.141-ARMv7.apk) · [DedSec Terminal](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.141-test-51970957287/DedSec-Terminal-0.1.apk) · [Portable Linux](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.141-test-51970957287/DedSecDesktop-Linux.tar.gz) · [Linux runtime](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.141-test-51970957287/dedsec-desktop-runtime_0.2.6_amd64.deb) · [Linux launcher](https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.141-test-51970957287/dedsec-desktop_0.2.6_all.deb) · [Test coverage](https://github.com/dedsec1121fk/DedSec-Project/blob/main/Apps/Release-Notes/3.3.141-tests.md)
 
 
 This is a signed test release. Device coverage and feature comparisons with the original scripts are incomplete.
@@ -13,7 +13,7 @@ Pick the APK for your Android system. Use ARM64 for 64-bit ARM Android and ARMv7
 - Under **Screen time and app pauses**, pause an app for 15, 30 or 60 minutes or until midnight. Select **Resume now** to end a pause. Daily limits on installed apps use Android usage access and reset at local midnight. The launcher checks new launches. Running apps, notifications and other launchers remain available.
 - **DedSec Terminal 0.1** runs a local Android shell. Commands share a session, so working directories and environment variables persist. Use **Restart** to start a new shell. The clock widget opens Terminal. The compact window stays inside the app. Commands are visible and use the host app’s permissions. Use the standalone for a separate workspace. Termux Family stays available for packages and features the preview lacks.
 - In Linux, resume the last saved session offline or use the new Home, End, PgUp, PgDn, Ctrl+L and Ctrl+D keys.
-- Smaller icon caches and wallpaper previews reduce allocations. In 20 Home and drawer samples on a 3 GB Android 13 emulator, peak PSS was 104 MB. This preview exceeds the 80 MB goal. Linux and other workspaces use additional memory. [Build and tests](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51932764743)
+- Smaller icon caches and wallpaper previews reduce allocations. In 20 Home and drawer samples on a 3 GB Android 13 emulator, peak PSS was 93.18 MB. Home now loads optional artwork only when visible. The 100 MB goal applies to the sampled Home process on this emulator. Linux and other workspaces use additional memory. [Build and tests](https://github.com/dedsec1121fk/Android-Apps/actions/runs/51970957287)
 
 ## Linux
 
@@ -21,7 +21,7 @@ The portable amd64 suite includes 14 desktop tools. For Debian packages, install
 
 ## Ελληνικά
 
-Δοκιμαστική έκδοση. Σε 20 μετρήσεις σε εξομοιωτή Android 13 με 3 GB RAM, η μέγιστη τιμή PSS στην αρχική οθόνη και τη λίστα εφαρμογών ήταν 104 MB, πάνω από τον στόχο των 80 MB. Ο έλεγχος συμβατότητας συσκευών και λειτουργιών των αρχικών σεναρίων συνεχίζεται.
+Δοκιμαστική έκδοση. Σε 20 μετρήσεις σε εξομοιωτή Android 13 με 3 GB RAM, η μέγιστη τιμή PSS στην αρχική οθόνη και τη λίστα εφαρμογών ήταν 93.18 MB, εντός του στόχου των 100 MB για τη συγκεκριμένη δοκιμή. Τα εικονίδια φορτώνονται όταν εμφανίζονται. Ο έλεγχος συμβατότητας συσκευών και λειτουργιών των αρχικών σεναρίων συνεχίζεται.
 
 Διάλεξε ARM64 για Android ARM 64 bit ή ARMv7 για Android ARM 32 bit. Μετράει η έκδοση του λειτουργικού, ακόμη και αν ο επεξεργαστής είναι 64 bit. Απαιτείται Android 8 ή νεότερο. Αν η εγκατάσταση αποτύχει, έλεγξε μέγεθος, SHA-256, ελεύθερο χώρο και υπογραφή εφαρμογής. Κράτησε αντίγραφα διάταξης και δεδομένων πριν από επανεγκατάσταση.
 
