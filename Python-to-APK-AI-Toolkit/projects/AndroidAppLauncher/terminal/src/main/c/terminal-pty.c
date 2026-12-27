@@ -27,7 +27,16 @@ static int init_error(const char *where) {
     perror(where);
     return 125;
 }
-int main(void) {
+#include "terminal-api.h"
+int main(int argc, char **argv) {
+    const char *name=strrchr(argv[0],'/');
+    name=name?name+1:argv[0];
+    if(!strncmp(name,"termux-",7) || !strncmp(name,"dedsec-",7)){
+        argv[0]=(char *)name;
+        return api_request(argc,argv);
+    }
+    if(argc>1)return api_request(argc-1,argv+1);
+    int live=getenv("DEDSEC_LIVE")!=NULL;
     int master = open("/dev/ptmx", O_RDWR | O_NOCTTY | O_CLOEXEC);
     if (master < 0) return init_error("ptmx");
     int unlocked = 0;
@@ -41,7 +50,7 @@ int main(void) {
     struct winsize size = {.ws_row=24,.ws_col=80};
     struct termios mode;
     if (tcgetattr(slave,&mode)) return init_error("termios");
-    mode.c_lflag &= ~(ECHO|ECHONL);
+    if(!live)mode.c_lflag &= ~(ECHO|ECHONL);
     mode.c_lflag |= ICANON|ISIG;
     if (tcsetattr(slave,TCSANOW,&mode) || ioctl(slave,TIOCSWINSZ,&size))
         return init_error("tty");
@@ -77,6 +86,7 @@ int main(void) {
             if (n<=0 || send_bytes(1,bytes,(size_t)n)) break;
         }
         if (fds[1].revents) {
+            if(live){if(live_input(master))break;continue;}
             ssize_t n=read(0,bytes,sizeof(bytes));
             if (n<0 && errno==EINTR) continue;
             if (n<=0 || send_bytes(master,bytes,(size_t)n)) break;

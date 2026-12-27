@@ -39,3 +39,26 @@ for name in ("LauncherSafeInsets","TerminalLoadingScreen","EmbeddedPythonRuntime
         source=source.replace('new Intent(c,SmartNotesActivity.class)','new Intent(c,OriginalScriptActivity.class).putExtra("script","smartnotes")').replace('SmartNotesActivity.class.getName()','OriginalScriptActivity.class.getName()')
     (java/(name+".java")).write_text(source)
 print("Verified and staged 26 reviewed editions for standalone Terminal")
+
+# Ship an offline terminal. Resolve only these two exact archives, verify before use
+# and copy individual browser assets and the MIT notices (never run npm scripts).
+import io, tarfile, urllib.request, time
+dest=out/"assets/terminal"
+dest.mkdir(parents=True,exist_ok=True)
+for pkg,ver,digest,files in (
+    ("xterm","5.5.0","bd954fa721872170188cc5d7e83e88db3c83c9a18a4e8d24c2783d26491f59d2",["lib/xterm.js","css/xterm.css"]),
+    ("addon-fit","0.10.0","917ac44972453d5eed52edc1e50260c76398ce48cf2290c2e60671102bba0b33",["lib/addon-fit.js"]),
+):
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(f"https://registry.npmjs.org/@xterm/{pkg}/-/{pkg}-{ver}.tgz",timeout=30) as f:
+                archive=f.read(2000000)
+            break
+        except OSError:
+            if attempt==2:raise
+            time.sleep(2)
+    if hashlib.sha256(archive).hexdigest()!=digest:raise ValueError(pkg)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as bundle:
+        for name in files+["LICENSE"]:
+            (dest/(pkg+"-LICENSE.txt" if name=="LICENSE" else Path(name).name)).write_bytes(
+                bundle.extractfile("package/"+name).read())

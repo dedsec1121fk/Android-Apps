@@ -6,8 +6,10 @@ def triples = ["armeabi-v7a":"armv7a-linux-androideabi","arm64-v8a":"aarch64-lin
 def arches = selected ? selected.toString().tokenize(",") : triples.keySet().toList()
 def androidSdk = android.sdkDirectory
 android.sourceSets.main.jniLibs.srcDir(outputDir)
+android.sourceSets.main.assets.srcDir(rootProject.file("terminal/build/reviewed/assets"))
 tasks.register("prepareTerminalPty") {
     inputs.file(source)
+    inputs.file(rootProject.file("terminal/src/main/c/terminal-api.h"))
     inputs.property("abis", arches.join(","))
     outputs.dir(outputDir)
     doLast {

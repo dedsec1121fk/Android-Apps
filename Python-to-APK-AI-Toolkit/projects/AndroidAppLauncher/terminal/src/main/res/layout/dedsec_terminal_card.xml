@@ -1,4 +1,10 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/terminal_launch" android:orientation="vertical" android:gravity="center" android:background="#DE221636" android:layout_width="match_parent" android:layout_height="match_parent">
-    <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="20sp" android:format24Hour="HH:mm" android:format12Hour="h:mm a"/>
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›_ DedSec Terminal" android:textColor="#E1C5FF" android:textSize="13sp"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:gravity="center" android:background="#EF221636" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:id="@+id/terminal_launch" android:orientation="horizontal" android:gravity="center" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›_ Terminal   " android:textColor="#E1C5FF" android:textSize="14sp"/>
+        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="15sp" android:format24Hour="HH:mm" android:format12Hour="h:mm a"/>
+    </LinearLayout>
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <TextView android:id="@+id/terminal_scripts" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:background="#503669" android:gravity="center" android:textColor="#FFFFFF"/>
+        <TextView android:id="@+id/terminal_tools" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:background="#38264D" android:gravity="center" android:textColor="#FFFFFF"/>
+    </LinearLayout>
 </LinearLayout>

@@ -2,7 +2,7 @@
 set -euo pipefail
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=com.dedsec.terminal
-adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.6.apk"
+adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.7.apk"
 timeout 90 adb shell am start -W -n "$pkg/.TerminalActivity"
 python3 - <<'PY'
 import re, shlex, subprocess, time, xml.etree.ElementTree as ET
@@ -85,6 +85,36 @@ def button(name):
     raise AssertionError("Missing "+name)
 
 pkg="com.dedsec.terminal"
+submit("dedsec-api battery-status")
+_,api_output=window()
+assert '"temperature":' in api_output and '"plugged":' in api_output,api_output[-1200:]
+submit("termux-volume")
+_,api_output=window()
+assert '"stream":"music"' in api_output and '"max_volume":' in api_output,api_output[-1200:]
+print("PASS DedSec API native command transport and Android services",flush=True)
+if int(shell("getprop ro.build.version.sdk").strip())==33:
+    button("VT")
+    for _ in range(10):
+        snapshot=hierarchy()
+        if 'VT 1 · PTY' in snapshot or ('android.webkit.WebView' in snapshot and 'Sessions' in snapshot):
+            break
+        time.sleep(.6)
+    else:
+        raise AssertionError(snapshot[:1800])
+    time.sleep(2)
+    assert 'android.webkit.WebView' in hierarchy(),hierarchy()[:1800]
+    button("Sessions")
+    button("+ New session")
+    time.sleep(2)
+    button("Sessions")
+    snapshot=hierarchy()
+    assert "VT 1 · PTY" in snapshot and "VT 2 · PTY" in snapshot,snapshot[:2300]
+    button("VT 1 · PTY")
+    button("Back")
+    _,original=window()
+    assert "dedsectest" in original
+    print("PASS offline VT screen, two live sessions, switch and preserved transcript",flush=True)
+
 button("Python")
 if int(shell("getprop ro.build.version.sdk").strip()) <= 28:
     # On a fresh disposable emulator use the same storage permission dialog as a phone.

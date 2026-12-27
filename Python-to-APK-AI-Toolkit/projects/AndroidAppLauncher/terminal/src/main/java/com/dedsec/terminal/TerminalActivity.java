@@ -41,6 +41,7 @@ public final class TerminalActivity extends Activity {
         if(prefs.getString("photo","").isEmpty())panel.setBackgroundColor(themes[theme][0]);
         output.setTextColor(themes[theme][1]);
         input.setTextColor(themes[theme][1]);
+        for(LiveShell s:sessions)styleLive(s);
     }
     private void togglePrivacy(){
         if(input.length()!=0){
@@ -62,16 +63,199 @@ public final class TerminalActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(t("Send key to PTY","Αποστολή πλήκτρου στο PTY"))
             .setItems(names,(d,i)->control(codes[i])).show();
     }
-    private String t(String en,String el){return greek?el:en;}
+        ApiServer api;
+    private TermuxBridge termux;
+    private FloatPanel floating;
+    private android.speech.tts.TextToSpeech speech;
+    private final java.util.ArrayList<LiveShell> sessions=new java.util.ArrayList<>();
+    private LiveShell currentLive;
+    private int nextId=1;
+    private HorizontalScrollView liveBar;
+    private LinearLayout liveKeys;
+
+    void speak(String text,CompletableFuture<String> result){
+        if(speech!=null)speech.shutdown();
+        speech=new android.speech.tts.TextToSpeech(this,status->ui.post(()->{
+            if(closed||result.isDone()||speech==null||status!=android.speech.tts.TextToSpeech.SUCCESS
+                    ||speech.speak(text,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"terminal")<0)
+                result.cancel(false);
+            else result.complete("");
+        }));
+    }
+    void report(String text){if(!closed)append("\n"+text+"\n");}
+    void busy(){Toast.makeText(this,t("Input busy or too large","Απασχολημένο ή μεγάλο κείμενο"),Toast.LENGTH_SHORT).show();}
+    void unavailable(){Toast.makeText(this,t("Unavailable on this device","Μη διαθέσιμο σε αυτή τη συσκευή"),Toast.LENGTH_SHORT).show();}
+    void styleLive(LiveShell shell){shell.style(prefs.getInt("size",14),themes[theme]);}
+    private void liveControls(){
+        liveBar=new HorizontalScrollView(this);
+        liveKeys=new LinearLayout(this);
+        liveBar.addView(liveKeys);
+        panel.addView(liveBar,0);liveBar.setVisibility(View.GONE);
+        action(liveKeys,t("Back","Πίσω"),()->selectLive(null));
+        action(liveKeys,t("Sessions","Συνεδρίες"),this::sessionsMenu);
+        action(liveKeys,"+",this::createLive);
+        action(liveKeys,t("Float","Παράθυρο"),this::floatMenu);
+        String[] keys={"Esc","Tab","Ctrl+C","Ctrl+D","↑","↓","←","→","Home","End","PgUp","PgDn","Ctrl+A","Ctrl+E","Ctrl+L","Ctrl+Z","Ctrl+X","Ctrl+O","Ctrl+S","Ctrl+R","Ctrl+U","Ctrl+K","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"};
+        String[] codes={"\033","\t","\003","\004","\033[A","\033[B","\033[D","\033[C","\033[H","\033[F","\033[5~","\033[6~","\001","\005","\014","\032","\030","\017","\023","\022","\025","\013","\033OP","\033OQ","\033OR","\033OS","\033[15~","\033[17~","\033[18~","\033[19~","\033[20~","\033[21~","\033[23~","\033[24~"};
+        for(int i=0;i<keys.length;i++){
+            final String key=codes[i];
+            action(liveKeys,keys[i],()->{if(currentLive!=null)currentLive.send(key);});
+        }
+        action(liveKeys,"A−",()->scale(-1));action(liveKeys,"A+",()->scale(1));
+        action(liveKeys,t("Copy","Αντιγραφή"),()->currentLive.post("S"));
+        action(liveKeys,t("Paste","Επικόλληση"),()->{
+            ClipData clip=getSystemService(ClipboardManager.class).getPrimaryClip();
+            if(clip==null||clip.getItemCount()==0||clip.getItemAt(0).getText()==null)return;
+            String value=clip.getItemAt(0).getText().toString();
+            if(value.getBytes(StandardCharsets.UTF_8).length>16000){busy();return;}
+            LiveShell target=currentLive;
+            new AlertDialog.Builder(this).setTitle(t("Paste into terminal?","Επικόλληση στο τερματικό;"))
+                .setMessage(value).setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(android.R.string.ok,(d,w)->target.post("P"+value)).show();
+        });
+        action(liveKeys,t("Clear","Καθαρισμός"),()->currentLive.post("C"));
+        action(liveKeys,t("Close session","Κλείσιμο συνεδρίας"),this::closeLive);
+    }
+    private void sessionsMenu(){
+        if(sessions.isEmpty()){createLive();return;}
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        for(LiveShell s:sessions)labels.add((s==currentLive?"● ":"")+s.view.getContentDescription());
+        if(sessions.size()<4)labels.add(t("+ New session","+ Νέα συνεδρία"));
+        if(currentLive!=null)labels.add(t("Close current session","Κλείσιμο τρέχουσας συνεδρίας"));
+        new AlertDialog.Builder(this).setTitle(t("Sessions","Συνεδρίες"))
+            .setItems(labels.toArray(new String[0]),(d,i)->{
+                if(i<sessions.size())selectLive(sessions.get(i));
+                else if(i==sessions.size()&&sessions.size()<4)createLive();
+                else closeLive();
+            }).show();
+    }
+    private void closeLive(){
+        LiveShell old=currentLive;
+        if(old!=null)new AlertDialog.Builder(this).setTitle(t("Close this session and its running program?","Κλείσιμο συνεδρίας και προγράμματος;"))
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->removeLive(old)).show();
+    }
+    void liveFailure(LiveShell s){
+        removeLive(s);
+        report(t("Interactive display unavailable. Update Android System WebView.","Μη διαθέσιμη διαδραστική οθόνη. Ενημέρωσε το Android System WebView."));
+    }
+    void removeLive(LiveShell s){
+        if(!sessions.remove(s))return;
+        if(currentLive==s)selectLive(sessions.isEmpty()?null:sessions.get(0));
+        panel.removeView(s.view);s.close();
+    }
+    private void createLive(){
+        if(sessions.size()>=4){sessionsMenu();return;}
+        try{
+            LiveShell s=new LiveShell(this,nextId++);
+            sessions.add(s);panel.addView(s.view,new LinearLayout.LayoutParams(-1,0,1));selectLive(s);
+        }catch(RuntimeException|LinkageError error){unavailable();}
+    }
+    private void selectLive(LiveShell s){
+        currentLive=s;
+        liveBar.setVisibility(s==null?View.GONE:View.VISIBLE);
+        bar.setVisibility(s==null?View.VISIBLE:View.GONE);
+        scroll.setVisibility(bar.getVisibility());footer.setVisibility(bar.getVisibility());
+        for(LiveShell other:sessions)other.view.setVisibility(other==s?View.VISIBLE:View.GONE);
+        if(s==null)input.requestFocus();
+        else{styleLive(s);s.view.requestFocus();liveBar.scrollTo(0,0);}
+    }
+    @Override public void onBackPressed(){
+        if(floating!=null&&floating.shown())floating.restore(true);
+        else if(currentLive!=null)selectLive(null);
+        else if(!sessions.isEmpty())new AlertDialog.Builder(this)
+            .setTitle(t("End all sessions?","Τερματισμός όλων των συνεδριών;"))
+            .setPositiveButton(android.R.string.ok,(d,w)->finish())
+            .setNegativeButton(android.R.string.cancel,null).show();
+        else super.onBackPressed();
+    }
+    private void floatMenu(){
+        if(floating.shown()){floating.restore(true);return;}
+        if(!"com.dedsec.terminal".equals(getPackageName())){
+            new AlertDialog.Builder(this).setTitle("DedSec Float")
+                .setMessage(t("Compact keeps input here. Use standalone Terminal for an interactive window over other apps.",
+                    "Η σμίκρυνση διατηρεί την εισαγωγή εδώ. Για διαδραστικό παράθυρο πάνω από άλλες εφαρμογές άνοιξε το αυτόνομο Terminal."))
+                .setPositiveButton(t("Compact","Σμίκρυνση"),(d,w)->resize())
+                .setNeutralButton("PiP",(d,w)->floatOutput())
+                .setNegativeButton("Terminal",(d,w)->{
+                    Intent open=getPackageManager().getLaunchIntentForPackage("com.dedsec.terminal");
+                    if(open==null)unavailable();else startActivity(open);
+                }).show();return;
+        }
+        new AlertDialog.Builder(this).setTitle("DedSec Float")
+            .setMessage(t("Drag the title to move and the corner to resize. Allow display over other apps, then tap Float again. Picture-in-picture is view only.",
+                "Σύρε τον τίτλο για μετακίνηση και τη γωνία για μέγεθος. Δώσε άδεια επικάλυψης και πάτησε πάλι Παράθυρο. Η εικόνα μέσα σε εικόνα είναι μόνο για προβολή."))
+            .setPositiveButton(t("Interactive","Διαδραστικά"),(d,w)->floating.show())
+            .setNeutralButton("PiP",(d,w)->floatOutput()).setNegativeButton(android.R.string.cancel,null).show();
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(floating!=null&&floating.shown())floating.restore(false);
+    }
+    @Override public void onConfigurationChanged(android.content.res.Configuration c){
+        super.onConfigurationChanged(c);
+        if(floating!=null)floating.constrain();
+    }
+    private void apiMenu(){
+        deviceReport();
+        new AlertDialog.Builder(this).setTitle("DedSec API")
+            .setMessage(t("Run a command in the shell. Examples\n","Εκτέλεσε εντολή στο κέλυφος. Παραδείγματα\n")+
+                "dedsec-api battery-status\ntermux-vibrate -d 200\ndedsec-download report.txt\n\n"+ApiServer.help())
+            .setPositiveButton(android.R.string.ok,null)
+            .setNeutralButton(t("Notifications","Ειδοποιήσεις"),(d,w)->{
+                if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},744);
+                else startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));
+            }).show();
+    }
+    private void shortcuts(){
+        File dir=new File(getFilesDir(),"dedsec-os/workspace/.shortcuts");
+        new Thread(()->{
+            java.util.TreeMap<String,File> map=new java.util.TreeMap<>();
+            try{
+                if(!dir.isDirectory())dir.mkdirs();
+                if(!dir.equals(dir.getCanonicalFile()))throw new IOException();
+                try(java.nio.file.DirectoryStream<java.nio.file.Path> files=java.nio.file.Files.newDirectoryStream(dir.toPath())){
+                    for(java.nio.file.Path item:files){
+                        if(map.size()>=100)break;
+                        String name=item.getFileName().toString();
+                        if(name.matches("[\\p{L}\\p{N}_. -]{1,100}")&&java.nio.file.Files.isRegularFile(item,java.nio.file.LinkOption.NOFOLLOW_LINKS))map.put(name,item.toFile());
+                    }
+                }
+            }catch(Exception e){map.clear();}
+            ui.post(()->{
+                if(closed||isFinishing())return;
+                AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(t("Shell shortcuts","Συντομεύσεις κελύφους"));
+                if(map.isEmpty())b.setMessage(t("Save a shell script in ~/.shortcuts and open this menu again. Example\n","Αποθήκευσε σενάριο στο ~/.shortcuts και άνοιξε ξανά το μενού. Παράδειγμα\n")+
+                    "echo 'date' > ~/.shortcuts/date.sh");
+                else{
+                    String[] names=map.keySet().toArray(new String[0]);
+                    b.setItems(names,(d,i)->review(null,map.get(names[i])));
+                }
+                b.setNegativeButton(android.R.string.cancel,null).show();
+            });
+        },"shortcut-list").start();
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(TerminalWidget.SHORTCUTS.equals(intent.getAction()))shortcuts();
+    }
+
+    String t(String en,String el){return greek?el:en;}
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private void action(LinearLayout row,String label,Runnable task){
         Button b=new Button(this);
         b.setText(label); b.setAllCaps(false); b.setMinWidth(0); b.setMinimumWidth(dp(46));
-        b.setOnClickListener(v->task.run()); row.addView(b);
+        b.setOnClickListener(v->{
+            if(floating!=null&&floating.shown()&&row!=footer&&!(row==liveKeys&&label.length()<=6)&&!label.startsWith("Ctrl+")){
+                floating.restore(true);ui.postDelayed(()->{if(!closed)task.run();},250);
+            }else task.run();
+        }); row.addView(b);
     }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         greek="el".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        api=new ApiServer(this);
+        termux=new TermuxBridge(this);
         prefs=getSharedPreferences("terminal_ui",MODE_PRIVATE);
         panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -106,6 +290,11 @@ public final class TerminalActivity extends Activity {
         action(footer,t("Send","Αποστολή"),this::submit); panel.addView(footer);
         action(row,"Python",()->startActivity(new Intent(this,PythonActivity.class)));
         action(row,t("Tools","Εργαλεία"),()->TerminalTools.menu(this,greek));
+        action(row,"VT",this::sessionsMenu);
+        action(row,t("Float","Παράθυρο"),this::floatMenu);
+        action(row,"API",this::apiMenu);
+        action(row,"Termux",termux::show);
+        action(row,t("Shortcuts","Συντομεύσεις"),this::shortcuts);
         action(row,"Ctrl+C",()->control("\003"));
         action(row,"Ctrl+D",()->control("\004"));
         action(row,t("Keys","Πλήκτρα"),this::extraKeys);
@@ -115,7 +304,6 @@ public final class TerminalActivity extends Activity {
                 theme=i;prefs.edit().putInt("theme",i).apply();themeColors();d.dismiss();
             }).show());
         action(row,t("Script","Σενάριο"),this::chooseScript);
-        action(row,t("Float","Παράθυρο"),this::floatOutput);
         action(row,t("Save to Downloads","Αποθήκευση στις Λήψεις"),this::saveShellFile);
         action(row,t("History","Ιστορικό"),()->{
             String[] lines=history.toArray(new String[0]);
@@ -124,7 +312,6 @@ public final class TerminalActivity extends Activity {
         });
         action(row,t("Clear","Καθαρισμός"),()->{output.setText("");history.clear();});
         action(row,t("Restart","Επανεκκίνηση"),this::startSession);
-        action(row,"API",this::deviceReport);
         action(row,t("Image","Εικόνα"),()->{
             try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),71);}
@@ -136,11 +323,14 @@ public final class TerminalActivity extends Activity {
         action(row,t("Switch PTY / line mode","Αλλαγή PTY / γραμμής"),()->{
             lineMode=!lineMode;startSession();
         });
+        liveControls();
+        floating=new FloatPanel(this,panel);
         setContentView(panel);
+        if(TerminalWidget.SHORTCUTS.equals(getIntent().getAction()))panel.post(this::shortcuts);
         theme=Math.max(0,Math.min(themes.length-1,prefs.getInt("theme",0)));themeColors();
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText("DedSec Terminal 0.6\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText("DedSec Terminal 0.7\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         startSession();
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -183,8 +373,9 @@ public final class TerminalActivity extends Activity {
     }
     @Override public void onPictureInPictureModeChanged(boolean floating,android.content.res.Configuration config){
         super.onPictureInPictureModeChanged(floating,config);
-        bar.setVisibility(floating?View.GONE:View.VISIBLE);
-        footer.setVisibility(floating?View.GONE:View.VISIBLE);
+        bar.setVisibility(floating||currentLive!=null?View.GONE:View.VISIBLE);
+        liveBar.setVisibility(floating||currentLive==null?View.GONE:View.VISIBLE);
+        footer.setVisibility(bar.getVisibility());
         scroll.post(()->scroll.scrollTo(0,output.getBottom()));
     }
     private void chooseScript(){
@@ -192,10 +383,11 @@ public final class TerminalActivity extends Activity {
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),72);}
         catch(ActivityNotFoundException e){Toast.makeText(this,t("No file picker","Δεν υπάρχει επιλογέας αρχείων"),Toast.LENGTH_SHORT).show();}
     }
-    private void review(Uri uri){
+    private void review(Uri uri){review(uri,null);}
+    private void review(Uri uri,File local){
         int ticket=generation;
         new Thread(()->{
-            try(InputStream stream=getContentResolver().openInputStream(uri)){
+            try(InputStream stream=local==null?getContentResolver().openInputStream(uri):java.nio.file.Files.newInputStream(local.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){
                 if(stream==null)throw new IOException();
                 ByteArrayOutputStream bytes=new ByteArrayOutputStream();
                 byte[] buf=new byte[4096];int n;
@@ -252,6 +444,7 @@ public final class TerminalActivity extends Activity {
     private void scale(int delta){
         int size=Math.min(28,Math.max(10,prefs.getInt("size",14)+delta));
         output.setTextSize(size); prefs.edit().putInt("size",size).apply();
+        for(LiveShell s:sessions)styleLive(s);
     }
     private void updateBattery(File file){
         BatteryManager bm=getSystemService(BatteryManager.class);
@@ -306,8 +499,9 @@ public final class TerminalActivity extends Activity {
                 batteryFile=state;
                 updateBattery(state);
                 builder.environment().put("DEDSEC_BATTERY",state.getAbsolutePath());
-                String init="set +o emacs 2>/dev/null || :\n"
-                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.6 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
+                api.configure(builder);
+                String init=api.aliases()+"set +o emacs 2>/dev/null || :\n"
+                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.7 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
                     +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { /system/bin/cat \"$DEDSEC_BATTERY\"; }\n"
                     +"alias dedsec-storage=dedsec_storage\ndedsec_storage() { /system/bin/df -k \"$HOME\"; }\n"
                     +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";
@@ -450,6 +644,12 @@ public final class TerminalActivity extends Activity {
     @Override protected void onDestroy(){
         synchronized(lock){closed=true;generation++;if(shell!=null)shell.destroyForcibly();}
         for(File file:staged)file.delete();
+        if(floating!=null)floating.restore(false);
+        for(LiveShell s:sessions){panel.removeView(s.view);s.close();}
+        sessions.clear();
+        if(api!=null)api.close();
+        if(termux!=null)termux.dispose();
+        if(speech!=null)speech.shutdown();
         writer.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();
     }
 }

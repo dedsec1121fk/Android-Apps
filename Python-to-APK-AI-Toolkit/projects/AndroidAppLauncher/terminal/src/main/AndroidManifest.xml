@@ -3,13 +3,29 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
-    <application android:allowBackup="false" android:label="DedSec Terminal" android:icon="@drawable/dedsec_terminal_icon" android:theme="@android:style/Theme.Material.NoActionBar">
-        <activity android:name=".TerminalActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:supportsPictureInPicture="true" android:configChanges="screenLayout|orientation|screenSize|keyboardHidden|smallestScreenSize">
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+        <package android:name="com.termux.boot"/>
+        <package android:name="com.termux.tasker"/>
+    </queries>
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND"/>
+    <queries>
+        <package android:name="com.termux"/>
+        <package android:name="com.termux.api"/>
+        <package android:name="com.termux.window"/>
+        <package android:name="com.termux.widget"/>
+        <package android:name="com.termux.styling"/>
+    </queries>
+    <application android:enableOnBackInvokedCallback="false" android:allowBackup="false" android:label="DedSec Terminal" android:icon="@drawable/dedsec_terminal_icon" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".TerminalActivity" android:launchMode="singleTop" android:exported="true" android:windowSoftInputMode="adjustResize" android:supportsPictureInPicture="true" android:configChanges="screenLayout|orientation|screenSize|keyboardHidden|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <receiver android:name="com.dedsec.terminal.TermuxBridge$Result" android:exported="false"/>
         <activity android:name="com.dedsec.terminal.PythonActivity" android:label="Python 3" android:exported="false" android:launchMode="singleTop" android:process=":terminalpython" android:configChanges="screenLayout|orientation|screenSize|keyboardHidden|smallestScreenSize" android:windowSoftInputMode="adjustResize" />
         <activity android:name="com.dedsec.applauncher.OriginalScriptActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="com.dedsec.terminal.scripts" android:process=":scriptconsole" android:configChanges="orientation|screenSize|keyboardHidden" />
         <receiver android:name="com.dedsec.applauncher.SmartNotesReminderReceiver" android:exported="false">
