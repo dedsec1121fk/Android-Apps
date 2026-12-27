@@ -179,3 +179,41 @@ await runInNewContext(source+`
  assert.equal(keyMap["ctrl-d"].serial.charCodeAt(0),4);
 })()`,{...env,localStorage:{...env.localStorage}});
 console.log("[PASS] Offline restore across slots, invalid profile filtering, busy state and extended keys");
+
+await runInNewContext(source+`
+(async()=>{
+ const items=new Map();
+ window.DedSecSnapshot=undefined;
+ localStorage.getItem=k=>items.get(k);
+ localStorage.setItem=(k,v)=>items.set(k,v);
+ $("workspace").value="0";$("ram").value="128";$("distro").value="buildroot";
+ $("idle").value="5";$("idle").onchange();
+ idleAction.value="release";idleAction.onchange();
+ await start(false);
+ const guest=vm;
+ await guest.listeners["emulator-ready"]();
+ const oldTimer=window.timer.fn;
+ guest.save_state=async()=>new ArrayBuffer(16);
+ putState=async()=>{throw Error("quota");};
+ await oldTimer();
+ assert.ok(guest.active&&!guest.released&&running);
+ assert.match($("status").textContent,/quota/);
+ assert.equal(idleAction.value,"pause");
+ assert.ok(!lastProfile());
+ let committed=false;
+ putState=async(state,key)=>{
+  assert.equal(key,"v2:buildroot:128");
+  assert.ok(!guest.active&&!guest.released);
+  committed=true;
+ };
+ idleAction.value="release";idleAction.onchange();
+ await window.timer.fn();
+ assert.ok(committed&&guest.released&&!vm&&!running);
+ assert.equal(lastProfile().distro,"buildroot");
+ await start(false);
+ await vm.listeners["emulator-ready"]();
+ await oldTimer();
+ assert.ok(vm.active&&running&&!vm.released);
+ await releaseGuest();
+})()`,{...env,localStorage:{...env.localStorage},confirm:()=>true});
+console.log("[PASS] Idle save, storage rollback, release after commit and stale timer");

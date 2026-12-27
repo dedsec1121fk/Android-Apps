@@ -107,6 +107,7 @@ public class OriginalScriptActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         row.addView(input,new LinearLayout.LayoutParams(0,-2,1));send=button(row,t("Send","Αποστολή"),this::sendInput);
         input.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEND||(event!=null&&event.getKeyCode()==android.view.KeyEvent.KEYCODE_ENTER)){if(event==null||event.getAction()==android.view.KeyEvent.ACTION_DOWN)sendInput();return true;}return false;});
+        if(pythonSession())button(row,"Ctrl+D",()->sendCommand(END_INPUT));
         root.addView(row);
         if("smartnotes".equals(key)||"fileconverter".equals(key)||isTimedGame()){
             LinearLayout arrows=new LinearLayout(this);
@@ -186,6 +187,39 @@ public class OriginalScriptActivity extends Activity {
         if("filetype".equals(key))new File(home,"Downloads/File Type Checker").mkdirs();
         importButton.setText(t("Import file","Εισαγωγή αρχείου"));exportButton.setText(t("Export file","Εξαγωγή αρχείου"));
         stop.setText(t("Stop","Διακοπή"));send.setText(t("Send","Αποστολή"));
+    }
+    public int writeTextPdf(String text,String path) throws IOException {
+        if(text.length()>262144)throw new IOException(t("Document exceeds 256K characters","Το έγγραφο ξεπερνά τους 256K χαρακτήρες"));
+        File file=new File(path).getCanonicalFile();
+        File permitted=new File(home,pythonSession()?"Downloads":"Downloads/File Converter/PDF");
+        if(!permitted.getCanonicalFile().equals(file.getParentFile())||!file.getName().endsWith(".pdf"))throw new IOException("PDF");
+        android.text.TextPaint ink=new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        ink.setTextSize(11f);ink.setColor(Color.BLACK);
+        android.text.StaticLayout lines=android.text.StaticLayout.Builder.obtain(text,0,text.length(),ink,515)
+            .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE).setIncludePad(false).build();
+        int count=0,line=0;
+        try(android.graphics.pdf.PdfDocument doc=new android.graphics.pdf.PdfDocument()){
+            while(line<lines.getLineCount()){
+                if(cancelled||++count>128)throw new IOException(t("Cancelled or over 128 pages","Ακύρωση ή πάνω από 128 σελίδες"));
+                int top=lines.getLineTop(line),end=line+1;
+                while(end<lines.getLineCount()&&lines.getLineBottom(end)-top<=762)end++;
+                android.graphics.pdf.PdfDocument.Page page=doc.startPage(
+                    new android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,count).create());
+                try{
+                    android.graphics.Canvas canvas=page.getCanvas();
+                    canvas.translate(40,40-top);
+                    canvas.clipRect(0,top,515,lines.getLineBottom(end-1));
+                    lines.draw(canvas);
+                }finally{doc.finishPage(page);}
+                line=end;
+            }
+            File tmp=File.createTempFile("pdf-",".part",permitted);
+            try{
+                try(FileOutputStream stream=new FileOutputStream(tmp)){doc.writeTo(stream);stream.getFD().sync();}
+                if(cancelled||!tmp.renameTo(file))throw new IOException("PDF");
+            }finally{tmp.delete();}
+        }
+        return count;
     }
     private boolean pythonSession(){return this instanceof com.dedsec.terminal.PythonActivity;}
     private boolean switching;
@@ -267,12 +301,22 @@ public class OriginalScriptActivity extends Activity {
         synchronized(outputLock){pending.setLength(0);}
         handler.post(()->{if(!closed&&output!=null)output.setText("");});
     }
+    private boolean passwordPrompt;
+    private static final String END_INPUT=new String("");
     private void setWaiting(boolean value,boolean secret){
         if(closed)return;
-        input.setEnabled(value);send.setEnabled(value);input.setText("");
-        input.setInputType(InputType.TYPE_CLASS_TEXT|(secret?InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
-        input.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        if(value&&pythonSession())input.requestFocus();
+        // Preserve the Python input connection between ordinary prompts. Never
+        // carry a draft into or out of a password prompt.
+        boolean attached=pythonSession() && running && !cancelled && !secret && !passwordPrompt;
+        input.setEnabled(value||attached);
+        send.setEnabled(value);
+        if(!attached)input.setText("");
+        if(passwordPrompt!=secret){
+            passwordPrompt=secret;
+            input.setInputType(InputType.TYPE_CLASS_TEXT|(secret?InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+            input.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        }
+        if(value&&pythonSession()&&!input.hasFocus())input.requestFocus();
         input.setHint(secret?t("Password","Κωδικός"):t("Type here","Πληκτρολόγησε εδώ"));
     }
     public String readLine(int timeout,boolean secret){
@@ -284,7 +328,10 @@ public class OriginalScriptActivity extends Activity {
             final long generation=++inputGeneration;
             handler.post(()->{if(waiting&&inputGeneration==generation&&!closed)setWaiting(true,secret);});
         }
-        try{return timeout>0?inputs.poll(timeout,TimeUnit.MILLISECONDS):inputs.take();}
+        try{
+            String line=timeout>0?inputs.poll(timeout,TimeUnit.MILLISECONDS):inputs.take();
+            return line==END_INPUT?null:line;
+        }
         catch(InterruptedException interrupted){return null;}
         finally{
             if(!continuous||cancelled||closed){
@@ -294,16 +341,15 @@ public class OriginalScriptActivity extends Activity {
             }
         }
     }
-    private void acceptedInput(){
-        if(isTimedGame()){input.setText("");return;}
-        waiting=false;++inputGeneration;setWaiting(false,false);
-    }
     private void sendCommand(String command){
-        if(waiting&&!cancelled&&inputs.offer(command))acceptedInput();
+        if(!waiting||cancelled||!send.isEnabled()||inputs.remainingCapacity()==0)return;
+        // Only the worker advances waiting and inputGeneration. Invalidating
+        // those after offer() can race the next read and strand its prompt.
+        input.setText("");
+        if(!isTimedGame())send.setEnabled(false);
+        inputs.offer(command);
     }
-    private void sendInput(){
-        if(waiting&&!cancelled){String text=input.getText().toString();if(inputs.offer(text))acceptedInput();}
-    }
+    private void sendInput(){sendCommand(input.getText().toString());}
     public void renderFrame(String value){
         synchronized(outputLock){
             gameFrame=value;

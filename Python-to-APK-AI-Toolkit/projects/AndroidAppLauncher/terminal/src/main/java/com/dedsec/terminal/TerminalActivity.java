@@ -34,6 +34,34 @@ public final class TerminalActivity extends Activity {
     private LinearLayout panel;
     private SharedPreferences prefs;
     private int pictureRevision;
+    private boolean privateInput;
+    private final int[][] themes={{0xff171022,0xfff3eaff},{0xff000000,0xffb3ffbb},{0xff101828,0xffbce9ff},{0xff231b0b,0xffffda8a}};
+    private int theme;
+    private void themeColors(){
+        if(prefs.getString("photo","").isEmpty())panel.setBackgroundColor(themes[theme][0]);
+        output.setTextColor(themes[theme][1]);
+        input.setTextColor(themes[theme][1]);
+    }
+    private void togglePrivacy(){
+        if(input.length()!=0){
+            input.setError(t("Clear the line before switching","Καθάρισε τη γραμμή πριν την αλλαγή"));
+            return;
+        }
+        privateInput=!privateInput;
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(privateInput?
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD:android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+        input.setTypeface(Typeface.MONOSPACE);
+        input.setHint(privateInput?t("Hidden input","Κρυφή εισαγωγή"):t("Enter command","Εισαγωγή εντολής"));
+        append(privateInput?t("Input hidden from local history. Programs may still echo it.\n","Χωρίς τοπικό ιστορικό. Τα προγράμματα μπορεί να εμφανίζουν την είσοδο.\n"):
+            t("Input visible\n","Ορατή εισαγωγή\n"));
+    }
+    private void extraKeys(){
+        String[] names={"Esc","Tab","↑","↓","←","→","Home","End","PgUp","PgDn","Ctrl+A","Ctrl+E","Ctrl+L","Ctrl+U","Ctrl+Z","Ctrl+\\"};
+        String[] codes={"\033","\t","\033[A","\033[B","\033[D","\033[C","\033[H","\033[F","\033[5~","\033[6~","\001","\005","\014","\025","\032","\034"};
+        if(!hasPty){append(t("Keys require PTY mode\n","Τα πλήκτρα χρειάζονται PTY\n"));return;}
+        new AlertDialog.Builder(this).setTitle(t("Send key to PTY","Αποστολή πλήκτρου στο PTY"))
+            .setItems(names,(d,i)->control(codes[i])).show();
+    }
     private String t(String en,String el){return greek?el:en;}
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private void action(LinearLayout row,String label,Runnable task){
@@ -78,6 +106,12 @@ public final class TerminalActivity extends Activity {
         action(row,t("Tools","Εργαλεία"),()->TerminalTools.menu(this,greek));
         action(row,"Ctrl+C",()->control("\003"));
         action(row,"Ctrl+D",()->control("\004"));
+        action(row,t("Keys","Πλήκτρα"),this::extraKeys);
+        action(row,t("Hide / show input","Κρυφή / ορατή εισαγωγή"),this::togglePrivacy);
+        action(row,t("Theme","Θέμα"),()->new AlertDialog.Builder(this).setTitle(t("Terminal theme","Θέμα τερματικού"))
+            .setSingleChoiceItems(new String[]{t("Lavender","Λεβάντα"),t("Green on black","Πράσινο σε μαύρο"),t("Ocean","Ωκεανός"),t("Amber","Κεχριμπάρι")},theme,(d,i)->{
+                theme=i;prefs.edit().putInt("theme",i).apply();themeColors();d.dismiss();
+            }).show());
         action(row,t("Script","Σενάριο"),this::chooseScript);
         action(row,t("Float","Παράθυρο"),this::floatOutput);
         action(row,t("History","Ιστορικό"),()->{
@@ -100,9 +134,10 @@ public final class TerminalActivity extends Activity {
             lineMode=!lineMode;startSession();
         });
         setContentView(panel);
+        theme=Math.max(0,Math.min(themes.length-1,prefs.getInt("theme",0)));themeColors();
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText("DedSec Terminal 0.3\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText("DedSec Terminal 0.4\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         startSession();
     }
     private void floatOutput(){
@@ -174,8 +209,8 @@ public final class TerminalActivity extends Activity {
     private void deviceReport(){
         BatteryManager bm=(BatteryManager)getSystemService(BATTERY_SERVICE);
         int level=bm==null?-1:bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        append(t("Shell functions · termux-info, termux-battery-status (session snapshot), dedsec-hash FILE\n",
-                 "Συναρτήσεις · termux-info, termux-battery-status (στην έναρξη), dedsec-hash ΑΡΧΕΙΟ\n"));
+        append(t("Shell functions · termux-info, termux-battery-status, dedsec-hash FILE, dedsec-storage\n",
+                 "Συναρτήσεις · termux-info, termux-battery-status, dedsec-hash ΑΡΧΕΙΟ, dedsec-storage\n"));
         append("Android "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS)
             +"\n"+t("Battery","Μπαταρία")+" "+(level>=0&&level<=100?level+"%":"—")+" · "+
             t("Free space","Ελεύθερος χώρος")+" "+getFilesDir().getUsableSpace()/1048576+" MiB\n");
@@ -183,6 +218,37 @@ public final class TerminalActivity extends Activity {
     private void scale(int delta){
         int size=Math.min(28,Math.max(10,prefs.getInt("size",14)+delta));
         output.setTextSize(size); prefs.edit().putInt("size",size).apply();
+    }
+    private void updateBattery(File file){
+        BatteryManager bm=getSystemService(BatteryManager.class);
+        int level=bm==null?-1:bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        String json="{\"percentage\":"+(level>=0&&level<=100?level:"null")+"}\n";
+        // Write the existing descriptor only. Never follow a replacement symlink.
+        try{
+            java.io.FileDescriptor fd=android.system.Os.open(file.getAbsolutePath(),
+                android.system.OsConstants.O_WRONLY|android.system.OsConstants.O_NOFOLLOW|android.system.OsConstants.O_NONBLOCK,0);
+            try{
+                if(!android.system.OsConstants.S_ISREG(android.system.Os.fstat(fd).st_mode))return;
+                byte[] bytes=json.getBytes(StandardCharsets.UTF_8);
+                android.system.Os.write(fd,bytes,0,bytes.length);
+                android.system.Os.ftruncate(fd,bytes.length);
+            }finally{android.system.Os.close(fd);}
+        }catch(Exception ignored){}
+    }
+    private volatile File activeBattery;
+    private final BroadcastReceiver batteryEvents=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent event){
+            File file=activeBattery;
+            if(file!=null&&!closed)writer.execute(()->{if(file==activeBattery)updateBattery(file);});
+        }
+    };
+    @Override protected void onStart(){
+        super.onStart();
+        registerReceiver(batteryEvents,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    }
+    @Override protected void onStop(){
+        unregisterReceiver(batteryEvents);
+        super.onStop();
     }
     private void startSession(){
         final int ticket;
@@ -195,18 +261,21 @@ public final class TerminalActivity extends Activity {
         hasPty=false;
         new Thread(()->{
             Process child=null;
-            File startup=null;
+            File startup=null,batteryFile=null;
             try{
                 File home=new File(getFilesDir(),"dedsec-os/workspace");
                 if(!home.isDirectory()&&!home.mkdirs()&&!home.isDirectory())throw new IOException("HOME");
                 File bridge=new File(getApplicationInfo().nativeLibraryDir,"libdedsecpty.so");
                 boolean usePty=!forceLine&&bridge.canExecute();
                 ProcessBuilder builder=new ProcessBuilder(usePty?bridge.getAbsolutePath():"/system/bin/sh").directory(home).redirectErrorStream(true);
-                BatteryManager battery=(BatteryManager)getSystemService(BATTERY_SERVICE);
-                int percent=battery==null?-1:battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                File state=File.createTempFile("battery-",".json",getCacheDir());
+                batteryFile=state;
+                updateBattery(state);
+                builder.environment().put("DEDSEC_BATTERY",state.getAbsolutePath());
                 String init="set +o emacs 2>/dev/null || :\n"
-                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.3 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
-                    +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { echo '{\"percentage\":"+(percent>=0&&percent<=100?percent:"null")+"}'; }\n"
+                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.4 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
+                    +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { /system/bin/cat \"$DEDSEC_BATTERY\"; }\n"
+                    +"alias dedsec-storage=dedsec_storage\ndedsec_storage() { /system/bin/df -k \"$HOME\"; }\n"
                     +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";
                 startup=File.createTempFile("session-",".rc",getCacheDir());
                 try(FileOutputStream file=new FileOutputStream(startup)){file.write(init.getBytes(StandardCharsets.UTF_8));}
@@ -228,6 +297,7 @@ public final class TerminalActivity extends Activity {
                 final boolean interactive=usePty;
                 synchronized(lock){
                     if(closed||ticket!=generation)return;
+                    activeBattery=state;
                     shell=child;
                 }
                 ui.post(()->{if(!closed&&ticket==generation){hasPty=interactive;
@@ -243,6 +313,7 @@ public final class TerminalActivity extends Activity {
             }catch(Exception e){if(ticket==generation)queue(ticket,e.toString().toCharArray(),e.toString().length());}
             finally{
                 if(startup!=null)startup.delete();
+                if(batteryFile!=null)batteryFile.delete();
                 if(child!=null&&child.isAlive())child.destroyForcibly();
                 ui.post(()->{if(!closed&&ticket==generation){shell=null;input.setEnabled(false);append(t("\nSession ended. Tap Restart.\n","\nΗ συνεδρία έληξε. Πάτησε Επανεκκίνηση.\n"));}});
             }
@@ -253,8 +324,8 @@ public final class TerminalActivity extends Activity {
         String line=input.getText().toString();
         if(line.getBytes(StandardCharsets.UTF_8).length>(hasPty?4000:8192)){input.setError(t("Line too long","Πολύ μεγάλη γραμμή"));return;}
         if(writesPending>=8){input.setError(t("Shell busy","Το κέλυφος είναι απασχολημένο"));return;}
-        input.setText(""); append("$ "+line+"\n");
-        if(!line.isEmpty()&&!line.startsWith(" ")){history.addFirst(line);if(history.size()>40)history.removeLast();}
+        input.setText(""); if(!privateInput)append("$ "+line+"\n");
+        if(!privateInput&&!line.isEmpty()&&!line.startsWith(" ")){history.addFirst(line);if(history.size()>40)history.removeLast();}
         transmit(current,line+"\n");
     }
     private void control(String code){
@@ -268,6 +339,8 @@ public final class TerminalActivity extends Activity {
         // after every write can duplicate the first key on older keyboards.
         writesPending++;
         writer.execute(()->{
+            File file=activeBattery;
+            if(file!=null && current==shell && data.endsWith("\n"))updateBattery(file);
             try{current.getOutputStream().write(data.getBytes(StandardCharsets.UTF_8));current.getOutputStream().flush();}
             catch(IOException ignored){}
             ui.post(()->writesPending--);
@@ -310,7 +383,7 @@ public final class TerminalActivity extends Activity {
         }catch(SecurityException ignored){}
         prefs.edit().putString("photo",uri==null?"":uri.toString()).apply();
         pictureRevision++;
-        panel.setBackgroundColor(0xff171022);
+        panel.setBackgroundColor(themes[theme][0]);
         if(uri!=null)loadPicture(uri);
     }
     private void loadPicture(Uri uri){

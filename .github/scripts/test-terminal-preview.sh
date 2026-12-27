@@ -2,7 +2,7 @@
 set -euo pipefail
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=com.dedsec.terminal
-adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.3.apk"
+adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.4.apk"
 timeout 90 adb shell am start -W -n "$pkg/.TerminalActivity"
 python3 - <<'PY'
 import re, shlex, subprocess, time, xml.etree.ElementTree as ET
@@ -94,6 +94,14 @@ assert "39483" in output,output
 submit("import qrcode,PIL,requests,rich")
 _,output=window()
 assert "Error" not in output and "import qrcode" in output,output
+submit("import sys")
+submit("print(sys.stdin.readline().upper())")
+submit("dedsecstdin")
+_,output=window()
+assert "DEDSECSTDIN" in output,output
+submit("pdf(str(42)*5000)")
+_,output=window()
+assert re.search(r"(?m)^[2-9]$",output) and "Error" not in output,output
 submit("exit()")
 time.sleep(1)
 shell("input keyevent 4")

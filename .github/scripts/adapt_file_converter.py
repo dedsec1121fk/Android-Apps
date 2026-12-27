@@ -35,13 +35,17 @@ def adapt(source):
         return False, "Unsupported input in Android port"
     if out_folder_name not in FOLDER_NAMES:
         return False, "Unsupported output in Android port"
-    if out_folder_name == 'PDF' and in_ext not in IMAGE_EXTS:
-        return False, "Text PDF creation requires a native library unavailable here"
+    if out_folder_name == 'PDF' and in_ext in ('.txt','.csv','.json') and os.path.getsize(in_path)>262144:
+        return False, "PDF: 256 KiB"
 """+source[index:]
+    source=replace_function(source,"write_text_to_pdf","""def write_text_to_pdf(text_lines, output_path):
+    import dedsec_script_console
+    return dedsec_script_console._bridge.writeTextPdf(''.join(text_lines), str(output_path))
+""")
     # Center short menus and scroll long file lists around the active item.
     source=source.replace("        for i, option in enumerate(options):","        capacity=max(1,h-9)\n        first=max(0,min(current_idx-capacity//2,len(options)-capacity))\n        for i in range(first,min(len(options),first+capacity)):\n            option=options[i]",1)
     source=source.replace("y = h // 2 - len(options) // 2 + i","y = 5 + i - first",1)
-    help_text=("Import an image, CSV, JSON or TXT file with Android's Import button. Select its folder and output format. Images can also be saved as PDF. ZIP, TAR, GZ and BZ2 archives can be extracted (256 MiB output limit). Audio, video, other archive formats and document libraries are unavailable." if not greek else "Εισάγετε εικόνα, CSV, JSON ή TXT από το κουμπί εισαγωγής Android. Επιλέξτε φάκελο και μορφή εξόδου. Οι εικόνες μετατρέπονται και σε PDF. Υποστηρίζεται εξαγωγή ZIP, TAR, GZ και BZ2 (όριο 256 MiB). Ήχος, βίντεο, άλλες μορφές συμπίεσης και βιβλιοθήκες εγγράφων δεν υποστηρίζονται.")
+    help_text=("Import an image, CSV, JSON or TXT file with Android's Import button. Select its folder and output format. Save images, TXT, CSV and JSON as PDF. Text input limit 256 KiB, 128 pages. ZIP, TAR, GZ and BZ2 archives can be extracted (256 MiB output limit). Audio, video, other archive formats and document libraries are unavailable." if not greek else "Εισάγετε εικόνα, CSV, JSON ή TXT από το κουμπί εισαγωγής Android. Επιλέξτε φάκελο και μορφή εξόδου. Αποθήκευση εικόνων, TXT, CSV και JSON ως PDF. Όριο κειμένου 256 KiB, 128 σελίδες. Υποστηρίζεται εξαγωγή ZIP, TAR, GZ και BZ2 (όριο 256 MiB). Ήχος, βίντεο, άλλες μορφές συμπίεσης και βιβλιοθήκες εγγράφων δεν υποστηρίζονται.")
     source=replace_function(source,"run_help","def run_help(stdscr):\n    import textwrap\n    stdscr.clear()\n    h,w=stdscr.getmaxyx()\n    for i,line in enumerate(textwrap.wrap("+repr(help_text)+",max(8,w-4))[:h-3]):\n        stdscr.addstr(i+1,2,line)\n    stdscr.refresh()\n    stdscr.getch()")
     compile(source,"File Converter.py","exec")
     return source

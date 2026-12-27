@@ -8,21 +8,35 @@ if(/^[a-f0-9]{64}$/.test(custom))for(const option of $("distro").options)if(opti
 if(greek){document.documentElement.lang="el";for(const [id,label] of Object.entries({boot:"Εκκίνηση",save:"Αποθήκευση",restore:"Επαναφορά",pause:"Παύση",stop:"Διακοπή / αλλαγή",clear:"Διαγραφή συνεδρίας",send:"Αποστολή",status:"Έτοιμο","distro-label":"Διανομή Linux","ram-label":"RAM guest","toggle-terminal":"Σειριακή κονσόλα",fit:"Προσαρμογή οθόνης",enter:"Enter",backspace:"Backspace"}))$(id).textContent=label;$("command").placeholder="Κείμενο ή εντολή";$("note").textContent="Αποθήκευσε πριν το κλείσιμο. Λειτουργία εκτός σύνδεσης.";}
 const setup=$("setup");
 const idle=$("idle");
-$("idle-label").textContent=t("Pause when idle","Παύση μετά από αδράνεια");
+$("idle-label").textContent=t("Idle timer","Χρόνος αδράνειας");
 idle.options[0].textContent=t("Off","Ανενεργό");
 idle.value=localStorage.getItem("idleMinutes")||"0";
+const idleAction=$("idle-action");
+$("idle-action-label").textContent=t("When idle","Σε αδράνεια");
+if(idleAction.options.length===2){
+ idleAction.options[0].textContent=t("Pause","Παύση");
+ idleAction.options[1].textContent=t("Save and free RAM","Αποθήκευση και αποδέσμευση RAM");
+}
+idleAction.value=localStorage.getItem("desk-idle-action")==="release"?"release":"pause";
+idleAction.disabled=idle.value==="0";
+idleAction.onchange=()=>{
+ if(idleAction.value==="release"&&!confirm(t("Replace this profile’s saved session with the running guest after inactivity? This setting applies to all workspaces.","Αντικατάσταση της αποθήκευσης του προφίλ με την ενεργή συνεδρία μετά από αδράνεια; Ισχύει για όλους τους χώρους εργασίας.")))idleAction.value="pause";
+ localStorage.setItem("desk-idle-action",idleAction.value);restartIdle();
+};
 let idleTimer;
 function restartIdle(){
  clearTimeout(idleTimer);
  const delay=Number(idle.value)*60000;
  if(!delay||activityHidden||!running)return;
+ const owner=vm,token=generation;
  idleTimer=setTimeout(()=>{
+  if(owner!==vm||token!==generation)return;
   if(activityHidden||!running)return;
   if(busy||!ready){restartIdle();return;}
-  return $("pause").click();
+  return idleAction.value==="release"?saveSession(true,true):$("pause").click();
  },delay);
 }
-idle.onchange=()=>{localStorage.setItem("idleMinutes",idle.value);restartIdle();};
+idle.onchange=()=>{idleAction.disabled=idle.value==="0";localStorage.setItem("idleMinutes",idle.value);restartIdle();};
 for(const event of ["pointerdown","keydown","input","wheel","touchstart"])
  document.addEventListener(event,restartIdle,{passive:true,capture:true});
 function setSetup(show){setup.hidden=!show;$("settings-toggle").setAttribute("aria-expanded",String(show));scheduleFit();}
@@ -250,14 +264,14 @@ async function start(saved,offlineOnce=false){
  }catch(e){status(String(e));if(vm){try{await vm.destroy();}catch(_){}vm=null;}console.log("DEDSEC_VM_RAM:0");busy=false;controls();}
 }
 $("boot").onclick=()=>start(false);$("restore").onclick=()=>start(true);
-async function saveSession(release){
+async function saveSession(release,automatic=false){
  if(!ready||busy||!vm)return;
  const current=vm;
  let resume=false,failure="";
  busy=true;controls();
  try{
   await activityTransition;
-  if(current!==vm||!ready)return;
+  if(current!==vm||!ready||automatic&&(activityHidden||!running))return;
   resume=running;
   if(running){await current.stop();running=false;}
   status(t("Saving session…","Αποθήκευση…"));
@@ -277,7 +291,11 @@ async function saveSession(release){
  finally{
   if(current===vm&&resume&&!running)pausedByActivity=true;
   busy=false;controls();await reconcileActivity();
-  if(failure&&current===vm)status(failure);
+  if(failure&&current===vm){
+   status(failure);
+   // A storage error must not cause repeated background snapshot attempts.
+   if(automatic){idleAction.value="pause";try{localStorage.setItem("desk-idle-action","pause");}catch(ignore){}}
+  }
  }
 }
 $("save").onclick=()=>saveSession(false);
@@ -335,6 +353,7 @@ $("enter").onclick=()=>key([28,156],"\n");$("backspace").onclick=()=>key([14,142
 $("toggle-terminal").onclick=()=>{$("terminal").hidden=!$("terminal").hidden;};
 $("fit").onclick=fitScreen;
 async function releaseGuest(){
+ clearTimeout(idleTimer);
  const old=vm;++generation;busy=true;ready=false;running=false;pausedByActivity=false;controls();try{await old.destroy();}catch(e){busy=false;controls();throw e;}vm=null;activeDistro="";sessionKey="";
  if(document.body.classList.contains("expanded")){window.setVmExpanded(false);console.log("DEDSEC_VM_EXIT");}
  console.log("DEDSEC_VM_RAM:0");busy=false;buffer="";composing=false;$("command").value="";$("terminal").textContent="";$("screen").replaceChildren(document.createElement("div"),document.createElement("canvas"));document.body.classList.remove("desktop-active");setSetup(true);status(t("Ready to boot","Έτοιμο"));controls();};
@@ -356,6 +375,8 @@ $("clear").onclick=async()=>{
    tx.onabort=()=>reject(tx.error||Error(t("Transaction cancelled","Η συναλλαγή ακυρώθηκε")));
    tx.objectStore("sessions").delete(key);
   });
+  try{if(localStorage.getItem("desktop-last-save")===key)localStorage.removeItem("desktop-last-save");}catch(ignore){}
+  sessionList.hidden=true;
   status(t("Saved session deleted","Η αποθήκευση διαγράφηκε"));
  }catch(e){status(t("Delete failed: ","Αποτυχία διαγραφής: ")+String(e));}
  finally{if(database)database.close();busy=false;controls();}
@@ -450,7 +471,9 @@ $("snapshot-file").onchange=async()=>{
  try{
   const key=keyForSelection(),state=await readPortableSnapshot(file,key,await snapshotIdentity());
   if(!confirm(t("Replace the saved session for this profile?","Αντικατάσταση αποθηκευμένης συνεδρίας για αυτό το προφίλ;")))return;
-  await putState(state,key);status(t("Snapshot imported; use Restore session","Το στιγμιότυπο εισήχθη. Επίλεξε Επαναφορά."));
+  await putState(state,key);
+  try{localStorage.setItem("desktop-last-save",key);}catch(ignore){}
+  status(t("Snapshot imported; use Restore session","Το στιγμιότυπο εισήχθη. Επίλεξε Επαναφορά."));
  }catch(e){status(String(e));}finally{busy=false;controls();}
 };
 let activityTransition=Promise.resolve();

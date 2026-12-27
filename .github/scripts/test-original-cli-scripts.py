@@ -174,6 +174,21 @@ with tempfile.TemporaryDirectory() as directory:
     with csvfile.open() as f: assert list(csv.DictReader(f))==[{"name":"example","value":"42"}]
     assert module.convert_file(None,str(csvfile),"TXT")[0]
     assert "example" in (root/"TXT"/"data.txt").read_text()
+    import dedsec_script_console
+    calls=[]
+    class Bridge:
+        def writeTextPdf(self,text,path):
+            calls.append((text,path))
+    dedsec_script_console._bridge=Bridge()
+    txt=root/"TXT"/"test.txt"
+    txt.write_text("Δοκιμή 42",encoding="utf-8")
+    for item in (txt,csvfile,result):
+        ok,msg=module.convert_file(None,str(item),"PDF")
+        assert ok,msg
+        assert calls[-1][1]==str(root/"PDF"/(item.stem+".pdf"))
+    assert "Δοκιμή" in calls[0][0] and "example" in calls[1][0] and "example" in calls[2][0]
+    txt.write_text("a"*262145)
+    assert not module.convert_file(None,str(txt),"PDF")[0]
     assert not module.convert_file(None,str(csvfile),"MP4")[0]
 '''
 for lang in ("en","el"):
