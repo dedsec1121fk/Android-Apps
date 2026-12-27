@@ -198,7 +198,8 @@ public class OriginalScriptActivity extends Activity {
         android.text.StaticLayout lines=android.text.StaticLayout.Builder.obtain(text,0,text.length(),ink,515)
             .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE).setIncludePad(false).build();
         int count=0,line=0;
-        try(android.graphics.pdf.PdfDocument doc=new android.graphics.pdf.PdfDocument()){
+        android.graphics.pdf.PdfDocument doc=new android.graphics.pdf.PdfDocument();
+        try{
             while(line<lines.getLineCount()){
                 if(cancelled||++count>128)throw new IOException(t("Cancelled or over 128 pages","Ακύρωση ή πάνω από 128 σελίδες"));
                 int top=lines.getLineTop(line),end=line+1;
@@ -218,7 +219,7 @@ public class OriginalScriptActivity extends Activity {
                 try(FileOutputStream stream=new FileOutputStream(tmp)){doc.writeTo(stream);stream.getFD().sync();}
                 if(cancelled||!tmp.renameTo(file))throw new IOException("PDF");
             }finally{tmp.delete();}
-        }
+        }finally{doc.close();}
         return count;
     }
     private boolean pythonSession(){return this instanceof com.dedsec.terminal.PythonActivity;}
