@@ -1,0 +1,59 @@
+name: Terminal signed companion checks
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Signed preview build run
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  companions:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.github/scripts/test-terminal-companions.py
+      - name: Verify the signed preview and pinned F-Droid packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '.head_branch=="main" and .conclusion=="success" and .path==".github/workflows/native-bilingual-android.yml"'
+          gh release download "dedsec-launcher-v3.3.147-test-$RUN" --repo "$GITHUB_REPOSITORY" -p DedSec-Terminal-0.7.apk -p standalone-SHA256SUMS.txt
+          grep -F '  DedSec-Terminal-0.7.apk' standalone-SHA256SUMS.txt | sha256sum -c -
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          if ! test -x "$signer"; then "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "build-tools;36.0.0"; fi
+          "$signer" verify --print-certs DedSec-Terminal-0.7.apk | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          base=https://media.githubusercontent.com/media/dedsec1121fk/DedSec-Project/50f6799114a8c8342064e272bc4ba41f5105bc93/Apps/F-Droid
+          for name in Termux TermuxAPI TermuxFloat TermuxStyling TermuxWidget; do
+            curl -fsSL --retry 3 "$base/$name.apk" -o "$name.apk"
+          done
+          sha256sum -c - <<'HASHES'
+          e6265a57eb5ca363808488e3b01955958bed93bc0c8a0d281849b363b11027ec  Termux.apk
+          db1c0f87fa09453566ed3298a505a6dbac4817b0606351a68964ab921c03baf4  TermuxAPI.apk
+          380f0dbb35d3142931b8918b976bac05ff59a717e8b396b9c82f72b894b8e220  TermuxFloat.apk
+          799a53f096c28e2aafae918f5ab91de500526bc5461030dbceea4e89bf56b68f  TermuxStyling.apk
+          45fb3f56a7248cb8e14b24b478357e340c63d6cfabb87ff5be94b667ad1688d6  TermuxWidget.apk
+          HASHES
+          for file in Termux*.apk; do "$signer" verify --print-certs "$file"; done
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 4G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: python3 .github/scripts/test-terminal-companions.py
