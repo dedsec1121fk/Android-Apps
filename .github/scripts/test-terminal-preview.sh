@@ -103,7 +103,18 @@ submit("dedsecstdin")
 _,output=window()
 assert "DEDSECSTDIN" in output,output
 def public_file(path, signature):
-    data=subprocess.check_output(["adb","exec-out","cat",shlex.quote("/sdcard/Download/"+path)], timeout=15)
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as work:
+        local=Path(work)/"result"
+        # adb pull uses the sync protocol. A remote path is a single literal argument.
+        remote="/sdcard/Download/"+path
+        result=subprocess.run(["adb","pull",remote,str(local)],capture_output=True,timeout=20)
+        if result.returncode:
+            print("Download listing",shell("ls -R /sdcard/Download | head -80"),flush=True)
+            print("Terminal output",hierarchy()[:4500],flush=True)
+            raise AssertionError((remote,result.stderr))
+        data=local.read_bytes()
     assert data.startswith(signature), (path, len(data), data[:32])
     print("PASS public Downloads",path,len(data),flush=True)
     return data
@@ -111,8 +122,11 @@ def public_file(path, signature):
 submit("pdf(str(42)*5000)")
 _,output=window()
 assert re.search(r"(?m)^[2-9]$",output) and "Error" not in output,output
+assert "Downloads/DedSec Terminal/notes.pdf" in output,output
 first=public_file("DedSec Terminal/notes.pdf", b"%PDF-")
 submit("pdf(str(43)*5000)")
+_,output=window()
+assert "Downloads/DedSec Terminal/notes (1).pdf" in output,output
 second=public_file("DedSec Terminal/notes (1).pdf", b"%PDF-")
 assert first!=second and first==public_file("DedSec Terminal/notes.pdf", b"%PDF-")
 submit("exit()")
@@ -128,7 +142,7 @@ button("QR Code Generator")
 submit("dedsectest")
 for _ in range(10):
     report=hierarchy()
-    if "Session ended." in report:
+    if "Session ended." in report and "Downloads/QR Codes/dedsectest.png" in report:
         break
     time.sleep(.5)
 assert "Downloads/QR Codes/dedsectest.png" in report,report[:2500]
