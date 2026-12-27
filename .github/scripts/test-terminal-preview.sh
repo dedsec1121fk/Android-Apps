@@ -2,7 +2,7 @@
 set -euo pipefail
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=com.dedsec.terminal
-adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.5.apk"
+adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.6.apk"
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 29 ]; then
     adb shell pm grant "$pkg" android.permission.WRITE_EXTERNAL_STORAGE
 fi

@@ -15,6 +15,24 @@ def check(lang):
     with Image.open(image) as qr:
         assert qr.format=="PNG" and qr.width==qr.height and qr.width>=21
         qr.verify()
+    import dedsec_script_console as console
+    class Denied:
+        def isCancelled(self):return False
+        def publishOutput(self,path):raise PermissionError
+        def privateOutputMessage(self):return "private"
+    with patch.object(console, "_bridge", Denied()):
+        for suffix in ("one","two"):
+            with patch("builtins.input",return_value="https://example.test/"+"a"*60+suffix):
+                module("qr").generate_qr_for_link()
+        variants=sorted((root/"QR Codes").glob("example.test*.png"))
+        assert len(variants)==2 and variants[0].read_bytes()!=variants[1].read_bytes()
+        for item in variants:
+            with Image.open(item) as qr:qr.verify()
+        report=root/"tree.txt"
+        report.write_text("original")
+        module("tree").export_text(lang,str(report),"updated")
+        assert report.read_text()=="original" and (root/"tree (1).txt").read_text()=="updated"
+        print("PASS",lang,"private QR collisions and repeated Tree Explorer exports")
     (root/"sub").mkdir()
     for path in ["first.txt","sub/second.txt",".hidden.txt"]:
         (root/path).write_text("δοκιμή 42")

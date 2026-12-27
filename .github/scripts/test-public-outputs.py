@@ -48,6 +48,20 @@ def check(lang):
     assert converter.convert_file(None, str(src), "TXT") == (True,"private")
     assert (root/"TXT"/"Δοκιμή.txt").exists()
     assert len(bridge.items) == 3
+    # Neither a missing permission nor a partial write can destroy the last copy.
+    first = root/"test.png"
+    first.write_bytes(b"old")
+    second = console.save_unique(first, lambda f: f.write(b"new"))
+    assert first.read_bytes()==b"old" and second.read_bytes()==b"new"
+    assert second.name=="test (1).png"
+    def fail(stream):
+        stream.write(b"partial")
+        raise OSError("no space")
+    try:
+        console.save_unique(first,fail)
+        raise AssertionError("Expected failed write")
+    except OSError:
+        assert not (root/"test (2).png").exists()
     console._bridge = None
     print("PASS", lang, "completed files only, Unicode names, duplicates, nested extraction, private fallback")
 

@@ -85,5 +85,31 @@ def main():
     print("[PASS] Integrated Terminal, Python 3.11 prompt and arithmetic")
     shell("am force-stop " + package)
 
+
+    # Verify both the public result and the private copy in the built-in tool.
+    import subprocess, tempfile
+    ui["fixture"]()
+    shell("am start -W -n " + package + "/.HomeActivity --es fk_open_embedded script.qr")
+    editor=ui["wait_nodes"](lambda ns: next((n for n in ns if n.get("package")==package
+        and n.get("class")=="android.widget.EditText" and n.get("enabled")=="true"),None),"Missing QR input", timeout=60)
+    x,y=center(editor)
+    shell(f"input tap {x} {y}")
+    time.sleep(.6)
+    shell("input text launchersave")
+    ui["wait_nodes"](lambda ns:any(n.get("text")=="launchersave" for n in ns),"QR input mismatch")
+    shell("input keyevent 66")
+    ui["wait_nodes"](lambda ns:any("Downloads/QR Codes/launchersave.png" in n.get("text","") for n in ns),
+                     "Missing public QR output")
+    with tempfile.TemporaryDirectory() as work:
+        local=Path(work)/"output.png"
+        subprocess.run(["adb","pull","/sdcard/Download/QR Codes/launchersave.png",str(local)],check=True,timeout=20)
+        assert local.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    tap("Export file")
+    tap("Downloads/")
+    tap("QR Codes/")
+    ui["wait_nodes"](lambda ns:any(n.get("text")=="launchersave.png" for n in ns),"Private copy missing in export picker")
+    print("[PASS] Built-in QR public PNG and private folder browser")
+    shell("am force-stop " + package)
+
 if __name__=="__main__":
     main()

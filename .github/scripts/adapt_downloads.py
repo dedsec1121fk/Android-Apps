@@ -14,15 +14,15 @@ def adapt_downloads(key, source):
         # Replace the success block so it cannot claim a public save on permission denial.
         start = source.index("        img.save(output_path)")
         end = source.index("    except Exception", start)
-        source = source[:start] + """        img.save(output_path)
-        from dedsec_script_console import publish_output
+        source = source[:start] + """        from dedsec_script_console import save_unique, publish_output
+        output_path = save_unique(output_path, lambda stream: img.save(stream, "PNG"))
         print(publish_output(output_path))
 """ + source[end:]
         source = re.sub(r'^    print\(f".*\{output_dir\}.*$', '', source, flags=re.M)
     elif key == "tree":
         replace('        p.write_text(content, encoding="utf-8")',
-                '''        p.write_text(content, encoding="utf-8")
-        from dedsec_script_console import publish_output
+                '''        from dedsec_script_console import save_unique, publish_output
+        p = save_unique(p, lambda stream: stream.write(content.encode("utf-8")))
         print(publish_output(p))''')
     elif key == "fileconverter":
         # Leave imported originals intact, including a same-format conversion.

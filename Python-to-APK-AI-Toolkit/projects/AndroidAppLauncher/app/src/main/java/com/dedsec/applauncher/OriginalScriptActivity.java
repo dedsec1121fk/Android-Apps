@@ -278,7 +278,7 @@ public class OriginalScriptActivity extends Activity {
     private void start(String lang){
         if(running||closed||switching)return;
         language=lang;
-        showWorkspace();clearOutput();inputs.clear();cancelled=false;running=true;stop.setText(t("Stop","Διακοπή"));
+        showWorkspace();exportButton.setEnabled(true);clearOutput();inputs.clear();cancelled=false;running=true;stop.setText(t("Stop","Διακοπή"));
         status.setText(pythonSession()?t("Local Python session","Τοπική συνεδρία Python"):"smartnotes".equals(key)?t("Reminder notifications require permission; delivery may be delayed by Android.","Οι ειδοποιήσεις υπενθυμίσεων απαιτούν άδεια· το Android μπορεί να καθυστερήσει την παράδοση."):t("Running original English edition","Εκτελείται η αρχική ελληνική έκδοση"));
         if("smartnotes".equals(key)&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},816);
         worker=new Thread(()->{
@@ -465,23 +465,57 @@ public class OriginalScriptActivity extends Activity {
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(i,IMPORT);
     }
-    private void collectFiles(File dir,ArrayList<File> list,int depth){
-        if(depth>7||list.size()>=400)return;File[] children=dir.listFiles();if(children==null)return;
-        for(File f:children){if(list.size()>=400)break;try{
-            if(!f.getCanonicalPath().startsWith(home.getCanonicalPath()+File.separator))continue;
-            if(f.isDirectory())collectFiles(f,list,depth+1);else list.add(f);
-        }catch(IOException ignored){}}
+    private File exportRoot(){
+        return "password".equals(key) ? new File(home,"Downloads/Password Master Backup") : home;
     }
-    private void pickExport(){
-        ArrayList<File> files=new ArrayList<>();collectFiles(home,files,0);
-        files.sort((a,b)->Long.compare(b.lastModified(),a.lastModified()));
-        if("password".equals(key))files.removeIf(f->!f.getAbsolutePath().contains("/Password Master Backup/"));
-        if(files.isEmpty()){Toast.makeText(this,t("No files yet","Δεν υπάρχουν αρχεία"),Toast.LENGTH_SHORT).show();return;}
-        String[] names=new String[files.size()];for(int i=0;i<names.length;i++)names[i]=files.get(i).getAbsolutePath().substring(home.getAbsolutePath().length()+1);
-        new AlertDialog.Builder(this).setTitle(t("Export a file","Εξαγωγή αρχείου")).setItems(names,(d,i)->{
-            exportFile=files.get(i);
-            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(exportFile.getName().endsWith(".png")?"image/png":"application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,exportFile.getName()),EXPORT);
-        }).setNegativeButton(android.R.string.cancel,null).show();
+    private boolean exportable(File source)throws IOException{
+        File root=exportRoot().getCanonicalFile();
+        return root.toPath().startsWith(home.getCanonicalFile().toPath())
+                && source.getCanonicalFile().toPath().startsWith(root.toPath())
+                && !java.nio.file.Files.isSymbolicLink(source.toPath());
+    }
+    private void pickExport(){browseExports(exportRoot());}
+    private void browseExports(File folder){
+        final File workspace=home;
+        final File root=exportRoot();
+        exportButton.setEnabled(false);
+        new Thread(()->{
+            ArrayList<File> files=new ArrayList<>();
+            try{
+                if(!exportable(folder))throw new IOException();
+                File[] children=folder.listFiles();
+                if(children!=null)for(File item:children){
+                    if(!java.nio.file.Files.isSymbolicLink(item.toPath())&&(item.isDirectory()||item.isFile()))files.add(item);
+                }
+                files.sort(Comparator.comparing((File f)->!f.isDirectory())
+                    .thenComparing(Comparator.comparingLong(File::lastModified).reversed())
+                    .thenComparing(File::getName,String.CASE_INSENSITIVE_ORDER));
+            }catch(IOException|SecurityException error){files.clear();}
+            ArrayList<String> labels=new ArrayList<>();
+            if(!folder.equals(root))labels.add("↑  "+t("Up one folder","Πάνω φάκελος"));
+            for(File f:files)labels.add(f.getName()+(f.isDirectory()?"/":""));
+            handler.post(()->{
+                if(closed||isFinishing()||workspace!=home)return;
+                exportButton.setEnabled(true);
+                if(labels.isEmpty()){
+                    Toast.makeText(this,t("No files yet","Δεν υπάρχουν αρχεία"),Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                new AlertDialog.Builder(this).setTitle(folder.equals(root)?t("Export a file","Εξαγωγή αρχείου"):folder.getName())
+                    .setItems(labels.toArray(new String[0]),(d,index)->{
+                        if(!folder.equals(root)&&index==0){browseExports(folder.getParentFile());return;}
+                        File source=files.get(index-(folder.equals(root)?0:1));
+                        if(source.isDirectory()){browseExports(source);return;}
+                        exportFile=source;
+                        String name=source.getName();
+                        String ext=name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
+                        String mime=android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .setType(mime==null?"application/octet-stream":mime)
+                            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,name),EXPORT);
+                    }).setNegativeButton(android.R.string.cancel,null).show();
+            });
+        },"browse-exports").start();
     }
     @Override protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
@@ -503,13 +537,23 @@ public class OriginalScriptActivity extends Activity {
                     relative="Downloads/File Converter/"+ext;
                 }
                 File folder=new File(current,relative);folder.mkdirs();
-                File dest=new File(folder,name);int suffix=1;while(dest.exists())dest=new File(folder,suffix+++"_"+name);
-                try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(dest)){copy(in,out);}
+                if(!folder.getCanonicalFile().toPath().startsWith(current.getCanonicalFile().toPath()))throw new IOException();
+                File dest=new File(folder,name);int suffix=1;
+                while(!dest.createNewFile())dest=new File(folder,suffix+++"_"+name);
+                try(InputStream in=getContentResolver().openInputStream(uri);
+                    OutputStream out=java.nio.file.Files.newOutputStream(dest.toPath(),java.nio.file.StandardOpenOption.WRITE,java.nio.file.LinkOption.NOFOLLOW_LINKS)){
+                    copy(in,out);
+                }catch(Exception ex){dest.delete();throw ex;}
                 write("\n"+t("Imported: ","Εισαγωγή: ")+dest.getAbsolutePath()+"\n");
             }catch(Exception ex){write("\n"+t("Import failed","Αποτυχία εισαγωγής")+"\n");}
         },"original-file-import").start();
         if(req==EXPORT&&exportFile!=null){File source=exportFile;exportFile=null;new Thread(()->{
-            try(InputStream in=new FileInputStream(source);OutputStream out=getContentResolver().openOutputStream(uri,"w")){copy(in,out);write("\n"+t("Export complete","Η εξαγωγή ολοκληρώθηκε")+"\n");}
+            try{
+                if(!exportable(source)||!source.isFile())throw new IOException();
+                try(InputStream in=java.nio.file.Files.newInputStream(source.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                    OutputStream out=getContentResolver().openOutputStream(uri,"wt")){copy(in,out);}
+                write("\n"+t("Export complete","Η εξαγωγή ολοκληρώθηκε")+"\n");
+            }
             catch(Exception ex){write("\n"+t("Export failed","Αποτυχία εξαγωγής")+"\n");}
         },"original-file-export").start();}
     }

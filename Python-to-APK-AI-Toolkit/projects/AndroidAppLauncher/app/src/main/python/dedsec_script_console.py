@@ -43,6 +43,26 @@ def timed_input(prompt,timeout):
     result=read(prompt,timeout=max(0,timeout))
     return result or "",time.perf_counter()-start,result is None
 
+def save_unique(path, writer):
+    """Reserve a filename exclusively, removing only our own incomplete output."""
+    from pathlib import Path
+    dest = original = Path(path)
+    counter = 0
+    while True:
+        try:
+            stream = dest.open("xb")
+        except FileExistsError:
+            counter += 1
+            dest = original.with_name(f"{original.stem} ({counter}){original.suffix}")
+            continue
+        try:
+            with stream:
+                writer(stream)
+        except BaseException:
+            dest.unlink(missing_ok=True)
+            raise
+        return dest
+
 def publish_output(path):
     """Only explicit completed writes reach this bridge, never a directory scan at exit."""
     if _bridge is None or not hasattr(_bridge, "publishOutput"):
