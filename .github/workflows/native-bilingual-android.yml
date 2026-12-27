@@ -361,6 +361,7 @@ jobs:
             python3 -m pip install --disable-pip-version-check Pillow==11.3.0 qrcode==8.2 rich==14.1.0 requests==2.32.5 exifread==3.5.1 cryptography==45.0.7 zxcvbn==4.5.0 colorama==0.4.6
             python3 .github/scripts/test-original-cli-scripts.py
             python3 .github/scripts/test-original-script-apps.py
+            python3 .github/scripts/test-console-results.py
             python3 .github/scripts/audit-integrated-app-parity.py "$RUNNER_TEMP/native-apks/source-parity.json"
             python3 -m pip install --disable-pip-version-check mistune==3.2.0
             python3 -m py_compile .github/scripts/prepare-offline-firstparty.py
