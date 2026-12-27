@@ -43,6 +43,30 @@ def timed_input(prompt,timeout):
     result=read(prompt,timeout=max(0,timeout))
     return result or "",time.perf_counter()-start,result is None
 
+def publish_output(path):
+    """Only explicit completed writes reach this bridge, never a directory scan at exit."""
+    if _bridge is None or not hasattr(_bridge, "publishOutput"):
+        return str(path)  # Desktop fixture without Android storage.
+    if _bridge.isCancelled():
+        raise KeyboardInterrupt
+    try:
+        return str(_bridge.publishOutput(os.path.abspath(path)))
+    except Exception:
+        return str(_bridge.privateOutputMessage())
+
+def publish_extraction(directory):
+    if _bridge is None or not hasattr(_bridge, "publishOutput"):
+        return "Extracted to: " + str(directory)
+    from pathlib import Path
+    results = []
+    for item in Path(directory).rglob("*"):
+        if item.is_file() and not item.is_symlink():
+            result = publish_output(item)
+            if not result.startswith("Downloads/"):
+                return str(len(results)) + " → Downloads. " + result
+            results.append(result)
+    return str(len(results)) + " → Downloads/" + str(Path(directory).relative_to(Path.home() / "Downloads"))
+
 def notify(title,text):
     _bridge.notifyMessage(str(title),str(text))
 

@@ -2,7 +2,10 @@
 set -euo pipefail
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=com.dedsec.terminal
-adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.4.apk"
+adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.5.apk"
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 29 ]; then
+    adb shell pm grant "$pkg" android.permission.WRITE_EXTERNAL_STORAGE
+fi
 timeout 90 adb shell am start -W -n "$pkg/.TerminalActivity"
 python3 - <<'PY'
 import re, shlex, subprocess, time, xml.etree.ElementTree as ET
@@ -99,9 +102,19 @@ submit("print(sys.stdin.readline().upper())")
 submit("dedsecstdin")
 _,output=window()
 assert "DEDSECSTDIN" in output,output
+def public_file(path, signature):
+    data=subprocess.check_output(["adb","exec-out","cat",shlex.quote("/sdcard/Download/"+path)], timeout=15)
+    assert data.startswith(signature), (path, len(data), data[:32])
+    print("PASS public Downloads",path,len(data),flush=True)
+    return data
+
 submit("pdf(str(42)*5000)")
 _,output=window()
 assert re.search(r"(?m)^[2-9]$",output) and "Error" not in output,output
+first=public_file("DedSec Terminal/notes.pdf", b"%PDF-")
+submit("pdf(str(43)*5000)")
+second=public_file("DedSec Terminal/notes (1).pdf", b"%PDF-")
+assert first!=second and first==public_file("DedSec Terminal/notes.pdf", b"%PDF-")
 submit("exit()")
 time.sleep(1)
 shell("input keyevent 4")
@@ -110,6 +123,21 @@ time.sleep(2)
 if "PythonActivity" in shell("dumpsys window | grep mCurrentFocus || true"):
     shell("input keyevent 4")
     time.sleep(2)
+button("Tools")
+button("QR Code Generator")
+submit("dedsectest")
+for _ in range(10):
+    report=hierarchy()
+    if "Session ended." in report:
+        break
+    time.sleep(.5)
+assert "Downloads/QR Codes/dedsectest.png" in report,report[:2500]
+public_file("QR Codes/dedsectest.png", b"\x89PNG\r\n\x1a\n")
+shell("input keyevent 4")
+time.sleep(1)
+if "OriginalScriptActivity" in shell("dumpsys window | grep mCurrentFocus || true"):
+    shell("input keyevent 4")
+    time.sleep(1)
 button("Tools")
 button("File Type Checker")
 for _ in range(10):

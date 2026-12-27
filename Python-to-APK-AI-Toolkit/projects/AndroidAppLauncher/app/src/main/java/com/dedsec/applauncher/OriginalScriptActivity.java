@@ -106,7 +106,7 @@ public class OriginalScriptActivity extends Activity {
         input.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         row.addView(input,new LinearLayout.LayoutParams(0,-2,1));send=button(row,t("Send","Αποστολή"),this::sendInput);
-        input.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEND||(event!=null&&event.getKeyCode()==android.view.KeyEvent.KEYCODE_ENTER)){if(event==null||event.getAction()==android.view.KeyEvent.ACTION_DOWN)sendInput();return true;}return false;});
+        input.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEND||(event!=null&&event.getKeyCode()==android.view.KeyEvent.KEYCODE_ENTER)){if(event==null||(event.getAction()==android.view.KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0))sendInput();return true;}return false;});
         if(pythonSession())button(row,"Ctrl+D",()->sendCommand(END_INPUT));
         root.addView(row);
         if("smartnotes".equals(key)||"fileconverter".equals(key)||isTimedGame()){
@@ -126,6 +126,15 @@ public class OriginalScriptActivity extends Activity {
         }
         LauncherSafeInsets.apply(root);setContentView(root);setWaiting(false,false);
         showWorkspace();
+        if (Arrays.asList("qr","fileconverter","tree","python").contains(key)
+                && com.dedsec.terminal.DownloadPublisher.requestLegacy(this,817)) return;
+        startConsole();
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==817&&!closed)startConsole();
+    }
+    private void startConsole(){
         scroll.post(()->{updateTerminalGeometry();start(language);});
     }
     private void applyTerminalDisplay(){
@@ -187,6 +196,15 @@ public class OriginalScriptActivity extends Activity {
         if("filetype".equals(key))new File(home,"Downloads/File Type Checker").mkdirs();
         importButton.setText(t("Import file","Εισαγωγή αρχείου"));exportButton.setText(t("Export file","Εξαγωγή αρχείου"));
         stop.setText(t("Stop","Διακοπή"));send.setText(t("Send","Αποστολή"));
+    }
+    /** Called synchronously by the script worker only after the writer closes. */
+    public String publishOutput(String path) throws IOException {
+        if(isCancelled())throw new InterruptedIOException();
+        return com.dedsec.terminal.DownloadPublisher.publish(this,home,key,new File(path));
+    }
+    public String privateOutputMessage(){
+        return t("Saved privately. Use Export file to copy it to Downloads.",
+                 "Ιδιωτική αποθήκευση. Χρησιμοποίησε Εξαγωγή αρχείου για αντιγραφή στις Λήψεις.");
     }
     public int writeTextPdf(String text,String path) throws IOException {
         if(text.length()>262144)throw new IOException(t("Document exceeds 256K characters","Το έγγραφο ξεπερνά τους 256K χαρακτήρες"));
@@ -456,6 +474,7 @@ public class OriginalScriptActivity extends Activity {
     }
     private void pickExport(){
         ArrayList<File> files=new ArrayList<>();collectFiles(home,files,0);
+        files.sort((a,b)->Long.compare(b.lastModified(),a.lastModified()));
         if("password".equals(key))files.removeIf(f->!f.getAbsolutePath().contains("/Password Master Backup/"));
         if(files.isEmpty()){Toast.makeText(this,t("No files yet","Δεν υπάρχουν αρχεία"),Toast.LENGTH_SHORT).show();return;}
         String[] names=new String[files.size()];for(int i=0;i<names.length;i++)names[i]=files.get(i).getAbsolutePath().substring(home.getAbsolutePath().length()+1);

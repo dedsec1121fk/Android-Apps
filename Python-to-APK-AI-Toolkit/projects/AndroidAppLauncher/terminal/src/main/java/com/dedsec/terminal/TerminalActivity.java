@@ -96,7 +96,9 @@ public final class TerminalActivity extends Activity {
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         input.setOnEditorActionListener((v,id,e)->{
-            if(e!=null && e.getAction()!=KeyEvent.ACTION_DOWN)return true;
+            if(e!=null && (e.getAction()!=KeyEvent.ACTION_DOWN || e.getRepeatCount()!=0))return true;
+            if(e==null && id!=android.view.inputmethod.EditorInfo.IME_ACTION_SEND &&
+                    id!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE && id!=android.view.inputmethod.EditorInfo.IME_NULL)return false;
             submit();return true;
         });
         footer=new LinearLayout(this);
@@ -114,6 +116,7 @@ public final class TerminalActivity extends Activity {
             }).show());
         action(row,t("Script","Σενάριο"),this::chooseScript);
         action(row,t("Float","Παράθυρο"),this::floatOutput);
+        action(row,t("Save to Downloads","Αποθήκευση στις Λήψεις"),this::saveShellFile);
         action(row,t("History","Ιστορικό"),()->{
             String[] lines=history.toArray(new String[0]);
             new AlertDialog.Builder(this).setTitle(t("Session history","Ιστορικό συνεδρίας"))
@@ -137,8 +140,39 @@ public final class TerminalActivity extends Activity {
         theme=Math.max(0,Math.min(themes.length-1,prefs.getInt("theme",0)));themeColors();
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText("DedSec Terminal 0.4\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText("DedSec Terminal 0.5\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         startSession();
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code!=719||closed)return;
+        if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)saveShellFile();
+        else append(t("Storage permission denied. File kept private.\n","Χωρίς άδεια αποθήκευσης. Το αρχείο παραμένει ιδιωτικό.\n"));
+    }
+    private void saveShellFile(){
+        if(DownloadPublisher.requestLegacy(this,719))return;
+        EditText path=new EditText(this);
+        path.setSingleLine();
+        path.setHint("report.txt");
+        path.setSaveEnabled(false);
+        new AlertDialog.Builder(this).setTitle(t("Save to Downloads","Αποθήκευση στις Λήψεις"))
+            .setMessage(t("File path relative to $HOME. A copy will appear in Downloads/DedSec Terminal.",
+                          "Διαδρομή αρχείου ως προς το $HOME. Αντίγραφο στις Λήψεις/DedSec Terminal."))
+            .setView(path).setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok,(dialog,which)->{
+                String name=path.getText().toString();
+                File home=new File(getFilesDir(),"dedsec-os/workspace");
+                File file=new File(home,name.startsWith("~/")?name.substring(2):name);
+                new Thread(()->{
+                    try{
+                        String saved=DownloadPublisher.publish(this,home,"shell",file);
+                        ui.post(()->{if(!closed)append(saved+"\n");});
+                    }catch(Exception error){
+                        ui.post(()->{if(!closed)append(t("Could not copy file. Check its path and free space.\n",
+                            "Η αντιγραφή απέτυχε. Έλεγξε τη διαδρομή και τον ελεύθερο χώρο.\n"));});
+                    }
+                },"terminal-export").start();
+            }).show();
     }
     private void floatOutput(){
         try{
@@ -273,7 +307,7 @@ public final class TerminalActivity extends Activity {
                 updateBattery(state);
                 builder.environment().put("DEDSEC_BATTERY",state.getAbsolutePath());
                 String init="set +o emacs 2>/dev/null || :\n"
-                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.4 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
+                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.5 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
                     +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { /system/bin/cat \"$DEDSEC_BATTERY\"; }\n"
                     +"alias dedsec-storage=dedsec_storage\ndedsec_storage() { /system/bin/df -k \"$HOME\"; }\n"
                     +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";
@@ -322,6 +356,9 @@ public final class TerminalActivity extends Activity {
     private void submit(){
         Process current=shell; if(current==null||!input.isEnabled())return;
         String line=input.getText().toString();
+        if(line.indexOf('\n')>=0||line.indexOf('\r')>=0||line.indexOf(0)>=0){
+            input.setError(t("Send one line at a time","Στείλε μία γραμμή κάθε φορά"));return;
+        }
         if(line.getBytes(StandardCharsets.UTF_8).length>(hasPty?4000:8192)){input.setError(t("Line too long","Πολύ μεγάλη γραμμή"));return;}
         if(writesPending>=8){input.setError(t("Shell busy","Το κέλυφος είναι απασχολημένο"));return;}
         input.setText(""); if(!privateInput)append("$ "+line+"\n");
@@ -334,16 +371,21 @@ public final class TerminalActivity extends Activity {
     }
     private int writesPending;
     private void transmit(Process current,String data){
-        if(writesPending>=8)return;
+        if(writesPending>=8){input.setError(t("Shell busy","Το κέλυφος είναι απασχολημένο"));return;}
         // Keep the editor connected to its IME across submissions. Reattaching
         // after every write can duplicate the first key on older keyboards.
         writesPending++;
         writer.execute(()->{
-            File file=activeBattery;
-            if(file!=null && current==shell && data.endsWith("\n"))updateBattery(file);
-            try{current.getOutputStream().write(data.getBytes(StandardCharsets.UTF_8));current.getOutputStream().flush();}
-            catch(IOException ignored){}
-            ui.post(()->writesPending--);
+            try{
+                if(current!=shell||closed)return;
+                File file=activeBattery;
+                if(file!=null && data.endsWith("\n"))updateBattery(file);
+                current.getOutputStream().write(data.getBytes(StandardCharsets.UTF_8));
+                current.getOutputStream().flush();
+            }catch(IOException error){
+                ui.post(()->{if(!closed&&current==shell)append(t("Shell write failed. Check the session before retrying.\n",
+                    "Η αποστολή απέτυχε. Έλεγξε τη συνεδρία πριν ξαναδοκιμάσεις.\n"));});
+            }finally{ui.post(()->writesPending--);}
         });
     }
     private void queue(int ticket,char[] data,int size){

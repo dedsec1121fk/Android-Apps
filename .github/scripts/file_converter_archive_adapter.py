@@ -55,6 +55,7 @@ def handle_extraction(stdscr, in_path, out_folder_path, in_ext):
         name=src.stem+'_extracted';dest=root/name;i=2
         while dest.exists():dest=root/(name+'_'+str(i));i+=1
         stage.rename(dest)
-        return 'Extracted to: '+str(dest)
+        from dedsec_script_console import publish_extraction
+        return publish_extraction(dest)
     finally:
         if stage.exists():shutil.rmtree(stage,ignore_errors=True)

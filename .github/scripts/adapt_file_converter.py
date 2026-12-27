@@ -47,5 +47,7 @@ def adapt(source):
     source=source.replace("y = h // 2 - len(options) // 2 + i","y = 5 + i - first",1)
     help_text=("Import an image, CSV, JSON or TXT file with Android's Import button. Select its folder and output format. Save images, TXT, CSV and JSON as PDF. Text input limit 256 KiB, 128 pages. ZIP, TAR, GZ and BZ2 archives can be extracted (256 MiB output limit). Audio, video, other archive formats and document libraries are unavailable." if not greek else "Εισάγετε εικόνα, CSV, JSON ή TXT από το κουμπί εισαγωγής Android. Επιλέξτε φάκελο και μορφή εξόδου. Αποθήκευση εικόνων, TXT, CSV και JSON ως PDF. Όριο κειμένου 256 KiB, 128 σελίδες. Υποστηρίζεται εξαγωγή ZIP, TAR, GZ και BZ2 (όριο 256 MiB). Ήχος, βίντεο, άλλες μορφές συμπίεσης και βιβλιοθήκες εγγράφων δεν υποστηρίζονται.")
     source=replace_function(source,"run_help","def run_help(stdscr):\n    import textwrap\n    stdscr.clear()\n    h,w=stdscr.getmaxyx()\n    for i,line in enumerate(textwrap.wrap("+repr(help_text)+",max(8,w-4))[:h-3]):\n        stdscr.addstr(i+1,2,line)\n    stdscr.refresh()\n    stdscr.getch()")
+    from adapt_downloads import adapt_downloads
+    source = adapt_downloads("fileconverter", source)
     compile(source,"File Converter.py","exec")
     return source

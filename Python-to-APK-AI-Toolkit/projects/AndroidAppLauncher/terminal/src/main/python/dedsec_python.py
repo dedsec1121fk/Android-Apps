@@ -70,10 +70,19 @@ def session(lang, home, bridge):
     def pdf(text,name="notes.pdf"):
         if not name.endswith(".pdf") or (downloads/name).resolve().parent != downloads:
             raise ValueError("PDF")
+        if Path(name).name != name or name == ".pdf":
+            raise ValueError("PDF")
         dest = downloads/name
-        if dest.exists():
-            raise FileExistsError(name)
-        return bridge.writeTextPdf(str(text),str(dest))
+        index = 1
+        while dest.exists() or dest.is_symlink():
+            dest = downloads / (name[:-4] + " (" + str(index) + ").pdf")
+            index += 1
+        pages = bridge.writeTextPdf(str(text),str(dest))
+        try:
+            print(bridge.publishOutput(str(dest)))
+        except Exception:
+            print(bridge.privateOutputMessage())
+        return pages
     def wheels():
         return sorted(p.name for p in downloads.glob("*.whl") if p.is_file())
     def use(name):

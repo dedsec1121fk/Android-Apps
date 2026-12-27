@@ -65,6 +65,9 @@ def patch(key,source):
         source=replace_function(source,"timed_input","def timed_input(prompt, timeout):\n    return __import__('dedsec_script_host').timed_input(prompt, timeout)")
     if key=="ctfgod":
         source=re.sub(r"ANDROID_ROOT = [^\n]+",'ANDROID_ROOT = Path.home() / "Downloads" / "CTF God"',source,count=1)
+    if key in ("qr", "tree"):
+        from adapt_downloads import adapt_downloads
+        source = adapt_downloads(key, source)
     if key=="qr":
         source=replace_function(source,"install_and_import","def install_and_import(package):\n    __import__(package)")
     if key=="filetype":

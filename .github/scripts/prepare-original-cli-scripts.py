@@ -72,6 +72,9 @@ def adapt(key,source):
     if key=="filechecker":
         source=patch_function(source,"get_target_dir","return os.path.join(os.path.expanduser('~'), 'Downloads', FOLDER_NAME)")
         source=patch_function(source,"install_dependencies","import rich, requests, exifread")
+    if key in ("qr", "tree"):
+        from adapt_downloads import adapt_downloads
+        source = adapt_downloads(key, source)
     if key=="qr":
         source=patch_function(source,"install_and_import","__import__(package)")
     if key=="linkshield":
@@ -126,4 +129,3 @@ if __name__=="__main__":
     # not just the flat legacy inventory used by the APK verifier.
     import subprocess, sys
     subprocess.run([sys.executable,str(ROOT/".github/scripts/prepare-script-apps.py")],check=True)
-

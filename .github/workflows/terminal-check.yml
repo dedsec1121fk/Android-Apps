@@ -38,12 +38,13 @@ jobs:
           python3 .github/scripts/prepare-script-apps.py
           python3 .github/scripts/stage-terminal.py
           python3 .github/scripts/check-terminal-tools.py
+          python3 .github/scripts/test-public-outputs.py
           cd "$PROJECT"
           sed -i '/^rootProject.name/,$d' settings.gradle
           echo 'include(":terminal")' >> settings.gradle
           gradle --no-daemon :terminal:assembleDebug
           mkdir -p "$RUNNER_TEMP/standalones"
-          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$RUNNER_TEMP/standalones/DedSec-Terminal-0.4.apk"
+          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$RUNNER_TEMP/standalones/DedSec-Terminal-0.5.apk"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
