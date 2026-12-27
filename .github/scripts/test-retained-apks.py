@@ -49,13 +49,18 @@ def check():
     assert not phone("ip","route","show","default")
     failures=[]
     for file,digest in pinned.items():
-        package,_=verify(file,digest)
+        package,details=verify(file,digest)
         try:
             assert not phone("pm","list","packages",package),package
             for _ in range(2):
                 result=call("adb","install","--no-streaming","-r",file)
                 assert "Success" in result,result
-            result=phone("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",package)
+            # Launch the actual exported component as Android launchers do.
+            match=re.search(r"^launchable-activity: name='([a-zA-Z0-9._$]+)'",details,re.M)
+            assert match,"No LAUNCHER activity"
+            component=package+"/"+match[1]
+            print(component,flush=True)
+            result=phone("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",component)
             assert "Status: ok" in result,result
             time.sleep(6)
             assert phone("pidof",package),package
