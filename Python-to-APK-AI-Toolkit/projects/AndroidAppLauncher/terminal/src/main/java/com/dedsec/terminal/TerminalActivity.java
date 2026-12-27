@@ -213,8 +213,12 @@ public final class TerminalActivity extends Activity {
         new Thread(()->{
             java.util.TreeMap<String,File> map=new java.util.TreeMap<>();
             try{
-                if(!dir.isDirectory())dir.mkdirs();
-                if(!dir.equals(dir.getCanonicalFile()))throw new IOException();
+                // /data/user/0 can be an alias of /data/data. Resolve the app root
+                // before testing the private path, but never follow a script symlink.
+                File base=getFilesDir().getCanonicalFile();
+                File expected=new File(base,"dedsec-os/workspace/.shortcuts");
+                if(!expected.equals(dir.getCanonicalFile())||java.nio.file.Files.isSymbolicLink(dir.toPath()))throw new IOException();
+                if(!dir.isDirectory()&&!dir.mkdirs()&&!dir.isDirectory())throw new IOException();
                 try(java.nio.file.DirectoryStream<java.nio.file.Path> files=java.nio.file.Files.newDirectoryStream(dir.toPath())){
                     for(java.nio.file.Path item:files){
                         if(map.size()>=100)break;
@@ -222,7 +226,9 @@ public final class TerminalActivity extends Activity {
                         if(name.matches("[\\p{L}\\p{N}_. -]{1,100}")&&java.nio.file.Files.isRegularFile(item,java.nio.file.LinkOption.NOFOLLOW_LINKS))map.put(name,item.toFile());
                     }
                 }
-            }catch(Exception e){map.clear();}
+            }catch(Exception e){
+                ui.post(()->report(t("Unable to read ~/.shortcuts","Αδυναμία ανάγνωσης ~/.shortcuts")+" ("+e.getClass().getSimpleName()+")"));return;
+            }
             ui.post(()->{
                 if(closed||isFinishing())return;
                 AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(t("Shell shortcuts","Συντομεύσεις κελύφους"));
