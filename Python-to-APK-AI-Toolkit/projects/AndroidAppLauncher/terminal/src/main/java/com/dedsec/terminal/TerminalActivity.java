@@ -99,7 +99,7 @@ public final class TerminalActivity extends Activity {
         String[] codes={"\033","\t","\003","\004","\033[A","\033[B","\033[D","\033[C","\033[H","\033[F","\033[5~","\033[6~","\001","\005","\014","\032","\030","\017","\023","\022","\025","\013","\033OP","\033OQ","\033OR","\033OS","\033[15~","\033[17~","\033[18~","\033[19~","\033[20~","\033[21~","\033[23~","\033[24~"};
         for(int i=0;i<keys.length;i++){
             final String key=codes[i];
-            action(liveKeys,keys[i],()->{if(currentLive!=null)currentLive.send(key);});
+            action(liveKeys,keys[i],()->{if(currentLive!=null)currentLive.send(key);},true);
         }
         action(liveKeys,"A−",()->scale(-1));action(liveKeys,"A+",()->scale(1));
         action(liveKeys,t("Copy","Αντιγραφή"),()->currentLive.post("S"));
@@ -168,6 +168,7 @@ public final class TerminalActivity extends Activity {
             .setNegativeButton(android.R.string.cancel,null).show();
         else super.onBackPressed();
     }
+    boolean canVibrate(){return checkSelfPermission("android.permission.VIBRATE")==android.content.pm.PackageManager.PERMISSION_GRANTED;}
     private void floatMenu(){
         if(floating.shown()){floating.restore(true);return;}
         if(!"com.dedsec.terminal".equals(getPackageName())){
@@ -199,7 +200,7 @@ public final class TerminalActivity extends Activity {
         deviceReport();
         new AlertDialog.Builder(this).setTitle("DedSec API")
             .setMessage(t("Run a command in the shell. Examples\n","Εκτέλεσε εντολή στο κέλυφος. Παραδείγματα\n")+
-                "dedsec-api battery-status\ntermux-vibrate -d 200\ndedsec-download report.txt\n\n"+ApiServer.help())
+                "dedsec-api battery-status\n"+(canVibrate()?"termux-vibrate -d 200\n":"")+"dedsec-download report.txt\n\n"+api.help())
             .setPositiveButton(android.R.string.ok,null)
             .setNeutralButton(t("Notifications","Ειδοποιήσεις"),(d,w)->{
                 if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
@@ -243,10 +244,13 @@ public final class TerminalActivity extends Activity {
     String t(String en,String el){return greek?el:en;}
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private void action(LinearLayout row,String label,Runnable task){
+        action(row,label,task,false);
+    }
+    private void action(LinearLayout row,String label,Runnable task,boolean inOverlay){
         Button b=new Button(this);
         b.setText(label); b.setAllCaps(false); b.setMinWidth(0); b.setMinimumWidth(dp(46));
         b.setOnClickListener(v->{
-            if(floating!=null&&floating.shown()&&row!=footer&&!(row==liveKeys&&label.length()<=6)&&!label.startsWith("Ctrl+")){
+            if(floating!=null&&floating.shown()&&row!=footer&&!inOverlay){
                 floating.restore(true);ui.postDelayed(()->{if(!closed)task.run();},250);
             }else task.run();
         }); row.addView(b);
@@ -295,8 +299,8 @@ public final class TerminalActivity extends Activity {
         action(row,"API",this::apiMenu);
         action(row,"Termux",termux::show);
         action(row,t("Shortcuts","Συντομεύσεις"),this::shortcuts);
-        action(row,"Ctrl+C",()->control("\003"));
-        action(row,"Ctrl+D",()->control("\004"));
+        action(row,"Ctrl+C",()->control("\003"),true);
+        action(row,"Ctrl+D",()->control("\004"),true);
         action(row,t("Keys","Πλήκτρα"),this::extraKeys);
         action(row,t("Hide / show input","Κρυφή / ορατή εισαγωγή"),this::togglePrivacy);
         action(row,t("Theme","Θέμα"),()->new AlertDialog.Builder(this).setTitle(t("Terminal theme","Θέμα τερματικού"))

@@ -52,7 +52,10 @@ final class ApiServer implements Closeable {
             s.append("alias ").append(c).append("='\"$DEDSEC_API\" ").append(c).append("'\n");
         return s.toString();
     }
-    static String help(){return String.join("\n",COMMANDS);}
+    String help(){
+        String commands=String.join("\n",COMMANDS);
+        return activity.canVibrate()?commands:commands.replace("termux-vibrate\n","");
+    }
     private void serve(){
         while(!closed){
             try(LocalSocket client=server.accept()){
@@ -84,6 +87,7 @@ final class ApiServer implements Closeable {
         String name=args.remove(0);
         if(name.equals("dedsec-api")&&!args.isEmpty()){
             name=args.remove(0);
+            if(name.equals("help")||name.equals("--help"))return help();
             if(!name.startsWith("dedsec-")&&!name.startsWith("termux-"))name="termux-"+name;
         }
         String text=String.join(" ",args);
@@ -122,8 +126,17 @@ final class ApiServer implements Closeable {
                 if(ms<1||ms>3000)throw new IllegalArgumentException();
                 return ask(name,Integer.toString(ms));
             }
-            case "termux-toast":case "termux-clipboard-get":case "termux-clipboard-set":
-            case "termux-notification":case "termux-notification-remove":case "termux-dialog":
+            case "termux-notification":
+                if(args.size()==4&&args.get(0).equals("--title")&&args.get(2).equals("--content"))
+                    text=args.get(1)+"\n"+args.get(3);
+                else if(args.size()==2&&args.get(0).equals("--content"))text=args.get(1);
+                else if(text.startsWith("-"))throw new IllegalArgumentException();
+                return ask(name,text);
+            case "termux-toast":
+                if(args.size()==2&&args.get(0).equals("-s"))text=args.get(1);
+                return ask(name,text);
+            case "termux-clipboard-get":case "termux-clipboard-set":
+            case "termux-notification-remove":case "termux-dialog":
             case "termux-tts-speak":
                 if(text.length()>4000)throw new IllegalArgumentException();
                 return ask(name,text);

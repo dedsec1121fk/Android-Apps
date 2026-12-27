@@ -21,6 +21,7 @@ def hierarchy():
             return xml
         except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
             if attempt==3:
+                print(shell("dumpsys window | grep mCurrentFocus; logcat -d -t 500 | grep -Ei 'chromium|AndroidRuntime|WebView' | tail -35"),flush=True)
                 raise
             time.sleep(.5)
 
@@ -102,11 +103,14 @@ if int(shell("getprop ro.build.version.sdk").strip())==33:
     else:
         raise AssertionError(snapshot[:1800])
     time.sleep(2)
-    assert 'android.webkit.WebView' in hierarchy(),hierarchy()[:1800]
-    button("Sessions")
+    assert 'android.webkit.WebView' in snapshot,snapshot[:1800]
+    # Use the visible native controls to open the tab chooser. Terminal output
+    # itself is allowed to update while the user is switching sessions.
+    session_button=next(n for n in ET.fromstring(snapshot).iter("node") if n.get("text")=="Sessions")
+    tap(session_button)
     button("+ New session")
-    time.sleep(2)
-    button("Sessions")
+    time.sleep(3)
+    tap(session_button)
     snapshot=hierarchy()
     assert "VT 1 · PTY" in snapshot and "VT 2 · PTY" in snapshot,snapshot[:2300]
     button("VT 1 · PTY")

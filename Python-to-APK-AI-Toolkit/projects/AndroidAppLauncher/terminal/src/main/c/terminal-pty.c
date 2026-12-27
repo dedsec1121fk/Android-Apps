@@ -31,6 +31,15 @@ static int init_error(const char *where) {
 int main(int argc, char **argv) {
     const char *name=strrchr(argv[0],'/');
     name=name?name+1:argv[0];
+    if(!strcmp(name,"dedsec-hash")){
+#ifdef __ANDROID__
+        argv[0]=(char *)"sha256sum";
+        execv("/system/bin/sha256sum",argv);
+#else
+        execv("/usr/bin/sha256sum",argv);
+#endif
+        return 1;
+    }
     if(!strncmp(name,"termux-",7) || !strncmp(name,"dedsec-",7)){
         argv[0]=(char *)name;
         return api_request(argc,argv);
