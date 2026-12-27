@@ -115,6 +115,11 @@ def shell(command, data=None):
 
 def fixture(extra=''):
     assert shell("getprop ro.kernel.qemu")=="1","Use only a disposable emulator for seeded preferences"
+    if 'removed_module_' in extra:
+        # Keep a system activity in front while the default HOME is stopped.
+        # Otherwise ActivityManager can recreate it with the previous settings.
+        shell("am start -W -a android.settings.SETTINGS")
+    expected={}
     shell("am force-stop "+PKG)
     shell(f"run-as {PKG} mkdir -p shared_prefs cache")
     shell(f"run-as {PKG} touch cache/1-dedsec_website_snapshot.zip cache/1-dedsec_survival_snapshot.zip cache/tile-v1-icon-com.dedsec.absentfixture cache/keep-fixture.txt")
@@ -122,12 +127,19 @@ def fixture(extra=''):
         "ui":'<map><string name="language">en</string><boolean name="permission_review_v2_complete" value="true"/></map>',
         "launcher":'<map><boolean name="root_review_v386" value="true"/><boolean name="performance_mode" value="true"/><boolean name="home_refresh_v334" value="true"/><boolean name="drawer" value="true"/><boolean name="show_dock" value="true"/><string name="dock_apps">embedded:com.dedsec.phonespecs</string><boolean name="show_drawer_button" value="true"/><boolean name="dashboard_butterfly" value="true"/>'+extra+'</map>',
     }.items():
-        shell(f"run-as {PKG} sh -c 'cat > shared_prefs/{name}.xml'",data='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>'+xml)
+        # A force-stop in the middle of SharedPreferences.apply can leave
+        # an .xml.bak which Android will restore in preference to our fixture.
+        # Replace only the two test files on the disposable emulator.
+        expected[name]=ET.fromstring(xml)
+        shell(f"run-as {PKG} sh -c 'cd shared_prefs && cat > {name}.seed && mv {name}.seed {name}.xml && rm -f {name}.xml.bak'",data='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>'+xml)
     # Verify the seeded files before the first Activity creates its own
     # SharedPreferences cache. The emulator can still be settling after boot.
     for name in ("ui","launcher"):
         saved=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/{name}.xml"))
         assert saved.tag=="map","Invalid fixture preferences: "+name
+        actual={n.get("name"):(n.tag,n.get("value"),n.text) for n in saved}
+        for n in expected[name]:
+            assert actual.get(n.get("name"))==(n.tag,n.get("value"),n.text),(name,n.get("name"))
     shell("input keyevent KEYCODE_WAKEUP")
     shell("wm dismiss-keyguard")
     assign_emulator_home()
@@ -1025,6 +1037,9 @@ def check_module_visibility():
     keys=sorted(expected_builtin_packages())
     # Exercise every removal flag, even a malformed restore asking to remove the protected archive.
     fixture("".join(f'<boolean name="removed_module_{key[9:]}" value="true"/>' for key in keys))
+    seeded=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
+    active={n.get("name") for n in seeded if n.get("value")=="true"}
+    assert all("removed_module_"+key[9:] in active for key in keys),active
     open_drawer()
     wait_nodes(lambda ns: next((n for n in ns if n.get("package")==PKG and n.get("text")=="Pre-Installed Apps · 1"),None),"Expected only the protected archive")
     prefs=ET.fromstring(shell(f"run-as {PKG} cat shared_prefs/launcher.xml"))
