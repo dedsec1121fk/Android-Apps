@@ -1,8 +1,8 @@
-# Launcher memory measurements for 3.3.143
+# Launcher memory measurements for 3.3.144
 
-The [Android 13 emulator run](https://github.com/dedsec1121fk/Android-Apps/actions/runs/52010345833) with 3 GB of RAM measured peak PSS of **64.55 MB** across 20 samples of Home and the drawer. Version 3.3.142 measured 66.82 MB in its release run. The three cold starts in 3.3.143 peaked at 61.76, 64.55 and 63.94 MB. CI rejects a sampled peak above 100,000,000 bytes.
+The [Android 13 emulator run](https://github.com/dedsec1121fk/Android-Apps/actions/runs/52093908328) with 3 GB of RAM measured peak PSS of **65.07 MB** across 20 samples of Home and the drawer. The three cold starts reached 63.80, 65.05 and 65.07 MB. Version 3.3.143 measured 64.55 MB in its release run. CI rejects a sampled peak above 100,000,000 bytes.
 
-Στις 20 μετρήσεις ορατής αρχικής οθόνης και λίστας εφαρμογών σε εξομοιωτή Android 13 με 3 GB RAM, η μέγιστη τιμή PSS ήταν 64.55 MB. Η έκδοση 3.3.142 είχε φτάσει τα 66.82 MB. Οι μέγιστες τιμές στις τρεις ψυχρές εκκινήσεις ήταν 61,76, 64,55 και 63,94 MB. Το όριο ελέγχου είναι 100 MB.
+Στις 20 μετρήσεις ορατής αρχικής οθόνης και λίστας εφαρμογών σε εξομοιωτή Android 13 με 3 GB RAM, η μέγιστη τιμή PSS ήταν 65.07 MB. Οι μέγιστες τιμές στις τρεις εκκινήσεις ήταν 63,80, 65,05 και 65,07 MB. Η έκδοση 3.3.143 είχε φτάσει τα 64.55 MB. Το όριο ελέγχου είναι 100 MB.
 
 The test covers the main launcher process during cold starts, navigation and icon movement. PSS apportions shared pages between processes. Other workspaces and WebView renderers consume additional memory. Samples can miss short spikes. Phone measurements are still required.
 
