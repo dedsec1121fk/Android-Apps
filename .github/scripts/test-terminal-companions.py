@@ -131,12 +131,12 @@ def callback():
         if notification is not None:
             tap(notification)
             continue
-        if any(v.get("package")=="com.termux" and v.get("class","").endswith("TerminalView") for v in nodes):
+        if {"ESC","CTRL","HOME"}.issubset({v.get("text") for v in nodes if v.get("package")=="com.termux"}):
             break
         time.sleep(1)
     else:
         raise AssertionError(summary(nodes))
-    time.sleep(5)
+    time.sleep(10)
     def in_termux(cmd):
         assert 'com.termux/' in shell("dumpsys window | grep mCurrentFocus")
         type_line(cmd)
