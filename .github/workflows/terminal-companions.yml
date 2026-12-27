@@ -1,9 +1,9 @@
-name: Terminal signed companion checks
+name: Terminal companion checks
 on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: Signed preview build run
+        description: Signed preview build run or source for a local debug build
         required: true
         type: string
 permissions:
@@ -18,8 +18,42 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout-cone-mode: false
-          sparse-checkout: /.github/scripts/test-terminal-companions.py
-      - name: Verify the signed preview and pinned F-Droid packages
+          sparse-checkout: |
+            /.github/scripts/*.py
+            /.github/scripts/test-terminal-preview.sh
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/java/com/dedsec/applauncher/*.java
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/app/src/main/python/
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/terminal/
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/terminal-native.gradle
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/*.gradle
+            /Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/gradle.properties
+      - if: inputs.build_run == 'source'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - if: inputs.build_run == 'source'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: inputs.build_run == 'source'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build debug Terminal in isolation
+        if: inputs.build_run == 'source'
+        run: |
+          python3 .github/scripts/prepare-script-apps.py
+          python3 .github/scripts/stage-terminal.py
+          python3 .github/scripts/check-terminal-tools.py
+          python3 .github/scripts/test-public-outputs.py
+          cd Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher
+          sed -i '/^rootProject.name/,$d' settings.gradle
+          echo 'include(":terminal")' >> settings.gradle
+          gradle --no-daemon :terminal:assembleDebug
+          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$GITHUB_WORKSPACE/DedSec-Terminal-0.7.apk"
+      - name: Verify the signed preview
+        if: inputs.build_run != 'source'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.build_run }}
@@ -32,6 +66,11 @@ jobs:
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           if ! test -x "$signer"; then "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "build-tools;36.0.0"; fi
           "$signer" verify --print-certs DedSec-Terminal-0.7.apk | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+      - name: Install pinned test fixtures only on a temporary emulator
+        run: |
+          set -euo pipefail
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          if ! test -x "$signer"; then "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "build-tools;36.0.0"; fi
           base=https://media.githubusercontent.com/media/dedsec1121fk/DedSec-Project/50f6799114a8c8342064e272bc4ba41f5105bc93/Apps/F-Droid
           for name in Termux TermuxAPI TermuxFloat TermuxStyling TermuxWidget; do
             curl -fsSL --retry 3 "$base/$name.apk" -o "$name.apk"
