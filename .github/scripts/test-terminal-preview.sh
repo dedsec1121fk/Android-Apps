@@ -3,9 +3,6 @@ set -euo pipefail
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=com.dedsec.terminal
 adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.6.apk"
-if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 29 ]; then
-    adb shell pm grant "$pkg" android.permission.WRITE_EXTERNAL_STORAGE
-fi
 timeout 90 adb shell am start -W -n "$pkg/.TerminalActivity"
 python3 - <<'PY'
 import re, shlex, subprocess, time, xml.etree.ElementTree as ET
@@ -89,6 +86,23 @@ def button(name):
 
 pkg="com.dedsec.terminal"
 button("Python")
+if int(shell("getprop ro.build.version.sdk").strip()) <= 28:
+    # On a fresh disposable emulator use the same storage permission dialog as a phone.
+    # Only the standalone Terminal's Python prompt is active at this point.
+    for _ in range(10):
+        nodes=list(ET.fromstring(hierarchy()).iter("node"))
+        allow=next((node for node in nodes if node.get("package") in
+            ("com.android.packageinstaller","com.google.android.packageinstaller","com.android.permissioncontroller","com.google.android.permissioncontroller")
+            and node.get("resource-id","").endswith(":id/permission_allow_button")),None)
+        if allow is not None:
+            tap(allow)
+            time.sleep(1)
+            break
+        if any(node.get("package")==pkg and "Python 3.11" in node.get("text","") for node in nodes):
+            break
+    else:
+        raise AssertionError([(n.get("package"),n.get("resource-id"),n.get("text")) for n in nodes])
+    print(shell("dumpsys package com.dedsec.terminal | grep EXTERNAL_STORAGE || true"),flush=True)
 field,output=window()
 assert "Python 3.11" in output,output
 submit("123*321")
@@ -122,6 +136,12 @@ def public_file(path, signature):
 submit("pdf(str(42)*5000)")
 _,output=window()
 assert re.search(r"(?m)^[2-9]$",output) and "Error" not in output,output
+if "Saved privately" in output:
+    print(shell("ls -ld /sdcard/Download /sdcard/Download/* || true"),flush=True)
+    print(shell("logcat -d -t 200 -s AndroidRuntime:E MediaScannerConnection:W || true"),flush=True)
+    submit("import os")
+    submit("print(os.access('/sdcard/Download',2))")
+    print(window()[1][-480:],flush=True)
 assert "Downloads/DedSec Terminal/notes.pdf" in output,output
 first=public_file("DedSec Terminal/notes.pdf", b"%PDF-")
 submit("pdf(str(43)*5000)")
