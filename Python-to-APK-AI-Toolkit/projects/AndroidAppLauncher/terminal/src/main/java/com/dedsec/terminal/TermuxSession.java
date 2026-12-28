@@ -1,6 +1,9 @@
 package com.dedsec.terminal;
 
 import android.content.Intent;
+import android.app.PendingIntent;
+import android.os.Bundle;
+import java.util.concurrent.ConcurrentHashMap;
 import android.content.pm.PackageManager;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
@@ -20,6 +23,23 @@ final class TermuxSession implements Closeable {
     private static final String ROOT="/data/data/com.termux/files/";
     private volatile boolean closed;
     private volatile LocalSocket peer;
+    private static final ConcurrentHashMap<String,TermuxSession> starting=new ConcurrentHashMap<>();
+    private volatile String issue="";
+    String issue(){return issue;}
+    static boolean startupResult(Intent intent){
+        if(intent.getAction()==null)return false;
+        TermuxSession session=starting.remove(intent.getAction());
+        if(session==null)return false;
+        try{
+            Bundle result=intent.getBundleExtra("result");
+            if(result==null)throw new IllegalArgumentException();
+            String error=result.getString("stderr","")+" "+result.getString("errmsg","");
+            // Limit status messages to a diagnostic code, never shell output.
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile("DSVT:([a-z]+:[A-Za-z]+:[0-9]+)").matcher(error);
+            session.issue=m.find()?m.group(1):"python ("+result.getInt("exitCode",-1)+")";
+        }catch(RuntimeException invalid){session.issue="Termux";}
+        return true;
+    }
 
     private static String adapter(TerminalActivity a) throws IOException {
         try(InputStream in=a.getAssets().open("terminal/termux_session.py");
@@ -38,6 +58,8 @@ final class TermuxSession implements Closeable {
         String address="dedsec.vt."+UUID.randomUUID();
         String nonce=UUID.randomUUID().toString();
         LocalServerSocket acceptor=new LocalServerSocket(address);
+        String id="vt."+UUID.randomUUID();
+        PendingIntent callback=null;
         try{
             String[] args={"-I","-S","-c",adapter(a),address,Integer.toString(Process.myUid()),
                            nonce,Integer.toString(cols),Integer.toString(rows)};
@@ -46,12 +68,19 @@ final class TermuxSession implements Closeable {
                 .putExtra(ACTION+"_ARGUMENTS",args)
                 .putExtra(ACTION+"_WORKDIR",ROOT+"home")
                 .putExtra(ACTION+"_BACKGROUND",true);
+            if("com.dedsec.terminal".equals(a.getPackageName())){
+                Intent result=new Intent(a,TermuxBridge.Result.class).setAction(id);
+                callback=PendingIntent.getBroadcast(a,0,result,PendingIntent.FLAG_ONE_SHOT|
+                    (android.os.Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
+                starting.put(id,this);
+                request.putExtra(ACTION+"_PENDING_INTENT",callback);
+            }
             if(closed||a.isFinishing()||a.startService(request)==null)throw new IOException();
             StructPollfd poll=new StructPollfd();
             poll.fd=acceptor.getFileDescriptor();
             poll.events=(short)OsConstants.POLLIN;
             long deadline=SystemClock.elapsedRealtime()+15000;
-            while(!closed&&SystemClock.elapsedRealtime()<deadline){
+            while(!closed&&issue.isEmpty()&&SystemClock.elapsedRealtime()<deadline){
                 if(Os.poll(new StructPollfd[]{poll},250)==0)continue;
                 if((poll.revents&OsConstants.POLLIN)==0)throw new IOException();
                 LocalSocket candidate=acceptor.accept();
@@ -75,7 +104,14 @@ final class TermuxSession implements Closeable {
                 }
             }
             throw new IOException("Termux did not start");
-        }finally{acceptor.close();}
+        }catch(Exception e){
+            if(issue.isEmpty())issue=e.getClass().getSimpleName();
+            throw e;
+        }finally{
+            starting.remove(id);
+            if(callback!=null)callback.cancel();
+            acceptor.close();
+        }
     }
 
     @Override public void close(){

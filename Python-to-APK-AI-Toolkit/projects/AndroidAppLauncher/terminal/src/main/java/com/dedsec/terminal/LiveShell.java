@@ -173,7 +173,7 @@ final class LiveShell implements AutoCloseable {
             pump(process.getInputStream(),process.getOutputStream());
         }catch(Exception failure){
             if(isTermux()&&keyboard==null&&!closed)ui.post(()->{
-                if(!closed)activity.termuxUnavailable(this);
+                if(!closed)activity.termuxUnavailable(this,termux.issue());
             });
         }finally{
             keyboard=null;

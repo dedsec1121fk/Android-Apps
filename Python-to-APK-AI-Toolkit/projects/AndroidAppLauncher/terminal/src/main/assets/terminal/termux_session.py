@@ -124,19 +124,30 @@ def session(link, cols, rows):
             os.waitpid(pid, 0)
 
 
+stage = "setup"
+
+
 def main():
+    global stage
     address, owner, nonce, cols, rows = sys.argv[1:]
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as link:
         link.settimeout(4)
+        stage = "connect"
         link.connect("\0" + address)
+        stage = "identity"
         _, uid, _ = struct.unpack("3i", link.getsockopt(socket.SOL_SOCKET, getattr(socket, "SO_PEERCRED", 17), 12))
         if uid != int(owner):
-            return
+            raise PermissionError()
         link.sendall(nonce.encode("ascii"))
         if link.recv(1) != b"Y":
             return
+        stage = "terminal"
         session(link, int(cols), int(rows))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as error:
+        print("DSVT:%s:%s:%d" % (stage, type(error).__name__, getattr(error,"errno",None) or 0),file=sys.stderr)
+        sys.exit(1)

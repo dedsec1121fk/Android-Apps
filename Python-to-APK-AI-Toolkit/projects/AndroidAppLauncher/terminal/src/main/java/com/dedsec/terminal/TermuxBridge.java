@@ -59,9 +59,9 @@ final class TermuxBridge {
             .setNeutralButton(t("Install Python","Εγκατάσταση Python"),(d,w)->review("pkg install python"))
             .setNegativeButton(android.R.string.cancel,null).show();
     }
-    void unavailable(){
+    void unavailable(String issue){
         new AlertDialog.Builder(activity).setTitle(t("Termux did not connect","Αποτυχία σύνδεσης Termux"))
-            .setMessage(t("Open Termux and check python --version. Install Python in Termux if needed. Check Run commands and allow-external-apps, then start a new session. No input was sent to a different shell.",
+            .setMessage(issue+"\n\n"+t("Open Termux and check python --version. Install Python in Termux if needed. Check Run commands and allow-external-apps, then start a new session. No input was sent to a different shell.",
                 "Άνοιξε το Termux και έλεγξε το python --version. Εγκατάστησε την Python εκεί αν χρειάζεται. Έλεγξε την άδεια εκτέλεσης και το allow-external-apps και ξεκίνησε νέα συνεδρία. Δεν στάλθηκε κείμενο σε άλλο κέλυφος."))
             .setNeutralButton(t("Install Python","Εγκατάσταση Python"),(d,w)->review("pkg install python"))
             .setPositiveButton(t("Settings","Ρυθμίσεις"),(d,w)->setup())
@@ -155,6 +155,7 @@ final class TermuxBridge {
     }
     public static final class Result extends BroadcastReceiver {
         @Override public void onReceive(Context c,Intent i){
+            if(TermuxSession.startupResult(i))return;
             WeakReference<TermuxBridge> ref=requests.get(i.getAction());
             TermuxBridge b=ref==null?null:ref.get();
             if(b==null)return;

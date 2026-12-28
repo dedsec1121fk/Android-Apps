@@ -86,8 +86,8 @@ public final class TerminalActivity extends Activity {
         }
         newLive(true);
     }
-    void termuxUnavailable(LiveShell target){
-        if(!closed&&!isFinishing()&&sessions.contains(target)&&currentLive==target&&hasWindowFocus())termux.unavailable();
+    void termuxUnavailable(LiveShell target,String issue){
+        if(!closed&&!isFinishing()&&sessions.contains(target)&&currentLive==target&&hasWindowFocus())termux.unavailable(issue);
     }
     private void sendLiveLine(){
         LiveShell target=currentLive;

@@ -187,7 +187,11 @@ def callback():
         click("Termux")
         click("Live Termux session")
         click("Start session")
-        find(lambda v:v.get("text")=="Termux · PTY",12)
+        state=find(lambda v:v.get("text") in ("Termux · PTY","Termux did not connect"),12)
+        if state.get("text")!="Termux · PTY":
+            print(summary(screen()),flush=True)
+            print(shell("logcat -d -t 800 | grep -E 'avc: denied.*(python|dedsec|connectto)' | tail -6 || true"),flush=True)
+            raise AssertionError("Termux session failed")
         def vt_line(value):
             scroll_to("Line")
             click("Line")
