@@ -41,7 +41,18 @@ def click(label):
 def field():
     return find(lambda v:v.get("package")==pkg and v.get("class")=="android.widget.EditText" and v.get("enabled")=="true")
 def type_line(line):
-    shell("input text "+shlex.quote(line.replace(" ","%s")))
+    # The emulator can still be applying input when the next UI dump starts.
+    # Pace long lines and wait for the full text before any submit action.
+    for i in range(0,len(line),40):
+        shell("input text "+shlex.quote(line[i:i+40].replace(" ","%s")))
+        time.sleep(.25)
+def enter_reviewed(line):
+    v=field()
+    tap(v)
+    time.sleep(.5)
+    type_line(line)
+    find(lambda n:n.get("package")==pkg and n.get("class")=="android.widget.EditText"
+         and n.get("text")==line and n.get("focused")=="true",6)
 def command(line):
     v=field()
     if v.get("focused")!="true":tap(v)
@@ -152,16 +163,15 @@ def callback():
     in_termux("termux-reload-settings")
     # Use the stock Termux keyring and repository. No third-party install scripts.
     in_termux("export DEBIAN_FRONTEND=noninteractive")
-    in_termux("(apt-get update && apt-get -y -o Dpkg::Options::=--force-confold --no-install-recommends install python tmux termux-api) > setup.log 2>&1; echo $? > setup.rc")
+    in_termux("export opts='-y -o Dpkg::Options::=--force-confold --no-install-recommends'")
+    in_termux("(apt-get update && apt-get $opts install python tmux termux-api) > setup.log 2>&1; echo $? > setup.rc")
     try:
         shell("pm grant "+pkg+" com.termux.permission.RUN_COMMAND")
         start()
         scroll_to("Termux")
         click("Termux")
         click("Run a command")
-        tap(field())
-        type_line("command -v pkg")
-        assert field().get("text")=="command -v pkg",summary(screen())
+        enter_reviewed("command -v pkg")
         click("Capture")
         find(lambda v:v.get("text")=="command -v pkg")
         click("Run")
@@ -171,14 +181,12 @@ def callback():
             scroll_to("Termux")
             click("Termux")
             click("Run a command")
-            tap(field())
-            type_line(line)
-            assert field().get("text")==line,summary(screen())
+            enter_reviewed(line)
             click("Capture")
             find(lambda v:v.get("text")==line)
             click("Run")
             return find(lambda v:marker in v.get("text",""),45).get("text")
-        status=capture("for i in {1..90}; do test -e setup.rc && break; sleep 1; done; tail -c 850 setup.log; echo INSTALL_RESULT; cat setup.rc; tmux -V; python --version","INSTALL_RESULT")
+        status=capture("timeout 85 bash -c 'until test -e setup.rc; do sleep 1; done'; echo INSTALL_RESULT; tail -c 500 setup.log; tmux -V; python --version","INSTALL_RESULT")
         print(status[-1200:],flush=True)
         if "Python 3." not in status:
             status=capture("for i in {1..90}; do test -e setup.rc && break; sleep 1; done; tail -c 850 setup.log; echo SECOND_RESULT; cat setup.rc; tmux -V; python --version","SECOND_RESULT")
@@ -194,9 +202,7 @@ def callback():
         def vt_line(value):
             scroll_to("Line")
             click("Line")
-            tap(field())
-            type_line(value)
-            assert field().get("text")==value,summary(screen())
+            enter_reviewed(value)
             click("Send")
             time.sleep(.6)
         vt_line("test -t 0 && test -t 1 && cd $HOME && export VTCHECK=Ready")
