@@ -27,7 +27,14 @@ final class LiveShell implements AutoCloseable {
     private volatile OutputStream keyboard;
     private final TermuxSession termux;
     boolean isTermux(){return termux!=null;}
-    boolean connected(){return keyboard!=null&&!closed;}
+    boolean connected(){return !closed&&(isTermux()?termux.connected():keyboard!=null);}
+    void termuxVisible(boolean active){if(isTermux())termux.visible(active);}
+    void termuxReady(){ui.post(()->{if(!closed){describe();activity.refreshSessionTitle(this);}});}
+    void display(byte[] data)throws InterruptedException{
+        slots.acquire();
+        String payload=Base64.encodeToString(data,Base64.NO_WRAP);
+        ui.post(()->post("W"+payload));
+    }
     private volatile boolean closed;
     private boolean ready, ended;
     private String label="";
@@ -35,7 +42,7 @@ final class LiveShell implements AutoCloseable {
     boolean ended(){return ended;}
     void rename(String value){label=value;describe();}
     private void describe(){
-        String state=ended?" · exit":keyboard==null?"":" · PTY";
+        String state=ended?" · exit":connected()?" · PTY":"";
         view.setContentDescription((isTermux()?"Termux ":"VT ")+id+state+(label.isEmpty()?"":" · "+label));
     }
     private volatile int cols=80,rows=24;
@@ -117,10 +124,18 @@ final class LiveShell implements AutoCloseable {
             colors[0]&0xffffff,colors[1]&0xffffff,colors[1]&0xffffff));
         post("F"+size);
     }
-    private void resize(){write((byte)'R',cols,rows,null);}
+    private void resize(){
+        if(isTermux())termux.resize(cols,rows);
+        else write((byte)'R',cols,rows,null);
+    }
     void send(String data){
         byte[] bytes=data.getBytes(StandardCharsets.UTF_8);
         if(bytes.length>16384){activity.busy();return;}
+        if(isTermux()){
+            if(!connected()){activity.vtNotRunning(this);return;}
+            if(bytes.length>0&&!termux.send(bytes))activity.busy();
+            return;
+        }
         if(bytes.length>0)write((byte)'D',0,bytes.length,bytes);
     }
     private void write(byte op,int a,int b,byte[] bytes){
@@ -147,8 +162,7 @@ final class LiveShell implements AutoCloseable {
         Process process=null;
         try{
             if(isTermux()){
-                android.net.LocalSocket session=termux.connect(activity,cols,rows);
-                pump(session.getInputStream(),session.getOutputStream());
+                termux.run(activity,this);
                 return;
             }
             File home=new File(activity.getFilesDir(),"dedsec-os/workspace");
@@ -172,9 +186,10 @@ final class LiveShell implements AutoCloseable {
             process=pb.start();child=process;
             pump(process.getInputStream(),process.getOutputStream());
         }catch(Exception failure){
-            if(isTermux()&&keyboard==null&&!closed)ui.post(()->{
-                if(!closed)activity.termuxUnavailable(this,termux.issue());
-            });
+            if(isTermux()&&!closed){
+                String cause=termux.issue()+" · "+failure.getClass().getSimpleName();
+                ui.post(()->{if(!closed)activity.termuxUnavailable(this,cause);});
+            }
         }finally{
             keyboard=null;
             if(isTermux())termux.close();

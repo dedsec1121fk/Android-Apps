@@ -152,7 +152,7 @@ def callback():
     in_termux("termux-reload-settings")
     # Use the stock Termux keyring and repository. No third-party install scripts.
     in_termux("export DEBIAN_FRONTEND=noninteractive")
-    in_termux("(apt-get update && apt-get -y -o Dpkg::Options::=--force-confold --no-install-recommends install python) > setup.log 2>&1; echo $? > setup.rc")
+    in_termux("(apt-get update && apt-get -y -o Dpkg::Options::=--force-confold --no-install-recommends install python tmux) > setup.log 2>&1; echo $? > setup.rc")
     try:
         shell("pm grant "+pkg+" com.termux.permission.RUN_COMMAND")
         start()
@@ -178,10 +178,10 @@ def callback():
             find(lambda v:v.get("text")==line)
             click("Run")
             return find(lambda v:marker in v.get("text",""),45).get("text")
-        status=capture("for i in {1..90}; do test -e setup.rc && break; sleep 1; done; tail -c 850 setup.log; echo INSTALL_RESULT; cat setup.rc; python --version","INSTALL_RESULT")
+        status=capture("for i in {1..90}; do test -e setup.rc && break; sleep 1; done; tail -c 850 setup.log; echo INSTALL_RESULT; cat setup.rc; tmux -V; python --version","INSTALL_RESULT")
         print(status[-1200:],flush=True)
         if "Python 3." not in status:
-            status=capture("for i in {1..90}; do test -e setup.rc && break; sleep 1; done; tail -c 850 setup.log; echo SECOND_RESULT; cat setup.rc; python --version","SECOND_RESULT")
+            status=capture("for i in {1..90}; do test -e setup.rc && break; sleep 1; done; tail -c 850 setup.log; echo SECOND_RESULT; cat setup.rc; tmux -V; python --version","SECOND_RESULT")
             assert "Python 3." in status,status[-1300:]
         scroll_to("Termux")
         click("Termux")
@@ -190,7 +190,6 @@ def callback():
         state=find(lambda v:v.get("text") in ("Termux · PTY","Termux did not connect"),12)
         if state.get("text")!="Termux · PTY":
             print(summary(screen()),flush=True)
-            print(shell("logcat -d -t 800 | grep -E 'avc: denied.*(python|dedsec|connectto)' | tail -6 || true"),flush=True)
             raise AssertionError("Termux session failed")
         def vt_line(value):
             scroll_to("Line")
@@ -211,7 +210,8 @@ def callback():
         l,t,r,b=map(int,re.findall(r"\d+",bar.get("bounds")))
         shell(f"input swipe {l+20} {(t+b)//2} {r-20} {(t+b)//2} 450")
         click("Back")
-        check=capture("cat dedsec-check/result; echo CHECK_COMPLETE","CHECK_COMPLETE")
+        check=capture("cat dedsec-check/result; tmux -L dedsec has-session -t terminal && echo LIVE_SHELL; echo CHECK_COMPLETE","CHECK_COMPLETE")
+        assert "LIVE_SHELL" in check,check[-850:]
         assert "Ready\n/data/data/com.termux/files/home/dedsec-check" in check,check[-850:]
         assert re.search(r'dedsec-check\n[1-9]\d* [1-9]\d*\npython\s+3\.',check),check[-850:]
         assert "/data/data/com.termux/files/usr/bin/pkg\n145734\ninteractive7342" in check,check[-850:]

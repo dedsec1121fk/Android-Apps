@@ -78,8 +78,18 @@ public final class TerminalActivity extends Activity {
         if(shell==null||!shell.isTermux())sessionButton.setText(t("Sessions","Συνεδρίες"));
         else sessionButton.setText(shell.ended()?"Termux · exit":shell.connected()?"Termux · PTY":"Termux…");
     }
+    private boolean started;
+    void updateTermuxVisibility(){
+        boolean visible=started||(floating!=null&&floating.shown());
+        for(LiveShell tab:sessions)tab.termuxVisible(visible&&tab==currentLive);
+    }
     void startTermuxTab(){
         if(closed||isFinishing())return;
+        for(LiveShell tab:new java.util.ArrayList<>(sessions)){
+            if(!tab.isTermux())continue;
+            if(!tab.ended()){selectLive(tab);return;}
+            removeLive(tab);
+        }
         if(sessions.size()>=4){
             Toast.makeText(this,t("Close a tab first","Κλείσε πρώτα μια καρτέλα"),Toast.LENGTH_LONG).show();
             return;
@@ -243,7 +253,7 @@ public final class TerminalActivity extends Activity {
     }
     private void closeLive(){
         LiveShell old=currentLive;
-        if(old!=null)new AlertDialog.Builder(this).setTitle(t("Close this session and its running program?","Κλείσιμο συνεδρίας και προγράμματος;"))
+        if(old!=null)new AlertDialog.Builder(this).setTitle(old.isTermux()?t("Detach this tab? Termux keeps the shell running.","Αποσύνδεση; Το κέλυφος συνεχίζει στο Termux."):t("Close this session and its running program?","Κλείσιμο συνεδρίας και προγράμματος;"))
             .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->removeLive(old)).show();
     }
     void liveFailure(LiveShell s){
@@ -266,7 +276,7 @@ public final class TerminalActivity extends Activity {
         }catch(RuntimeException|LinkageError error){unavailable();return null;}
     }
     private void selectLive(LiveShell s){
-        currentLive=s;refreshSessionTitle(s);
+        currentLive=s;refreshSessionTitle(s);updateTermuxVisibility();
         liveBar.setVisibility(s==null?View.GONE:View.VISIBLE);
         bar.setVisibility(s==null?View.VISIBLE:View.GONE);
         scroll.setVisibility(bar.getVisibility());footer.setVisibility(bar.getVisibility());
@@ -279,8 +289,8 @@ public final class TerminalActivity extends Activity {
         else if(currentLive!=null)selectLive(null);
         else if(!sessions.isEmpty()||shell!=null)new AlertDialog.Builder(this)
             .setTitle(t("Leave Terminal?","Έξοδος από το Terminal;"))
-            .setMessage(t("Minimize keeps the sessions until Android stops this app. End all stops running shells.",
-                "Η ελαχιστοποίηση διατηρεί τις συνεδρίες μέχρι το Android να κλείσει την εφαρμογή. Ο τερματισμός κλείνει όλα τα κελύφη."))
+            .setMessage(t("Minimize keeps local shells until Android stops this app. End all closes local shells and detaches tmux. Type exit in Termux to stop its shell.",
+                "Η ελαχιστοποίηση διατηρεί τα τοπικά κελύφη. Ο τερματισμός κλείνει τα τοπικά κελύφη και αποσυνδέει το tmux. Γράψε exit για τερματισμό στο Termux."))
             .setPositiveButton(t("Minimize","Ελαχιστοποίηση"),(d,w)->moveTaskToBack(true))
             .setNeutralButton(t("End all","Τερματισμός όλων"),(d,w)->finish())
             .setNegativeButton(android.R.string.cancel,null).show();
@@ -598,11 +608,11 @@ public final class TerminalActivity extends Activity {
         }
     };
     @Override protected void onStart(){
-        super.onStart();
+        super.onStart();started=true;updateTermuxVisibility();
         registerReceiver(batteryEvents,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     }
     @Override protected void onStop(){
-        unregisterReceiver(batteryEvents);
+        started=false;updateTermuxVisibility();unregisterReceiver(batteryEvents);
         super.onStop();
     }
     private void confirmRestart(boolean switchMode){

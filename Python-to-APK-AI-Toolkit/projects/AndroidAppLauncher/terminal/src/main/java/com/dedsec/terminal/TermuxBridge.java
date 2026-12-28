@@ -36,7 +36,8 @@ final class TermuxBridge {
     private void message(String text){Toast.makeText(activity,text,Toast.LENGTH_LONG).show();}
     void show(){
         String[] items={t("Open Termux","Άνοιγμα Termux"),t("Packages · pkg","Πακέτα · pkg"),
-            t("Run a command","Εκτέλεση εντολής"),t("Companion apps","Πρόσθετα"),t("Connection settings","Ρυθμίσεις σύνδεσης"),t("Live Termux session","Ζωντανή συνεδρία Termux")};
+            t("Run a command","Εκτέλεση εντολής"),t("Companion apps","Πρόσθετα"),t("Connection settings","Ρυθμίσεις σύνδεσης"),t("Live Termux session","Ζωντανή συνεδρία Termux"),
+            t("Attach in Termux","Συνέχεια στο Termux")};
         new AlertDialog.Builder(activity).setTitle("Termux").setItems(items,(d,i)->{
             switch(i){
                 case 0:open(PKG);break;
@@ -44,6 +45,7 @@ final class TermuxBridge {
                 case 2:review("");break;
                 case 3:companions();break;
                 case 5:live();break;
+                case 6:review("tmux -L dedsec attach -t terminal");break;
                 default:setup();
             }
         }).show();
@@ -52,18 +54,21 @@ final class TermuxBridge {
         if(!installed(PKG)||activity.checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED){
             setup();return;
         }
+        if(!"com.dedsec.terminal".equals(activity.getPackageName())){
+            review("tmux -L dedsec new-session -A -s terminal");return;
+        }
         new AlertDialog.Builder(activity).setTitle(t("Open a Termux session?","Άνοιγμα συνεδρίας Termux;"))
-            .setMessage(t("This tab uses your real Termux files, login shell, packages and permissions. Every line you type goes to Termux until you close the tab. Requires Python in Termux. The connection stays on this phone.",
-                "Η καρτέλα χρησιμοποιεί τα αρχεία, το κέλυφος, τα πακέτα και τις άδειες του Termux. Ό,τι πληκτρολογείς εκτελείται στο Termux μέχρι να κλείσεις την καρτέλα. Χρειάζεται Python στο Termux. Η σύνδεση μένει στο τηλέφωνο."))
+            .setMessage(t("This opens or resumes a tmux shell with your Termux files, packages and permissions. Keys go to Termux. Closing the tab detaches it. Type exit to stop the shell. Requires tmux in Termux.",
+                "Άνοιγμα ή συνέχιση κελύφους tmux με αρχεία, πακέτα και άδειες Termux. Το κείμενο στέλνεται στο Termux. Το κλείσιμο της καρτέλας αποσυνδέει την προβολή. Γράψε exit για τερματισμό. Απαιτείται tmux στο Termux."))
             .setPositiveButton(t("Start session","Έναρξη συνεδρίας"),(d,w)->activity.startTermuxTab())
-            .setNeutralButton(t("Install Python","Εγκατάσταση Python"),(d,w)->review("pkg install python"))
+            .setNeutralButton(t("Install tmux","Εγκατάσταση tmux"),(d,w)->review("pkg install tmux"))
             .setNegativeButton(android.R.string.cancel,null).show();
     }
     void unavailable(String issue){
         new AlertDialog.Builder(activity).setTitle(t("Termux did not connect","Αποτυχία σύνδεσης Termux"))
-            .setMessage(issue+"\n\n"+t("Open Termux and check python --version. Install Python in Termux if needed. Check Run commands and allow-external-apps, then start a new session. No input was sent to a different shell.",
-                "Άνοιξε το Termux και έλεγξε το python --version. Εγκατάστησε την Python εκεί αν χρειάζεται. Έλεγξε την άδεια εκτέλεσης και το allow-external-apps και ξεκίνησε νέα συνεδρία. Δεν στάλθηκε κείμενο σε άλλο κέλυφος."))
-            .setNeutralButton(t("Install Python","Εγκατάσταση Python"),(d,w)->review("pkg install python"))
+            .setMessage(issue+"\n\n"+t("Open Termux and check tmux -V. Install tmux in Termux if needed. Check Run commands and allow-external-apps, then start a new session. No input was sent to a different shell.",
+                "Άνοιξε το Termux και έλεγξε το tmux -V. Εγκατάστησε το tmux εκεί αν χρειάζεται. Έλεγξε την άδεια εκτέλεσης και το allow-external-apps και ξεκίνησε νέα συνεδρία. Δεν στάλθηκε κείμενο σε άλλο κέλυφος."))
+            .setNeutralButton(t("Install tmux","Εγκατάσταση tmux"),(d,w)->review("pkg install tmux"))
             .setPositiveButton(t("Settings","Ρυθμίσεις"),(d,w)->setup())
             .setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -155,7 +160,7 @@ final class TermuxBridge {
     }
     public static final class Result extends BroadcastReceiver {
         @Override public void onReceive(Context c,Intent i){
-            if(TermuxSession.startupResult(i))return;
+            if(TermuxSession.result(i))return;
             WeakReference<TermuxBridge> ref=requests.get(i.getAction());
             TermuxBridge b=ref==null?null:ref.get();
             if(b==null)return;

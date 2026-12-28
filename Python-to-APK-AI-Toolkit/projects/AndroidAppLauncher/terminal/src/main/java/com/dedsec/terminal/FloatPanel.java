@@ -110,7 +110,7 @@ final class FloatPanel {
     }
     void restore(boolean bringBack){
         if(!shown())return;
-        LinearLayout old=overlay;overlay=null;
+        LinearLayout old=overlay;overlay=null;activity.updateTermuxVisibility();
         old.removeView(panel);
         try{wm.removeViewImmediate(old);}catch(RuntimeException ignored){}
         if(panel.getParent()==null)parent.addView(panel,Math.min(index,parent.getChildCount()),original);

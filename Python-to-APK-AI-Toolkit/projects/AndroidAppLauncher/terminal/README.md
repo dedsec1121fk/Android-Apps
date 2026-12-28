@@ -4,12 +4,12 @@ The launcher and standalone APK each have a private workspace. [Downloads and ex
 
 ## Live Termux session
 
-1. Install Termux and any official plugins from the same source. Open Termux, run `pkg install python` and verify `python --version`. The Python interpreter bundled with DedSec belongs to a different app.
+1. Install Termux and any official plugins from the same source. Open Termux, run `pkg install tmux` and verify `tmux -V`.
 2. In **Termux → Connection settings**, read the permission notice. Only if you trust this Terminal build, enable `allow-external-apps=true` in `~/.termux/termux.properties`, run `termux-reload-settings` and grant Run commands to DedSec.
-3. Choose **Termux → Live Termux session → Start session**. A tab labeled **Termux · PTY** runs your actual Termux login shell. Try `pwd`, `pkg list-installed`, or `python`. **Line** sends a reviewed line to the selected tab. Use **Back** to return to the log and **VT** to switch tabs.
-4. Type `exit` or close the tab when done. Revoke Run commands and disable external apps after use if you no longer need this connection.
+3. In standalone Terminal choose **Termux → Live Termux session → Start session**. The tab labeled **Termux · PTY** controls the dedicated `tmux -L dedsec` session named `terminal`. It uses the real Termux home, commands and packages. Try `pwd` and `pkg list-installed`. **Line** sends a reviewed line to the tab.
+4. Close the tab to detach. Open it again to resume if Termux is still running. **Attach in Termux** lets you review the native attach command. Use it for fast full-screen applications, mouse input or long scrollback. Type `exit` in the shell to end the session. Revoke Run commands and disable external apps after use if you no longer need this connection.
 
-This mode runs a fixed Python adapter inside Termux through its documented RUN_COMMAND service. A single-use Android local socket connects the two apps. Both ends check the other app’s Android UID. The adapter opens a real terminal and sends key presses, output and size changes. There is no TCP port or remote server. It does not copy installed packages into DedSec. Closing the activity or losing either app process can end the session. Use `tmux` in Termux for work you want to reattach to later. Some Android devices restrict background work. If the tab cannot start, try **Open Termux**.
+This mode uses the documented RUN_COMMAND service and a private Android callback for each request. There is one shared Termux tab alongside the local shells. DedSec batches key presses, forwards terminal dimensions and refreshes the visible screen plus up to 60 previous lines. Refresh slows when idle and pauses when the tab is hidden. Input and screen updates may lag. No network port or new Android permission is needed. The launcher can open the same session in Termux. Android can stop either process.
 
 ## Local shell
 
@@ -38,15 +38,12 @@ The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.
 
 ## Ζωντανή συνεδρία Termux
 
-1. Εγκατάστησε το Termux και τα πρόσθετά του από την ίδια πηγή. Άνοιξε το Termux και εκτέλεσε `pkg install python` και `python --version`. Η ενσωματωμένη Python του DedSec είναι ξεχωριστή.
+1. Εγκατάστησε το Termux και τα πρόσθετά του από την ίδια πηγή. Στο Termux εκτέλεσε `pkg install tmux` και `tmux -V`.
 2. Διάβασε τις **Ρυθμίσεις σύνδεσης**. Μόνο αν εμπιστεύεσαι την εφαρμογή, βάλε `allow-external-apps=true` στο `~/.termux/termux.properties`, εκτέλεσε `termux-reload-settings` και δώσε στο DedSec άδεια εκτέλεσης εντολών.
-3. Επίλεξε **Termux → Ζωντανή συνεδρία Termux → Έναρξη συνεδρίας**. Στην καρτέλα **Termux · PTY** χρησιμοποιείς το πραγματικό κέλυφος και τα αρχεία του Termux. Δοκίμασε `pwd`, `pkg list-installed` ή `python`. Με τη **Γραμμή** στέλνεις εντολή στην επιλεγμένη καρτέλα. Με **Πίσω** και **VT** αλλάζεις συνεδρία.
-4. Γράψε `exit` ή κλείσε την καρτέλα. Αν δεν χρειάζεσαι πλέον τη σύνδεση, ανάκλησε την άδεια και απενεργοποίησε τις εξωτερικές εφαρμογές.
+3. Στο αυτόνομο Terminal επίλεξε **Termux → Ζωντανή συνεδρία Termux → Έναρξη συνεδρίας**. Στην καρτέλα **Termux · PTY** χρησιμοποιείς τα πραγματικά πακέτα και αρχεία του Termux. Δοκίμασε `pwd` και `pkg list-installed`. Με τη **Γραμμή** στέλνεις εντολή στην επιλεγμένη καρτέλα.
+4. Με το κλείσιμο της καρτέλας αποσυνδέεσαι από τη συνεδρία `terminal` του `tmux -L dedsec`. Άνοιξε ξανά την καρτέλα για να συνεχίσεις αν το Termux εκτελείται ακόμα. Για εφαρμογές πλήρους οθόνης, ποντίκι ή μεγάλο ιστορικό επίλεξε **Συνέχεια στο Termux**. Γράψε `exit` για τερματισμό. Αν δεν χρειάζεσαι πλέον τη σύνδεση, ανάκλησε την άδεια και απενεργοποίησε τις εξωτερικές εφαρμογές.
 
-Η σύνδεση γίνεται τοπικά στη συσκευή με έλεγχο των δύο εφαρμογών. Δεν ανοίγει θύρα δικτύου. Τα πακέτα μένουν στο Termux. Η συνεδρία μπορεί να λήξει αν το Android σταματήσει κάποια εφαρμογή. Για επανασύνδεση δοκίμασε το `tmux` στο Termux. Αν η καρτέλα δεν εκκινεί, επίλεξε **Άνοιγμα Termux**.
-
-
-Ο launcher και το αυτόνομο APK έχουν διαφορετικούς χώρους εργασίας. [Λήψεις και εξαγωγή αρχείων](DOWNLOADS.md)
+Η σύνδεση χρησιμοποιεί το RUN_COMMAND του Termux. Το DedSec εμφανίζει την τρέχουσα οθόνη και έως 60 προηγούμενες γραμμές. Η ανανέωση επιβραδύνεται σε αδράνεια και σταματά όταν η καρτέλα δεν είναι ορατή. Μπορεί να υπάρχει καθυστέρηση. Ο launcher ανοίγει την ίδια συνεδρία στο Termux. Το Android μπορεί να σταματήσει οποιαδήποτε εφαρμογή.
 
 - Το **VT** ανοίγει διαδραστικό κέλυφος Android με χρώματα και αυτόματη προσαρμογή. Χρειάζεται πρόσφατο Android System WebView. Με το **+** ανοίγεις έως τέσσερις συνεδρίες. Το **Πίσω** επιστρέφει στη γραμμή εντολών. Από τις **Συνεδρίες** αλλάζεις ή κλείνεις συνεδρία. Αν τερματιστεί η εφαρμογή, σταματούν τα προγράμματα.
 - Στο αυτόνομο Terminal επίλεξε **Παράθυρο → Διαδραστικά**. Δώσε άδεια επικάλυψης και επανάλαβε. Σύρε τον τίτλο για μετακίνηση και τη γωνία για μέγεθος. Με ↗ επιστρέφεις στην εφαρμογή. Ο launcher προσφέρει σμίκρυνση και άνοιγμα της αυτόνομης εφαρμογής. Το PiP είναι μόνο για προβολή.
