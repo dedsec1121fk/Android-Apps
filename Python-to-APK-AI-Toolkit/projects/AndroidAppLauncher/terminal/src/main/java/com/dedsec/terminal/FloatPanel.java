@@ -17,6 +17,12 @@ final class FloatPanel {
     private WindowManager.LayoutParams params;
     private ViewGroup parent;
     private int index;
+    private android.content.SharedPreferences layout;
+    private void saveLayout(){
+        if(!shown()||layout==null)return;
+        layout.edit().putInt("width",params.width).putInt("height",params.height)
+            .putInt("left",params.x).putInt("top",params.y).apply();
+    }
     private ViewGroup.LayoutParams original;
     FloatPanel(TerminalActivity a,LinearLayout content){
         activity=a;panel=content;wm=a.getWindowManager();
@@ -41,6 +47,15 @@ final class FloatPanel {
         TextView move=new TextView(activity);
         move.setText("  ⠿  DedSec Float");move.setTextColor(0xffffffff);move.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(move,new LinearLayout.LayoutParams(0,-1,1));
+        Button minimize=new Button(activity);
+        minimize.setText("−");minimize.setMinWidth(0);
+        minimize.setContentDescription(activity.t("Minimize window","Ελαχιστοποίηση παραθύρου"));
+        minimize.setOnClickListener(v->{
+            android.view.inputmethod.InputMethodManager keyboard=activity.getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if(keyboard!=null)keyboard.hideSoftInputFromWindow(panel.getWindowToken(),0);
+            restore(false);
+        });
+        row.addView(minimize,new LinearLayout.LayoutParams(dp(48),-1));
         Button full=new Button(activity);full.setText("↗");full.setMinWidth(0);
         full.setContentDescription(activity.t("Return to terminal","Επιστροφή στο τερματικό"));
         full.setOnClickListener(v->restore(true));row.addView(full,new LinearLayout.LayoutParams(dp(54),-1));
@@ -51,7 +66,12 @@ final class FloatPanel {
         params=new WindowManager.LayoutParams(Math.min(width(),dp(480)),Math.min(height(),dp(350)),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|
             WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT);
-        params.gravity=Gravity.TOP|Gravity.START;params.y=dp(55);
+        layout=activity.getSharedPreferences(width()>height()?"float_wide":"float_tall",0);
+        params.width=Math.min(width(),Math.max(dp(270),layout.getInt("width",params.width)));
+        params.height=Math.min(height(),Math.max(dp(205),layout.getInt("height",params.height)));
+        params.gravity=Gravity.TOP|Gravity.START;
+        params.x=Math.min(Math.max(0,layout.getInt("left",0)),width()-params.width);
+        params.y=Math.min(Math.max(0,layout.getInt("top",dp(55))),height()-params.height);
         params.softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         move.setOnTouchListener(drag(false));resize.setOnTouchListener(drag(true));
         try{
@@ -73,6 +93,8 @@ final class FloatPanel {
                     if(size){params.width=Math.min(width(),Math.max(dp(270),a));params.height=Math.min(height(),Math.max(dp(205),b));}
                     else{params.x=a;params.y=b;}
                     constrain();
+                }else if(event.getActionMasked()==MotionEvent.ACTION_UP){
+                    saveLayout();
                 }
                 return true;
             }
@@ -83,6 +105,7 @@ final class FloatPanel {
         params.width=Math.min(params.width,width());params.height=Math.min(params.height,height());
         params.x=Math.max(0,Math.min(params.x,width()-params.width));
         params.y=Math.max(0,Math.min(params.y,height()-params.height));
+        layout=activity.getSharedPreferences(width()>height()?"float_wide":"float_tall",0);
         try{wm.updateViewLayout(overlay,params);}catch(RuntimeException e){restore(false);}
     }
     void restore(boolean bringBack){

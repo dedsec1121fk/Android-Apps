@@ -19,7 +19,36 @@ static int read_all(int fd, void *target, size_t remaining) {
     }
     return 0;
 }
+// Only text commands consume redirected input. Never wait for the interactive TTY.
+static int accepts_pipe(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[0], "dedsec-api")) { ++argv; --argc; }
+    if (argc != 1) return 0;
+    const char *cmd = argv[0];
+    if (!strncmp(cmd,"termux-",7)) cmd += 7;
+    return !strcmp(cmd,"clipboard-set") || !strcmp(cmd,"toast") ||
+           !strcmp(cmd,"tts-speak") || !strcmp(cmd,"share") || !strcmp(cmd,"notification");
+}
 static int api_request(int argc, char **argv) {
+    char input[8193], *args[4];
+    if (accepts_pipe(argc,argv) && !isatty(STDIN_FILENO)) {
+        size_t used=0;
+        while (used < sizeof(input)) {
+            ssize_t n=read(STDIN_FILENO,input+used,sizeof(input)-used);
+            if (n<0 && errno==EINTR) continue;
+            if (n<0) return 1;
+            if (!n) break;
+            used+=(size_t)n;
+        }
+        if (used==sizeof(input) || memchr(input,0,used)) {
+            fputs("DedSec API: text only, 8192 bytes maximum\n",stderr);
+            return 2;
+        }
+        input[used]=0;
+        for(int i=0;i<argc;i++) args[i]=argv[i];
+        args[argc++]=input;
+        args[argc]=NULL;
+        argv=args;
+    }
     const char *name=getenv("DEDSEC_SOCKET");
     struct sockaddr_un addr={.sun_family=AF_UNIX};
     if(!name || !*name || strlen(name)>sizeof(addr.sun_path)-2 || argc<1 || argc>48)return 2;
@@ -55,14 +84,14 @@ static int api_request(int argc, char **argv) {
 }
 
 /* Live sessions frame input so resize events cannot be confused with typed data. */
-static int live_input(int master) {
-    unsigned char header[5],buf[16384];
+static int live_input(int master, unsigned char *buf, size_t capacity) {
+    unsigned char header[5];
     if(read_all(0,header,sizeof(header)))return -1;
     unsigned a=header[1]*256u+header[2], b=header[3]*256u+header[4];
     if(header[0]=='R' && a>=2 && b>=2 && a<=512 && b<=512){
         struct winsize size={.ws_row=b,.ws_col=a};
         return ioctl(master,TIOCSWINSZ,&size);
     }
-    if(header[0]!='D' || a || !b || b>sizeof(buf) || read_all(0,buf,b))return -1;
-    return send_bytes(master,buf,b);
+    if(header[0]!='D' || a || !b || b>capacity || read_all(0,buf,b))return -1;
+    return (int)b;
 }

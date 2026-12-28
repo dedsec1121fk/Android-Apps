@@ -18,7 +18,7 @@ final class ApiServer implements Closeable {
     private static final String[] COMMANDS={"termux-battery-status","termux-info","termux-vibrate",
         "termux-toast","termux-clipboard-get","termux-clipboard-set","termux-volume",
         "termux-notification","termux-notification-remove","termux-dialog","termux-tts-speak",
-        "dedsec-api","dedsec-storage","dedsec-hash","dedsec-download"};
+        "termux-share","termux-open-url","termux-sensor","termux-tts-engines","dedsec-api","dedsec-storage","dedsec-hash","dedsec-download"};
     private final String socket="dedsec."+UUID.randomUUID();
     private final TerminalActivity activity;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -91,9 +91,10 @@ final class ApiServer implements Closeable {
             if(!name.startsWith("dedsec-")&&!name.startsWith("termux-"))name="termux-"+name;
         }
         String text=String.join(" ",args);
+        if(text.indexOf(0)>=0)throw new IllegalArgumentException();
         switch(name){
             case "dedsec-api":return help();
-            case "termux-info":return "DedSec Terminal 0.7 / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
+            case "termux-info":return "DedSec Terminal 0.8 / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
             case "termux-battery-status":{
                 Intent i=activity.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 if(i==null)throw new IOException();
@@ -107,6 +108,25 @@ final class ApiServer implements Closeable {
             }
             case "dedsec-storage":return new JSONObject().put("free_bytes",activity.getFilesDir().getUsableSpace())
                 .put("total_bytes",activity.getFilesDir().getTotalSpace()).toString();
+            case "termux-sensor":{
+                if(args.size()!=1||!(args.get(0).equals("-l")||args.get(0).equals("--list")))
+                    throw new IllegalArgumentException();
+                android.hardware.SensorManager sensors=activity.getSystemService(android.hardware.SensorManager.class);
+                JSONArray names=new JSONArray();
+                for(android.hardware.Sensor sensor:sensors.getSensorList(android.hardware.Sensor.TYPE_ALL))
+                    names.put(sensor.getName());
+                return new JSONObject().put("sensors",names).toString();
+            }
+            case "termux-tts-engines":{
+                if(!args.isEmpty())throw new IllegalArgumentException();
+                JSONArray engines=new JSONArray();
+                android.content.pm.PackageManager pm=activity.getPackageManager();
+                for(android.content.pm.ResolveInfo info:pm.queryIntentServices(new Intent("android.intent.action.TTS_SERVICE"),0)){
+                    if(info.serviceInfo!=null&&info.serviceInfo.exported)
+                        engines.put(new JSONObject().put("name",info.serviceInfo.packageName).put("label",info.loadLabel(pm).toString()));
+                }
+                return engines.toString();
+            }
             case "termux-volume":{
                 AudioManager audio=activity.getSystemService(AudioManager.class);
                 JSONArray result=new JSONArray();
@@ -126,19 +146,33 @@ final class ApiServer implements Closeable {
                 if(ms<1||ms>3000)throw new IllegalArgumentException();
                 return ask(name,Integer.toString(ms));
             }
+            case "termux-share":
+                if(text.isEmpty()||text.length()>8192)throw new IllegalArgumentException();
+                return ask(name,text);
+            case "termux-open-url":{
+                if(args.size()!=1||text.length()>2048||text.indexOf('\\')>=0)throw new IllegalArgumentException();
+                java.net.URI url=java.net.URI.create(text);
+                if(!("https".equalsIgnoreCase(url.getScheme())||"http".equalsIgnoreCase(url.getScheme()))
+                        ||url.getHost()==null||url.getRawUserInfo()!=null||!url.toASCIIString().equals(text))
+                    throw new IllegalArgumentException();
+                return ask(name,text);
+            }
             case "termux-notification":
                 if(args.size()==4&&args.get(0).equals("--title")&&args.get(2).equals("--content"))
                     text=args.get(1)+"\n"+args.get(3);
                 else if(args.size()==2&&args.get(0).equals("--content"))text=args.get(1);
-                else if(text.startsWith("-"))throw new IllegalArgumentException();
+                else if(args.size()!=1&&text.startsWith("-"))throw new IllegalArgumentException();
                 return ask(name,text);
             case "termux-toast":
                 if(args.size()==2&&args.get(0).equals("-s"))text=args.get(1);
                 return ask(name,text);
-            case "termux-clipboard-get":case "termux-clipboard-set":
+            case "termux-clipboard-get":
+                if(!args.isEmpty())throw new IllegalArgumentException();
+                return ask(name,"");
+            case "termux-clipboard-set":
             case "termux-notification-remove":case "termux-dialog":
             case "termux-tts-speak":
-                if(text.length()>4000)throw new IllegalArgumentException();
+                if(text.length()>(name.equals("termux-tts-speak")?4000:8192))throw new IllegalArgumentException();
                 return ask(name,text);
             default:throw new IllegalArgumentException();
         }
@@ -176,6 +210,13 @@ final class ApiServer implements Closeable {
                             try{
                                 ClipboardManager cb=activity.getSystemService(ClipboardManager.class);
                                 switch(name){
+                                    case "termux-share":
+                                        Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text);
+                                        activity.startActivity(Intent.createChooser(share,activity.t("Share text","Κοινοποίηση κειμένου")));
+                                        break;
+                                    case "termux-open-url":
+                                        activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(text)).addCategory(Intent.CATEGORY_BROWSABLE));
+                                        break;
                                     case "termux-clipboard-get":
                                         ClipData clip=cb.getPrimaryClip();
                                         CharSequence value=clip==null||clip.getItemCount()==0?null:clip.getItemAt(0).getText();

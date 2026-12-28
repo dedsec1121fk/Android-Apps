@@ -25,7 +25,15 @@ final class LiveShell implements AutoCloseable {
     private WebMessagePort port;
     private volatile Process child;
     private volatile boolean closed;
-    private boolean ready;
+    private boolean ready, ended;
+    private String label="";
+    String label(){return label;}
+    boolean ended(){return ended;}
+    void rename(String value){label=value;describe();}
+    private void describe(){
+        String state=ended?" · exit":child==null?"":" · PTY";
+        view.setContentDescription("VT "+id+state+(label.isEmpty()?"":" · "+label));
+    }
     private int cols=80,rows=24;
     private final int id;
     final WebView view;
@@ -91,6 +99,7 @@ final class LiveShell implements AutoCloseable {
             rows=Math.min(512,Math.max(2,Integer.parseInt(parts[1])));
             resize();
         }else if(data.startsWith("D"))send(data.substring(1));
+        else if(data.equals("MISS"))activity.noMatch(this);
         else if(data.startsWith("S")&&data.length()>1&&data.length()<=16385)
             activity.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
                 android.content.ClipData.newPlainText("DedSec",data.substring(1)));
@@ -111,7 +120,11 @@ final class LiveShell implements AutoCloseable {
     }
     private void write(byte op,int a,int b,byte[] bytes){
         Process current=child;
-        if(closed||current==null)return;
+        if(closed)return;
+        if(current==null){
+            if(op=='D')activity.vtNotRunning(this);
+            return;
+        }
         try{
             writer.execute(()->{
                 try{
@@ -148,7 +161,7 @@ final class LiveShell implements AutoCloseable {
             process=pb.start();child=process;
             if(closed)return;
             ui.post(()->{
-                if(!closed){resize();view.setContentDescription("VT "+id+" · PTY");}
+                if(!closed){resize();describe();}
             });
             byte[] buf=new byte[8192];
             InputStream in=process.getInputStream();
@@ -164,7 +177,7 @@ final class LiveShell implements AutoCloseable {
             if(process!=null&&process.isAlive())process.destroyForcibly();
             if(rc!=null)rc.delete();
             ui.post(()->{if(!closed){
-                view.setContentDescription("VT "+id+" · exit");
+                ended=true;describe();
                 String message=activity.t("\r\n[Session ended]\r\n","\r\n[Τέλος συνεδρίας]\r\n");
                 post("W"+Base64.encodeToString(message.getBytes(StandardCharsets.UTF_8),Base64.NO_WRAP));
             }});

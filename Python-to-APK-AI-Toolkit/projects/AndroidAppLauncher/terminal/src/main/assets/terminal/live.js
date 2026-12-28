@@ -23,6 +23,47 @@ window.addEventListener('message', function bind(e) {
   }
   window.addEventListener('resize',resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(screen);
+  // Search rendered cells, including wrapped lines. Wide characters occupy two
+  // columns, while combined characters can have several UTF-16 code units.
+  let lastFind=null;
+  function find(text,step) {
+    const buffer=term.buffer.active;
+    if(!text) { lastFind=null; term.clearSelection(); return; }
+    const limit=lastFind && lastFind.text===text ? lastFind.pos : (step>0?-1:Infinity);
+    let first=null,last=null,choice=null;
+    for(let row=0; row<buffer.length;) {
+      const start=row;
+      let line='';
+      const positions=[];
+      do {
+        const part=buffer.getLine(row);
+        if(!part) break;
+        for(let x=0;x<part.length;x++) {
+          const cell=part.getCell(x);
+          if(!cell || !cell.getWidth()) continue;
+          const str=cell.getChars()||' ';
+          const pos=row*term.cols+x;
+          for(let k=0;k<str.length;k++)positions.push([pos,pos+cell.getWidth()]);
+          line+=str;
+        }
+        row++;
+      } while(row<buffer.length && buffer.getLine(row).isWrapped);
+      if(row===start) break;
+      for(let index=line.indexOf(text);index!==-1;index=line.indexOf(text,index+1)) {
+        const pos=positions[index][0];
+        const hit={text,pos,length:positions[index+text.length-1][1]-pos};
+        if(!first) first=hit;
+        last=hit;
+        if(step>0 && pos>limit && !choice)choice=hit;
+        if(step<0 && pos<limit)choice=hit;
+      }
+    }
+    lastFind=choice||(step>0?first:last);
+    if(!lastFind){ term.clearSelection(); channel.postMessage('MISS'); return; }
+    const y=Math.floor(lastFind.pos/term.cols);
+    term.scrollToLine(Math.max(0,y-Math.floor(term.rows/2)));
+    term.select(lastFind.pos%term.cols,y,lastFind.length);
+  }
   channel.onmessage = function(event) {
     const op=event.data[0], body=event.data.slice(1);
     if(op==='W') {
@@ -33,7 +74,8 @@ window.addEventListener('message', function bind(e) {
     } else if(op==='F') {
       term.options.fontSize=Number(body); resize(); term.focus();
     } else if(op==='P') term.paste(body);
-    else if(op==='C') term.clear();
+    else if(op==='C') {lastFind=null;term.clear();}
+    else if(op==='<' || op==='>') find(body,op==='>'?1:-1);
     else if(op==='S') channel.postMessage('S'+term.getSelection().slice(0,16384));
     else if(op==='T') {
       term.options.theme=JSON.parse(body);

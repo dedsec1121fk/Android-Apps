@@ -86,6 +86,61 @@ public final class TerminalActivity extends Activity {
     void busy(){Toast.makeText(this,t("Input busy or too large","Απασχολημένο ή μεγάλο κείμενο"),Toast.LENGTH_SHORT).show();}
     void unavailable(){Toast.makeText(this,t("Unavailable on this device","Μη διαθέσιμο σε αυτή τη συσκευή"),Toast.LENGTH_SHORT).show();}
     void styleLive(LiveShell shell){shell.style(prefs.getInt("size",14),themes[theme]);}
+    void noMatch(LiveShell shell){
+        if(shell==currentLive)Toast.makeText(this,t("No match","Δεν βρέθηκε"),Toast.LENGTH_SHORT).show();
+    }
+    void vtNotRunning(LiveShell shell){
+        if(shell==currentLive)Toast.makeText(this,shell.ended()?t("Session ended. Choose Sessions → Restart.","Η συνεδρία έληξε. Πάτησε Συνεδρίες → Επανεκκίνηση."):t("Shell is starting","Εκκίνηση κελύφους"),Toast.LENGTH_SHORT).show();
+    }
+    private void editSession(boolean find){
+        LiveShell target=currentLive;
+        if(target==null)return;
+        EditText text=new EditText(this);
+        text.setSingleLine();text.setSaveEnabled(false);
+        text.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(find?128:32)});
+        if(!find){text.setText(target.label());text.selectAll();}
+        AlertDialog.Builder b=new AlertDialog.Builder(this)
+            .setTitle(find?t("Find in scrollback","Αναζήτηση στο ιστορικό εξόδου"):t("Session name","Όνομα συνεδρίας"))
+            .setView(text).setNegativeButton(android.R.string.cancel,null);
+        if(!find){
+            b.setPositiveButton(android.R.string.ok,(d,w)->{
+                if(sessions.contains(target))target.rename(text.getText().toString().trim());
+            }).show();
+            return;
+        }
+        AlertDialog dialog=b.setPositiveButton(t("Previous","Προηγούμενο"),null)
+            .setNeutralButton(t("Next","Επόμενο"),null).create();
+        dialog.setOnShowListener(d->{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->target.post("<"+text.getText()));
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->target.post(">"+text.getText()));
+        });
+        dialog.show();
+    }
+    private void cycleLive(int direction){
+        if(currentLive==null||sessions.size()<2)return;
+        int n=sessions.size();
+        selectLive(sessions.get((sessions.indexOf(currentLive)+direction+n)%n));
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        if(e.isCtrlPressed()&&e.isShiftPressed()&&!e.isAltPressed()&&!e.isMetaPressed()
+                &&liveBar!=null&&floating!=null&&!floating.shown()){
+            Runnable task;
+            switch(e.getKeyCode()){
+                case KeyEvent.KEYCODE_T:task=this::createLive;break;
+                case KeyEvent.KEYCODE_TAB:task=()->cycleLive(-1);break;
+                case KeyEvent.KEYCODE_PAGE_DOWN:task=()->cycleLive(1);break;
+                case KeyEvent.KEYCODE_PAGE_UP:task=()->cycleLive(-1);break;
+                case KeyEvent.KEYCODE_F:task=()->editSession(true);break;
+                case KeyEvent.KEYCODE_W:task=this::closeLive;break;
+                default:return super.dispatchKeyEvent(e);
+            }
+            if(currentLive==null&&e.getKeyCode()!=KeyEvent.KEYCODE_T)return super.dispatchKeyEvent(e);
+            if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)task.run();
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
     private void liveControls(){
         liveBar=new HorizontalScrollView(this);
         liveKeys=new LinearLayout(this);
@@ -114,20 +169,36 @@ public final class TerminalActivity extends Activity {
                 .setPositiveButton(android.R.string.ok,(d,w)->target.post("P"+value)).show();
         });
         action(liveKeys,t("Clear","Καθαρισμός"),()->currentLive.post("C"));
+        action(liveKeys,t("Find","Εύρεση"),()->editSession(true));
         action(liveKeys,t("Close session","Κλείσιμο συνεδρίας"),this::closeLive);
     }
     private void sessionsMenu(){
         if(sessions.isEmpty()){createLive();return;}
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();
-        for(LiveShell s:sessions)labels.add((s==currentLive?"● ":"")+s.view.getContentDescription());
-        if(sessions.size()<4)labels.add(t("+ New session","+ Νέα συνεδρία"));
-        if(currentLive!=null)labels.add(t("Close current session","Κλείσιμο τρέχουσας συνεδρίας"));
+        java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
+        for(LiveShell s:sessions){
+            labels.add((s==currentLive?"● ":"")+s.view.getContentDescription());
+            actions.add(()->{if(sessions.contains(s))selectLive(s);});
+        }
+        if(sessions.size()<4){labels.add(t("+ New session","+ Νέα συνεδρία"));actions.add(this::createLive);}
+        LiveShell selected=currentLive;
+        if(selected!=null){
+            if(selected.ended()){
+                labels.add(t("Restart","Επανεκκίνηση"));
+                actions.add(()->{
+                    if(!sessions.contains(selected))return;
+                    String name=selected.label();
+                    removeLive(selected);
+                    LiveShell fresh=newLive();
+                    if(fresh!=null)fresh.rename(name);
+                });
+            }
+            labels.add(t("Rename","Μετονομασία"));actions.add(()->editSession(false));
+            labels.add(t("Find","Εύρεση"));actions.add(()->editSession(true));
+            labels.add(t("Close current session","Κλείσιμο τρέχουσας συνεδρίας"));actions.add(this::closeLive);
+        }
         new AlertDialog.Builder(this).setTitle(t("Sessions","Συνεδρίες"))
-            .setItems(labels.toArray(new String[0]),(d,i)->{
-                if(i<sessions.size())selectLive(sessions.get(i));
-                else if(i==sessions.size()&&sessions.size()<4)createLive();
-                else closeLive();
-            }).show();
+            .setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).show();
     }
     private void closeLive(){
         LiveShell old=currentLive;
@@ -145,10 +216,13 @@ public final class TerminalActivity extends Activity {
     }
     private void createLive(){
         if(sessions.size()>=4){sessionsMenu();return;}
+        newLive();
+    }
+    private LiveShell newLive(){
         try{
             LiveShell s=new LiveShell(this,nextId++);
-            sessions.add(s);panel.addView(s.view,new LinearLayout.LayoutParams(-1,0,1));selectLive(s);
-        }catch(RuntimeException|LinkageError error){unavailable();}
+            sessions.add(s);panel.addView(s.view,new LinearLayout.LayoutParams(-1,0,1));selectLive(s);return s;
+        }catch(RuntimeException|LinkageError error){unavailable();return null;}
     }
     private void selectLive(LiveShell s){
         currentLive=s;
@@ -162,9 +236,12 @@ public final class TerminalActivity extends Activity {
     @Override public void onBackPressed(){
         if(floating!=null&&floating.shown())floating.restore(true);
         else if(currentLive!=null)selectLive(null);
-        else if(!sessions.isEmpty())new AlertDialog.Builder(this)
-            .setTitle(t("End all sessions?","Τερματισμός όλων των συνεδριών;"))
-            .setPositiveButton(android.R.string.ok,(d,w)->finish())
+        else if(!sessions.isEmpty()||shell!=null)new AlertDialog.Builder(this)
+            .setTitle(t("Leave Terminal?","Έξοδος από το Terminal;"))
+            .setMessage(t("Minimize keeps the sessions until Android stops this app. End all stops running shells.",
+                "Η ελαχιστοποίηση διατηρεί τις συνεδρίες μέχρι το Android να κλείσει την εφαρμογή. Ο τερματισμός κλείνει όλα τα κελύφη."))
+            .setPositiveButton(t("Minimize","Ελαχιστοποίηση"),(d,w)->moveTaskToBack(true))
+            .setNeutralButton(t("End all","Τερματισμός όλων"),(d,w)->finish())
             .setNegativeButton(android.R.string.cancel,null).show();
         else super.onBackPressed();
     }
@@ -200,7 +277,7 @@ public final class TerminalActivity extends Activity {
         deviceReport();
         new AlertDialog.Builder(this).setTitle("DedSec API")
             .setMessage(t("Run a command in the shell. Examples\n","Εκτέλεσε εντολή στο κέλυφος. Παραδείγματα\n")+
-                "dedsec-api battery-status\n"+(canVibrate()?"termux-vibrate -d 200\n":"")+"dedsec-download report.txt\n\n"+api.help())
+                "dedsec-api battery-status\ntermux-sensor -l\nprintf hello | termux-share\n"+(canVibrate()?"termux-vibrate -d 200\n":"")+"dedsec-download report.txt\n\n"+api.help())
             .setPositiveButton(android.R.string.ok,null)
             .setNeutralButton(t("Notifications","Ειδοποιήσεις"),(d,w)->{
                 if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
@@ -321,7 +398,7 @@ public final class TerminalActivity extends Activity {
                 .setItems(lines,(d,i)->{input.setText(lines[i]);input.setSelection(lines[i].length());}).show();
         });
         action(row,t("Clear","Καθαρισμός"),()->{output.setText("");history.clear();});
-        action(row,t("Restart","Επανεκκίνηση"),this::startSession);
+        action(row,t("Restart","Επανεκκίνηση"),()->confirmRestart(false));
         action(row,t("Image","Εικόνα"),()->{
             try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),71);}
@@ -331,7 +408,7 @@ public final class TerminalActivity extends Activity {
         action(row,"A−",()->scale(-1)); action(row,"A+",()->scale(1));
         action(row,t("Compact","Σμίκρυνση"),this::resize);
         action(row,t("Switch PTY / line mode","Αλλαγή PTY / γραμμής"),()->{
-            lineMode=!lineMode;startSession();
+            confirmRestart(true);
         });
         liveControls();
         floating=new FloatPanel(this,panel);
@@ -340,7 +417,7 @@ public final class TerminalActivity extends Activity {
         theme=Math.max(0,Math.min(themes.length-1,prefs.getInt("theme",0)));themeColors();
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText("DedSec Terminal 0.7\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText("DedSec Terminal 0.8\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         startSession();
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -487,6 +564,13 @@ public final class TerminalActivity extends Activity {
         unregisterReceiver(batteryEvents);
         super.onStop();
     }
+    private void confirmRestart(boolean switchMode){
+        Runnable restart=()->{if(switchMode)lineMode=!lineMode;startSession();};
+        if(shell==null){restart.run();return;}
+        new AlertDialog.Builder(this).setTitle(t("Stop this shell and restart?","Διακοπή και επανεκκίνηση κελύφους;"))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok,(d,w)->restart.run()).show();
+    }
     private void startSession(){
         final int ticket;
         Process old;
@@ -511,8 +595,8 @@ public final class TerminalActivity extends Activity {
                 builder.environment().put("DEDSEC_BATTERY",state.getAbsolutePath());
                 api.configure(builder);
                 String init=api.aliases()+"set +o emacs 2>/dev/null || :\n"
-                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.7 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
-                    +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { /system/bin/cat \"$DEDSEC_BATTERY\"; }\n"
+                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.8 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
+                    +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { \"$DEDSEC_API\" termux-battery-status 2>/dev/null || /system/bin/cat \"$DEDSEC_BATTERY\"; }\n"
                     +"alias dedsec-storage=dedsec_storage\ndedsec_storage() { /system/bin/df -k \"$HOME\"; }\n"
                     +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";
                 startup=File.createTempFile("session-",".rc",getCacheDir());

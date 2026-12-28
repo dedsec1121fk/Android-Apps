@@ -13,7 +13,7 @@ assert shell("getprop ro.kernel.qemu")=="1"
 assert shell("getprop ro.build.version.sdk")=="33"
 assert not shell("pm list packages com.termux")
 assert not shell("pm list packages "+pkg)
-for apk in ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.7"]:
+for apk in ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.8"]:
     assert "Success" in adb("install","--no-streaming",apk+".apk",timeout=120)
 
 def screen():
@@ -96,6 +96,11 @@ def overlay():
         find(lambda v:"DedSec Float" in v.get("text","") and "⠿" in v.get("text",""))
         command("echo 731")
         find(lambda v:"\n731" in v.get("text",""))
+        click("Minimize window")
+        start()
+        find(lambda v:"\n731" in v.get("text",""))
+        click("Float")
+        click("Interactive")
         click("Return to terminal")
         find(lambda v:"\n731" in v.get("text",""))
         print("PASS floating input, output and session return",flush=True)

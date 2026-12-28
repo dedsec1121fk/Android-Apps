@@ -113,6 +113,8 @@ def session(lang, home, bridge):
         if path.parent != downloads or path.suffix != ".py" or not path.is_file():
             raise ValueError("Choose an imported .py file" if lang=="en" else "Επίλεξε εισαγόμενο αρχείο .py")
         argv, search = sys.argv, sys.path[:]
+        saved_io = sys.stdin, sys.stdout, sys.stderr, builtins.input, getpass.getpass
+        saved_cwd, saved_home = os.getcwd(), os.getenv("HOME")
         try:
             sys.argv = [str(path), *map(str, args)]
             sys.path.insert(0, str(downloads))
@@ -124,6 +126,15 @@ def session(lang, home, bridge):
         finally:
             sys.path[:] = search
             sys.argv = argv
+            sys.stdin, sys.stdout, sys.stderr, builtins.input, getpass.getpass = saved_io
+            if saved_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = saved_home
+            try:
+                os.chdir(saved_cwd)
+            except OSError:
+                os.chdir(root)
     def leave():
         raise SystemExit
     try:

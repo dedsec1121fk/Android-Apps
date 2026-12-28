@@ -2,7 +2,9 @@
 set -euo pipefail
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=com.dedsec.terminal
-adb install --no-streaming -r "$RUNNER_TEMP/standalones/DedSec-Terminal-0.7.apk"
+apks=("$RUNNER_TEMP"/standalones/DedSec-Terminal-*.apk)
+test "${#apks[@]}" -eq 1
+adb install --no-streaming -r "${apks[0]}"
 timeout 90 adb shell am start -W -n "$pkg/.TerminalActivity"
 python3 - <<'PY'
 import re, shlex, subprocess, time, xml.etree.ElementTree as ET
@@ -70,7 +72,7 @@ _,output=window()
 print(output[:1700],flush=True)
 assert re.search(r"(?m)^\$ +echo \$X\ndedsectest$",output), "No persistent shell output"
 assert re.search(r"(?m)^/dev/pts/\d+$",output), "No PTY"
-assert re.search(r'(?m)^\{"percentage":(?:[0-9]+|null)\}$',output), "No battery snapshot"
+assert re.search(r'(?m)^\{"percentage":(?:[0-9]+|null),.*"temperature":',output), "No live battery data"
 # The same in-app buttons and keyboard as a person would use. No commands from intents.
 def button(name):
     for _ in range(6):
@@ -89,6 +91,12 @@ pkg="com.dedsec.terminal"
 submit("dedsec-api battery-status")
 _,api_output=window()
 assert '"temperature":' in api_output and '"plugged":' in api_output,api_output[-1200:]
+submit("termux-sensor -l")
+_,sensors=window()
+assert '"sensors":[' in sensors,sensors[-900:]
+submit("termux-open-url file:///sdcard")
+_,denied=window()
+assert "Invalid command or arguments" in denied,denied[-900:]
 submit("termux-volume")
 _,api_output=window()
 assert '"stream":"music"' in api_output and '"max_volume":' in api_output,api_output[-1200:]
@@ -114,6 +122,14 @@ if int(shell("getprop ro.build.version.sdk").strip())==33:
     snapshot=hierarchy()
     assert "VT 1 · PTY" in snapshot and "VT 2 · PTY" in snapshot,snapshot[:2300]
     button("VT 1 · PTY")
+    button("Sessions")
+    button("Rename")
+    time.sleep(.6)
+    shell("input text Work")
+    button("OK")
+    button("Sessions")
+    assert "VT 1 · PTY · Work" in hierarchy()
+    shell("input keyevent 4")
     button("Back")
     _,original=window()
     assert "dedsectest" in original

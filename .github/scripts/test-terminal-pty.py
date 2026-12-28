@@ -43,6 +43,15 @@ try:
   wait_for(f"{h} {w}".encode())
  live(b'printf "\\033[31mred\\033[0m\\n"\r')
  wait_for(b'\x1b[31mred\x1b[0m')
+ # Saturate both directions: the child writes more than the PTY queue
+ # before reading a full frame. Synchronous writes used to deadlock here.
+ live(b"stty raw -echo; printf 'RAW%s' OK; head -c 65536 /dev/zero; n=$(head -c 16384 | wc -c); stty sane; printf 'COUNT%s' $n\r")
+ wait_for(b'RAWOK')
+ live(b'x'*16384)
+ wait_for(b'COUNT16384')
+ wait_for_marker=b"READY_AFTER_DUPLEX"
+ live(b"printf 'READY_AFTER_%s' DUPLEX\r")
+ wait_for(wait_for_marker)
  live(b'exit\r')
  assert p.wait(timeout=3)==0
 finally:
@@ -62,3 +71,22 @@ with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
    stream.close()
   assert client.communicate(timeout=4)[0]==b'ok\n' and client.returncode==0
 print("PASS same-UID local API client, literal UTF-8 argument boundaries")
+
+with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
+ name='dedsec.'+str(uuid.uuid4())
+ server.bind('\0'+name)
+ server.listen(1)
+ server.settimeout(4)
+ for cmd in (['termux-clipboard-set'],['dedsec-api','share'],['termux-toast'],['termux-tts-speak'],['termux-notification']):
+  with subprocess.Popen(['./pty-test',*cmd],env={'DEDSEC_SOCKET':name},stdin=subprocess.PIPE,stdout=subprocess.PIPE) as client:
+   body='αβγ\nliteral $HOME\n'
+   client.stdin.write(body.encode())
+   client.stdin.close()
+   with server.accept()[0] as connection:
+    with connection.makefile('rb') as stream:
+     assert [stream.read(getint()).decode() for _ in range(getint())]==cmd+[body]
+     connection.sendall(b'\x00')
+   assert client.wait(timeout=4)==0
+ for payload in [b'a\0b',b'x'*8193]:
+  assert subprocess.run(['./pty-test','termux-share'],input=payload,env={'DEDSEC_SOCKET':name},capture_output=True,timeout=4).returncode==2
+print("PASS full-duplex PTY paste, piped API text and size limits")

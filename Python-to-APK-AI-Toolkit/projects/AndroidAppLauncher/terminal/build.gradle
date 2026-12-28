@@ -11,8 +11,10 @@ android {
         applicationId "com.dedsec.terminal"
         minSdk 26
         targetSdk 36
-        versionCode 7
-        versionName "0.7"
+        // The shared launcher release is pinned to 0.7 until its catalog advances.
+        def terminalPreview = project.findProperty("terminalPreview") == "true"
+        versionCode (terminalPreview ? 8 : 7)
+        versionName (terminalPreview ? "0.8" : "0.7")
     }
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

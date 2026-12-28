@@ -63,6 +63,8 @@ int main(int argc, char **argv) {
     mode.c_lflag |= ICANON|ISIG;
     if (tcsetattr(slave,TCSANOW,&mode) || ioctl(slave,TIOCSWINSZ,&size))
         return init_error("tty");
+    int flags=fcntl(master,F_GETFL);
+    if(flags<0 || fcntl(master,F_SETFL,flags|O_NONBLOCK)<0)return init_error("fcntl");
     pid_t parent=getpid(), pid=fork();
     if (pid<0) return init_error("fork");
     if (pid==0) {
@@ -84,21 +86,34 @@ int main(int argc, char **argv) {
     close(slave);
     signal(SIGPIPE,SIG_IGN);
     struct pollfd fds[]={{master,POLLIN,0},{STDIN_FILENO,POLLIN,0}};
-    unsigned char bytes[4096];
+    // A program may write a large response before consuming the rest of a
+    // paste. Drain the PTY while waiting for input space, one frame at a time.
+    unsigned char bytes[4096],input[16384];
+    size_t pending=0,offset=0;
     for (;;) {
+        fds[0].events=POLLIN|(pending?POLLOUT:0);
+        fds[1].fd=pending?-1:STDIN_FILENO;
         int r=poll(fds,2,-1);
         if (r<0 && errno==EINTR) continue;
         if (r<0) break;
-        if (fds[0].revents) {
+        if (fds[0].revents & (POLLIN|POLLERR|POLLHUP|POLLNVAL)) {
             ssize_t n=read(master,bytes,sizeof(bytes));
-            if (n<0 && errno==EINTR) continue;
+            if (n<0 && (errno==EINTR||errno==EAGAIN)) continue;
             if (n<=0 || send_bytes(1,bytes,(size_t)n)) break;
         }
+        if (pending && (fds[0].revents & POLLOUT)) {
+            ssize_t n=write(master,input+offset,pending);
+            if(n<0 && (errno==EINTR||errno==EAGAIN))continue;
+            if(n<=0)break;
+            offset+=(size_t)n;
+            pending-=(size_t)n;
+        }
         if (fds[1].revents) {
-            if(live){if(live_input(master))break;continue;}
-            ssize_t n=read(0,bytes,sizeof(bytes));
-            if (n<0 && errno==EINTR) continue;
-            if (n<=0 || send_bytes(master,bytes,(size_t)n)) break;
+            ssize_t n=live?live_input(master,input,sizeof(input)):read(0,input,sizeof(input));
+            if(!live && n<0 && errno==EINTR)continue;
+            if(n<0 || (!live && !n))break;
+            offset=0;
+            pending=(size_t)n;
         }
     }
     close(master);

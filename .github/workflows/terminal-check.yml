@@ -42,9 +42,9 @@ jobs:
           cd "$PROJECT"
           sed -i '/^rootProject.name/,$d' settings.gradle
           echo 'include(":terminal")' >> settings.gradle
-          gradle --no-daemon :terminal:assembleDebug
+          gradle --no-daemon -PterminalPreview=true :terminal:assembleDebug
           mkdir -p "$RUNNER_TEMP/standalones"
-          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$RUNNER_TEMP/standalones/DedSec-Terminal-0.7.apk"
+          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$RUNNER_TEMP/standalones/DedSec-Terminal-0.8.apk"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
