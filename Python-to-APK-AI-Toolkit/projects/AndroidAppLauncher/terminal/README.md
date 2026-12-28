@@ -6,10 +6,12 @@ The launcher and standalone APK each have a private workspace. [Downloads and ex
 
 1. Install Termux and any official plugins from the same source. Open Termux, run `pkg install tmux` and verify `tmux -V`.
 2. In **Termux → Connection settings**, read the permission notice. Only if you trust this Terminal build, enable `allow-external-apps=true` in `~/.termux/termux.properties`, run `termux-reload-settings` and grant Run commands to DedSec.
-3. In standalone Terminal choose **Termux → Live Termux session → Start session**. The tab labeled **Termux · PTY** controls the dedicated `tmux -L dedsec` session named `terminal`. It uses the real Termux home, commands and packages. Try `pwd` and `pkg list-installed`. **Line** sends a reviewed line to the tab.
+3. In standalone Terminal choose **Termux → Live Termux session → Start session**. Select Termux 1–4 before starting. The **Termux · PTY** tab uses the corresponding `tmux -L dedsec` session (`terminal`, `terminal2`, `terminal3` or `terminal4`). It uses the real Termux home, commands and packages. Try `pwd` and `pkg list-installed`. **Line** sends a reviewed line to the tab.
 4. Close the tab to detach. Open it again to resume if Termux is still running. **Attach in Termux** lets you review the native attach command. Use it for fast full-screen applications, mouse input or long scrollback. Type `exit` in the shell to end the session. Revoke Run commands and disable external apps after use if you no longer need this connection.
 
-This mode uses the documented RUN_COMMAND service and a private Android callback for each request. There is one shared Termux tab alongside the local shells. DedSec batches key presses, forwards terminal dimensions and refreshes the visible screen plus up to 60 previous lines. Refresh slows when idle and pauses when the tab is hidden. Input and screen updates may lag. No network port or new Android permission is needed. The launcher can open the same session in Termux. Android can stop either process.
+This mode uses the documented RUN_COMMAND service and a private Android callback for each request. There are four tab slots shared by Termux and local shells. DedSec batches key presses, forwards terminal dimensions and refreshes the visible screen plus up to 60 previous lines. Refresh slows when idle and pauses when the tab is hidden. Input and screen updates may lag. No network port or new Android permission is needed. The launcher can open the same session in Termux. Android can stop either process.
+
+For the official Android API, install Termux:API from the same source as Termux. Review `pkg install termux-api` in **Packages** and select **Interactive**. Then run `termux-battery-status` from the live tab. Android permissions still apply. The local shell has its own smaller set of API commands.
 
 ## Local shell
 
@@ -40,8 +42,10 @@ The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.
 
 1. Εγκατάστησε το Termux και τα πρόσθετά του από την ίδια πηγή. Στο Termux εκτέλεσε `pkg install tmux` και `tmux -V`.
 2. Διάβασε τις **Ρυθμίσεις σύνδεσης**. Μόνο αν εμπιστεύεσαι την εφαρμογή, βάλε `allow-external-apps=true` στο `~/.termux/termux.properties`, εκτέλεσε `termux-reload-settings` και δώσε στο DedSec άδεια εκτέλεσης εντολών.
-3. Στο αυτόνομο Terminal επίλεξε **Termux → Ζωντανή συνεδρία Termux → Έναρξη συνεδρίας**. Στην καρτέλα **Termux · PTY** χρησιμοποιείς τα πραγματικά πακέτα και αρχεία του Termux. Δοκίμασε `pwd` και `pkg list-installed`. Με τη **Γραμμή** στέλνεις εντολή στην επιλεγμένη καρτέλα.
-4. Με το κλείσιμο της καρτέλας αποσυνδέεσαι από τη συνεδρία `terminal` του `tmux -L dedsec`. Άνοιξε ξανά την καρτέλα για να συνεχίσεις αν το Termux εκτελείται ακόμα. Για εφαρμογές πλήρους οθόνης, ποντίκι ή μεγάλο ιστορικό επίλεξε **Συνέχεια στο Termux**. Γράψε `exit` για τερματισμό. Αν δεν χρειάζεσαι πλέον τη σύνδεση, ανάκλησε την άδεια και απενεργοποίησε τις εξωτερικές εφαρμογές.
+3. Στο αυτόνομο Terminal επίλεξε **Termux → Ζωντανή συνεδρία Termux → Έναρξη συνεδρίας**. Πριν ξεκινήσεις επίλεξε μία από τις τέσσερις συνεδρίες. Στην καρτέλα **Termux · PTY** χρησιμοποιείς τα πραγματικά πακέτα και αρχεία του Termux. Δοκίμασε `pwd` και `pkg list-installed`. Με τη **Γραμμή** στέλνεις εντολή στην επιλεγμένη καρτέλα.
+4. Με το κλείσιμο της καρτέλας αποσυνδέεσαι από τη συνεδρία που επέλεξες (`terminal`, `terminal2`, `terminal3` ή `terminal4`) του `tmux -L dedsec`. Άνοιξε ξανά την καρτέλα για να συνεχίσεις αν το Termux εκτελείται ακόμα. Για εφαρμογές πλήρους οθόνης, ποντίκι ή μεγάλο ιστορικό επίλεξε **Συνέχεια στο Termux**. Γράψε `exit` για τερματισμό. Αν δεν χρειάζεσαι πλέον τη σύνδεση, ανάκλησε την άδεια και απενεργοποίησε τις εξωτερικές εφαρμογές.
+
+Για το επίσημο API εγκατάστησε το Termux:API από την ίδια πηγή με το Termux. Από τα **Πακέτα** επίλεξε `pkg install termux-api` και **Διαδραστικά**. Δοκίμασε `termux-battery-status` στη ζωντανή καρτέλα. Ισχύουν οι άδειες του Android.
 
 Η σύνδεση χρησιμοποιεί το RUN_COMMAND του Termux. Το DedSec εμφανίζει την τρέχουσα οθόνη και έως 60 προηγούμενες γραμμές. Η ανανέωση επιβραδύνεται σε αδράνεια και σταματά όταν η καρτέλα δεν είναι ορατή. Μπορεί να υπάρχει καθυστέρηση. Ο launcher ανοίγει την ίδια συνεδρία στο Termux. Το Android μπορεί να σταματήσει οποιαδήποτε εφαρμογή.
 

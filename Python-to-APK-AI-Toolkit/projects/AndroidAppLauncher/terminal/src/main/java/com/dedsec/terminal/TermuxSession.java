@@ -18,7 +18,16 @@ import java.util.regex.*;
 final class TermuxSession implements Closeable {
     private static final String PKG="com.termux", ACTION=PKG+".RUN_COMMAND";
     private static final String ROOT="/data/data/com.termux/files/";
-    private static final String TARGET="terminal:";
+    final int number;
+    private final String name,target;
+    static String name(int number){
+        if(number<1||number>4)throw new IllegalArgumentException();
+        return number==1?"terminal":"terminal"+number;
+    }
+    TermuxSession(int number){
+        this.number=number;
+        name=name(number);target="="+name+":";
+    }
     private static final String HEX="0123456789abcdef";
     private static final Pattern HEADER=Pattern.compile("^(\\d+) (\\d+) (\\d+)\\r?\\n");
     private static final ConcurrentHashMap<String,CompletableFuture<Bundle>> calls=new ConcurrentHashMap<>();
@@ -31,7 +40,13 @@ final class TermuxSession implements Closeable {
 
     boolean connected(){return connected&&!closed;}
     String issue(){return issue;}
-    synchronized void visible(boolean value){visible=value;notifyAll();}
+    synchronized void visible(boolean value){
+        if(visible==value)return;
+        visible=value;
+        // Never replay pending key presses into a reattached or switched tab.
+        if(!visible)keys.reset();
+        notifyAll();
+    }
     synchronized void resize(int x,int y){
         cols=Math.max(2,Math.min(x,240));rows=Math.max(2,Math.min(y,100));
         notifyAll();
@@ -103,8 +118,8 @@ final class TermuxSession implements Closeable {
         if(closed)return;
         int w,h;
         synchronized(this){w=cols;h=rows;}
-        if(status(execute(a,"has-session","-t","terminal"))!=0){
-            Bundle made=execute(a,"new-session","-d","-s","terminal","-x",""+w,"-y",""+h);
+        if(status(execute(a,"has-session","-t","="+name))!=0){
+            Bundle made=execute(a,"new-session","-d","-s",name,"-x",""+w,"-y",""+h);
             if(status(made)!=0){issue="tmux ("+status(made)+")";throw new IOException();}
         }
         int lastW=-1,lastH=-1,idle=0;
@@ -118,20 +133,20 @@ final class TermuxSession implements Closeable {
                 if(!visible)continue;
                 w=cols;h=rows;
                 if(w!=lastW||h!=lastH){
-                    Collections.addAll(cmd,"resize-window","-t",TARGET,"-x",""+w,"-y",""+h,";");
+                    Collections.addAll(cmd,"resize-window","-t",target,"-x",""+w,"-y",""+h,";");
                     lastW=w;lastH=h;
                 }
                 count=Math.min(keys.size(),1024);
                 if(count>0){
                     byte[] typed=keys.toByteArray();keys.reset();
                     keys.write(typed,count,typed.length-count);
-                    Collections.addAll(cmd,"send-keys","-t",TARGET,"-H");
+                    Collections.addAll(cmd,"send-keys","-t",target,"-H");
                     for(int i=0;i<count;i++)cmd.add(hex(typed[i]));
                     cmd.add(";");
                 }
             }
-            Collections.addAll(cmd,"display-message","-p","-t",TARGET,"#{cursor_x} #{cursor_y} #{pane_height}",";",
-                "capture-pane","-p","-e","-S","-60","-t",TARGET);
+            Collections.addAll(cmd,"display-message","-p","-t",target,"#{cursor_x} #{cursor_y} #{pane_height}",";",
+                "capture-pane","-p","-e","-S","-60","-t",target);
             Bundle screen=execute(a,cmd.toArray(new String[0]));
             if(status(screen)!=0){
                 if(connected)return;

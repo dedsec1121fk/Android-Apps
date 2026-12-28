@@ -152,7 +152,7 @@ def callback():
     in_termux("termux-reload-settings")
     # Use the stock Termux keyring and repository. No third-party install scripts.
     in_termux("export DEBIAN_FRONTEND=noninteractive")
-    in_termux("(apt-get update && apt-get -y -o Dpkg::Options::=--force-confold --no-install-recommends install python tmux) > setup.log 2>&1; echo $? > setup.rc")
+    in_termux("(apt-get update && apt-get -y -o Dpkg::Options::=--force-confold --no-install-recommends install python tmux termux-api) > setup.log 2>&1; echo $? > setup.rc")
     try:
         shell("pm grant "+pkg+" com.termux.permission.RUN_COMMAND")
         start()
@@ -206,6 +206,18 @@ def callback():
         vt_line("python -c 'print(454*321)' >> result")
         vt_line("read answer; echo $answer >> result")
         vt_line("interactive7342")
+        time.sleep(2)
+        shell("am force-stop "+pkg)
+        start()
+        scroll_to("Termux")
+        click("Termux")
+        click("Live Termux session")
+        click("Start session")
+        find(lambda v:v.get("text")=="Termux · PTY",12)
+        vt_line("echo RESUMED-$VTCHECK >> result")
+        vt_line("timeout 25 termux-battery-status > battery.json; echo $? >> result")
+        vt_line("grep percentage battery.json >> result")
+        time.sleep(3)
         bar=find(lambda v:v.get("class")=="android.widget.HorizontalScrollView" and v.get("package")==pkg)
         l,t,r,b=map(int,re.findall(r"\d+",bar.get("bounds")))
         shell(f"input swipe {l+20} {(t+b)//2} {r-20} {(t+b)//2} 450")
@@ -215,6 +227,11 @@ def callback():
         assert "Ready\n/data/data/com.termux/files/home/dedsec-check" in check,check[-850:]
         assert re.search(r'dedsec-check\n[1-9]\d* [1-9]\d*\npython\s+3\.',check),check[-850:]
         assert "/data/data/com.termux/files/usr/bin/pkg\n145734\ninteractive7342" in check,check[-850:]
+        print("Termux output",check[-720:],flush=True)
+        assert "RESUMED-Ready" in check,check[-850:]
+        print("PASS Termux working directory and environment after DedSec force-stop and reattach",flush=True)
+        assert re.search(r'RESUMED-Ready\n0\n\s*"percentage"\s*:\s*\d+',check),check[-850:]
+        print("PASS official Termux:API battery command from live tab",flush=True)
         print("PASS live Termux PTY in DedSec, package database, working directory, Python, resize and stdin",flush=True)
     finally:
         shell("pm revoke "+pkg+" com.termux.permission.RUN_COMMAND")

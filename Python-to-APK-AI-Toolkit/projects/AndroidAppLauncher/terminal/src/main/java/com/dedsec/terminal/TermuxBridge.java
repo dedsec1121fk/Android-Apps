@@ -45,22 +45,42 @@ final class TermuxBridge {
                 case 2:review("");break;
                 case 3:companions();break;
                 case 5:live();break;
-                case 6:review("tmux -L dedsec attach -t terminal");break;
+                case 6:new AlertDialog.Builder(activity).setTitle(items[6]).setItems(slots(),(dialog,index)->attach(index+1)).show();break;
                 default:setup();
             }
         }).show();
     }
-    void live(){
+    void attach(int slot){
+        review("tmux -L dedsec attach -t ="+TermuxSession.name(slot));
+    }
+    private String[] slots(){
+        String[] result=new String[4];
+        for(int i=1;i<=4;i++)result[i-1]=(activity.hasTermuxTab(i)?"● ":"")+"Termux "+i+" · "+TermuxSession.name(i);
+        return result;
+    }
+    void live(){live(1);}
+    void live(int preferred){
         if(!installed(PKG)||activity.checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED){
             setup();return;
         }
         if(!"com.dedsec.terminal".equals(activity.getPackageName())){
             review("tmux -L dedsec new-session -A -s terminal");return;
         }
-        new AlertDialog.Builder(activity).setTitle(t("Open a Termux session?","Άνοιγμα συνεδρίας Termux;"))
+        LinearLayout form=new LinearLayout(activity);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int inset=(int)(22*activity.getResources().getDisplayMetrics().density);
+        form.setPadding(inset,0,inset,0);
+        Spinner selector=new Spinner(activity);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,slots());
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        selector.setAdapter(adapter);
+        selector.setSelection(preferred-1);
+        selector.setContentDescription(t("Termux session","Συνεδρία Termux"));
+        form.addView(selector,new LinearLayout.LayoutParams(-1,-2));
+        new AlertDialog.Builder(activity).setView(form).setTitle(t("Open a Termux session?","Άνοιγμα συνεδρίας Termux;"))
             .setMessage(t("This opens or resumes a tmux shell with your Termux files, packages and permissions. Keys go to Termux. Closing the tab detaches it. Type exit to stop the shell. Requires tmux in Termux.",
                 "Άνοιγμα ή συνέχιση κελύφους tmux με αρχεία, πακέτα και άδειες Termux. Το κείμενο στέλνεται στο Termux. Το κλείσιμο της καρτέλας αποσυνδέει την προβολή. Γράψε exit για τερματισμό. Απαιτείται tmux στο Termux."))
-            .setPositiveButton(t("Start session","Έναρξη συνεδρίας"),(d,w)->activity.startTermuxTab())
+            .setPositiveButton(t("Start session","Έναρξη συνεδρίας"),(d,w)->activity.startTermuxTab(selector.getSelectedItemPosition()+1))
             .setNeutralButton(t("Install tmux","Εγκατάσταση tmux"),(d,w)->review("pkg install tmux"))
             .setNegativeButton(android.R.string.cancel,null).show();
     }
@@ -99,7 +119,7 @@ final class TermuxBridge {
             }).show();
     }
     private void packages(){
-        String[] actions={"pkg list-installed","pkg search ","pkg show ","pkg install ","pkg uninstall ","pkg update","pkg upgrade"};
+        String[] actions={"pkg list-installed","pkg search ","pkg show ","pkg install ","pkg uninstall ","pkg update","pkg upgrade","pkg install tmux","pkg install termux-api","termux-info","termux-battery-status","termux-setup-storage"};
         new AlertDialog.Builder(activity).setTitle("Termux · pkg").setItems(actions,(d,i)->review(actions[i])).show();
     }
     private void review(String initial){

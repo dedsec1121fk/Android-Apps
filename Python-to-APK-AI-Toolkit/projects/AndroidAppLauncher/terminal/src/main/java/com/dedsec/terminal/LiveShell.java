@@ -27,6 +27,7 @@ final class LiveShell implements AutoCloseable {
     private volatile OutputStream keyboard;
     private final TermuxSession termux;
     boolean isTermux(){return termux!=null;}
+    int slot(){return isTermux()?termux.number:0;}
     boolean connected(){return !closed&&(isTermux()?termux.connected():keyboard!=null);}
     void termuxVisible(boolean active){if(isTermux())termux.visible(active);}
     void termuxReady(){ui.post(()->{if(!closed){describe();activity.refreshSessionTitle(this);}});}
@@ -43,7 +44,7 @@ final class LiveShell implements AutoCloseable {
     void rename(String value){label=value;describe();}
     private void describe(){
         String state=ended?" · exit":connected()?" · PTY":"";
-        view.setContentDescription((isTermux()?"Termux ":"VT ")+id+state+(label.isEmpty()?"":" · "+label));
+        view.setContentDescription((isTermux()?"Termux "+slot():"VT "+id)+state+(label.isEmpty()?"":" · "+label));
     }
     private volatile int cols=80,rows=24;
     private final int id;
@@ -58,8 +59,8 @@ final class LiveShell implements AutoCloseable {
         }
         return new WebView(context);
     }
-    LiveShell(TerminalActivity a,int id,boolean external){
-        termux=external?new TermuxSession():null;
+    LiveShell(TerminalActivity a,int id,int slot){
+        termux=slot==0?null:new TermuxSession(slot);
         activity=a;this.id=id;
         view=web(a);
         view.setBackgroundColor(Color.rgb(23,16,34));
@@ -96,7 +97,7 @@ final class LiveShell implements AutoCloseable {
                 ui.post(()->{if(!closed)activity.removeLive(LiveShell.this);});return true;
             }
         });
-        view.setContentDescription((isTermux()?"Termux ":"VT ")+id);
+        view.setContentDescription((isTermux()?"Termux "+slot():"VT "+id));
         view.loadUrl(PAGE);
         ui.postDelayed(()->{if(!closed&&!ready)activity.liveFailure(this);},15000);
     }

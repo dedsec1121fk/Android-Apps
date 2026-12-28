@@ -83,10 +83,14 @@ public final class TerminalActivity extends Activity {
         boolean visible=started||(floating!=null&&floating.shown());
         for(LiveShell tab:sessions)tab.termuxVisible(visible&&tab==currentLive);
     }
-    void startTermuxTab(){
+    boolean hasTermuxTab(int slot){
+        for(LiveShell tab:sessions)if(tab.slot()==slot&&!tab.ended())return true;
+        return false;
+    }
+    void startTermuxTab(int slot){
         if(closed||isFinishing())return;
         for(LiveShell tab:new java.util.ArrayList<>(sessions)){
-            if(!tab.isTermux())continue;
+            if(tab.slot()!=slot)continue;
             if(!tab.ended()){selectLive(tab);return;}
             removeLive(tab);
         }
@@ -94,7 +98,7 @@ public final class TerminalActivity extends Activity {
             Toast.makeText(this,t("Close a tab first","Κλείσε πρώτα μια καρτέλα"),Toast.LENGTH_LONG).show();
             return;
         }
-        newLive(true);
+        newLive(slot);
     }
     void termuxUnavailable(LiveShell target,String issue){
         if(!closed&&!isFinishing()&&sessions.contains(target)&&currentLive==target&&hasWindowFocus())termux.unavailable(issue);
@@ -239,10 +243,14 @@ public final class TerminalActivity extends Activity {
                     if(!sessions.contains(selected))return;
                     String name=selected.label();
                     removeLive(selected);
-                    if(selected.isTermux()){termux.live();return;}
-                    LiveShell fresh=newLive(false);
+                    if(selected.isTermux()){termux.live(selected.slot());return;}
+                    LiveShell fresh=newLive(0);
                     if(fresh!=null)fresh.rename(name);
                 });
+            }
+            if(selected.isTermux()){
+                labels.add(t("Attach in Termux","Συνέχεια στο Termux"));
+                actions.add(()->termux.attach(selected.slot()));
             }
             labels.add(t("Rename","Μετονομασία"));actions.add(()->editSession(false));
             labels.add(t("Find","Εύρεση"));actions.add(()->editSession(true));
@@ -267,11 +275,11 @@ public final class TerminalActivity extends Activity {
     }
     private void createLive(){
         if(sessions.size()>=4){sessionsMenu();return;}
-        newLive(false);
+        newLive(0);
     }
-    private LiveShell newLive(boolean useTermux){
+    private LiveShell newLive(int slot){
         try{
-            LiveShell s=new LiveShell(this,nextId++,useTermux);
+            LiveShell s=new LiveShell(this,nextId++,slot);
             sessions.add(s);panel.addView(s.view,new LinearLayout.LayoutParams(-1,0,1));selectLive(s);return s;
         }catch(RuntimeException|LinkageError error){unavailable();return null;}
     }
