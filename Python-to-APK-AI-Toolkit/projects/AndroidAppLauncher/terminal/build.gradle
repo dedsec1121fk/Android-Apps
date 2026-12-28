@@ -13,8 +13,8 @@ android {
         targetSdk 36
         // The shared launcher release is pinned to 0.7 until its catalog advances.
         def terminalPreview = project.findProperty("terminalPreview") == "true"
-        versionCode (terminalPreview ? 8 : 7)
-        versionName (terminalPreview ? "0.8" : "0.7")
+        versionCode (terminalPreview ? 9 : 7)
+        versionName (terminalPreview ? "0.9" : "0.7")
     }
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

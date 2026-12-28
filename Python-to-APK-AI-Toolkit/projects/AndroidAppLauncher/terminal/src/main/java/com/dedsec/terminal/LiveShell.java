@@ -24,6 +24,10 @@ final class LiveShell implements AutoCloseable {
     private final Semaphore slots=new Semaphore(8);
     private WebMessagePort port;
     private volatile Process child;
+    private volatile OutputStream keyboard;
+    private final TermuxSession termux;
+    boolean isTermux(){return termux!=null;}
+    boolean connected(){return keyboard!=null&&!closed;}
     private volatile boolean closed;
     private boolean ready, ended;
     private String label="";
@@ -31,10 +35,10 @@ final class LiveShell implements AutoCloseable {
     boolean ended(){return ended;}
     void rename(String value){label=value;describe();}
     private void describe(){
-        String state=ended?" · exit":child==null?"":" · PTY";
-        view.setContentDescription("VT "+id+state+(label.isEmpty()?"":" · "+label));
+        String state=ended?" · exit":keyboard==null?"":" · PTY";
+        view.setContentDescription((isTermux()?"Termux ":"VT ")+id+state+(label.isEmpty()?"":" · "+label));
     }
-    private int cols=80,rows=24;
+    private volatile int cols=80,rows=24;
     private final int id;
     final WebView view;
     private static boolean initialized;
@@ -47,7 +51,8 @@ final class LiveShell implements AutoCloseable {
         }
         return new WebView(context);
     }
-    LiveShell(TerminalActivity a,int id){
+    LiveShell(TerminalActivity a,int id,boolean external){
+        termux=external?new TermuxSession():null;
         activity=a;this.id=id;
         view=web(a);
         view.setBackgroundColor(Color.rgb(23,16,34));
@@ -84,7 +89,7 @@ final class LiveShell implements AutoCloseable {
                 ui.post(()->{if(!closed)activity.removeLive(LiveShell.this);});return true;
             }
         });
-        view.setContentDescription("VT "+id);
+        view.setContentDescription((isTermux()?"Termux ":"VT ")+id);
         view.loadUrl(PAGE);
         ui.postDelayed(()->{if(!closed&&!ready)activity.liveFailure(this);},15000);
     }
@@ -119,7 +124,7 @@ final class LiveShell implements AutoCloseable {
         if(bytes.length>0)write((byte)'D',0,bytes.length,bytes);
     }
     private void write(byte op,int a,int b,byte[] bytes){
-        Process current=child;
+        OutputStream current=keyboard;
         if(closed)return;
         if(current==null){
             if(op=='D')activity.vtNotRunning(this);
@@ -128,7 +133,8 @@ final class LiveShell implements AutoCloseable {
         try{
             writer.execute(()->{
                 try{
-                    DataOutputStream out=new DataOutputStream(current.getOutputStream());
+                    if(closed||current!=keyboard)return;
+                    DataOutputStream out=new DataOutputStream(current);
                     out.writeByte(op);out.writeShort(a);out.writeShort(b);
                     if(bytes!=null)out.write(bytes);
                     out.flush();
@@ -140,6 +146,11 @@ final class LiveShell implements AutoCloseable {
         File rc=null;
         Process process=null;
         try{
+            if(isTermux()){
+                android.net.LocalSocket session=termux.connect(activity,cols,rows);
+                pump(session.getInputStream(),session.getOutputStream());
+                return;
+            }
             File home=new File(activity.getFilesDir(),"dedsec-os/workspace");
             if(!home.isDirectory()&&!home.mkdirs()&&!home.isDirectory())throw new IOException();
             rc=File.createTempFile("live-",".rc",activity.getCacheDir());
@@ -159,32 +170,40 @@ final class LiveShell implements AutoCloseable {
             pb.environment().put("DEDSEC_LIVE","1");
             activity.api.configure(pb);
             process=pb.start();child=process;
-            if(closed)return;
-            ui.post(()->{
-                if(!closed){resize();describe();}
+            pump(process.getInputStream(),process.getOutputStream());
+        }catch(Exception failure){
+            if(isTermux()&&keyboard==null&&!closed)ui.post(()->{
+                if(!closed)activity.termuxUnavailable(this);
             });
-            byte[] buf=new byte[8192];
-            InputStream in=process.getInputStream();
-            int n;
-            while(!closed&&(n=in.read(buf))!=-1){
-                slots.acquire();
-                String payload=Base64.encodeToString(buf,0,n,Base64.NO_WRAP);
-                ui.post(()->post("W"+payload));
-            }
-        }catch(Exception ignored){/* show end marker below */}
-        finally{
+        }finally{
+            keyboard=null;
+            if(isTermux())termux.close();
             child=null;
             if(process!=null&&process.isAlive())process.destroyForcibly();
             if(rc!=null)rc.delete();
             ui.post(()->{if(!closed){
-                ended=true;describe();
+                ended=true;describe();activity.refreshSessionTitle(this);
                 String message=activity.t("\r\n[Session ended]\r\n","\r\n[Τέλος συνεδρίας]\r\n");
                 post("W"+Base64.encodeToString(message.getBytes(StandardCharsets.UTF_8),Base64.NO_WRAP));
             }});
         }
     }
+    private void pump(InputStream in,OutputStream out)throws Exception{
+        if(closed)return;
+        keyboard=out;
+        ui.post(()->{if(!closed){resize();describe();activity.refreshSessionTitle(this);}});
+        byte[] buf=new byte[8192];
+        int n;
+        while(!closed&&(n=in.read(buf))!=-1){
+            slots.acquire();
+            if(closed)break;
+            String payload=Base64.encodeToString(buf,0,n,Base64.NO_WRAP);
+            ui.post(()->post("W"+payload));
+        }
+    }
     @Override public void close(){
-        closed=true;slots.release(10);
+        closed=true;keyboard=null;slots.release(10);
+        if(isTermux())termux.close();
         Process p=child;if(p!=null)p.destroyForcibly();
         writer.shutdownNow();ui.removeCallbacksAndMessages(null);
         if(port!=null)port.close();

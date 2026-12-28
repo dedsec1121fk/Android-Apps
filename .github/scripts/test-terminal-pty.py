@@ -90,3 +90,31 @@ with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
  for payload in [b'a\0b',b'x'*8193]:
   assert subprocess.run(['./pty-test','termux-share'],input=payload,env={'DEDSEC_SOCKET':name},capture_output=True,timeout=4).returncode==2
 print("PASS full-duplex PTY paste, piped API text and size limits")
+
+# Validate the shipped session adapter with local socket pairs on Linux.
+from pathlib import Path
+import runpy, threading
+helper=Path("Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher/terminal/src/main/assets/terminal/termux_session.py")
+vt=runpy.run_path(str(helper))
+import tty, termios
+master,slave=vt["terminal"]()
+tty.setraw(slave)
+local,remote=socket.socketpair()
+try:
+ local.settimeout(4)
+ t=threading.Thread(target=vt['relay'],args=(remote,master),daemon=True)
+ t.start()
+ msg='Καλημέρα'.encode()
+ for octet in frame(b'R',78,44)+frame(b'D',0,len(msg))+msg:
+  local.sendall(bytes([octet]))
+ assert select.select([slave],[],[],3)[0]
+ assert os.read(slave,4096)==msg
+ assert os.get_terminal_size(slave)==(78,44)
+ os.write(slave,b'\x1b[31m'+msg)
+ assert local.recv(len(msg)+5,socket.MSG_WAITALL)==b'\x1b[31m'+msg
+ local.close()
+ t.join(3)
+ assert not t.is_alive()
+finally:
+ os.close(slave);os.close(master);local.close();remote.close()
+print("PASS Termux adapter partial frames, resize, UTF-8, ANSI and disconnect")

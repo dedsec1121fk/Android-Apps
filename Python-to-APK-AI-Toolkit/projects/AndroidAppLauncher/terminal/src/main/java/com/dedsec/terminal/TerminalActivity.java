@@ -72,6 +72,43 @@ public final class TerminalActivity extends Activity {
     private int nextId=1;
     private HorizontalScrollView liveBar;
     private LinearLayout liveKeys;
+    private Button sessionButton;
+    void refreshSessionTitle(LiveShell shell){
+        if(shell!=currentLive||sessionButton==null)return;
+        if(shell==null||!shell.isTermux())sessionButton.setText(t("Sessions","Συνεδρίες"));
+        else sessionButton.setText(shell.ended()?"Termux · exit":shell.connected()?"Termux · PTY":"Termux…");
+    }
+    void startTermuxTab(){
+        if(closed||isFinishing())return;
+        if(sessions.size()>=4){
+            Toast.makeText(this,t("Close a tab first","Κλείσε πρώτα μια καρτέλα"),Toast.LENGTH_LONG).show();
+            return;
+        }
+        newLive(true);
+    }
+    void termuxUnavailable(LiveShell target){
+        if(!closed&&!isFinishing()&&sessions.contains(target)&&currentLive==target&&hasWindowFocus())termux.unavailable();
+    }
+    private void sendLiveLine(){
+        LiveShell target=currentLive;
+        if(target==null)return;
+        if(!target.connected()){vtNotRunning(target);return;}
+        EditText line=new EditText(this);
+        line.setSingleLine(true);line.setSaveEnabled(false);
+        line.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        line.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        line.setHint(target.isTermux()?"pkg list-installed":"pwd");
+        new AlertDialog.Builder(this).setTitle(target.isTermux()?t("Send to Termux","Αποστολή στο Termux"):t("Send to local shell","Αποστολή στο τοπικό κέλυφος"))
+            .setView(line).setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Send","Αποστολή"),(d,w)->{
+                String value=line.getText().toString();
+                if(target!=currentLive||!target.connected()||value.getBytes(StandardCharsets.UTF_8).length>4000||
+                        value.matches("(?s).*[\\p{Cntrl}\\u202a-\\u202e\\u2066-\\u2069].*")){
+                    Toast.makeText(this,t("Line not sent","Η γραμμή δεν στάλθηκε"),Toast.LENGTH_SHORT).show();return;
+                }
+                target.send(value+"\r");
+            }).show();
+    }
 
     void speak(String text,CompletableFuture<String> result){
         if(speech!=null)speech.shutdown();
@@ -148,8 +185,10 @@ public final class TerminalActivity extends Activity {
         panel.addView(liveBar,0);liveBar.setVisibility(View.GONE);
         action(liveKeys,t("Back","Πίσω"),()->selectLive(null));
         action(liveKeys,t("Sessions","Συνεδρίες"),this::sessionsMenu);
+        sessionButton=(Button)liveKeys.getChildAt(liveKeys.getChildCount()-1);
         action(liveKeys,"+",this::createLive);
         action(liveKeys,t("Float","Παράθυρο"),this::floatMenu);
+        action(liveKeys,t("Line","Γραμμή"),this::sendLiveLine);
         String[] keys={"Esc","Tab","Ctrl+C","Ctrl+D","↑","↓","←","→","Home","End","PgUp","PgDn","Ctrl+A","Ctrl+E","Ctrl+L","Ctrl+Z","Ctrl+X","Ctrl+O","Ctrl+S","Ctrl+R","Ctrl+U","Ctrl+K","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"};
         String[] codes={"\033","\t","\003","\004","\033[A","\033[B","\033[D","\033[C","\033[H","\033[F","\033[5~","\033[6~","\001","\005","\014","\032","\030","\017","\023","\022","\025","\013","\033OP","\033OQ","\033OR","\033OS","\033[15~","\033[17~","\033[18~","\033[19~","\033[20~","\033[21~","\033[23~","\033[24~"};
         for(int i=0;i<keys.length;i++){
@@ -181,6 +220,7 @@ public final class TerminalActivity extends Activity {
             actions.add(()->{if(sessions.contains(s))selectLive(s);});
         }
         if(sessions.size()<4){labels.add(t("+ New session","+ Νέα συνεδρία"));actions.add(this::createLive);}
+        if(sessions.size()<4){labels.add(t("+ Termux session","+ Συνεδρία Termux"));actions.add(termux::live);}
         LiveShell selected=currentLive;
         if(selected!=null){
             if(selected.ended()){
@@ -189,7 +229,8 @@ public final class TerminalActivity extends Activity {
                     if(!sessions.contains(selected))return;
                     String name=selected.label();
                     removeLive(selected);
-                    LiveShell fresh=newLive();
+                    if(selected.isTermux()){termux.live();return;}
+                    LiveShell fresh=newLive(false);
                     if(fresh!=null)fresh.rename(name);
                 });
             }
@@ -216,16 +257,16 @@ public final class TerminalActivity extends Activity {
     }
     private void createLive(){
         if(sessions.size()>=4){sessionsMenu();return;}
-        newLive();
+        newLive(false);
     }
-    private LiveShell newLive(){
+    private LiveShell newLive(boolean useTermux){
         try{
-            LiveShell s=new LiveShell(this,nextId++);
+            LiveShell s=new LiveShell(this,nextId++,useTermux);
             sessions.add(s);panel.addView(s.view,new LinearLayout.LayoutParams(-1,0,1));selectLive(s);return s;
         }catch(RuntimeException|LinkageError error){unavailable();return null;}
     }
     private void selectLive(LiveShell s){
-        currentLive=s;
+        currentLive=s;refreshSessionTitle(s);
         liveBar.setVisibility(s==null?View.GONE:View.VISIBLE);
         bar.setVisibility(s==null?View.VISIBLE:View.GONE);
         scroll.setVisibility(bar.getVisibility());footer.setVisibility(bar.getVisibility());
@@ -417,7 +458,7 @@ public final class TerminalActivity extends Activity {
         theme=Math.max(0,Math.min(themes.length-1,prefs.getInt("theme",0)));themeColors();
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText("DedSec Terminal 0.8\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText("DedSec Terminal 0.9\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         startSession();
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -595,7 +636,7 @@ public final class TerminalActivity extends Activity {
                 builder.environment().put("DEDSEC_BATTERY",state.getAbsolutePath());
                 api.configure(builder);
                 String init=api.aliases()+"set +o emacs 2>/dev/null || :\n"
-                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.8 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
+                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.9 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
                     +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { \"$DEDSEC_API\" termux-battery-status 2>/dev/null || /system/bin/cat \"$DEDSEC_BATTERY\"; }\n"
                     +"alias dedsec-storage=dedsec_storage\ndedsec_storage() { /system/bin/df -k \"$HOME\"; }\n"
                     +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";

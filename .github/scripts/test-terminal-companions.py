@@ -13,7 +13,7 @@ assert shell("getprop ro.kernel.qemu")=="1"
 assert shell("getprop ro.build.version.sdk")=="33"
 assert not shell("pm list packages com.termux")
 assert not shell("pm list packages "+pkg)
-for apk in ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.8"]:
+for apk in ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.9"]:
     assert "Success" in adb("install","--no-streaming",apk+".apk",timeout=120)
 
 def screen():
@@ -120,7 +120,7 @@ def bridge():
     print("PASS F-Droid Termux, API, Float, Styling and Widget installation and signature detection",flush=True)
     shell("input keyevent 4")
     click("Termux")
-    click("Run a command")
+    click("Live Termux session")
     find(lambda v:"RUN_COMMAND" in v.get("text",""))
     print("PASS no command dispatch before explicit permission",flush=True)
 
@@ -150,6 +150,9 @@ def callback():
     in_termux("mkdir -p .termux")
     in_termux("echo allow-external-apps=true >> .termux/termux.properties")
     in_termux("termux-reload-settings")
+    # Use the stock Termux keyring and repository. No third-party install scripts.
+    in_termux("export DEBIAN_FRONTEND=noninteractive")
+    in_termux("(apt-get update && apt-get -y -o Dpkg::Options::=--force-confold --no-install-recommends install python) > setup.log 2>&1; echo $? > setup.rc")
     try:
         shell("pm grant "+pkg+" com.termux.permission.RUN_COMMAND")
         start()
@@ -164,6 +167,51 @@ def callback():
         click("Run")
         find(lambda v:"/data/data/com.termux/files/usr/bin/pkg" in v.get("text","") and "Termux · exit 0" in v.get("text",""),10)
         print("PASS approved Termux command and package manager path via real callback",flush=True)
+        def capture(line,marker):
+            scroll_to("Termux")
+            click("Termux")
+            click("Run a command")
+            tap(field())
+            type_line(line)
+            assert field().get("text")==line,summary(screen())
+            click("Capture")
+            find(lambda v:v.get("text")==line)
+            click("Run")
+            return find(lambda v:marker in v.get("text",""),45).get("text")
+        status=capture("for i in {1..90}; do test -e setup.rc && break; sleep 1; done; tail -c 850 setup.log; echo INSTALL_RESULT; cat setup.rc; python --version","INSTALL_RESULT")
+        print(status[-1200:],flush=True)
+        if "Python 3." not in status:
+            status=capture("for i in {1..90}; do test -e setup.rc && break; sleep 1; done; tail -c 850 setup.log; echo SECOND_RESULT; cat setup.rc; python --version","SECOND_RESULT")
+            assert "Python 3." in status,status[-1300:]
+        scroll_to("Termux")
+        click("Termux")
+        click("Live Termux session")
+        click("Start session")
+        find(lambda v:v.get("text")=="Termux · PTY",12)
+        def vt_line(value):
+            scroll_to("Line")
+            click("Line")
+            tap(field())
+            type_line(value)
+            assert field().get("text")==value,summary(screen())
+            click("Send")
+            time.sleep(.6)
+        vt_line("test -t 0 && test -t 1 && cd $HOME && export VTCHECK=Ready")
+        vt_line("mkdir -p dedsec-check && cd dedsec-check")
+        vt_line("echo $VTCHECK > result; pwd >> result; stty size >> result")
+        vt_line("dpkg-query -W python >> result; command -v pkg >> result")
+        vt_line("python -c 'print(454*321)' >> result")
+        vt_line("read answer; echo $answer >> result")
+        vt_line("interactive7342")
+        bar=find(lambda v:v.get("class")=="android.widget.HorizontalScrollView" and v.get("package")==pkg)
+        l,t,r,b=map(int,re.findall(r"\d+",bar.get("bounds")))
+        shell(f"input swipe {l+20} {(t+b)//2} {r-20} {(t+b)//2} 450")
+        click("Back")
+        check=capture("cat dedsec-check/result; echo CHECK_COMPLETE","CHECK_COMPLETE")
+        assert "Ready\n/data/data/com.termux/files/home/dedsec-check" in check,check[-850:]
+        assert re.search(r'dedsec-check\n[1-9]\d* [1-9]\d*\npython\s+3\.',check),check[-850:]
+        assert "/data/data/com.termux/files/usr/bin/pkg\n145734\ninteractive7342" in check,check[-850:]
+        print("PASS live Termux PTY in DedSec, package database, working directory, Python, resize and stdin",flush=True)
     finally:
         shell("pm revoke "+pkg+" com.termux.permission.RUN_COMMAND")
         shell("am force-stop com.termux")

@@ -94,7 +94,7 @@ final class ApiServer implements Closeable {
         if(text.indexOf(0)>=0)throw new IllegalArgumentException();
         switch(name){
             case "dedsec-api":return help();
-            case "termux-info":return "DedSec Terminal 0.8 / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
+            case "termux-info":return "DedSec Terminal 0.9 / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
             case "termux-battery-status":{
                 Intent i=activity.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 if(i==null)throw new IOException();
