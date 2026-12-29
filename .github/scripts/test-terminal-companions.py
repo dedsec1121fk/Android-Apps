@@ -13,7 +13,9 @@ assert shell("getprop ro.kernel.qemu")=="1"
 assert shell("getprop ro.build.version.sdk")=="33"
 assert not shell("pm list packages com.termux")
 assert not shell("pm list packages "+pkg)
-for apk in ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.9"]:
+standalone=Path("DedSec-Terminal-0.10.apk").is_file()
+fixtures=["DedSec-Terminal-0.10"] if standalone else ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.9"]
+for apk in fixtures:
     assert "Success" in adb("install","--no-streaming",apk+".apk",timeout=120)
 
 def screen():
@@ -119,6 +121,41 @@ def overlay():
         shell("am force-stop "+pkg)
         shell("appops set "+pkg+" SYSTEM_ALERT_WINDOW default")
 run_check("overlay",overlay)
+
+def packages():
+    assert not shell("pm list packages com.termux")
+    start()
+    def check(cmd,pattern):
+        command(cmd)
+        time.sleep(1)
+        for _ in range(4):
+            output="\n".join(n.get("text","") for n in screen() if n.get("package")==pkg)
+            if re.search(pattern,output,re.M):
+                print("PASS",cmd,flush=True)
+                return
+            time.sleep(.8)
+        raise AssertionError((cmd,output[-2200:]))
+    check("echo $BASH_VERSION",r"^5\.\d+")
+    check("pkg show python",r"^python 3\..*\[installed\]")
+    check("python -c 'import ssl,sqlite3;print(6*7)'",r"^42$")
+    check("pip --version",r"^pip [0-9.]+ from ")
+    check("git init -q sample && git -C sample rev-parse --is-inside-work-tree",r"^true$")
+    check("tmux -V",r"^tmux [0-9]")
+    check("curl --version",r"^curl [0-9].*libcurl")
+    check("pkg remove jq && test ! -e $PREFIX/bin/jq",r"^jq .*\[available\]")
+    check("pkg install -y jq && echo 73 | jq '.+2'",r"^75$")
+    check("pkg install no-such-pkg || echo rejected",r"^rejected$")
+    check("bash -c 'termux-battery-status' | jq '.status'","^\"(FULL|CHARGING|DISCHARGING|NOT_CHARGING|UNKNOWN)\"$")
+    scroll_to("Packages")
+    click("Packages")
+    find(lambda v:v.get("text")=="Offline packages")
+    print("PASS independent APK package catalog, shell and Android API",flush=True)
+
+if standalone:
+    run_check("packages",packages)
+    assert not shell("pm list packages com.termux")
+    assert not failures,failures
+    raise SystemExit(0)
 
 def bridge():
     start()

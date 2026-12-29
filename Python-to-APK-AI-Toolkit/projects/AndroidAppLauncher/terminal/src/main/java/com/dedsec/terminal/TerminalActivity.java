@@ -225,6 +225,11 @@ public final class TerminalActivity extends Activity {
         action(liveKeys,t("Find","Εύρεση"),()->editSession(true));
         action(liveKeys,t("Close session","Κλείσιμο συνεδρίας"),this::closeLive);
     }
+    private boolean externalTermux(){
+        if(!api.packages.bundled())return true;
+        try{return getPackageManager().getApplicationInfo("com.termux",0).enabled;}
+        catch(android.content.pm.PackageManager.NameNotFoundException e){return false;}
+    }
     private void sessionsMenu(){
         if(sessions.isEmpty()){createLive();return;}
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();
@@ -234,7 +239,7 @@ public final class TerminalActivity extends Activity {
             actions.add(()->{if(sessions.contains(s))selectLive(s);});
         }
         if(sessions.size()<4){labels.add(t("+ New session","+ Νέα συνεδρία"));actions.add(this::createLive);}
-        if(sessions.size()<4){labels.add(t("+ Termux session","+ Συνεδρία Termux"));actions.add(termux::live);}
+        if(sessions.size()<4&&externalTermux()){labels.add(t("+ Termux session","+ Συνεδρία Termux"));actions.add(termux::live);}
         LiveShell selected=currentLive;
         if(selected!=null){
             if(selected.ended()){
@@ -297,8 +302,8 @@ public final class TerminalActivity extends Activity {
         else if(currentLive!=null)selectLive(null);
         else if(!sessions.isEmpty()||shell!=null)new AlertDialog.Builder(this)
             .setTitle(t("Leave Terminal?","Έξοδος από το Terminal;"))
-            .setMessage(t("Minimize keeps local shells until Android stops this app. End all closes local shells and detaches tmux. Type exit in Termux to stop its shell.",
-                "Η ελαχιστοποίηση διατηρεί τα τοπικά κελύφη. Ο τερματισμός κλείνει τα τοπικά κελύφη και αποσυνδέει το tmux. Γράψε exit για τερματισμό στο Termux."))
+            .setMessage(t("Minimize keeps sessions until Android stops the app. End all closes local shells and disconnects external tabs.",
+                "Η ελαχιστοποίηση διατηρεί τις συνεδρίες μέχρι να κλείσει η εφαρμογή. Ο τερματισμός κλείνει τα τοπικά κελύφη και αποσυνδέει τις εξωτερικές καρτέλες."))
             .setPositiveButton(t("Minimize","Ελαχιστοποίηση"),(d,w)->moveTaskToBack(true))
             .setNeutralButton(t("End all","Τερματισμός όλων"),(d,w)->finish())
             .setNegativeButton(android.R.string.cancel,null).show();
@@ -439,7 +444,8 @@ public final class TerminalActivity extends Activity {
         action(row,"VT",this::sessionsMenu);
         action(row,t("Float","Παράθυρο"),this::floatMenu);
         action(row,"API",this::apiMenu);
-        action(row,"Termux",termux::show);
+        if(api.packages.bundled())action(row,t("Packages","Πακέτα"),api.packages::show);
+        if(externalTermux())action(row,"Termux",termux::show);
         action(row,t("Shortcuts","Συντομεύσεις"),this::shortcuts);
         action(row,"Ctrl+C",()->control("\003"),true);
         action(row,"Ctrl+D",()->control("\004"),true);
@@ -476,7 +482,7 @@ public final class TerminalActivity extends Activity {
         theme=Math.max(0,Math.min(themes.length-1,prefs.getInt("theme",0)));themeColors();
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText("DedSec Terminal 0.9\n"+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText((api.packages.bundled()?"DedSec Terminal 0.10 · Bash · pkg list-all\n":"DedSec Terminal 0.9\n")+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         startSession();
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -654,7 +660,7 @@ public final class TerminalActivity extends Activity {
                 builder.environment().put("DEDSEC_BATTERY",state.getAbsolutePath());
                 api.configure(builder);
                 String init=api.aliases()+"set +o emacs 2>/dev/null || :\n"
-                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal 0.9 / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
+                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal "+(api.packages.bundled()?"0.10":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
                     +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { \"$DEDSEC_API\" termux-battery-status 2>/dev/null || /system/bin/cat \"$DEDSEC_BATTERY\"; }\n"
                     +"alias dedsec-storage=dedsec_storage\ndedsec_storage() { /system/bin/df -k \"$HOME\"; }\n"
                     +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";

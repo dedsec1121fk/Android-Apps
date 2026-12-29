@@ -19,6 +19,7 @@ final class ApiServer implements Closeable {
         "termux-toast","termux-clipboard-get","termux-clipboard-set","termux-volume",
         "termux-notification","termux-notification-remove","termux-dialog","termux-tts-speak",
         "termux-share","termux-open-url","termux-sensor","termux-tts-engines","dedsec-api","dedsec-storage","dedsec-hash","dedsec-download"};
+    final PackageCatalog packages;
     private final String socket="dedsec."+UUID.randomUUID();
     private final TerminalActivity activity;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -28,6 +29,7 @@ final class ApiServer implements Closeable {
     private File bin;
     ApiServer(TerminalActivity a) {
         activity=a;
+        packages=new PackageCatalog(a);
         try{
             server=new LocalServerSocket(socket);
             worker.execute(this::serve);
@@ -38,7 +40,8 @@ final class ApiServer implements Closeable {
             for(String cmd:COMMANDS)android.system.Os.symlink(library.toString(),new File(bin,cmd).toString());
         }catch(Exception ignored){/* The explicit client also works without links. */}
     }
-    void configure(ProcessBuilder b){
+    void configure(ProcessBuilder b)throws Exception{
+        packages.configure(b.environment());
         if(server==null)return;
         Map<String,String> env=b.environment();
         env.put("DEDSEC_SOCKET",socket);
@@ -77,6 +80,7 @@ final class ApiServer implements Closeable {
                 int status=0;
                 String reply;
                 try{reply=run(args);}
+                catch(PackageCatalog.Problem e){status=1;reply=e.getMessage();}
                 catch(Exception e){status=1;reply=e instanceof IllegalArgumentException?"Invalid command or arguments":"Unavailable, cancelled or denied";}
                 out.write(status);out.write((reply+"\n").getBytes(StandardCharsets.UTF_8));out.flush();
             }catch(IOException ignored){if(closed)return;}
@@ -93,8 +97,9 @@ final class ApiServer implements Closeable {
         String text=String.join(" ",args);
         if(text.indexOf(0)>=0)throw new IllegalArgumentException();
         switch(name){
+            case "dedsec-pkg":return packages.run(args);
             case "dedsec-api":return help();
-            case "termux-info":return "DedSec Terminal 0.9 / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
+            case "termux-info":return "DedSec Terminal "+(packages.bundled()?"0.10":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
             case "termux-battery-status":{
                 Intent i=activity.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 if(i==null)throw new IOException();

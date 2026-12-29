@@ -40,6 +40,23 @@ int main(int argc, char **argv) {
 #endif
         return 1;
     }
+    if(!strcmp(name,"pip") || !strcmp(name,"pip3")){
+        const char *prefix=getenv("PREFIX");
+        if(!prefix || argc<1 || argc>8192)return 2;
+        char path[4096];
+        int n=snprintf(path,sizeof(path),"%s/bin/python",prefix);
+        if(n<0 || (size_t)n>=sizeof(path))return 2;
+        char **args=calloc((size_t)argc+3,sizeof(*args));
+        if(!args)return 1;
+        args[0]=path;args[1]=(char *)"-m";args[2]=(char *)"pip";
+        for(int i=1;i<argc;i++)args[i+2]=argv[i];
+        execv(path,args);
+        perror("pip");free(args);return 1;
+    }
+    if(!strcmp(name,"pkg") || !strcmp(name,"apt") || !strcmp(name,"apt-get")){
+        argv[0]=(char *)"dedsec-pkg";
+        return api_request(argc,argv);
+    }
     if(!strncmp(name,"termux-",7) || !strncmp(name,"dedsec-",7)){
         argv[0]=(char *)name;
         return api_request(argc,argv);
@@ -77,6 +94,12 @@ int main(int argc, char **argv) {
         signal(SIGPIPE,SIG_DFL);
         signal(SIGHUP,SIG_DFL);
 #ifdef __ANDROID__
+        const char *bash=getenv("DEDSEC_BASH"), *rc=getenv("ENV");
+        if(bash && rc){
+            if(live)execl(bash,"bash","--noprofile","--rcfile",rc,"-i",(char *)NULL);
+            else execl(bash,"bash","--noprofile","--rcfile",rc,"--noediting","-i",(char *)NULL);
+            perror("bash");
+        }
         execl("/system/bin/sh","sh","-i",(char *)NULL);
 #else
         execl("/bin/sh","sh","-i",(char *)NULL);

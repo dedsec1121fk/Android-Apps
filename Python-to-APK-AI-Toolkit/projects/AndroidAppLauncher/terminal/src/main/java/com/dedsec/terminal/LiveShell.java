@@ -173,7 +173,8 @@ final class LiveShell implements AutoCloseable {
                 +"alias termux-battery-status='\"$DEDSEC_API\" termux-battery-status'\n"
                 +"alias termux-info='\"$DEDSEC_API\" termux-info'\n"
                 +"alias dedsec-hash='/system/bin/toybox sha256sum'\n"
-                +"alias dedsec-storage='/system/bin/df -k'\n";
+                +"alias dedsec-storage='/system/bin/df -k'\n"
+                +"if [ -n \"$BASH_VERSION\" ]; then shopt -s checkwinsize checkhash; fi\n";
             try(FileOutputStream file=new FileOutputStream(rc)){file.write(script.getBytes(StandardCharsets.UTF_8));}
             ProcessBuilder pb=new ProcessBuilder(new File(activity.getApplicationInfo().nativeLibraryDir,"libdedsecpty.so").toString())
                 .directory(home).redirectErrorStream(true);

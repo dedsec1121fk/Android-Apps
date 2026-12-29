@@ -1,8 +1,16 @@
-# DedSec Terminal 0.9
+# DedSec Terminal 0.10
 
 The launcher and standalone APK each have a private workspace. [Downloads and exports](DOWNLOADS.md)
 
-## Live Termux session
+## Standalone preview
+
+Open **Packages** to see the offline catalog. Bash, Python with pip, Git, tmux, jq, SQLite, nano, curl and other tools come in the APK. The command log, **VT** and **Float** share the same workspace and commands. No separate app, root access or RUN_COMMAND grant is needed. Use **VT** for interactive applications such as nano. Use `bash script.sh` or `python script.py` for local scripts.
+
+Try `pkg list-installed`, `pkg search python`, `pkg show git`, `pkg uninstall jq` and `pkg install jq`. Local pkg, apt and apt-get manage the bundled command links. Removal leaves the signed binaries in the APK. Updates come with a new APK. These commands do not fetch arbitrary .deb packages. The built-in Android API implements a subset of Termux:API. Run `dedsec-api` to see the list. The separate **Python** button still opens the script console with its own interpreter and libraries.
+
+The preview build checks the [Termux package repository](https://packages.termux.dev/apt/termux-main/) signature against the [automatic builds public key](https://github.com/termux/termux-keyring) and verifies package hashes. It packages unmodified Android binaries without running maintainer scripts. See `$PREFIX/share/dedsec/sources.json` for the versions, checksums and upstream projects, `$PREFIX/share/LICENSES` for license texts, and [termux-packages](https://github.com/termux/termux-packages/tree/master/packages) for source references, patches and recipes. The launcher retains its separate shell.
+
+## Optional connection to an existing Termux installation
 
 1. Install Termux and any official plugins from the same source. Open Termux, run `pkg install tmux` and verify `tmux -V`.
 2. In **Termux → Connection settings**, read the permission notice. Only if you trust this Terminal build, enable `allow-external-apps=true` in `~/.termux/termux.properties`, run `termux-reload-settings` and grant Run commands to DedSec.
@@ -30,15 +38,23 @@ Use `termux-sensor -l` to list sensors and `termux-tts-engines` to list speech e
 
 ## Official Termux compatibility
 
-The local shell uses Android tools and supports a subset of Termux command names and options. For native packages use **Termux → Live Termux session**, **Open Termux**, or **Packages** to review a pkg command. Use one source for Termux and all official plugins. **Companion apps** checks installed signatures. Installing a package there does not add it to Android's local shell.
+The optional **Termux** menu appears when the separate app is installed. It can reach an existing Termux environment or packages outside the built-in catalog. Official plugins require a matching source. The two apps have separate files and package databases.
 
 **Connection settings** explains the optional [RUN_COMMAND integration](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent). Only enable it for apps you trust. **Interactive** runs the reviewed command in Termux. Standalone **Capture** returns up to 32,768 characters of output for one command without stdin. A timeout does not cancel the external command. Check Termux before trying again. Revoke Run commands and disable external apps after use if you do not need the bridge.
 
 The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 and addon-fit 0.10.0, with their MIT notices in assets/terminal. The renderer cannot load external pages. The Android channel is limited to this session's terminal data and display controls.
 
-# DedSec Terminal 0.9 στα ελληνικά
+# DedSec Terminal 0.10 στα ελληνικά
 
-## Ζωντανή συνεδρία Termux
+## Αυτόνομη δοκιμαστική έκδοση
+
+Τα **Πακέτα** δείχνουν τον τοπικό κατάλογο. Bash, Python με pip, Git, tmux, jq, SQLite, nano και curl περιλαμβάνονται στο APK. Η γραμμή εντολών, το **VT** και το **Παράθυρο** χρησιμοποιούν τα ίδια αρχεία και εργαλεία. Δεν απαιτείται άλλη εφαρμογή, root ή άδεια RUN_COMMAND. Για διαδραστικά εργαλεία όπως το nano άνοιξε το **VT**. Για τοπικά αρχεία δοκίμασε `bash script.sh` ή `python script.py`.
+
+Δοκίμασε `pkg list-installed`, `pkg search python`, `pkg show git`, `pkg uninstall jq` και `pkg install jq`. Οι τοπικές εντολές pkg, apt και apt-get διαχειρίζονται τους συνδέσμους του καταλόγου. Τα προγράμματα παραμένουν στο APK και ενημερώνονται με νέο APK. Δεν γίνεται λήψη άλλων πακέτων .deb. Η εντολή `dedsec-api` δείχνει τις διαθέσιμες λειτουργίες. Το κουμπί **Python** ανοίγει ξεχωριστή κονσόλα με τις δικές της βιβλιοθήκες.
+
+Η κατασκευή επαληθεύει την υπογραφή του αποθετηρίου και το SHA-256 κάθε πακέτου. Δες τις εκδόσεις και τις πηγές στο `$PREFIX/share/dedsec/sources.json` και τις άδειες στο `$PREFIX/share/LICENSES`. Ο launcher διατηρεί το δικό του κέλυφος.
+
+## Προαιρετική σύνδεση με υπάρχουσα εγκατάσταση Termux
 
 1. Εγκατάστησε το Termux και τα πρόσθετά του από την ίδια πηγή. Στο Termux εκτέλεσε `pkg install tmux` και `tmux -V`.
 2. Διάβασε τις **Ρυθμίσεις σύνδεσης**. Μόνο αν εμπιστεύεσαι την εφαρμογή, βάλε `allow-external-apps=true` στο `~/.termux/termux.properties`, εκτέλεσε `termux-reload-settings` και δώσε στο DedSec άδεια εκτέλεσης εντολών.
@@ -56,4 +72,4 @@ The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.
 - Το **Θέμα** και το μέγεθος κειμένου ισχύουν και στο VT. Η **Εικόνα** ισχύει στη γραμμή εντολών. Η **Python** δέχεται τοπικά πακέτα wheel γραμμένα σε Python.
 - Στις **Συντομεύσεις** θα βρεις τα σενάρια του ~/.shortcuts. Δοκίμασε `mkdir -p ~/.shortcuts` και `echo date > ~/.shortcuts/date.sh`. Το widget της εφαρμογής ανοίγει σενάρια ή Python. Το widget του launcher ανοίγει QR ή μετατροπές. Έλεγξε τον κώδικα πριν επιλέξεις **Προετοιμασία εντολής** και **Αποστολή**.
 - Η εντολή `dedsec-api` δείχνει τις διαθέσιμες λειτουργίες. Δοκίμασε `dedsec-api battery-status`, `termux-volume` και `dedsec-download report.txt`. Για πρόχειρο, εκφώνηση, ειδοποιήσεις και εξαγωγή απαιτείται επιβεβαίωση. Ενεργοποίησε τις ειδοποιήσεις από το **API**. Η δόνηση απαιτεί το αυτόνομο APK.
-- Για τα πακέτα και τα επίσημα πρόσθετα χρησιμοποίησε το **Termux** από την ίδια πηγή εγκατάστασης. Το τοπικό κέλυφος υποστηρίζει μέρος των εντολών και επιλογών. Τα πακέτα παραμένουν στο Termux. Η προαιρετική σύνδεση **RUN_COMMAND** δίνει πρόσβαση σε αρχεία και προγράμματα Termux. Ενεργοποίησέ την μόνο για έμπιστες εφαρμογές. Με το **Διαδραστικά** η εντολή εκτελείται στο Termux. Η **Επιστροφή εξόδου** στο αυτόνομο APK εμφανίζει το αποτέλεσμα μίας εντολής χωρίς εισαγωγή. Αν λήξει η αναμονή, έλεγξε πρώτα το Termux. Η εντολή μπορεί να εκτελείται ακόμη.
+- Για πακέτα εκτός του τοπικού καταλόγου και για τα επίσημα πρόσθετα χρησιμοποίησε το **Termux** από την ίδια πηγή εγκατάστασης. Το τοπικό κέλυφος υποστηρίζει μέρος των εντολών και επιλογών. Τα πακέτα παραμένουν στο Termux. Η προαιρετική σύνδεση **RUN_COMMAND** δίνει πρόσβαση σε αρχεία και προγράμματα Termux. Ενεργοποίησέ την μόνο για έμπιστες εφαρμογές. Με το **Διαδραστικά** η εντολή εκτελείται στο Termux. Η **Επιστροφή εξόδου** στο αυτόνομο APK εμφανίζει το αποτέλεσμα μίας εντολής χωρίς εισαγωγή. Αν λήξει η αναμονή, έλεγξε πρώτα το Termux. Η εντολή μπορεί να εκτελείται ακόμη.
