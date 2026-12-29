@@ -21,7 +21,9 @@ import urllib.request
 BASE = "https://packages.termux.dev/apt/termux-main/"
 KEY_HASH = "21c385d5a30107453bd60582d64e2f6e5f5ce11e340ac05e57f943f9c0235420"
 ORIGINAL = "/data/data/com.termux/files/usr"
-NAME = re.compile(r"[a-z0-9][a-z0-9+.-]*\Z")
+# Termux uses underscores for architecture names, e.g. qemu-system-x86_64.
+PACKAGE = r"[a-z0-9][a-z0-9+._-]*"
+NAME = re.compile(PACKAGE)
 MIB = 1024 * 1024
 
 class Problem(Exception):
@@ -191,7 +193,7 @@ def matches(actual,op,needed):
     return {"=":c==0,">=":c>=0,"<=":c<=0,">>":c>0,"<<":c<0}.get(op,False)
 
 # Debian dependency alternatives, including virtual packages with an explicit version.
-ATOM = re.compile(r"\s*([a-z0-9+.-]+)(?::[a-z0-9_-]+)?(?:\s*\((>=|<=|<<|>>|=)\s*([^ )]+)\))?\s*")
+ATOM = re.compile(rf"\s*({PACKAGE})(?::[a-z0-9_-]+)?(?:\s*\((>=|<=|<<|>>|=)\s*([^ )]+)\))?\s*")
 RELATIONS = ("Depends","Pre-Depends","Provides","Conflicts","Breaks")
 
 def atom(text):
@@ -204,12 +206,19 @@ def groups(row,*fields):
         for group in row.get(key,"").split(","):
             if group.strip():yield group.strip()
 
-def providers(entries):
+def providers(entries, *, catalog=False):
     result={}
     for name,row in entries.items():
         for value in groups(row,"Provides"):
-            alias,op,v=atom(value)
-            require(op in (None,"="),"Invalid Provides · "+value)
+            # One unrelated alias must not block the entire catalog. Validate
+            # every relationship strictly when its owner enters a transaction.
+            if catalog:
+                match=ATOM.fullmatch(value)
+                if not match or match[2] not in (None,"="):continue
+                alias,op,v=match.groups()
+            else:
+                alias,op,v=atom(value)
+                require(op in (None,"="),"Invalid Provides · "+value)
             result.setdefault(alias,[]).append((name,v))
     return result
 
@@ -250,7 +259,7 @@ def solve(requested, rows, base, installed):
     requested=list(dict.fromkeys(requested))
     virtual=[n for n in requested if n not in rows and n not in base]
     plan={n:rows[n] for n in requested if n in rows and n not in base}
-    provided=providers(rows)
+    provided=providers(rows,catalog=True)
     stack=[plan]
     attempts=0
     detail=None

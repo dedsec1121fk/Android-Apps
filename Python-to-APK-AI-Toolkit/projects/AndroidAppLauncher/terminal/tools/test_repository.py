@@ -72,6 +72,23 @@ class RepositoryTests(unittest.TestCase):
             self.assertFalse((self.repo.live/"bin/example").exists())
 
 
+    def test_termux_architecture_names_and_isolated_aliases(self):
+        rows=client.index_rows(
+            "Package: qemu-system-x86_64\nArchitecture: x86_64\nVersion: 1\n"
+            "Provides: qemu-system-x86_64-headless\n\n"
+            "Package: hello\nArchitecture: all\nVersion: 1","x86_64")
+        self.assertEqual(client.solve(["hello"],rows,{},{}),{"hello":[]})
+        self.assertEqual(client.solve(["qemu-system-x86_64-headless"],rows,{},{}),
+                         {"qemu-system-x86_64":[]})
+        self.assertEqual(client.atom("qemu-system-x86_64:x86_64 (>= 1)"),("qemu-system-x86_64",">=","1"))
+        rows["invalid"]={"Version":"1","Provides":"bad (>= 1), ../outside"}
+        self.assertEqual(client.solve(["hello"],rows,{},{}),{"hello":[]})
+        for name in ("bad","invalid"):
+            with self.assertRaises(client.Problem):client.solve([name],rows,{},{})
+        for name in ("../outside","..","_hidden","-option","bad name"):
+            self.assertIsNone(client.NAME.fullmatch(name))
+            with self.assertRaises(client.Problem):client.atom(name)
+
     def test_virtual_packages_and_alternatives(self):
         rows={"demo":{"Version":"1","Depends":"driver (>= 3) | other"},
               "driver":{"Version":"3","Depends":"absent"},
