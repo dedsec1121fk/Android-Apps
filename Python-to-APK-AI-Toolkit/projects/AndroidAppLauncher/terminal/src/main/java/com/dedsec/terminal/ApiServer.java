@@ -190,7 +190,7 @@ final class ApiServer implements Closeable {
         switch(name){
             case "dedsec-pkg":return packages.run(args);
             case "dedsec-api":return help();
-            case "termux-info":return "DedSec Terminal "+(packages.bundled()?"0.12":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
+            case "termux-info":return "DedSec Terminal "+(packages.bundled()?"0.13":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
             case "termux-battery-status":{
                 Intent i=activity.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 if(i==null)throw new IOException();
@@ -265,12 +265,16 @@ final class ApiServer implements Closeable {
                 return ask(name,Integer.toString(ms));
             }
             case "termux-share":
+                if(args.size()>1&&args.get(0).equals("--file"))
+                    return SharedDocument.open(activity,device,name,args);
                 if(text.isEmpty()||text.length()>8192)throw new IllegalArgumentException();
                 return ask(name,text);
             case "termux-storage-get":
                 if(args.size()!=1||text.isEmpty())throw new IllegalArgumentException();
                 return importFile(text);
             case "termux-open":case "termux-open-url":{
+                if(name.equals("termux-open")&&!args.isEmpty()&&args.get(args.size()-1).startsWith("/"))
+                    return SharedDocument.open(activity,device,name,args);
                 if(args.size()!=1||text.length()>2048||text.indexOf('\\')>=0)throw new IllegalArgumentException();
                 java.net.URI url=java.net.URI.create(text);
                 if(!("https".equalsIgnoreCase(url.getScheme())||"http".equalsIgnoreCase(url.getScheme()))

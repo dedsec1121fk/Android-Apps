@@ -154,7 +154,9 @@ def index_rows(text,arch):
         row=dict(line.split(": ",1) for line in raw.splitlines() if not line.startswith(" ") and ": " in line)
         name=row.get("Package","")
         if row.get("Architecture") in ("all",arch) and NAME.fullmatch(name):
-            rows[name]=row
+            previous=rows.get(name)
+            if not previous or version_order(row["Version"],previous["Version"])>0:
+                rows[name]=row
     require(rows,"Empty package index")
     return rows
 
@@ -188,31 +190,119 @@ def matches(actual,op,needed):
     c=version_order(actual,needed)
     return {"=":c==0,">=":c>=0,"<=":c<=0,">>":c>0,"<<":c<0}.get(op,False)
 
+# Debian dependency alternatives, including virtual packages with an explicit version.
+ATOM = re.compile(r"\s*([a-z0-9+.-]+)(?::[a-z0-9_-]+)?(?:\s*\((>=|<=|<<|>>|=)\s*([^ )]+)\))?\s*")
+RELATIONS = ("Depends","Pre-Depends","Provides","Conflicts","Breaks")
+
+def atom(text):
+    m=ATOM.fullmatch(text)
+    require(m,"Unsupported dependency · "+text)
+    return m.groups()
+
+def groups(row,*fields):
+    for key in fields:
+        for group in row.get(key,"").split(","):
+            if group.strip():yield group.strip()
+
+def providers(entries):
+    result={}
+    for name,row in entries.items():
+        for value in groups(row,"Provides"):
+            alias,op,v=atom(value)
+            require(op in (None,"="),"Invalid Provides · "+value)
+            result.setdefault(alias,[]).append((name,v))
+    return result
+
+def candidates(group,entries,provided):
+    for alt in group.split("|"):
+        name,op,v=atom(alt)
+        if name in entries and matches(entries[name]["Version"],op,v):
+            yield name
+        for other,version in provided.get(name,()):
+            if not op or version and matches(version,op,v):
+                yield other
+
+def resolve(selected,base,required=()):
+    """Check the final versions, not the versions replaced by this transaction."""
+    active={**base,**selected}
+    aliases=providers(active)
+    edges={name:[] for name in selected}
+    for name,row in selected.items():
+        for group in groups(row,"Breaks","Conflicts"):
+            clash=next((k for k in candidates(group,active,aliases) if k!=name),None)
+            require(not clash,"Package conflict · "+name+" / "+str(clash))
+    for group in required:
+        if not next(candidates(group,active,aliases),None):return None,("request",group)
+    for name,row in selected.items():
+        # Keep the actual edges for installations from 0.12, whose database
+        # predates Debian relationship metadata.
+        deps=(groups(row,"Pre-Depends","Depends") if "Depends" in row or "Pre-Depends" in row
+              else row.get("depends",()))
+        for group in deps:
+            provider=next(candidates(group,active,aliases),None)
+            if provider is None:return None,(name,group)
+            if provider!=name and provider not in edges[name]:edges[name].append(provider)
+    return edges,None
+
 def solve(requested, rows, base, installed):
-    plan={}
-    def add(name):
-        if name in plan or name in base:return
-        require(name in rows,"Package not found in Termux Main · "+name)
-        row=rows[name]
-        plan[name]=[]
-        for field in ("Pre-Depends","Depends"):
-            for group in row.get(field,"").split(","):
-                if not group.strip():continue
-                choices=[]
-                for alternative in group.split("|"):
-                    m=re.fullmatch(r"\s*([a-z0-9+.-]+)(?::[a-z0-9_-]+)?(?:\s*\((>=|<=|<<|>>|=)\s*([^ )]+)\))?\s*",alternative)
-                    require(m,"Unsupported dependency · "+alternative)
-                    target,op,ver=m.groups()
-                    for rank,source in enumerate((base,installed,rows)):
-                        if target in source:
-                            if matches(source[target]["Version"],op,ver):choices.append((rank,target))
-                            if rank==0 or (rank==1 and matches(source[target]["Version"],op,ver)):break
-                require(choices,"Missing or incompatible dependency for "+name+" · "+group)
-                rank,dep=min(choices,key=lambda x:x[0])
-                plan[name].append(dep)
-                if rank==2:add(dep)
-    for name in requested:add(name)
-    return plan
+    # Most transactions have a single path. Only keep alternatives for an
+    # unsatisfied clause. Recheck earlier clauses after every version change.
+    requested=list(dict.fromkeys(requested))
+    virtual=[n for n in requested if n not in rows and n not in base]
+    plan={n:rows[n] for n in requested if n in rows and n not in base}
+    provided=providers(rows)
+    stack=[plan]
+    attempts=0
+    detail=None
+    while stack:
+        plan=stack.pop()
+        attempts+=1
+        require(attempts<=8192,"Dependency plan too complex. Try fewer packages.")
+        try:
+            edges,missing=resolve({**installed,**plan},base,virtual)
+        except Problem as e:
+            if detail is None:detail=str(e)
+            continue
+        if not missing:
+            return {k:edges[k] for k in plan}
+        parent,group=missing
+        options=list(dict.fromkeys(k for k in candidates(group,rows,provided)
+            if k not in base and k not in plan and
+            (k not in installed or version_order(rows[k]["Version"],installed[k]["Version"])>=0)))
+        if not options and detail is None:
+            detail=("Package not found in Termux Main · "+group if parent=="request" else
+                    "Missing or incompatible dependency for "+parent+" · "+group)
+        for k in reversed(options):stack.append({**plan,k:rows[k]})
+    raise Problem(detail or "No compatible package combination")
+
+def checked_state(state,base):
+    edges,missing=resolve(state,base)
+    if missing:
+        parent,group=missing
+        raise Problem("Required by "+parent+" · "+group)
+    return {name:{**row,"depends":edges[name]} for name,row in state.items()}
+
+def object_id(row):
+    digest=row["SHA256"]
+    key=row.get("object",digest)
+    require(re.fullmatch(r"[a-f0-9]{64}",digest) and
+            re.fullmatch(digest+r"(?:-[a-f0-9]{16})?",key),"Invalid package state")
+    return key
+
+def inventory(root):
+    # Hash regular files and record link text, without following symbolic links.
+    h=hashlib.sha256()
+    for parent,dirs,files in os.walk(root,followlinks=False):
+        dirs.sort()
+        for name in sorted(dirs+files):
+            path=Path(parent)/name
+            if path.is_symlink():value=["link",os.readlink(path)]
+            elif path.is_dir():continue
+            else:
+                require(path.is_file(),"Unexpected package entry · "+name)
+                value=[path.stat().st_mode & 0o777,sha(path)]
+            h.update(json.dumps([str(path.relative_to(root)),value],ensure_ascii=True).encode()+b"\n")
+    return h.hexdigest()
 
 class Repo:
     def __init__(self):
@@ -226,7 +316,9 @@ class Repo:
         self.catalog=json.loads((self.share/"commands.json").read_text())
         self.aliases={cmd:name for name,item in self.catalog.items() for cmd in item["commands"]}
         self.aliases["termux-api"]="termux-api"
-        self.base["termux-api"]={"Version":os.getenv("TERMUX_APP__APP_VERSION_NAME","0.12")}
+        # An exact package name takes precedence over another package's command.
+        self.aliases.update({n:n for n in self.catalog})
+        self.base["termux-api"]={"Version":os.getenv("TERMUX_APP__APP_VERSION_NAME","0.13")}
         self.base["termux-tools"]={"Version":"0"}
         self.index=self.root/"index.gz"
         self.objects=self.root/"packages"
@@ -282,16 +374,27 @@ class Repo:
 
     def rows(self):
         if self.index.is_file() and (self.root/"InRelease").is_file() and time.time()-self.index.stat().st_mtime<86400:
-            with tempfile.TemporaryDirectory(dir=self.root) as scratch:
-                self.verify_index(self.root/"InRelease",self.index,Path(scratch),download=False)
-            return self.read_index(self.index)
+            try:
+                with tempfile.TemporaryDirectory(dir=self.root) as scratch:
+                    self.verify_index(self.root/"InRelease",self.index,Path(scratch),download=False)
+                return self.read_index(self.index)
+            except (Problem,OSError,ValueError):
+                # APK updates can advance the minimum trusted snapshot date.
+                # Never consume cached rows that failed verification.
+                pass
         return self.update()
 
-    def object(self,name,row):
+    def object(self,name,row,force=False):
         digest=row["SHA256"]
         require(re.fullmatch(r"[a-f0-9]{64}",digest),"Invalid digest")
-        dest=self.objects/digest
-        if dest.is_dir():return
+        previous=self.current.get(name,{})
+        key=object_id(previous) if previous.get("SHA256")==digest else digest
+        dest=self.objects/key
+        if not force and dest.is_dir() and not dest.is_symlink():
+            return key,previous.get("inventory") if previous.get("SHA256")==digest else None
+        if force or dest.exists() or dest.is_symlink():
+            key=digest+"-"+os.urandom(8).hex()
+            dest=self.objects/key
         size=int(row["Size"])
         require(row["Filename"].startswith("pool/") and 0<size<=512*MIB,"Invalid package metadata")
         budget=min(2048*MIB, max(8*MIB,int(row.get("Installed-Size",0))*1024+4*MIB,size*4))
@@ -304,7 +407,9 @@ class Repo:
             verified(deb,digest)
             (tmp/"out").mkdir()
             unpack(deb,tmp/"out",self.live,budget)
+            signature=inventory(tmp/"out")
             (tmp/"out").rename(dest)
+            return key,signature
 
     def activate(self,state):
         # Resolve all packages into a new tree, then switch a single relative link.
@@ -314,10 +419,8 @@ class Repo:
             tree.mkdir()
             links={}
             for name,item in sorted(state.items()):
-                digest=item["SHA256"]
-                require(re.fullmatch(r"[a-f0-9]{64}",digest),"Invalid package state")
-                source=self.objects/digest
-                require(source.is_dir(),"Missing package · "+name)
+                source=self.objects/object_id(item)
+                require(source.is_dir() and not source.is_symlink(),"Missing package · "+name)
                 for parent,dirs,files in os.walk(source,followlinks=False):
                     for path in [Path(parent)/p for p in dirs+files]:
                         if not path.is_symlink() and path.is_dir():continue
@@ -341,16 +444,34 @@ class Repo:
         self.clean()
 
     def clean(self):
-        keep={row["SHA256"] for row in self.current.values()}
+        keep={object_id(row) for row in self.current.values()}
         for obj in self.objects.iterdir():
-            if re.fullmatch(r"[a-f0-9]{64}",obj.name) and obj.name not in keep and obj.is_dir() and not obj.is_symlink():
+            if re.fullmatch(r"[a-f0-9]{64}(?:-[a-f0-9]{16})?",obj.name) and obj.name not in keep and obj.is_dir() and not obj.is_symlink():
                 shutil.rmtree(obj)
         active=os.readlink(self.live) if self.live.is_symlink() else None
         for tree in self.root.glob("set-*"):
             if re.fullmatch(r"set-[0-9a-f]{16}",tree.name) and tree.name!=active and not tree.is_symlink():
                 shutil.rmtree(tree)
 
-    def install(self,names,rows):
+    def check(self):
+        checked_state(self.current,self.base)
+        for name,row in sorted(self.current.items()):
+            root=self.objects/object_id(row)
+            error="Damaged package · "+name+" · pkg reinstall "+name
+            require(root.is_dir() and not root.is_symlink(),error)
+            signature=row.get("inventory")
+            if signature:require(inventory(root)==signature,error)
+            for parent,dirs,files in os.walk(root,followlinks=False):
+                for part in dirs+files:
+                    path=Path(parent)/part
+                    if not path.is_symlink() and path.is_dir():continue
+                    active=self.live/path.relative_to(root)
+                    expected=os.readlink(path) if path.is_symlink() else str(path)
+                    require(active.is_symlink() and os.readlink(active)==expected,error)
+            if not signature:print(name,"· legacy install, links only · pkg reinstall",name)
+        print("Checked",len(self.current),"downloaded packages · OK")
+
+    def install(self,names,rows,reinstall=False,preview=False):
         plan=solve(names,rows,self.base,self.current)
         state=self.current.copy()
         for name,deps in plan.items():
@@ -358,25 +479,44 @@ class Repo:
             previous=state.get(name)
             if previous and version_order(previous["Version"],row["Version"])>0:
                 raise Problem("Refusing package downgrade · "+name)
-            self.object(name,row)
-            state[name]={"Version":row["Version"],"SHA256":row["SHA256"],"depends":deps}
-        if state!=self.current:self.activate(state)
+            state[name]={k:row.get(k,"") for k in RELATIONS}
+            state[name].update(Version=row["Version"],SHA256=row["SHA256"],depends=deps)
+        state=checked_state(state,self.base)
+        if preview:
+            for name in plan:print(name,state[name]["Version"],"[planned]")
+            return
+        for name in plan:
+            key,signature=self.object(name,rows[name],reinstall and name in names)
+            state[name]["object"]=key
+            if signature:state[name]["inventory"]=signature
+        if state!=self.current or reinstall and plan:self.activate(state)
         for name in plan:print(name,state[name]["Version"],"[installed]")
 
+    def upgradable(self,rows):
+        for name,row in sorted(self.current.items()):
+            if name in rows and version_order(rows[name]["Version"],row["Version"])>0:
+                print(name,row["Version"],"→",rows[name]["Version"])
+
     def main(self,args):
-        args=[a for a in args if a not in ("--yes","-y","-q","--no-install-recommends")]
+        preview=any(a in ("-s","--simulate","--dry-run") for a in args)
+        args=[a for a in args if a not in ("--yes","-y","-q","--no-install-recommends","-s","--simulate","--dry-run")]
         op=args.pop(0) if args else "help"
+        if preview:require(op in ("install","reinstall","in","i","upgrade","remove","rm","uninstall"),"Unsupported preview operation")
         if op in ("help","-h","--help"):
-            print("pkg update | search WORD | show NAME | install NAME... | remove NAME... | upgrade | list-installed | list-all | files NAME | clean")
-            print("Termux Main + APK · signed packages only · maintainer scripts are not run")
+            print("pkg update | search WORD | show NAME | install NAME... | reinstall NAME... | remove NAME...")
+            print("pkg upgrade | list-upgradable | list-installed | list-all | files NAME | check | clean")
+            print("Preview package changes with --dry-run. Termux Main + APK · signed packages only · maintainer scripts are not run")
             return
         if op=="update":self.update();return
         if op=="upgrade":
-            rows=self.update()
-            self.install(list(self.current),rows)
+            rows=self.rows() if preview else self.update()
+            self.install(list(self.current),rows,preview=preview)
             print("Bundled tools are updated with the APK.")
             return
+        if op=="check":self.check();return
         if op=="clean":self.clean();return
+        if op=="list-upgradable" or op=="list" and "--upgradable" in args:
+            self.upgradable(self.rows());return
         if op=="list-installed" or op=="list" and "--installed" in args:
             self.local(["list-installed"])
             for name,item in sorted(self.current.items()):print(name,item["Version"],"[installed]")
@@ -395,28 +535,35 @@ class Repo:
         if op in ("show","info","files"):
             if local:self.local([op]+local)
             for n in deps:print(n,self.base[n]["Version"],"[bundled runtime]")
+            rows=self.rows() if online and op!="files" else {}
             for n in online:
                 if op=="files":
                     require(n in self.current,"Package not installed · "+n)
-                    root=self.objects/self.current[n]["SHA256"]
+                    root=self.objects/object_id(self.current[n])
                     for path in root.rglob("*"):
                         if not path.is_dir():print(self.live/path.relative_to(root))
                 else:
-                    row=self.rows().get(n)
+                    row=rows.get(n)
                     require(row,"Package not found · "+n)
                     print(n,row["Version"],row.get("Description",""),"\nDepends:",row.get("Depends","—"))
             return
         if op in ("install","reinstall","in","i"):
-            if online:self.install(online,self.rows())
-            if local:self.local(["install"]+local)
+            if online:self.install(online,self.rows(),op=="reinstall",preview)
+            if local:
+                if preview:print("Enable bundled:"," ".join(local))
+                else:self.local(["install"]+local)
             for n in deps:print(n,self.base[n]["Version"],"[bundled runtime]")
             return
         if op in ("remove","uninstall","rm"):
             require(not deps,"Cannot remove runtime dependencies")
             require(all(n in self.current for n in online),"Package not installed")
             state={k:v for k,v in self.current.items() if k not in online}
+            state=checked_state(state,self.base)
             for k,v in state.items():
-                require(not set(v["depends"]).intersection(names),"Required by "+k)
+                require(not set(v["depends"]).intersection(local),"Required by "+k)
+            if preview:
+                print("Would remove"," ".join(names))
+                return
             if local:self.local(["remove"]+local)
             if online:
                 self.activate(state)

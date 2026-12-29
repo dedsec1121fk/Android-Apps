@@ -186,6 +186,8 @@
         <receiver android:name="com.dedsec.terminal.TermuxBridge$Result" android:process=":terminal" android:exported="false" />
         <service android:name="com.dedsec.terminal.TerminalJob" android:process=":terminal"
             android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <provider android:name="com.dedsec.terminal.SharedDocument" android:process=":terminal"
+            android:authorities="${applicationId}.terminal-share" android:exported="false" android:grantUriPermissions="true" />
         <provider android:name="com.dedsec.terminal.PhotoOutput" android:process=":terminal"
             android:authorities="${applicationId}.photo-output" android:exported="false" android:grantUriPermissions="true" />
         <receiver android:name="com.dedsec.terminal.TerminalWidget" android:label="DedSec Terminal" android:exported="false">

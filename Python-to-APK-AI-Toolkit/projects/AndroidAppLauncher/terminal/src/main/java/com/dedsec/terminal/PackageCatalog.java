@@ -87,7 +87,23 @@ final class PackageCatalog {
         }
         dir.delete();
     }
+    // Keep a permanent interpreter path for pip entry points and downloaded scripts.
+    // Replace the link only after the new APK runtime is completely staged.
+    private static File bind(File parent,String name,String destination)throws Exception{
+        File active=new File(parent,name);
+        if(Files.isSymbolicLink(active.toPath())&&Files.readSymbolicLink(active.toPath()).toString().equals(destination))
+            return active;
+        File tmp=new File(parent,".link-"+UUID.randomUUID());
+        try{
+            Os.symlink(destination,tmp.toString());
+            Os.rename(tmp.toString(),active.toString());
+        }finally{tmp.delete();}
+        return active;
+    }
     private void prepare()throws Exception{
+        synchronized(PackageCatalog.class){prepareLocked();}
+    }
+    private void prepareLocked()throws Exception{
         String abi=null;
         for(String candidate:Build.SUPPORTED_ABIS){
             if(candidate.contains("64")!=android.os.Process.is64Bit())continue;
@@ -115,6 +131,7 @@ final class PackageCatalog {
         if(old.matches("runtime-[0-9]+")&&stamp.equals(prefs.getString("stamp",""))){
             File existing=inside(parent,old);
             if(new File(existing,"bin/bash").isFile()&&new File(existing,"share/dedsec/sources.json").isFile()){
+                bind(parent,"usr",existing.getName());
                 prefix=existing;
                 return;
             }
@@ -132,16 +149,28 @@ final class PackageCatalog {
             }
             File bin=new File(prefix,"bin");
             Files.createDirectories(bin.toPath());
-            for(String cmd:new String[]{"pkg","apt","apt-get"})link(new File(bin,cmd),"libdedsecpty.so");
+            for(String cmd:new String[]{"pkg","apt","apt-get","apt-cache"})link(new File(bin,cmd),"libdedsecpty.so");
             for(String cmd:apiCommands)link(new File(bin,cmd),"libdedsecpty.so");
             for(String tool:tools.keySet())if(!disabled.contains(tool))commands(tool,true);
-            if(!prefs.edit().putString("directory",prefix.getName()).putString("stamp",stamp).commit())
-                throw new IOException("Package state");
+            bind(parent,"usr",prefix.getName());
         }catch(Exception e){remove(prefix);throw e;}
-        // Old links point at the previous APK. The home directory and pip user base are separate.
+        if(!prefs.edit().putString("directory",prefix.getName()).putString("stamp",stamp).commit())
+            throw new IOException("Package state");
+        // Scripts installed by 0.12 may contain the first runtime's absolute path.
+        // Leave that one name as an alias, without editing any user scripts.
+        String legacy=prefs.getString("legacyRuntime",null);
+        if(legacy==null){
+            legacy=old.matches("runtime-[0-9]+")?old:"";
+            prefs.edit().putString("legacyRuntime",legacy).apply();
+        }
         File[] children=parent.listFiles();
-        if(children!=null)for(File f:children)
-            if(!f.equals(prefix)&&f.getName().matches("runtime-[0-9]+"))remove(f);
+        if(children!=null)for(File f:children){
+            if(f.equals(prefix)||!f.getName().matches("runtime-[0-9]+"))continue;
+            if(f.getName().equals(legacy)){
+                if(!Files.isSymbolicLink(f.toPath()))remove(f);
+                bind(parent,legacy,"usr");
+            }else remove(f);
+        }
     }
 
     synchronized void configure(Map<String,String> env)throws Exception{
@@ -151,7 +180,9 @@ final class PackageCatalog {
         environment(activity,prefix,env);
     }
     static void environment(android.content.Context activity,File prefix,Map<String,String> env){
-        String root=prefix.toString();
+        File stable=new File(prefix.getParentFile(),"usr");
+        String root=stable.isDirectory()?stable.toString():prefix.toString();
+        String pythonUser=new File(activity.getFilesDir(),"python-user").toString();
         String repo=new File(activity.getFilesDir(),"repository").toString();
         String active=repo+"/current";
         env.put("DEDSEC_REPOSITORY",repo);
@@ -163,10 +194,10 @@ final class PackageCatalog {
         String ca=root+"/etc/tls/cert.pem";
         env.put("PREFIX",root);
         env.put("TERMUX_APP__PACKAGE_NAME",activity.getPackageName());
-        env.put("TERMUX_APP__APP_VERSION_NAME","0.12");
+        env.put("TERMUX_APP__APP_VERSION_NAME","0.13");
         env.put("SHELL",root+"/bin/bash");
         env.put("DEDSEC_BASH",root+"/bin/bash");
-        env.put("PATH",root+"/bin:"+active+"/bin:"+env.get("PATH"));
+        env.put("PATH",root+"/bin:"+active+"/bin:"+pythonUser+"/bin:"+env.get("PATH"));
         env.put("LD_LIBRARY_PATH",root+"/lib:"+active+"/lib");
         env.put("XDG_DATA_DIRS",active+"/share:"+root+"/share");
         env.put("NODE_PATH",active+"/lib/node_modules");
@@ -185,7 +216,7 @@ final class PackageCatalog {
         env.put("C_INCLUDE_PATH",active+"/include:"+root+"/include");
         env.put("CPLUS_INCLUDE_PATH",active+"/include:"+root+"/include");
         env.put("LIBRARY_PATH",active+"/lib:"+root+"/lib");
-        env.put("PYTHONUSERBASE",new File(activity.getFilesDir(),"python-user").toString());
+        env.put("PYTHONUSERBASE",pythonUser);
         env.put("PIP_USER","1");
         env.put("PIP_DISABLE_PIP_VERSION_CHECK","1");
         env.put("PIP_CERT",ca);
@@ -290,10 +321,13 @@ final class PackageCatalog {
             .setNegativeButton(android.R.string.cancel,null).show();
     }
     private void online(){
-        String[] commands={"pkg update","pkg search ","pkg install ","pkg show ","pkg list-installed","pkg upgrade","pkg remove "};
+        String[] commands={"pkg update","pkg search ","pkg install ","pkg show ","pkg list-installed","pkg upgrade","pkg remove ",
+            "pkg install --dry-run ","pkg list-upgradable","pkg check","pkg reinstall "};
         String[] choices={t("Update package list","Ενημέρωση καταλόγου"),t("Search","Αναζήτηση"),
             t("Install","Εγκατάσταση"),t("Details","Πληροφορίες"),t("Installed packages","Εγκατεστημένα πακέτα"),
-            t("Upgrade downloaded packages","Αναβάθμιση ληφθέντων πακέτων"),t("Remove","Αφαίρεση")};
+            t("Upgrade downloaded packages","Αναβάθμιση ληφθέντων πακέτων"),t("Remove","Αφαίρεση"),
+            t("Preview installation","Προεπισκόπηση εγκατάστασης"),t("Available upgrades","Διαθέσιμες αναβαθμίσεις"),
+            t("Check installed files","Έλεγχος εγκατεστημένων αρχείων"),t("Reinstall","Επανεγκατάσταση")};
         new AlertDialog.Builder(activity).setTitle("Termux Main").setItems(choices,(d,i)->activity.preparePackageCommand(commands[i]))
             .setNeutralButton(t("Help","Βοήθεια"),(d,w)->activity.report(usage()+"\n"+
                 t("Complete the command and press Send. Downloaded tools appear in $DEDSEC_REPOSITORY/current/bin.",

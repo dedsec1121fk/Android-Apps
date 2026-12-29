@@ -106,7 +106,7 @@ def build(abi, selected, debs, snapshot):
     # Only data goes into this zip. Executables are installed by Android itself.
     with zipfile.ZipFile(assets/(abi+".zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=8) as z:
         for name, row in sorted(selected.items()):
-            provenance[name] = {k:row.get(k,"") for k in ("Version","Homepage","Filename","SHA256")}
+            provenance[name] = {k:row.get(k,"") for k in ("Version","Homepage","Filename","SHA256","Provides")}
             if name in TOOLS:
                 catalog[name] = {"version":row["Version"], "description":row["Description"], "commands":{}}
             for path, data, target in entries(debs[name]):

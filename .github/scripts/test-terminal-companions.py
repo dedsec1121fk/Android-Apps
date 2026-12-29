@@ -19,9 +19,14 @@ plugins=["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling"]
 present=[name for name in plugins if Path(name+".apk").is_file()]
 assert present in ([],plugins), "Incomplete Termux fixture set"
 standalone=not present
-fixtures=present+["DedSec-Terminal-0.12"]
-for apk in fixtures:
-    assert "Success" in adb("install","--no-streaming",apk+".apk",timeout=120)
+fixtures=present+["DedSec-Terminal-0.13"]
+previous=Path("previous-terminal.apk")
+if previous.exists():
+    assert standalone
+    assert "Success" in adb("install","--no-streaming",str(previous),timeout=120)
+else:
+    for apk in fixtures:
+        assert "Success" in adb("install","--no-streaming",apk+".apk",timeout=120)
 
 def screen():
     for _ in range(5):
@@ -146,6 +151,14 @@ def packages():
             time.sleep(1)
             print("Interpreter files", "\n".join(n.get("text","") for n in screen() if n.get("package")==pkg)[-1100:],flush=True)
         raise AssertionError((cmd,output[-4400:]))
+    if previous.exists():
+        check("echo $PREFIX > old-path && echo 73 > kept.txt && echo beforeupgrade",r"^beforeupgrade$")
+        shell("am force-stop "+pkg)
+        assert "Success" in adb("install","--no-streaming","-r",fixtures[-1]+".apk",timeout=120)
+        start()
+        check("test -x $(cat old-path)/bin/python && test -L $PREFIX && cat kept.txt",r"^73$",10)
+        print("PASS signed Terminal 0.12 upgrade, retained workspace and old interpreter path",flush=True)
+    check("echo $PATH | grep -q $PYTHONUSERBASE/bin && echo pipbin",r"^pipbin$")
     check("echo $BASH_VERSION",r"^5\.\d+")
     check("python -c 'import encodings,ssl,sqlite3;print(6*7)'",r"^42$")
     check("pkg show python",r"^python 3\..*\[installed\]")
@@ -202,9 +215,12 @@ def verify_integrations(check):
 
 def verify_download(check):
     check("pkg update",r"^Termux Main · x86_64 · [0-9]+ packages · signature verified",22)
+    check("pkg install --dry-run hello && test ! -f $DEDSEC_REPOSITORY/current/bin/hello && echo simulated",r"^simulated$",12)
+    check("apt-cache show hello",r"^hello [0-9]",12)
     check("pkg install -y hello && hello",r"^Hello, world!$",22)
     shell("am force-stop "+pkg)
     start()
+    check("pkg reinstall hello && pkg check && hello",r"^Hello, world!$",22)
     check("hello --version",r"^hello .* [0-9]")
     check("pkg remove hello && test ! -f $DEDSEC_REPOSITORY/current/bin/hello && echo gone",r"^gone$")
     print("PASS signed live package update, install, execution, restart and removal",flush=True)
@@ -228,6 +244,14 @@ def verify_catalog(check):
     command("termux-dialog sheet -t Pick -v Alpha,Beta")
     click("Beta")
     find(lambda v:'"text":"Beta"' in v.get("text","") and '"index":1' in v.get("text",""))
+    check("termux-open /system/bin/sh || echo outside",r"^outside$")
+    check("mkdir -p nested && echo workspace > nested/note.txt && echo wrote",r"^wrote$")
+    command("cd nested && termux-share --file note.txt || echo cancelledcopy")
+    find(lambda v:"~/nested/note.txt" in v.get("text",""))
+    click("Cancel")
+    find(lambda v:"\ncancelledcopy" in v.get("text",""))
+    check("cd .. && cat nested/note.txt",r"^workspace$")
+    print("PASS workspace share resolves the tab directory, rejects outside files and respects cancellation",flush=True)
     check("termux-storage-get /system/test || echo blocked",r"^blocked$")
     command("termux-storage-get cancelled.txt")
     find(lambda v:"documentsui" in v.get("package",""))

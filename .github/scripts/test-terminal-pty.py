@@ -89,6 +89,16 @@ with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
    assert client.wait(timeout=4)==0
  for payload in [b'a\0b',b'x'*8193]:
   assert subprocess.run(['./pty-test','termux-share'],input=payload,env={'DEDSEC_SOCKET':name},capture_output=True,timeout=4).returncode==2
+ for cmd in (['termux-open','a b.txt'],['dedsec-api','open','--send','a b.txt'],['termux-share','--file','a b.txt'],['termux-open','https://ded-sec.space/']):
+  with subprocess.Popen(['./pty-test',*cmd],env={'DEDSEC_SOCKET':name},stdout=subprocess.PIPE) as client:
+   expected=list(cmd)
+   if '://' not in expected[-1]:expected[-1]=os.path.abspath(expected[-1])
+   with server.accept()[0] as connection:
+    with connection.makefile('rb') as stream:
+     assert [stream.read(getint()).decode() for _ in range(getint())]==expected
+     connection.sendall(bytes([0]))
+   assert client.wait(timeout=4)==0
+print("PASS document paths relative to shell and unchanged web links")
 print("PASS full-duplex PTY paste, piped API text and size limits")
 
 with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:

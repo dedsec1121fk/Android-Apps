@@ -1,4 +1,4 @@
-# Launcher 3.3.148 and Terminal 0.12
+# Launcher 3.3.149 and Terminal 0.13
 
 The launcher and standalone Terminal use the same output folders in the phone’s Downloads app.
 
@@ -13,7 +13,7 @@ Use **Save to Downloads** in the shell toolbar for a file you created. Enter its
 
 On Android 8 and 9 allow storage access to save automatically. If copying fails, use **Export file** in the tool to retrieve the private copy. Browse folders in **Export file**, then pick a filename. Repeated QR codes and Tree Explorer reports keep separate private copies even when Downloads access is denied. Existing files from earlier versions, imports, notes, game progress and vault backups stay private unless you export them.
 
-# Launcher 3.3.148 και Terminal 0.12
+# Launcher 3.3.149 και Terminal 0.13
 
 Ο launcher και το αυτόνομο Terminal χρησιμοποιούν τους ίδιους φακέλους στις Λήψεις του τηλεφώνου. Οι κωδικοί QR αποθηκεύονται στο QR Codes, οι μετατροπές στο File Converter ανά μορφή και οι αναφορές στο Tree Explorer. Η αποσυμπίεση διατηρεί τους υποφακέλους. Τα PDF της Python και οι εξαγωγές του κελύφους αποθηκεύονται στο DedSec Terminal.
 

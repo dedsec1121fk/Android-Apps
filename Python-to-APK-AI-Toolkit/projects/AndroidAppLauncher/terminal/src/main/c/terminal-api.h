@@ -39,7 +39,9 @@ static int api_request(int argc, char **argv) {
     int writer=(argc==pos+2 && !strcmp(cmd,"saf-write")) || verify ||
         (key && argc==pos+4 && !strcmp(argv[pos+1],"sign"));
     if(writer && isatty(STDIN_FILENO))return 2;
-    int file_arg=verify || (argc==pos+2 && (!strcmp(cmd,"storage-get")||!strcmp(cmd,"camera-photo"))) ||
+    int document=argc>=pos+2 && !strcmp(cmd,"open") && !strstr(argv[argc-1],"://");
+    int share_file=argc>=pos+3 && !strcmp(cmd,"share") && !strcmp(argv[pos+1],"--file");
+    int file_arg=document || share_file || verify || (argc==pos+2 && (!strcmp(cmd,"storage-get")||!strcmp(cmd,"camera-photo"))) ||
         (argc==pos+3 && !strcmp(cmd,"media-player") && !strcmp(argv[pos+1],"play")) ||
         (argc==pos+3 && !strcmp(cmd,"microphone-record") && !strcmp(argv[pos+1],"-f")) ||
         (argc>=pos+3 && !strcmp(cmd,"wallpaper") && !strcmp(argv[argc-2],"-f"));

@@ -71,5 +71,73 @@ class RepositoryTests(unittest.TestCase):
             self.repo.activate({})
             self.assertFalse((self.repo.live/"bin/example").exists())
 
+
+    def test_virtual_packages_and_alternatives(self):
+        rows={"demo":{"Version":"1","Depends":"driver (>= 3) | other"},
+              "driver":{"Version":"3","Depends":"absent"},
+              "wrong":{"Version":"11","Provides":"driver"},
+              "real":{"Version":"4","Provides":"driver (= 3)","Pre-Depends":"lib"},
+              "lib":{"Version":"1","Depends":"demo"}}
+        plan=client.solve(["demo"],rows,{}, {})
+        self.assertEqual(plan,{"demo":["real"],"real":["lib"],"lib":["demo"]})
+        self.assertEqual(client.solve(["demo"],rows,{"system":{"Version":"4","Provides":"driver (= 4)"}},{}),{"demo":["system"]})
+        rows["real"]["Conflicts"]="demo"
+        with self.assertRaises(client.Problem):client.solve(["demo"],rows,{}, {})
+        rows["other"]={"Version":"2"}
+        self.assertEqual(client.solve(["demo"],rows,{}, {})["demo"],["other"])
+
+    def test_final_version_constraints(self):
+        rows={"app":{"Version":"1","Depends":"runtime (<< 3)"},
+              "runtime":{"Version":"3"}}
+        installed={"runtime":{"Version":"2"}}
+        self.assertEqual(client.solve(["app"],rows,{},installed),{"app":["runtime"]})
+        with self.assertRaises(client.Problem):
+            client.solve(["app","runtime"],rows,{},installed)
+        with self.assertRaises(client.Problem):
+            client.solve(["runtime"],rows,{},dict(installed,app=rows["app"]))
+        with self.assertRaises(client.Problem):
+            client.checked_state({"old":{"depends":["gone"]}},{})
+
+    def test_best_candidate(self):
+        rows=client.index_rows("\n\n".join(
+            "Package: demo\nArchitecture: all\nVersion: "+v for v in ("1.10-2","1.10-1","1.9")),"x86_64")
+        self.assertEqual(rows["demo"]["Version"],"1.10-2")
+
+    def test_preview_reinstall_and_repair(self):
+        deb=self.root/"file.deb"
+        archive(deb,link="example")
+        record={"SHA256":client.sha(deb),"Version":"1","Filename":"pool/example.deb","Size":str(deb.stat().st_size)}
+        with patch.object(self.repo,"rows",return_value={"demo":record}),patch.object(client,"fetch") as fetch:
+            fetch.side_effect=lambda _,dst,limit:dst.write_bytes(deb.read_bytes())
+            self.repo.main(["install","--dry-run","demo"])
+            fetch.assert_not_called()
+            self.assertFalse(self.repo.live.exists())
+            self.repo.main(["install","demo"])
+            self.repo.main(["check"])
+            self.repo.main(["-s","remove","demo"])
+            binary=self.repo.live/"bin/example"
+            self.assertEqual(binary.read_bytes(),b"content")
+            old=os.readlink(self.repo.live)
+            binary.write_bytes(b"edited")
+            with self.assertRaisesRegex(client.Problem,"pkg reinstall"):self.repo.main(["check"])
+            fetch.side_effect=lambda _,dst,limit:dst.write_bytes(b"bad")
+            with self.assertRaisesRegex(client.Problem,"mismatch"):self.repo.main(["reinstall","demo"])
+            self.assertEqual(os.readlink(self.repo.live),old)
+            fetch.side_effect=lambda _,dst,limit:dst.write_bytes(deb.read_bytes())
+            self.repo.main(["reinstall","demo"])
+            self.assertEqual(binary.read_bytes(),b"content")
+            client.Repo().check()
+            self.assertEqual(len(list(self.repo.objects.iterdir())),1)
+            (self.repo.live/"bin/alias").unlink()
+            with self.assertRaisesRegex(client.Problem,"Damaged package"):self.repo.main(["check"])
+
+    def test_cache_refresh_after_apk_upgrade(self):
+        self.repo.index.touch()
+        (self.repo.root/"InRelease").touch()
+        with patch.object(self.repo,"verify_index",side_effect=client.Problem("old")),patch.object(self.repo,"update",return_value={"verified":True}):
+            self.assertEqual(self.repo.rows(),{"verified":True})
+        with patch.object(self.repo,"verify_index",side_effect=client.Problem("old")),patch.object(self.repo,"update",side_effect=client.Problem("invalid signature")):
+            with self.assertRaisesRegex(client.Problem,"invalid signature"):self.repo.rows()
+
 if __name__=="__main__":
     unittest.main()

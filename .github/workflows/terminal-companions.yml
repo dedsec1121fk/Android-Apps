@@ -13,7 +13,7 @@ jobs:
   companions:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 32
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,7 +56,7 @@ jobs:
           sed -i '/^rootProject.name/,$d' settings.gradle
           echo 'include(":terminal")' >> settings.gradle
           gradle --no-daemon :terminal:assembleDebug
-          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$GITHUB_WORKSPACE/DedSec-Terminal-0.12.apk"
+          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$GITHUB_WORKSPACE/DedSec-Terminal-0.13.apk"
       - name: Sign standalone preview with the existing test identity
         if: inputs.build_run == 'preview'
         env:
@@ -64,10 +64,19 @@ jobs:
         run: |
           set -euo pipefail
           if ! test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"; then "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "build-tools;36.0.0"; fi
-          mv DedSec-Terminal-0.12.apk "$RUNNER_TEMP/unsigned.apk"
-          python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/unsigned.apk" DedSec-Terminal-0.12.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging DedSec-Terminal-0.12.apk | grep "^package: name='com.dedsec.terminal' versionCode='12' versionName='0.12'"
-          sha256sum DedSec-Terminal-0.12.apk > Terminal-SHA256SUMS.txt
+          mv DedSec-Terminal-0.13.apk "$RUNNER_TEMP/unsigned.apk"
+          python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/unsigned.apk" DedSec-Terminal-0.13.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging DedSec-Terminal-0.13.apk | grep "^package: name='com.dedsec.terminal' versionCode='13' versionName='0.13'"
+          sha256sum DedSec-Terminal-0.13.apk > Terminal-SHA256SUMS.txt
+      - name: Verify the previous Terminal for the in-place upgrade test
+        if: inputs.build_run == 'preview'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download dedsec-launcher-v3.3.148-test-52513542938 --repo "$GITHUB_REPOSITORY" -p DedSec-Terminal-0.12.apk -O previous-terminal.apk
+          echo 'e4d7c404af69c5af5f2b654b579fc8549f386f6d965128d350d24a6bbd3da260  previous-terminal.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs previous-terminal.apk | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
       - name: Verify the signed preview
         if: inputs.build_run != 'source' && inputs.build_run != 'preview'
         env:
@@ -80,20 +89,16 @@ jobs:
           jq -e '.head_branch=="main" and .conclusion=="success" and .head_repository.full_name==.repository.full_name' <<< "$result"
           case "$(jq -r '.path' <<< "$result")" in
             .github/workflows/native-bilingual-android.yml) source_sha="$(jq -er .head_sha <<< "$result")" ;;
-            .github/workflows/publish-tested-launcher-33148.yml)
-              # This manual publisher verifies the original run's gates and pinned artifact digests.
-              RUN=52513542938
-              source_sha=c1057c2047a9a057e9d48e831699e867467f2d77 ;;
             *) exit 1 ;;
           esac
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/dedsec-launcher-v3.3.148-test-$RUN" --jq .object.sha)" = "$source_sha"
-          gh release download "dedsec-launcher-v3.3.148-test-$RUN" --repo "$GITHUB_REPOSITORY" -p DedSec-Terminal-0.12.apk -p standalone-SHA256SUMS.txt
-          grep -F '  DedSec-Terminal-0.12.apk' standalone-SHA256SUMS.txt | sha256sum -c -
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/dedsec-launcher-v3.3.149-test-$RUN" --jq .object.sha)" = "$source_sha"
+          gh release download "dedsec-launcher-v3.3.149-test-$RUN" --repo "$GITHUB_REPOSITORY" -p DedSec-Terminal-0.13.apk -p standalone-SHA256SUMS.txt
+          grep -F '  DedSec-Terminal-0.13.apk' standalone-SHA256SUMS.txt | sha256sum -c -
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           if ! test -x "$signer"; then "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "build-tools;36.0.0"; fi
-          "$signer" verify --print-certs DedSec-Terminal-0.12.apk | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging DedSec-Terminal-0.12.apk | grep -F "package: name='com.dedsec.terminal' versionCode='12' versionName='0.12'"
-          python3 .github/scripts/check-terminal-apk.py DedSec-Terminal-0.12.apk all
+          "$signer" verify --print-certs DedSec-Terminal-0.13.apk | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging DedSec-Terminal-0.13.apk | grep -F "package: name='com.dedsec.terminal' versionCode='13' versionName='0.13'"
+          python3 .github/scripts/check-terminal-apk.py DedSec-Terminal-0.13.apk all
       - name: Verify matching Termux fixtures for the signed release check
         if: inputs.build_run != 'preview' && inputs.build_run != 'source'
         run: |
@@ -136,9 +141,9 @@ jobs:
         if: inputs.build_run == 'preview'
         uses: actions/upload-artifact@v4
         with:
-          name: DedSec-Terminal-0.12-preview
+          name: DedSec-Terminal-0.13-preview
           path: |
-            DedSec-Terminal-0.12.apk
+            DedSec-Terminal-0.13.apk
             Terminal-SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 2

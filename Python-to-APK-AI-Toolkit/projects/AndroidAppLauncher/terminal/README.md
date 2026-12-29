@@ -1,8 +1,8 @@
-# DedSec Terminal 0.12
+# DedSec Terminal 0.13
 
 The launcher and standalone APK each have a private workspace. [Downloads and exports](DOWNLOADS.md)
 
-## Launcher 3.3.148 and standalone preview
+## Launcher 3.3.149 and standalone preview
 
 Open **Packages** to see the offline catalog. The APK contains 42 command packages including Bash, Python with pip, Git, tmux, jq, SQLite, nano, curl, wget, BusyBox, bc, xxd, pv, ncdu, fd and fzf. The command log, **VT** and **Float** share the same workspace and commands. No separate app, root access or RUN_COMMAND grant is needed. Use **VT** for interactive applications such as nano. Use `bash script.sh` or `python script.py` for local scripts.
 
@@ -19,6 +19,13 @@ pkg list-installed
 pkg remove hello
 ```
 
+### Check or repair a package
+
+- Preview the dependency plan with `pkg install --dry-run hello`. This may refresh the signed index. It does not install files. The resolver also understands virtual packages and versioned alternatives.
+- Run `pkg list-upgradable` or `apt list --upgradable` to see newer versions. Use `apt-cache show hello` for details.
+- Use `pkg check` to verify dependencies, command links and the installed file inventory. For packages installed before 0.13 it can only check the recorded dependencies and links. Use `pkg reinstall hello` to download a verified replacement. The previous installation remains active if the replacement fails verification.
+- The shell finds pip commands in `$PYTHONUSERBASE/bin`. Its interpreter has a stable path under `$PREFIX/bin` across APK updates. A Python minor version change can still require reinstalling Python modules.
+
 The client verifies the signed Release, architecture index and SHA-256 of each download. It stages dependencies in private storage before switching the active tree. The shell searches `$DEDSEC_REPOSITORY/current/bin` after the built-in tools. Packages persist across sessions. Use `pkg files NAME`, `pkg show NAME`, `pkg upgrade` and `pkg clean` to inspect installed files, see metadata, refresh downloaded packages or remove abandoned package data. The 42 bundled groups update with the APK. Removing an optional bundled group disables its command links. The Python interpreter also runs the package manager and stays available. **Python** still opens a separate script console.
 
 The `apt` and `apt-get` commands accept the same operations as `pkg`. The client supports the signed Main repository only. It does not execute package maintainer scripts. Programs that rely on those scripts, absolute paths into the official app, different dependency versions, root, X11 or specific Android features may not run. The list returned by `pkg search` shows catalog entries, not a device compatibility guarantee. Install trusted software only. Packages run with Terminal's permissions and can access its files.
@@ -26,6 +33,8 @@ The `apt` and `apt-get` commands accept the same operations as `pkg`. The client
 The preview build checks the [Termux package repository](https://packages.termux.dev/apt/termux-main/) signature against the [automatic builds public key](https://github.com/termux/termux-keyring) and verifies package hashes. It packages unmodified Android binaries without running maintainer scripts. See `$PREFIX/share/dedsec/sources.json` for the versions, checksums and upstream projects, `$PREFIX/share/LICENSES` for license texts, and [termux-packages](https://github.com/termux/termux-packages/tree/master/packages) for source references, patches and recipes. Each APK manages its own packages. In Launcher, shell commands use Launcher's files and permissions. Only run code you trust.
 
 Use `termux-dialog -l` for input options or try `termux-dialog sheet -t Pick -v Alpha,Beta`. The built-in dialogs support text, confirmation, checkboxes, counters, dates, radio buttons, sheets, spinners and time. `termux-storage-get input.txt` opens Android’s picker to import a file up to 128 MiB into a new file inside the workspace. It won’t overwrite an existing file. Select within 32 seconds. `termux-open` accepts HTTP and HTTPS links with confirmation.
+
+Use `termux-open notes.txt` to open a local file or `termux-share --file notes.txt` to share it. The path starts in the current shell directory and must stay inside the workspace. Review the name and size before choosing the app. Each grant opens a read-only copy of up to 32 MiB for 15 minutes. A recipient can keep its own copy. Piped text still works with `termux-share`.
 
 ## Optional connection to an existing Termux installation
 
@@ -77,15 +86,22 @@ The optional **Termux** menu appears when the separate app is installed. It can 
 
 The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 and addon-fit 0.10.0, with their MIT notices in assets/terminal. The renderer cannot load external pages. The Android channel is limited to this session's terminal data and display controls.
 
-# DedSec Terminal 0.12 στα ελληνικά
+# DedSec Terminal 0.13 στα ελληνικά
 
-## Launcher 3.3.148 και αυτόνομη δοκιμαστική έκδοση
+## Launcher 3.3.149 και αυτόνομη δοκιμαστική έκδοση
 
 Τα **Πακέτα** δείχνουν τον τοπικό κατάλογο. Το APK περιέχει 42 πακέτα, μεταξύ άλλων Bash, Python με pip, Git, tmux, jq, SQLite, nano, curl, wget, BusyBox, bc, xxd, pv, ncdu, fd και fzf. Η γραμμή εντολών, το **VT** και το **Παράθυρο** χρησιμοποιούν τα ίδια αρχεία και εργαλεία. Δεν απαιτείται άλλη εφαρμογή, root ή άδεια RUN_COMMAND. Για διαδραστικά εργαλεία όπως το nano άνοιξε το **VT**. Για τοπικά αρχεία δοκίμασε `bash script.sh` ή `python script.py`.
 
 ### Εγκατάσταση από το Termux Main
 
 Στο **Πακέτα → Termux Main** διάλεξε λειτουργία, συμπλήρωσε την εντολή και πάτησε **Αποστολή**. Δοκίμασε με τη σειρά `pkg update`, `pkg search hello`, `pkg install hello`, `hello` και `pkg remove hello`.
+
+### Έλεγχος και επανεγκατάσταση πακέτων
+
+- Με `pkg install --dry-run hello` βλέπεις τις εξαρτήσεις πριν από την εγκατάσταση. Μπορεί να ανανεωθεί ο υπογεγραμμένος κατάλογος. Υποστηρίζονται εικονικά πακέτα και εναλλακτικές εξαρτήσεις με συγκεκριμένη έκδοση.
+- Με `pkg list-upgradable` ή `apt list --upgradable` βλέπεις διαθέσιμες αναβαθμίσεις. Με `apt-cache show hello` βλέπεις λεπτομέρειες.
+- Με `pkg check` ελέγχεις τις εξαρτήσεις, τους συνδέσμους και τα αρχεία. Για πακέτα εγκατεστημένα πριν από την έκδοση 0.13 ελέγχονται μόνο οι καταγεγραμμένες εξαρτήσεις και οι σύνδεσμοι. Η εντολή `pkg reinstall hello` κατεβάζει νέο αντίγραφο. Αν αποτύχει η επαλήθευση, η προηγούμενη εγκατάσταση παραμένει ενεργή.
+- Το κέλυφος αναζητά τις εντολές του pip στο `$PYTHONUSERBASE/bin`. Η διαδρομή του διερμηνέα στο `$PREFIX/bin` παραμένει σταθερή μετά την ενημέρωση του APK. Αν αλλάξει η έκδοση Python, ίσως χρειαστεί επανεγκατάσταση βιβλιοθηκών.
 
 Ελέγχονται η υπογραφή του αποθετηρίου, ο κατάλογος για τον επεξεργαστή και το SHA-256 κάθε αρχείου. Οι εξαρτήσεις ετοιμάζονται πριν ενεργοποιηθούν τα νέα πακέτα. Ο κατάλογος `$DEDSEC_REPOSITORY/current/bin` ακολουθεί τα ενσωματωμένα εργαλεία στη διαδρομή αναζήτησης. Τα πακέτα παραμένουν μετά το κλείσιμο του Terminal. Χρησιμοποίησε `pkg list-installed`, `pkg files ΟΝΟΜΑ`, `pkg upgrade` και `pkg clean`. Τα 42 ενσωματωμένα πακέτα ενημερώνονται με νέο APK. Η αφαίρεση προαιρετικού ενσωματωμένου πακέτου απενεργοποιεί τις εντολές του. Η Python χρησιμοποιείται και από τον διαχειριστή πακέτων. Το κουμπί **Python** ανοίγει ξεχωριστή κονσόλα.
 
@@ -94,6 +110,8 @@ The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.
 Η κατασκευή επαληθεύει την υπογραφή του αποθετηρίου και το SHA-256 κάθε πακέτου. Δες τις εκδόσεις και τις πηγές στο `$PREFIX/share/dedsec/sources.json` και τις άδειες στο `$PREFIX/share/LICENSES`. Κάθε εφαρμογή διατηρεί τα δικά της πακέτα. Στον Launcher οι εντολές χρησιμοποιούν τα αρχεία και τις άδειες του Launcher. Εκτέλεσε μόνο κώδικα που εμπιστεύεσαι.
 
 Με `termux-dialog -l` βλέπεις τις εννέα επιλογές εισαγωγής. Δοκίμασε `termux-dialog sheet -t Pick -v Alpha,Beta`. Με `termux-storage-get input.txt` επιλέγεις μέσα σε 32 δευτερόλεπτα αρχείο έως 128 MiB από το Android. Δημιουργείται νέο αρχείο στον χώρο εργασίας χωρίς αντικατάσταση υπάρχοντος αρχείου. Η εντολή `termux-open` υποστηρίζει συνδέσμους HTTP και HTTPS με επιβεβαίωση.
+
+Άνοιξε ένα αρχείο με `termux-open notes.txt` ή κοινοποίησέ το με `termux-share --file notes.txt`. Η διαδρομή ξεκινά στον τρέχοντα φάκελο και πρέπει να παραμένει μέσα στον χώρο εργασίας. Έλεγξε το όνομα και το μέγεθος πριν επιλέξεις εφαρμογή. Η πρόσβαση αφορά αντίγραφο έως 32 MiB, μόνο για ανάγνωση, για 15 λεπτά. Ο παραλήπτης μπορεί να κρατήσει δικό του αντίγραφο.
 
 ### Εντολές συσκευής και αρχείων
 
