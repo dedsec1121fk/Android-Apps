@@ -20,7 +20,8 @@ final class ApiServer implements Closeable {
         "termux-notification","termux-notification-remove","termux-dialog","termux-tts-speak",
         "termux-camera-photo","termux-contact-list","termux-wallpaper","termux-wifi-enable","termux-microphone-record",
         "termux-notification-channel","termux-fingerprint","termux-infrared-frequencies","termux-infrared-transmit",
-        "termux-api-start","termux-audio-info","termux-brightness","termux-camera-info",
+        "termux-api-start","termux-api-stop","termux-usb","termux-media-scan","termux-telephony-deviceinfo",
+        "termux-audio-info","termux-brightness","termux-camera-info",
         "termux-download","termux-media-player","termux-notification-list","termux-speech-to-text",
         "termux-torch","termux-wifi-connectioninfo","termux-telephony-call","termux-sms-send",
         "termux-saf-managedir","termux-saf-dirs","termux-saf-ls","termux-saf-stat","termux-saf-create",
@@ -35,6 +36,7 @@ final class ApiServer implements Closeable {
     private volatile boolean closed;
     private volatile LocalSocket active;
     private File bin;
+    private boolean paused;
     private CompletableFuture<Uri> picker;
     private int pickerCode;
     private int nextPicker=1200;
@@ -143,7 +145,7 @@ final class ApiServer implements Closeable {
                 String reply;
                 try{
                     int pos=args.get(0).equals("dedsec-api")?1:0;
-                    if(args.size()==pos+2){
+                    if(!paused&&args.size()==pos+2){
                         String op=args.get(pos);
                         if(pos==1&&!op.startsWith("termux-"))op="termux-"+op;
                         if(op.equals("termux-saf-read")||op.equals("termux-saf-write")){
@@ -167,6 +169,13 @@ final class ApiServer implements Closeable {
             if(name.equals("help")||name.equals("--help"))return help();
             if(!name.startsWith("dedsec-")&&!name.startsWith("termux-"))name="termux-"+name;
         }
+        if(name.equals("termux-api-start")&&args.isEmpty())paused=false;
+        if(name.equals("termux-api-stop")&&args.isEmpty()){
+            paused=true;
+            device.foreground(()->{device.paused();return "";});
+            return "Android API paused · termux-api-start";
+        }
+        if(paused&&!name.equals("dedsec-pkg")&&!name.equals("dedsec-api"))throw new IOException();
         String text=String.join(" ",args);
         if(text.indexOf(0)>=0)throw new IllegalArgumentException();
         switch(name){

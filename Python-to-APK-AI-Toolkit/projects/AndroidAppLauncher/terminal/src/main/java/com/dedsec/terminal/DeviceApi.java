@@ -333,8 +333,8 @@ final class DeviceApi implements AutoCloseable {
                 int access=Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION;
                 try{
                     Intent camera=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
-                        .putExtra(android.provider.MediaStore.EXTRA_OUTPUT,uri)
-                        .setClipData(ClipData.newRawUri("photo",uri)).addFlags(access);
+                        .putExtra(android.provider.MediaStore.EXTRA_OUTPUT,uri).addFlags(access);
+                    camera.setClipData(ClipData.newRawUri("photo",uri));
                     pick(camera);
                 }finally{
                     PhotoOutput.clear(uri);
@@ -434,6 +434,36 @@ final class DeviceApi implements AutoCloseable {
             case "termux-notification":case "termux-notification-channel":case "termux-notification-remove":return notification(name,args);
             case "termux-fingerprint":return authorize(args);
             case "termux-infrared-frequencies":case "termux-infrared-transmit":return infrared(name,args);
+            case "termux-usb":{
+                require(args.equals(Collections.singletonList("-l")));
+                android.hardware.usb.UsbManager usb=activity.getSystemService(android.hardware.usb.UsbManager.class);
+                JSONArray names=new JSONArray();
+                if(usb!=null)for(String path:usb.getDeviceList().keySet())names.put(path);
+                return names.toString();
+            }
+            case "termux-telephony-deviceinfo":{
+                require(args.isEmpty());
+                android.telephony.TelephonyManager phone=activity.getSystemService(android.telephony.TelephonyManager.class);
+                if(phone==null)return "{}";
+                return new JSONObject().put("network_country_iso",phone.getNetworkCountryIso())
+                    .put("network_operator",phone.getNetworkOperator()).put("network_operator_name",phone.getNetworkOperatorName())
+                    .put("network_roaming",phone.isNetworkRoaming()).put("phone_type",phone.getPhoneType())
+                    .put("sim_country_iso",phone.getSimCountryIso()).put("sim_operator",phone.getSimOperator())
+                    .put("sim_operator_name",phone.getSimOperatorName()).put("sim_state",phone.getSimState()).toString();
+            }
+            case "termux-media-scan":{
+                args.remove("-v");
+                require(args.size()==1);
+                File downloads=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"DedSec Terminal").getCanonicalFile();
+                File item=new File(args.get(0));
+                item=(item.isAbsolute()?item:new File(downloads,args.get(0))).getCanonicalFile();
+                require(item.toString().startsWith(downloads+File.separator)&&item.isFile());
+                String path=item.toString();
+                CompletableFuture<String> indexed=new CompletableFuture<>();
+                MediaScannerConnection.scanFile(activity,new String[]{path},null,
+                    (src,uri)->{if(uri!=null)indexed.complete(uri.toString());else indexed.cancel(false);});
+                return indexed.get(12,TimeUnit.SECONDS);
+            }
             case "termux-camera-photo":return capture(args,true);
             case "termux-microphone-record":return capture(args,false);
             case "termux-contact-list":require(args.isEmpty());return contact();

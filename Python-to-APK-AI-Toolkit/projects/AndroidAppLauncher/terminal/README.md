@@ -1,4 +1,4 @@
-# DedSec Terminal 0.10
+# DedSec Terminal 0.11
 
 The launcher and standalone APK each have a private workspace. [Downloads and exports](DOWNLOADS.md)
 
@@ -6,7 +6,22 @@ The launcher and standalone APK each have a private workspace. [Downloads and ex
 
 Open **Packages** to see the offline catalog. The APK contains 42 command packages including Bash, Python with pip, Git, tmux, jq, SQLite, nano, curl, wget, BusyBox, bc, xxd, pv, ncdu, fd and fzf. The command log, **VT** and **Float** share the same workspace and commands. No separate app, root access or RUN_COMMAND grant is needed. Use **VT** for interactive applications such as nano. Use `bash script.sh` or `python script.py` for local scripts.
 
-Try `pkg list-installed`, `pkg search python`, `pkg show git`, `pkg uninstall jq` and `pkg install jq`. Local pkg, apt and apt-get manage the bundled command links. Removal leaves the signed binaries in the APK. Updates come with a new APK. These commands do not fetch arbitrary .deb packages. The built-in Android API implements a subset of Termux:API. Run `dedsec-api` to see the list. The separate **Python** button still opens the script console with its own interpreter and libraries.
+### Install from Termux Main
+
+In **Packages → Termux Main** choose an operation. Finish the command in the input field, review it and tap **Send**. Or type these commands directly.
+
+```sh
+pkg update
+pkg search hello
+pkg install hello
+hello
+pkg list-installed
+pkg remove hello
+```
+
+The client verifies the signed Release, architecture index and SHA-256 of each download. It stages dependencies in private storage before switching the active tree. The shell searches `$DEDSEC_REPOSITORY/current/bin` after the built-in tools. Packages persist across sessions. Use `pkg files NAME`, `pkg show NAME`, `pkg upgrade` and `pkg clean` to inspect installed files, see metadata, refresh downloaded packages or remove abandoned package data. The 42 bundled groups update with the APK. Removing an optional bundled group disables its command links. The Python interpreter also runs the package manager and stays available. **Python** still opens a separate script console.
+
+The `apt` and `apt-get` commands accept the same operations as `pkg`. The client supports the signed Main repository only. It does not execute package maintainer scripts. Programs that rely on those scripts, absolute paths into the official app, different dependency versions, root, X11 or specific Android features may not run. The list returned by `pkg search` shows catalog entries, not a device compatibility guarantee. Install trusted software only. Packages run with Terminal's permissions and can access its files.
 
 The preview build checks the [Termux package repository](https://packages.termux.dev/apt/termux-main/) signature against the [automatic builds public key](https://github.com/termux/termux-keyring) and verifies package hashes. It packages unmodified Android binaries without running maintainer scripts. See `$PREFIX/share/dedsec/sources.json` for the versions, checksums and upstream projects, `$PREFIX/share/LICENSES` for license texts, and [termux-packages](https://github.com/termux/termux-packages/tree/master/packages) for source references, patches and recipes. The launcher retains its separate shell.
 
@@ -38,6 +53,14 @@ Run `dedsec-api` to list local commands. Examples include `dedsec-api battery-st
 
 Use `termux-sensor -l` to list sensors and `termux-tts-engines` to list speech engines. `termux-open-url https://ded-sec.space` asks before opening a web link. `printf hello | termux-share` asks before opening Android’s share sheet. Clipboard set, toast, notification, share and speech also read piped text with no arguments (up to 8192 UTF-8 bytes, 4000 characters for speech). Keep Terminal in the foreground for confirmation.
 
+### Device and document commands
+
+- `termux-saf-managedir` opens Android's folder picker. `termux-saf-dirs` lists granted folders. Pass their URIs to `termux-saf-ls`, `termux-saf-stat`, `termux-saf-create` or `termux-saf-mkdir`. Use `termux-saf-read URI > copy.bin` or `termux-saf-write URI < copy.bin` for files up to 128 MiB. Overwriting, deleting with `termux-saf-rm` and revoking a grant with `dedsec-saf-revoke` require confirmation. Choose a dedicated folder you are comfortable sharing with local programs.
+- `termux-audio-info`, `termux-media-player info`, `termux-camera-info`, `termux-wifi-connectioninfo` and `termux-sensor -s accelerometer -n 3` query available device features. Sensor samples stop when Terminal loses focus. `termux-brightness auto` restores the app window's normal brightness. `termux-torch on` uses camera permission and the torch switches off when Terminal stops.
+- `termux-camera-photo picture.jpg`, `termux-microphone-record -f sound.m4a`, `termux-speech-to-text` and `termux-contact-list` open user interfaces on the device. Contacts return only the chosen number. Calls, SMS and Wi-Fi changes require completion in Android. `termux-notification-list` is limited to this app. `termux-fingerprint` requests system biometric confirmation on Android 9 or newer. It cannot provide raw biometric data.
+- `termux-download -t name.txt https://example.org/name.txt` submits a confirmed HTTPS request to Android Download Manager. Use `dedsec-download FILE` for a file already in the workspace.
+- Run `dedsec-api` for the supported command names. Hardware, installed handlers and permission grants vary. Official Termux:API options and output formats are partially supported. This build has no background call-log or message reader.
+
 ## Official Termux compatibility
 
 The optional **Termux** menu appears when the separate app is installed. It can reach an existing Termux environment or packages outside the built-in catalog. Official plugins require a matching source. The two apps have separate files and package databases.
@@ -46,17 +69,30 @@ The optional **Termux** menu appears when the separate app is installed. It can 
 
 The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 and addon-fit 0.10.0, with their MIT notices in assets/terminal. The renderer cannot load external pages. The Android channel is limited to this session's terminal data and display controls.
 
-# DedSec Terminal 0.10 στα ελληνικά
+# DedSec Terminal 0.11 στα ελληνικά
 
 ## Αυτόνομη δοκιμαστική έκδοση
 
 Τα **Πακέτα** δείχνουν τον τοπικό κατάλογο. Το APK περιέχει 42 πακέτα, μεταξύ άλλων Bash, Python με pip, Git, tmux, jq, SQLite, nano, curl, wget, BusyBox, bc, xxd, pv, ncdu, fd και fzf. Η γραμμή εντολών, το **VT** και το **Παράθυρο** χρησιμοποιούν τα ίδια αρχεία και εργαλεία. Δεν απαιτείται άλλη εφαρμογή, root ή άδεια RUN_COMMAND. Για διαδραστικά εργαλεία όπως το nano άνοιξε το **VT**. Για τοπικά αρχεία δοκίμασε `bash script.sh` ή `python script.py`.
 
-Δοκίμασε `pkg list-installed`, `pkg search python`, `pkg show git`, `pkg uninstall jq` και `pkg install jq`. Οι τοπικές εντολές pkg, apt και apt-get διαχειρίζονται τους συνδέσμους του καταλόγου. Τα προγράμματα παραμένουν στο APK και ενημερώνονται με νέο APK. Δεν γίνεται λήψη άλλων πακέτων .deb. Η εντολή `dedsec-api` δείχνει τις διαθέσιμες λειτουργίες. Το κουμπί **Python** ανοίγει ξεχωριστή κονσόλα με τις δικές της βιβλιοθήκες.
+### Εγκατάσταση από το Termux Main
+
+Στο **Πακέτα → Termux Main** διάλεξε λειτουργία, συμπλήρωσε την εντολή και πάτησε **Αποστολή**. Δοκίμασε με τη σειρά `pkg update`, `pkg search hello`, `pkg install hello`, `hello` και `pkg remove hello`.
+
+Ελέγχονται η υπογραφή του αποθετηρίου, ο κατάλογος για τον επεξεργαστή και το SHA-256 κάθε αρχείου. Οι εξαρτήσεις ετοιμάζονται πριν ενεργοποιηθούν τα νέα πακέτα. Ο κατάλογος `$DEDSEC_REPOSITORY/current/bin` ακολουθεί τα ενσωματωμένα εργαλεία στη διαδρομή αναζήτησης. Τα πακέτα παραμένουν μετά το κλείσιμο του Terminal. Χρησιμοποίησε `pkg list-installed`, `pkg files ΟΝΟΜΑ`, `pkg upgrade` και `pkg clean`. Τα 42 ενσωματωμένα πακέτα ενημερώνονται με νέο APK. Η αφαίρεση προαιρετικού ενσωματωμένου πακέτου απενεργοποιεί τις εντολές του. Η Python χρησιμοποιείται και από τον διαχειριστή πακέτων. Το κουμπί **Python** ανοίγει ξεχωριστή κονσόλα.
+
+Τα `apt` και `apt-get` δέχονται τις ίδιες εντολές με το `pkg`. Υποστηρίζεται το υπογεγραμμένο αποθετήριο Main. Δεν εκτελούνται τα σενάρια εγκατάστασης των δημιουργών των πακέτων. Προγράμματα που απαιτούν τέτοια σενάρια, συγκεκριμένες διαδρομές του Termux, άλλες εκδόσεις εξαρτήσεων, root ή X11 ίσως δεν λειτουργήσουν. Εγκατάστησε μόνο έμπιστα προγράμματα. Έχουν πρόσβαση στα αρχεία και στα δικαιώματα του Terminal.
 
 Η κατασκευή επαληθεύει την υπογραφή του αποθετηρίου και το SHA-256 κάθε πακέτου. Δες τις εκδόσεις και τις πηγές στο `$PREFIX/share/dedsec/sources.json` και τις άδειες στο `$PREFIX/share/LICENSES`. Ο launcher διατηρεί το δικό του κέλυφος.
 
 Με `termux-dialog -l` βλέπεις τις εννέα επιλογές εισαγωγής. Δοκίμασε `termux-dialog sheet -t Pick -v Alpha,Beta`. Με `termux-storage-get input.txt` επιλέγεις μέσα σε 32 δευτερόλεπτα αρχείο έως 128 MiB από το Android. Δημιουργείται νέο αρχείο στον χώρο εργασίας χωρίς αντικατάσταση υπάρχοντος αρχείου. Η εντολή `termux-open` υποστηρίζει συνδέσμους HTTP και HTTPS με επιβεβαίωση.
+
+### Εντολές συσκευής και αρχείων
+
+- Με `termux-saf-managedir` επιλέγεις έναν φάκελο στο Android. Δες τους φακέλους με `termux-saf-dirs` και τα αρχεία με `termux-saf-ls URI`. Η ανάγνωση και η εγγραφή με `termux-saf-read` και `termux-saf-write` υποστηρίζουν έως 128 MiB. Η αντικατάσταση και η διαγραφή χρειάζονται επιβεβαίωση. Με `dedsec-saf-revoke URI` ανακαλείς την πρόσβαση.
+- Δοκίμασε `termux-audio-info`, `termux-media-player info`, `termux-camera-info` και `termux-sensor -s accelerometer -n 3`. Η φωτεινότητα αφορά το παράθυρο του Terminal. Ο φακός απαιτεί άδεια κάμερας και σβήνει όταν η εφαρμογή σταματά.
+- Η κάμερα, η εγγραφή ήχου, η αναγνώριση ομιλίας και η επιλογή μίας επαφής ανοίγουν το αντίστοιχο παράθυρο του Android. Ο χρήστης ολοκληρώνει τις κλήσεις, τα SMS και τις αλλαγές Wi-Fi. Οι ειδοποιήσεις περιορίζονται στην εφαρμογή. Η βιομετρική επιβεβαίωση απαιτεί Android 9 ή νεότερο.
+- Το `termux-download` υποβάλλει λήψη HTTPS μετά από επιβεβαίωση. Για υπάρχον αρχείο δώσε `dedsec-download ΑΡΧΕΙΟ`. Το `dedsec-api` δείχνει τις εντολές. Η υποστήριξη του Termux:API είναι μερική και εξαρτάται από τη συσκευή και τις άδειες.
 
 ## Προαιρετική σύνδεση με υπάρχουσα εγκατάσταση Termux
 

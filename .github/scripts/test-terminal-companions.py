@@ -173,6 +173,8 @@ def packages():
     field()
     check("test ! -e cancelled.txt && echo cancelled",r"^cancelled$")
     print("PASS Android choice dialog, picker cancellation and private path check",flush=True)
+    check("termux-api-stop && termux-api-start",r"^DedSec API · ready$")
+    check("termux-usb -l | jq -r type",r"^array$")
     check("termux-audio-info | jq .AUDIOTRACK_SAMPLE_RATE",r"^[1-9][0-9]{3,5}$")
     check("termux-saf-dirs",r"^\[\]$")
     check("termux-saf-ls content://invalid || echo refused",r"^refused$")
