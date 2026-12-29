@@ -30,6 +30,18 @@ static int accepts_pipe(int argc, char **argv) {
 }
 static int api_request(int argc, char **argv) {
     char input[8193], *args[4];
+    // Resolve picker output relative to the calling shell, including inside a VT tab.
+    int direct=argc==2 && !strcmp(argv[0],"termux-storage-get");
+    int via_api=argc==3 && !strcmp(argv[0],"dedsec-api") &&
+        (!strcmp(argv[1],"storage-get") || !strcmp(argv[1],"termux-storage-get"));
+    if((direct||via_api) && argv[argc-1][0]!='/'){
+        if(!getcwd(input,sizeof(input)))return 1;
+        size_t used=strlen(input),n=strlen(argv[argc-1]);
+        if(!n || used+n+2>sizeof(input))return 2;
+        input[used]='/';
+        memcpy(input+used+1,argv[argc-1],n+1);
+        argv[argc-1]=input;
+    }
     if (accepts_pipe(argc,argv) && !isatty(STDIN_FILENO)) {
         size_t used=0;
         while (used < sizeof(input)) {

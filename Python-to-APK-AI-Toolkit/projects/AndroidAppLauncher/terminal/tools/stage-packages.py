@@ -1,6 +1,7 @@
 """Build a read-only Android command catalog. No package install scripts run."""
 import base64
 import concurrent.futures
+import contextlib
 import gzip
 import hashlib
 import io
@@ -21,7 +22,7 @@ KEY_HASH = "21c385d5a30107453bd60582d64e2f6e5f5ce11e340ac05e57f943f9c0235420"
 # Explicitly select user-facing tools. Shared libraries come from the same signed snapshot.
 TOOLS = set("""bash coreutils curl dash diffutils dos2unix ed findutils gawk git grep gzip jq less
 lua54 make nano ncurses-utils patch python python-pip ripgrep sed sqlite tar tmux tree unzip xz-utils
-zip zstd bzip2 file htop""".split())
+zip zstd bzip2 file htop busybox xxd bc pv ncdu wget fd fzf""".split())
 # Additional packages contain only data or runtime libraries for this build.
 DATA = {"termux-licenses", "ca-certificates"}
 ALIASES = {"awk":"gawk", "python3":"python", "python":"python", "lua":"lua5.4", "luac":"luac5.4",
@@ -169,6 +170,30 @@ def build(abi, selected, debs):
     print("Verified", abi, len(selected),"packages and dependencies,",len(catalog),"tools,",
           sum(len(r["commands"]) for r in catalog.values()),"commands",flush=True)
 
+def share_data():
+    # Keep one copy of architecture-neutral Python modules, licenses, CA roots and editor data.
+    assets = OUT/"assets"/"packages"
+    with contextlib.ExitStack() as stack:
+        archives = {abi:stack.enter_context(zipfile.ZipFile(assets/(abi+".zip"))) for abi in ARCHES}
+        first = next(iter(archives.values()))
+        common = set.intersection(*(set(z.namelist()) for z in archives.values()))
+        kept = set()
+        with zipfile.ZipFile(assets/"common.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=8) as shared:
+            for path in sorted(common):
+                data = first.read(path)
+                if all(z.read(path)==data for z in archives.values() if z is not first):
+                    shared.writestr(path, data)
+                    kept.add(path)
+        for abi,source in archives.items():
+            dest=assets/(abi+".tmp")
+            with zipfile.ZipFile(dest,"w",zipfile.ZIP_DEFLATED,compresslevel=8) as rest:
+                for path in source.namelist():
+                    if path not in kept:
+                        rest.writestr(path,source.read(path))
+    for abi in ARCHES:
+        (assets/(abi+".tmp")).replace(assets/(abi+".zip"))
+    print("Shared",len(kept),"identical data files across Android architectures",flush=True)
+
 def main():
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -180,6 +205,7 @@ def main():
             with concurrent.futures.ThreadPoolExecutor(5) as pool:
                 debs = dict(zip(selected,pool.map(lambda row:get_deb(row,temp), selected.values())))
             build(abi, selected, debs)
+        share_data()
 
 if __name__=="__main__":
     main()

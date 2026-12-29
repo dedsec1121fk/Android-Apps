@@ -15,17 +15,19 @@ import org.json.*;
 final class PackageCatalog {
     private final TerminalActivity activity;
     private final File nativeDir;
+    private final String[] apiCommands;
     private final SharedPreferences prefs;
     private final SortedMap<String,JSONObject> tools=new TreeMap<>();
     private final Set<String> disabled=new HashSet<>();
     private File prefix;
     private volatile boolean ready;
-    private static final Set<String> required=new HashSet<>(Arrays.asList("bash","coreutils","termux-api"));
+    private static final Set<String> required=new HashSet<>(Arrays.asList("bash","dash","coreutils","termux-api"));
     static final class Problem extends Exception {
         Problem(String message){super(message);}
     }
 
-    PackageCatalog(TerminalActivity a){
+    PackageCatalog(TerminalActivity a,String[] apiCommands){
+        this.apiCommands=apiCommands.clone();
         activity=a;
         nativeDir=new File(a.getApplicationInfo().nativeLibraryDir);
         prefs=a.getSharedPreferences("terminal_packages",0);
@@ -119,6 +121,7 @@ final class PackageCatalog {
         }
         prefix=Files.createTempDirectory(parent.toPath(),"runtime-").toFile();
         try{
+            extract(activity.getAssets().open("packages/common.zip"),prefix);
             extract(activity.getAssets().open("packages/"+abi+".zip"),prefix);
             JSONObject files=index.getJSONObject("files");
             for(Iterator<String> it=files.keys();it.hasNext();){
@@ -130,6 +133,7 @@ final class PackageCatalog {
             File bin=new File(prefix,"bin");
             Files.createDirectories(bin.toPath());
             for(String cmd:new String[]{"pkg","apt","apt-get"})link(new File(bin,cmd),"libdedsecpty.so");
+            for(String cmd:apiCommands)link(new File(bin,cmd),"libdedsecpty.so");
             for(String tool:tools.keySet())if(!disabled.contains(tool))commands(tool,true);
             if(!prefs.edit().putString("directory",prefix.getName()).putString("stamp",stamp).commit())
                 throw new IOException("Package state");
@@ -146,6 +150,8 @@ final class PackageCatalog {
         String root=prefix.toString();
         String ca=root+"/etc/tls/cert.pem";
         env.put("PREFIX",root);
+        env.put("TERMUX_APP__PACKAGE_NAME",activity.getPackageName());
+        env.put("TERMUX_APP__APP_VERSION_NAME","0.10");
         env.put("SHELL",root+"/bin/bash");
         env.put("DEDSEC_BASH",root+"/bin/bash");
         env.put("PATH",root+"/bin:"+env.get("PATH"));
@@ -220,6 +226,7 @@ final class PackageCatalog {
                 JSONObject commands=pkg.optJSONObject("commands");
                 List<String> titles=new ArrayList<>();
                 if(commands!=null)commands.keys().forEachRemaining(titles::add);
+                else if(name.equals("termux-api"))Collections.addAll(titles,apiCommands);
                 Collections.sort(titles);
                 result.add(status(name)+"\n"+pkg.optString("description")+"\n"+String.join(" ",titles));
             }

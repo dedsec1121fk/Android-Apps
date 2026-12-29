@@ -130,7 +130,7 @@ def packages():
         time.sleep(1)
         for _ in range(4):
             output="\n".join(n.get("text","") for n in screen() if n.get("package")==pkg)
-            if re.search(pattern,output,re.M):
+            if re.search(pattern,output.rsplit("$ "+cmd+"\n",1)[-1],re.M):
                 print("PASS",cmd,flush=True)
                 return
             time.sleep(.8)
@@ -146,6 +146,20 @@ def packages():
     check("pkg install -y jq && echo 73 | jq '.+2'",r"^75$")
     check("pkg install no-such-pkg || echo rejected",r"^rejected$")
     check("bash -c 'termux-battery-status' | jq '.status'","^\"(FULL|CHARGING|DISCHARGING|NOT_CHARGING|UNKNOWN)\"$")
+    check("echo 9+72 | bc",r"^81$")
+    check("busybox echo 28 | xxd -p",r"^32380a$")
+    check("$PREFIX/bin/termux-battery-status | jq .health",r'^"[A-Z_]+"$')
+    check("termux-dialog -l",r"^termux-dialog .*counter.*radio.*time")
+    command("termux-dialog sheet -t Pick -v Alpha,Beta")
+    click("Beta")
+    find(lambda v:'"text":"Beta"' in v.get("text","") and '"index":1' in v.get("text",""))
+    check("termux-storage-get /system/test || echo blocked",r"^blocked$")
+    command("termux-storage-get cancelled.txt")
+    find(lambda v:"documentsui" in v.get("package",""))
+    shell("input keyevent 4")
+    field()
+    check("test ! -e cancelled.txt && echo cancelled",r"^cancelled$")
+    print("PASS Android choice dialog, picker cancellation and private path check",flush=True)
     scroll_to("Packages")
     click("Packages")
     find(lambda v:v.get("text")=="Offline packages")

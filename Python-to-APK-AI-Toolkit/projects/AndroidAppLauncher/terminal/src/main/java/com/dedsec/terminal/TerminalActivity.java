@@ -341,7 +341,7 @@ public final class TerminalActivity extends Activity {
         deviceReport();
         new AlertDialog.Builder(this).setTitle("DedSec API")
             .setMessage(t("Run a command in the shell. Examples\n","Εκτέλεσε εντολή στο κέλυφος. Παραδείγματα\n")+
-                "dedsec-api battery-status\ntermux-sensor -l\nprintf hello | termux-share\n"+(canVibrate()?"termux-vibrate -d 200\n":"")+"dedsec-download report.txt\n\n"+api.help())
+                "dedsec-api battery-status\ntermux-sensor -l\ntermux-dialog -l\ntermux-storage-get input.txt\nprintf hello | termux-share\n"+(canVibrate()?"termux-vibrate -d 200\n":"")+"dedsec-download report.txt\n\n"+api.help())
             .setPositiveButton(android.R.string.ok,null)
             .setNeutralButton(t("Notifications","Ειδοποιήσεις"),(d,w)->{
                 if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
@@ -763,6 +763,7 @@ public final class TerminalActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(api!=null&&api.picked(request,result==RESULT_OK&&data!=null?data.getData():null))return;
         if(request==72&&result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme()))review(data.getData());
         if(request==71&&result==RESULT_OK&&data!=null&&data.getData()!=null){
             Uri uri=data.getData();

@@ -18,7 +18,7 @@ final class ApiServer implements Closeable {
     private static final String[] COMMANDS={"termux-battery-status","termux-info","termux-vibrate",
         "termux-toast","termux-clipboard-get","termux-clipboard-set","termux-volume",
         "termux-notification","termux-notification-remove","termux-dialog","termux-tts-speak",
-        "termux-share","termux-open-url","termux-sensor","termux-tts-engines","dedsec-api","dedsec-storage","dedsec-hash","dedsec-download"};
+        "termux-share","termux-storage-get","termux-open-url","termux-open","termux-sensor","termux-tts-engines","dedsec-api","dedsec-storage","dedsec-hash","dedsec-download"};
     final PackageCatalog packages;
     private final String socket="dedsec."+UUID.randomUUID();
     private final TerminalActivity activity;
@@ -27,9 +27,62 @@ final class ApiServer implements Closeable {
     private volatile boolean closed;
     private volatile LocalSocket active;
     private File bin;
+    private CompletableFuture<Uri> picker;
+    private int pickerCode;
+    private int nextPicker=1200;
+    boolean picked(int request,Uri uri){
+        if(picker==null||request!=pickerCode)return false;
+        CompletableFuture<Uri> current=picker;
+        picker=null;
+        if(uri==null||!"content".equals(uri.getScheme()))current.cancel(false);
+        else current.complete(uri);
+        return true;
+    }
+    private String importFile(String path)throws Exception{
+        File home=new File(activity.getFilesDir(),"dedsec-os/workspace").getCanonicalFile();
+        File file=new File(path);
+        if(!file.isAbsolute())file=new File(home,path);
+        File dest=file.getCanonicalFile();
+        if(!dest.toString().startsWith(home+File.separator)||!dest.getParentFile().isDirectory()
+                ||dest.exists()||Files.isSymbolicLink(file.toPath()))throw new IllegalArgumentException();
+        CompletableFuture<Uri> chosen=new CompletableFuture<>();
+        activity.runOnUiThread(()->{
+            if(closed||activity.isFinishing()||!activity.hasWindowFocus()||chosen.isDone()){chosen.cancel(false);return;}
+            try{
+                picker=chosen;
+                pickerCode=nextPicker++;
+                if(nextPicker>=64000)nextPicker=1200;
+                activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),pickerCode);
+            }catch(RuntimeException e){chosen.completeExceptionally(e);}
+        });
+        Uri uri;
+        try{uri=chosen.get(32,TimeUnit.SECONDS);}
+        finally{
+            chosen.cancel(false);
+            activity.runOnUiThread(()->{if(picker==chosen)picker=null;});
+        }
+        // Copy only the user's selection. Publish it atomically, never replace an existing file.
+        File part=File.createTempFile("import-",".part",home);
+        try{
+            try(InputStream in=activity.getContentResolver().openInputStream(uri);
+                OutputStream out=new FileOutputStream(part)){
+                if(in==null)throw new IOException();
+                byte[] buf=new byte[32768];
+                long size=0;
+                for(int n;(n=in.read(buf))!=-1;){
+                    if(closed||(size+=n)>128L*1024*1024)throw new IOException();
+                    out.write(buf,0,n);
+                }
+            }
+            if(closed||!dest.getParentFile().getCanonicalFile().equals(dest.getParentFile()))throw new IOException();
+            Files.createLink(dest.toPath(),part.toPath());
+            return "";
+        }finally{part.delete();}
+    }
     ApiServer(TerminalActivity a) {
         activity=a;
-        packages=new PackageCatalog(a);
+        packages=new PackageCatalog(a,COMMANDS);
         try{
             server=new LocalServerSocket(socket);
             worker.execute(this::serve);
@@ -106,10 +159,32 @@ final class ApiServer implements Closeable {
                 int level=i.getIntExtra("level",-1),scale=i.getIntExtra("scale",100);
                 int type=i.getIntExtra("plugged",0);
                 int state=i.getIntExtra("status",1);
-                return new JSONObject().put("percentage",level<0||scale<=0?JSONObject.NULL:Math.round(100f*level/scale))
+                String[] health={"UNKNOWN","UNKNOWN","GOOD","OVERHEAT","DEAD","OVER_VOLTAGE","UNSPECIFIED_FAILURE","COLD"};
+                int h=i.getIntExtra(BatteryManager.EXTRA_HEALTH,1);
+                JSONObject battery=new JSONObject().put("percentage",level<0||scale<=0?JSONObject.NULL:Math.round(100f*level/scale))
                     .put("temperature",i.getIntExtra("temperature",0)/10.0)
-                    .put("plugged",type==0?"UNPLUGGED":type==1?"PLUGGED_AC":type==2?"PLUGGED_USB":"PLUGGED_WIRELESS")
-                    .put("status",state==2?"CHARGING":state==3?"DISCHARGING":state==4?"NOT_CHARGING":state==5?"FULL":"UNKNOWN").toString();
+                    .put("plugged",type==0?"UNPLUGGED":type==1?"PLUGGED_AC":type==2?"PLUGGED_USB":type==4?"PLUGGED_WIRELESS":type==8?"PLUGGED_DOCK":"PLUGGED_"+type)
+                    .put("status",state==2?"CHARGING":state==3?"DISCHARGING":state==4?"NOT_CHARGING":state==5?"FULL":"UNKNOWN")
+                    .put("health",h>=0&&h<health.length?health[h]:"UNKNOWN")
+                    .put("level",level).put("scale",scale)
+                    .put("present",i.getBooleanExtra(BatteryManager.EXTRA_PRESENT,false))
+                    .put("technology",i.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY));
+                if(i.hasExtra(BatteryManager.EXTRA_VOLTAGE))battery.put("voltage",i.getIntExtra(BatteryManager.EXTRA_VOLTAGE,0));
+                BatteryManager bm=activity.getSystemService(BatteryManager.class);
+                if(bm!=null){
+                    int[] keys={BatteryManager.BATTERY_PROPERTY_CURRENT_NOW,BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE,
+                        BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER};
+                    String[] fields={"current","current_average","charge_counter"};
+                    for(int k=0;k<keys.length;k++){
+                        int value=bm.getIntProperty(keys[k]);
+                        if(value!=Integer.MIN_VALUE)battery.put(fields[k],value);
+                    }
+                    long energy=bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER);
+                    if(energy!=Long.MIN_VALUE)battery.put("energy",energy);
+                }
+                if(Build.VERSION.SDK_INT>=34&&i.hasExtra(BatteryManager.EXTRA_CYCLE_COUNT))
+                    battery.put("cycle",i.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT,-1));
+                return battery.toString();
             }
             case "dedsec-storage":return new JSONObject().put("free_bytes",activity.getFilesDir().getUsableSpace())
                 .put("total_bytes",activity.getFilesDir().getTotalSpace()).toString();
@@ -154,13 +229,16 @@ final class ApiServer implements Closeable {
             case "termux-share":
                 if(text.isEmpty()||text.length()>8192)throw new IllegalArgumentException();
                 return ask(name,text);
-            case "termux-open-url":{
+            case "termux-storage-get":
+                if(args.size()!=1||text.isEmpty())throw new IllegalArgumentException();
+                return importFile(text);
+            case "termux-open":case "termux-open-url":{
                 if(args.size()!=1||text.length()>2048||text.indexOf('\\')>=0)throw new IllegalArgumentException();
                 java.net.URI url=java.net.URI.create(text);
                 if(!("https".equalsIgnoreCase(url.getScheme())||"http".equalsIgnoreCase(url.getScheme()))
                         ||url.getHost()==null||url.getRawUserInfo()!=null||!url.toASCIIString().equals(text))
                     throw new IllegalArgumentException();
-                return ask(name,text);
+                return ask("termux-open-url",text);
             }
             case "termux-notification":
                 if(args.size()==4&&args.get(0).equals("--title")&&args.get(2).equals("--content"))
@@ -174,8 +252,9 @@ final class ApiServer implements Closeable {
             case "termux-clipboard-get":
                 if(!args.isEmpty())throw new IllegalArgumentException();
                 return ask(name,"");
+            case "termux-dialog":return new ShellDialog(activity).run(args);
             case "termux-clipboard-set":
-            case "termux-notification-remove":case "termux-dialog":
+            case "termux-notification-remove":
             case "termux-tts-speak":
                 if(text.length()>(name.equals("termux-tts-speak")?4000:8192))throw new IllegalArgumentException();
                 return ask(name,text);
@@ -202,9 +281,6 @@ final class ApiServer implements Closeable {
                     activity.getSystemService(NotificationManager.class).cancel("terminal-api".hashCode());result.complete("");return;
                 }
                 AlertDialog.Builder b=new AlertDialog.Builder(activity).setTitle("DedSec API · "+name);
-                android.widget.EditText answer=new android.widget.EditText(activity);
-                answer.setSaveEnabled(false);
-                if(name.equals("termux-dialog"))b.setView(answer);
                 b.setMessage(name.equals("termux-clipboard-get")?activity.t("Share clipboard text with this shell?","Να δοθεί το κείμενο του προχείρου στο κέλυφος;"):text)
                     .setNegativeButton(android.R.string.cancel,(d,w)->result.cancel(false))
                     .setOnCancelListener(d->result.cancel(false))
@@ -229,7 +305,6 @@ final class ApiServer implements Closeable {
                                         if(s.length()>16384)throw new IOException();
                                         result.complete(s);return;
                                     case "termux-clipboard-set":cb.setPrimaryClip(ClipData.newPlainText("DedSec",text));break;
-                                    case "termux-dialog":result.complete(new JSONObject().put("code",-1).put("text",answer.getText().toString()).toString());return;
                                     case "termux-notification":
                                         if(!activity.getSystemService(NotificationManager.class).areNotificationsEnabled())throw new IOException();
                                         TerminalTools.notifyUser(activity,"terminal-api","DedSec Terminal",text);break;
@@ -248,6 +323,7 @@ final class ApiServer implements Closeable {
     }
     @Override public void close(){
         closed=true;
+        if(picker!=null)picker.cancel(false);
         try{if(server!=null)server.close();}catch(IOException ignored){}
         LocalSocket current=active;
         try{if(current!=null)current.close();}catch(IOException ignored){}
