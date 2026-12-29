@@ -54,8 +54,20 @@ int main(int argc, char **argv) {
         perror("pip");free(args);return 1;
     }
     if(!strcmp(name,"pkg") || !strcmp(name,"apt") || !strcmp(name,"apt-get")){
-        argv[0]=(char *)"dedsec-pkg";
-        return api_request(argc,argv);
+        const char *prefix=getenv("PREFIX");
+        if(!prefix || argc<1 || argc>8192)return 2;
+        char python[4096],script[4096];
+        int n=snprintf(python,sizeof(python),"%s/libexec/dedsec/python",prefix);
+        int m=snprintf(script,sizeof(script),"%s/share/dedsec/repository.py",prefix);
+        if(n<0 || (size_t)n>=sizeof(python) || m<0 || (size_t)m>=sizeof(script))return 2;
+        char **args=calloc((size_t)argc+4,sizeof(*args));
+        if(!args)return 1;
+        unsetenv("PYTHONPATH");unsetenv("PYTHONINSPECT");unsetenv("PYTHONSTARTUP");
+        if(setenv("PYTHONHOME",prefix,1)<0)return 1;
+        args[0]=python;args[1]=(char *)"-P";args[2]=(char *)"-sS";args[3]=script;
+        for(int i=1;i<argc;i++)args[i+3]=argv[i];
+        execv(python,args);
+        perror("pkg");free(args);return 1;
     }
     if(!strncmp(name,"termux-",7) || !strncmp(name,"dedsec-",7)){
         argv[0]=(char *)name;

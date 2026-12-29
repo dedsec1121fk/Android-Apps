@@ -13,8 +13,8 @@ android {
         targetSdk 36
         // The shared launcher release is pinned to 0.7 until its catalog advances.
         def terminalPreview = project.findProperty("terminalPreview") == "true"
-        versionCode (terminalPreview ? 10 : 7)
-        versionName (terminalPreview ? "0.10" : "0.7")
+        versionCode (terminalPreview ? 11 : 7)
+        versionName (terminalPreview ? "0.11" : "0.7")
     }
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ["**/libdst_*.so"] } }
     if (project.findProperty("terminalPreview") == "true") {
@@ -45,7 +45,7 @@ apply from: "../terminal-native.gradle"
 
 if (project.findProperty("terminalPreview") == "true") {
     tasks.register("stageTerminalPackages", Exec) {
-        inputs.files("tools/stage-packages.py", "tools/termux-autobuilds.gpg.b64")
+        inputs.files("tools/repository.py", "tools/stage-packages.py", "tools/termux-autobuilds.gpg.b64")
         outputs.dir("build/packages")
         commandLine "python3", "tools/stage-packages.py"
     }

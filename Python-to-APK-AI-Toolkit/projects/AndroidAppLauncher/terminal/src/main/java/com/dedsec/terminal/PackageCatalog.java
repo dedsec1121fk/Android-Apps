@@ -148,14 +148,25 @@ final class PackageCatalog {
         if(!bundled())return;
         if(!ready){prepare();ready=true;}
         String root=prefix.toString();
+        String repo=new File(activity.getFilesDir(),"repository").toString();
+        String active=repo+"/current";
+        env.put("DEDSEC_REPOSITORY",repo);
+        env.put("TERMUX_APP__DATA_DIR",activity.getDataDir().toString());
+        env.put("TERMUX_APP__LEGACY_DATA_DIR",activity.getDataDir().toString());
+        env.put("TERMUX__PREFIX",root);
+        // Official Termux compatibility library, scoped to the shell process tree only.
+        env.put("LD_PRELOAD",root+"/lib/libtermux-exec.so");
         String ca=root+"/etc/tls/cert.pem";
         env.put("PREFIX",root);
         env.put("TERMUX_APP__PACKAGE_NAME",activity.getPackageName());
-        env.put("TERMUX_APP__APP_VERSION_NAME","0.10");
+        env.put("TERMUX_APP__APP_VERSION_NAME","0.11");
         env.put("SHELL",root+"/bin/bash");
         env.put("DEDSEC_BASH",root+"/bin/bash");
-        env.put("PATH",root+"/bin:"+env.get("PATH"));
-        env.put("LD_LIBRARY_PATH",root+"/lib");
+        env.put("PATH",root+"/bin:"+active+"/bin:"+env.get("PATH"));
+        env.put("LD_LIBRARY_PATH",root+"/lib:"+active+"/lib");
+        env.put("XDG_DATA_DIRS",active+"/share:"+root+"/share");
+        env.put("NODE_PATH",active+"/lib/node_modules");
+        env.put("NODE_EXTRA_CA_CERTS",ca);
         env.put("TERMINFO",root+"/share/terminfo");
         env.put("LANG","C.UTF-8");
         env.put("HISTFILE","/dev/null");
@@ -188,8 +199,8 @@ final class PackageCatalog {
             (disabled.contains(name)?t("[available]","[διαθέσιμο]"):t("[installed]","[εγκατεστημένο]"));
     }
     private String usage(){
-        return t("Offline APK catalog. Updates arrive with a new Terminal APK.",
-                 "Τοπικός κατάλογος. Οι ενημερώσεις έρχονται με νέο APK.")+
+        return t("Bundled tools update with the APK. For Termux Main use pkg update and pkg install NAME.",
+                 "Τα ενσωματωμένα πακέτα ενημερώνονται με το APK. Για το Termux Main δώσε pkg update και pkg install ΟΝΟΜΑ.")+
             "\npkg list-all | list-installed | search TEXT | show PKG | install PKG... | uninstall PKG...\n"+
             "pip install --only-binary=:all: PACKAGE\n"+t("Sources","Πηγές")+" · $PREFIX/share/dedsec/sources.json";
     }

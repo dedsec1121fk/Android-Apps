@@ -13,8 +13,8 @@ assert shell("getprop ro.kernel.qemu")=="1"
 assert shell("getprop ro.build.version.sdk")=="33"
 assert not shell("pm list packages com.termux")
 assert not shell("pm list packages "+pkg)
-standalone=Path("DedSec-Terminal-0.10.apk").is_file()
-fixtures=["DedSec-Terminal-0.10"] if standalone else ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.9"]
+standalone=Path("DedSec-Terminal-0.11.apk").is_file()
+fixtures=["DedSec-Terminal-0.11"] if standalone else ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.9"]
 for apk in fixtures:
     assert "Success" in adb("install","--no-streaming",apk+".apk",timeout=120)
 
@@ -125,10 +125,10 @@ run_check("overlay",overlay)
 def packages():
     assert not shell("pm list packages com.termux")
     start()
-    def check(cmd,pattern):
+    def check(cmd,pattern,attempts=4):
         command(cmd)
         time.sleep(1)
-        for _ in range(4):
+        for _ in range(attempts):
             output="\n".join(n.get("text","") for n in screen() if n.get("package")==pkg)
             if re.search(pattern,output.rsplit("$ "+cmd+"\n",1)[-1],re.M):
                 print("PASS",cmd,flush=True)
@@ -136,6 +136,13 @@ def packages():
             time.sleep(.8)
         raise AssertionError((cmd,output[-2200:]))
     check("echo $BASH_VERSION",r"^5\.\d+")
+    check("pkg update",r"^Termux Main · x86_64 · [0-9]+ packages · signature verified",22)
+    check("pkg install -y hello && hello",r"^Hello, world!$",22)
+    shell("am force-stop "+pkg)
+    start()
+    check("hello --version",r"^hello .* [0-9]")
+    check("pkg remove hello && test ! -f $DEDSEC_REPOSITORY/current/bin/hello && echo gone",r"^gone$")
+    print("PASS signed live package update, install, execution, restart and removal",flush=True)
     check("pkg show python",r"^python 3\..*\[installed\]")
     check("python -c 'import ssl,sqlite3;print(6*7)'",r"^42$")
     check("pip --version",r"^pip [0-9.]+ from ")

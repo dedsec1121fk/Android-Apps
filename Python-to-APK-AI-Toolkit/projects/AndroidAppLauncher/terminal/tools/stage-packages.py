@@ -4,6 +4,7 @@ import concurrent.futures
 import contextlib
 import gzip
 import hashlib
+import email.utils
 import io
 import json
 from pathlib import Path
@@ -24,7 +25,7 @@ TOOLS = set("""bash coreutils curl dash diffutils dos2unix ed findutils gawk git
 lua54 make nano ncurses-utils patch python python-pip ripgrep sed sqlite tar tmux tree unzip xz-utils
 zip zstd bzip2 file htop busybox xxd bc pv ncdu wget fd fzf""".split())
 # Additional packages contain only data or runtime libraries for this build.
-DATA = {"termux-licenses", "ca-certificates"}
+DATA = {"termux-licenses", "ca-certificates", "termux-exec", "gpgv"}
 ALIASES = {"awk":"gawk", "python3":"python", "python":"python", "lua":"lua5.4", "luac":"luac5.4",
            "git-remote-https":"git-remote-http", "sqlite":"sqlite3", "zipinfo":"unzip",
            "gunzip":"gzip", "zcat":"gzip", "bunzip2":"bzip2", "bzcat":"bzip2",
@@ -95,7 +96,7 @@ def entries(deb):
             elif member.isfile():
                 yield path, tf.extractfile(member).read(), None
 
-def build(abi, selected, debs):
+def build(abi, selected, debs, snapshot):
     native = OUT/"jni"/abi
     native.mkdir(parents=True)
     assets = OUT/"assets"/"packages"
@@ -117,7 +118,7 @@ def build(abi, selected, debs):
                     continue
                 if data.startswith(b"\x7fELF"):
                     cmd = path.startswith("bin/") and name in TOOLS
-                    helper = path in ("libexec/git-core/git-remote-http", "libexec/git-core/git-submodule--helper")
+                    helper = path in ("bin/gpgv","libexec/git-core/git-remote-http", "libexec/git-core/git-submodule--helper")
                     lib = re.fullmatch(r"lib/[^/]+\.so(\.[0-9.]+)?", path)
                     ext = re.fullmatch(r"lib/python[\d.]+/lib-dynload/[^/]+\.so", path)
                     if not (cmd or helper or lib or ext):
@@ -130,7 +131,7 @@ def build(abi, selected, debs):
                     if cmd:
                         programs[path[4:]] = (name, entry)
                     else:
-                        files[path] = entry
+                        files["libexec/dedsec/gpgv" if path=="bin/gpgv" else path] = entry
                         if lib:
                             for soname in re.findall(r"\(SONAME\).+?\[([^/]+)\]",metadata):
                                 files["lib/"+soname] = entry
@@ -165,6 +166,14 @@ def build(abi, selected, debs):
         for path in required:
             if path not in z.namelist() and path[4:] not in {k for p in catalog.values() for k in p["commands"]}:
                 raise ValueError("Missing "+path)
+        files["libexec/dedsec/python"]=catalog["python"]["commands"]["python"]
+        if not {"libexec/dedsec/gpgv","lib/libtermux-exec.so"} <= files.keys():
+            raise ValueError("Incomplete package runtime")
+        z.writestr("share/dedsec/arch", ARCHES[abi])
+        z.writestr("share/dedsec/snapshot",str(snapshot))
+        z.writestr("share/dedsec/termux.gpg",check(base64.b64decode(Path(__file__).with_name("termux-autobuilds.gpg.b64").read_bytes()), KEY_HASH))
+        z.writestr("share/dedsec/repository.py",Path(__file__).with_name("repository.py").read_bytes())
+        z.writestr("share/dedsec/commands.json", json.dumps(catalog,sort_keys=True))
         z.writestr("share/dedsec/sources.json",json.dumps(provenance,indent=2,sort_keys=True))
     (assets/(abi+".json")).write_text(json.dumps({"files":files,"packages":catalog},sort_keys=True))
     print("Verified", abi, len(selected),"packages and dependencies,",len(catalog),"tools,",
@@ -200,11 +209,12 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         temp = Path(work)
         hashes = release(temp)
+        snapshot=int(email.utils.parsedate_to_datetime(re.search("^Date: (.+)$",(temp/"Release").read_text(),re.M)[1]).timestamp())
         for abi,arch in ARCHES.items():
             selected = packages(arch, hashes)
             with concurrent.futures.ThreadPoolExecutor(5) as pool:
                 debs = dict(zip(selected,pool.map(lambda row:get_deb(row,temp), selected.values())))
-            build(abi, selected, debs)
+            build(abi, selected, debs, snapshot)
         share_data()
 
 if __name__=="__main__":
