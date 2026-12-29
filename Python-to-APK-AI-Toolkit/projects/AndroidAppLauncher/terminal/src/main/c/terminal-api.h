@@ -34,9 +34,12 @@ static int api_request(int argc, char **argv) {
     int pos=argc>1 && !strcmp(argv[0],"dedsec-api") ? 1 : 0;
     const char *cmd=argv[pos];
     if(!strncmp(cmd,"termux-",7))cmd+=7;
-    int writer=argc==pos+2 && !strcmp(cmd,"saf-write");
+    int key=!strcmp(cmd,"keystore");
+    int verify=key && argc==pos+5 && !strcmp(argv[pos+1],"verify");
+    int writer=(argc==pos+2 && !strcmp(cmd,"saf-write")) || verify ||
+        (key && argc==pos+4 && !strcmp(argv[pos+1],"sign"));
     if(writer && isatty(STDIN_FILENO))return 2;
-    int file_arg=(argc==pos+2 && (!strcmp(cmd,"storage-get")||!strcmp(cmd,"camera-photo"))) ||
+    int file_arg=verify || (argc==pos+2 && (!strcmp(cmd,"storage-get")||!strcmp(cmd,"camera-photo"))) ||
         (argc==pos+3 && !strcmp(cmd,"media-player") && !strcmp(argv[pos+1],"play")) ||
         (argc==pos+3 && !strcmp(cmd,"microphone-record") && !strcmp(argv[pos+1],"-f")) ||
         (argc>=pos+3 && !strcmp(cmd,"wallpaper") && !strcmp(argv[argc-2],"-f"));
@@ -47,6 +50,21 @@ static int api_request(int argc, char **argv) {
         input[used]='/';
         memcpy(input+used+1,argv[argc-1],n+1);
         argv[argc-1]=input;
+    }
+    if(!strcmp(cmd,"job-scheduler")){
+        for(int i=pos+1;i+1<argc;i++){
+            if(strcmp(argv[i],"-s") && strcmp(argv[i],"--script"))continue;
+            const char *path=argv[i+1];
+            if(path[0]!='/'){
+                if(!getcwd(input,sizeof(input)))return 1;
+                size_t used=strlen(input),n=strlen(path);
+                if(!n || used+n+2>sizeof(input))return 2;
+                input[used]='/';
+                memcpy(input+used+1,path,n+1);
+                argv[i+1]=input;
+            }
+            break;
+        }
     }
     if (accepts_pipe(argc,argv) && !isatty(STDIN_FILENO)) {
         size_t used=0;
@@ -78,7 +96,7 @@ static int api_request(int argc, char **argv) {
     struct ucred peer;
     socklen_t len=sizeof(peer);
     if(getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&len) || peer.uid!=getuid())return 1;
-    struct timeval limit={.tv_sec=45};
+    struct timeval limit={.tv_sec=(!strcmp(cmd,"location") || !strcmp(cmd,"wifi-scaninfo") || !strcmp(cmd,"telephony-cellinfo") || !strcmp(cmd,"nfc")) ? 90 : 45};
     setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&limit,sizeof(limit));
     setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&limit,sizeof(limit));
     uint32_t count=htonl((uint32_t)argc);
@@ -99,7 +117,7 @@ static int api_request(int argc, char **argv) {
             if(!n)break;
             if(send_bytes(fd,bytes,(size_t)n)){close(fd);return 1;}
             used+=(size_t)n;
-            if(used>128u*1024u*1024u){close(fd);return 2;}
+            if(used>(key?4u:128u)*1024u*1024u){close(fd);return 2;}
         }
         shutdown(fd,SHUT_WR);
     }

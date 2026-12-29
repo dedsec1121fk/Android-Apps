@@ -13,8 +13,8 @@ assert shell("getprop ro.kernel.qemu")=="1"
 assert shell("getprop ro.build.version.sdk")=="33"
 assert not shell("pm list packages com.termux")
 assert not shell("pm list packages "+pkg)
-standalone=Path("DedSec-Terminal-0.11.apk").is_file()
-fixtures=["DedSec-Terminal-0.11"] if standalone else ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.9"]
+standalone=Path("DedSec-Terminal-0.12.apk").is_file()
+fixtures=["DedSec-Terminal-0.12"] if standalone else ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.9"]
 for apk in fixtures:
     assert "Success" in adb("install","--no-streaming",apk+".apk",timeout=120)
 
@@ -152,6 +152,48 @@ def packages():
         shell("am force-stop "+pkg)
         start()
     verify_catalog(check)
+    start()
+    verify_integrations(check)
+
+def verify_integrations(check):
+    def approve(cmd,marker):
+        command(cmd+" && echo "+marker)
+        click("OK")
+        find(lambda v:"\n"+marker in v.get("text",""),8)
+    check("termux-keystore list | jq -r type",r"^array$")
+    approve("termux-keystore generate example -a EC","keycreated")
+    check("termux-keystore list -d | jq -r '.[0].size'",r"^256$")
+    approve("printf data | termux-keystore sign example SHA256withECDSA > demo.sig","signok")
+    check("printf data | termux-keystore verify example SHA256withECDSA demo.sig",r"^true$")
+    check("printf different | termux-keystore verify example SHA256withECDSA demo.sig",r"^false$")
+    approve("termux-keystore delete example","removedkey")
+    check("termux-keystore list",r"^\[\]$")
+    print("PASS Android Keystore EC signature, changed input rejection and deletion",flush=True)
+    check("termux-nfc -r invalid || echo badmode",r"^badmode$")
+    check("termux-location -r updates || echo nofollow",r"^nofollow$")
+    for index,name in enumerate(("location","wifi-scaninfo","telephony-cellinfo")):
+        result="denied"+str(index)
+        command("termux-"+name+" || echo "+result)
+        click("Cancel")
+        find(lambda v:"\n"+result in v.get("text",""))
+    print("PASS foreground location, Wi-Fi and cell reading cancellations",flush=True)
+    check("termux-job-scheduler -p",r"^\[\]$")
+    check("termux-job-scheduler -s /system/bin/sh || echo outside",r"^outside$")
+    shell("pm grant "+pkg+" android.permission.POST_NOTIFICATIONS")
+    check("echo 'echo safejob > output.txt' > task.sh && echo taskok",r"^taskok$")
+    approve("termux-job-scheduler -s task.sh --job-id 8 --period-ms 900000 --network none","planok")
+    check("termux-job-scheduler --pending | jq -r '.[0].job_id'",r"^8$")
+    def trigger():
+        shell("cmd jobscheduler run -f "+pkg+" "+str(0x5D000000+8))
+        time.sleep(3)
+    trigger()
+    check("cat output.txt",r"^safejob$")
+    check("echo 'echo changed > output.txt' > task.sh && echo edited",r"^edited$")
+    trigger()
+    check("test $(cat output.txt) = safejob && echo protected",r"^protected$")
+    approve("termux-job-scheduler --cancel --job-id 8","cancelok")
+    check("termux-job-scheduler -p",r"^\[\]$")
+    print("PASS scheduled Bash job, changed script refusal and cancellation",flush=True)
 
 def verify_download(check):
     check("pkg update",r"^Termux Main · x86_64 · [0-9]+ packages · signature verified",22)
@@ -161,6 +203,10 @@ def verify_download(check):
     check("hello --version",r"^hello .* [0-9]")
     check("pkg remove hello && test ! -f $DEDSEC_REPOSITORY/current/bin/hello && echo gone",r"^gone$")
     print("PASS signed live package update, install, execution, restart and removal",flush=True)
+    check("pkg install python-msgpack",r"^python-msgpack .*\[installed\]",22)
+    check("python -c 'import msgpack as m;print(m.unpackb(m.packb(813)))'",r"^813$")
+    check("pkg remove python-msgpack && echo removed",r"^removed$")
+    print("PASS Termux Main Python extension installation and MessagePack round trip",flush=True)
 def verify_catalog(check):
     check("pip --version",r"^pip [0-9.]+ from ")
     check("git init -q sample && git -C sample rev-parse --is-inside-work-tree",r"^true$")
@@ -205,6 +251,7 @@ def verify_catalog(check):
     click("Install")
     assert field().get("text","").strip()=="pkg install"
     print("PASS independent APK package catalog, command review, shell and Android API",flush=True)
+    shell("am force-stop "+pkg)
 
 if standalone:
     run_check("packages",packages)

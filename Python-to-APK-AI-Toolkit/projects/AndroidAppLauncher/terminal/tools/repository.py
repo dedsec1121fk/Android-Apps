@@ -226,7 +226,7 @@ class Repo:
         self.catalog=json.loads((self.share/"commands.json").read_text())
         self.aliases={cmd:name for name,item in self.catalog.items() for cmd in item["commands"]}
         self.aliases["termux-api"]="termux-api"
-        self.base["termux-api"]={"Version":"0.11"}
+        self.base["termux-api"]={"Version":os.getenv("TERMUX_APP__APP_VERSION_NAME","0.12")}
         self.base["termux-tools"]={"Version":"0"}
         self.index=self.root/"index.gz"
         self.objects=self.root/"packages"

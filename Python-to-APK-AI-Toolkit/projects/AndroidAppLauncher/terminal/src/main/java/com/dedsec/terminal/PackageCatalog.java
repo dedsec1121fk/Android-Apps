@@ -147,8 +147,11 @@ final class PackageCatalog {
     synchronized void configure(Map<String,String> env)throws Exception{
         if(!bundled())return;
         if(!ready){prepare();ready=true;}
+        if(!new File(prefix,"bin/python").isFile())commands("python",true);
+        environment(activity,prefix,env);
+    }
+    static void environment(android.content.Context activity,File prefix,Map<String,String> env){
         String root=prefix.toString();
-        if(!new File(root,"bin/python").isFile())commands("python",true);
         String repo=new File(activity.getFilesDir(),"repository").toString();
         String active=repo+"/current";
         env.put("DEDSEC_REPOSITORY",repo);
@@ -160,7 +163,7 @@ final class PackageCatalog {
         String ca=root+"/etc/tls/cert.pem";
         env.put("PREFIX",root);
         env.put("TERMUX_APP__PACKAGE_NAME",activity.getPackageName());
-        env.put("TERMUX_APP__APP_VERSION_NAME","0.11");
+        env.put("TERMUX_APP__APP_VERSION_NAME","0.12");
         env.put("SHELL",root+"/bin/bash");
         env.put("DEDSEC_BASH",root+"/bin/bash");
         env.put("PATH",root+"/bin:"+active+"/bin:"+env.get("PATH"));
@@ -172,6 +175,16 @@ final class PackageCatalog {
         env.put("LANG","C.UTF-8");
         env.put("HISTFILE","/dev/null");
         env.put("PYTHONHOME",root);
+        // Keep site-packages tied to the bundled interpreter's ABI across upgrades.
+        File[] versions=new File(prefix,"lib").listFiles(f->f.isDirectory()&&f.getName().matches("python3\\.[0-9]+"));
+        if(versions!=null&&versions.length==1)
+            env.put("PYTHONPATH",active+"/lib/"+versions[0].getName()+"/site-packages");
+        env.put("PKG_CONFIG_PATH",active+"/lib/pkgconfig:"+active+"/share/pkgconfig:"+root+"/lib/pkgconfig");
+        env.put("CMAKE_PREFIX_PATH",active+":"+root);
+        env.put("MANPATH",active+"/share/man:"+root+"/share/man");
+        env.put("C_INCLUDE_PATH",active+"/include:"+root+"/include");
+        env.put("CPLUS_INCLUDE_PATH",active+"/include:"+root+"/include");
+        env.put("LIBRARY_PATH",active+"/lib:"+root+"/lib");
         env.put("PYTHONUSERBASE",new File(activity.getFilesDir(),"python-user").toString());
         env.put("PIP_USER","1");
         env.put("PIP_DISABLE_PIP_VERSION_CHECK","1");

@@ -13,8 +13,8 @@ android {
         targetSdk 36
         // The shared launcher release is pinned to 0.7 until its catalog advances.
         def terminalPreview = project.findProperty("terminalPreview") == "true"
-        versionCode (terminalPreview ? 11 : 7)
-        versionName (terminalPreview ? "0.11" : "0.7")
+        versionCode (terminalPreview ? 12 : 7)
+        versionName (terminalPreview ? "0.12" : "0.7")
     }
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ["**/libdst_*.so"] } }
     if (project.findProperty("terminalPreview") == "true") {

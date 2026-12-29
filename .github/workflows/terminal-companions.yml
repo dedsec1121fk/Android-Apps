@@ -55,7 +55,7 @@ jobs:
           sed -i '/^rootProject.name/,$d' settings.gradle
           echo 'include(":terminal")' >> settings.gradle
           gradle --no-daemon -PterminalPreview=true :terminal:assembleDebug
-          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$GITHUB_WORKSPACE/DedSec-Terminal-0.11.apk"
+          cp terminal/build/outputs/apk/debug/terminal-debug.apk "$GITHUB_WORKSPACE/DedSec-Terminal-0.12.apk"
       - name: Sign standalone preview with the existing test identity
         if: inputs.build_run == 'preview'
         env:
@@ -63,10 +63,10 @@ jobs:
         run: |
           set -euo pipefail
           if ! test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"; then "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "build-tools;36.0.0"; fi
-          mv DedSec-Terminal-0.11.apk "$RUNNER_TEMP/unsigned.apk"
-          python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/unsigned.apk" DedSec-Terminal-0.11.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging DedSec-Terminal-0.11.apk | grep "^package: name='com.dedsec.terminal' versionCode='11' versionName='0.11'"
-          sha256sum DedSec-Terminal-0.11.apk > Terminal-SHA256SUMS.txt
+          mv DedSec-Terminal-0.12.apk "$RUNNER_TEMP/unsigned.apk"
+          python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/unsigned.apk" DedSec-Terminal-0.12.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging DedSec-Terminal-0.12.apk | grep "^package: name='com.dedsec.terminal' versionCode='12' versionName='0.12'"
+          sha256sum DedSec-Terminal-0.12.apk > Terminal-SHA256SUMS.txt
       - name: Verify the signed preview
         if: inputs.build_run != 'source' && inputs.build_run != 'preview'
         env:
@@ -123,9 +123,9 @@ jobs:
         if: inputs.build_run == 'preview'
         uses: actions/upload-artifact@v4
         with:
-          name: DedSec-Terminal-0.11-preview
+          name: DedSec-Terminal-0.12-preview
           path: |
-            DedSec-Terminal-0.11.apk
+            DedSec-Terminal-0.12.apk
             Terminal-SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 2

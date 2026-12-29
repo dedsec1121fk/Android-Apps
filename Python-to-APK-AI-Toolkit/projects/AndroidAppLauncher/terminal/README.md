@@ -1,4 +1,4 @@
-# DedSec Terminal 0.11
+# DedSec Terminal 0.12
 
 The launcher and standalone APK each have a private workspace. [Downloads and exports](DOWNLOADS.md)
 
@@ -61,6 +61,14 @@ Use `termux-sensor -l` to list sensors and `termux-tts-engines` to list speech e
 - `termux-download -t name.txt https://example.org/name.txt` submits a confirmed HTTPS request to Android Download Manager. Use `dedsec-download FILE` for a file already in the workspace.
 - Run `dedsec-api` for the supported command names. Hardware, installed handlers and permission grants vary. Official Termux:API options and output formats are partially supported. This build has no background call-log or message reader.
 
+### Interactive requests, keys and jobs
+
+- `termux-location -p gps -r once` asks for one reading. Use `-r last` for cached data. `termux-wifi-scaninfo` shows Wi-Fi names and signal levels already supplied by Android. `termux-telephony-cellinfo` reports signal readings without cell IDs. Confirm each request in Terminal. Location permission is also required. `termux-nfc -r short` or `-r full` reads one NDEF tag. Continuous tracking and tag writing are unavailable.
+- Use `termux-keystore generate example -a EC`, then `printf hello | termux-keystore sign example SHA256withECDSA > hello.sig`. Verify with `printf hello | termux-keystore verify example SHA256withECDSA hello.sig`. Use a workspace signature file and input up to 4 MiB. Check the input fingerprint before approving. `termux-keystore list -d` shows public key details and `termux-keystore delete example` deletes a key after confirmation. The app manages only its own CLI aliases.
+- Enable notifications under **API → Notifications**. Save a Bash script in your workspace, for example `echo 'date >> dates.txt' > dates.sh`. Review it with `termux-job-scheduler -s dates.sh --job-id 8 --period-ms 900000 --network none`. Omit the period for a single run. Use `termux-job-scheduler --pending` to list jobs and `termux-job-scheduler --cancel --job-id 8` to cancel. Android chooses the run time. The minimum repeat interval is 15 minutes. Jobs stop at reboot. A changed script must be scheduled again. Only the script itself is checked, so use trusted dependencies. Jobs run in the home directory with Terminal's permissions, without the interactive API socket. Redirect output to a file. The limits are 20 jobs, 4 KiB per script and 60 seconds for the Bash process.
+- Downloaded Python modules use the matching `site-packages` directory. Try `pkg install python-msgpack` and `python -c 'import msgpack as m; print(m.unpackb(m.packb(813)))'`.
+- This preview implements a subset of the options for 54 of 57 commands in Termux:API 0.60.1. It omits `termux-call-log`, `termux-sms-list` and `termux-sms-inbox`.
+
 ## Official Termux compatibility
 
 The optional **Termux** menu appears when the separate app is installed. It can reach an existing Termux environment or packages outside the built-in catalog. Official plugins require a matching source. The two apps have separate files and package databases.
@@ -69,7 +77,7 @@ The optional **Termux** menu appears when the separate app is installed. It can 
 
 The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 and addon-fit 0.10.0, with their MIT notices in assets/terminal. The renderer cannot load external pages. The Android channel is limited to this session's terminal data and display controls.
 
-# DedSec Terminal 0.11 στα ελληνικά
+# DedSec Terminal 0.12 στα ελληνικά
 
 ## Αυτόνομη δοκιμαστική έκδοση
 
@@ -94,6 +102,14 @@ The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.
 - Η κάμερα, η εγγραφή ήχου, η αναγνώριση ομιλίας και η επιλογή μίας επαφής ανοίγουν το αντίστοιχο παράθυρο του Android. Ο χρήστης ολοκληρώνει τις κλήσεις, τα SMS και τις αλλαγές Wi-Fi. Οι ειδοποιήσεις περιορίζονται στην εφαρμογή. Η βιομετρική επιβεβαίωση απαιτεί Android 9 ή νεότερο.
 - Το `termux-download` υποβάλλει λήψη HTTPS μετά από επιβεβαίωση. Για υπάρχον αρχείο δώσε `dedsec-download ΑΡΧΕΙΟ`. Το `dedsec-api` δείχνει τις εντολές. Η υποστήριξη του Termux:API είναι μερική και εξαρτάται από τη συσκευή και τις άδειες.
 
+### Μετρήσεις, κλειδιά και εργασίες
+
+- Με `termux-location -p gps -r once` ζητάς μία μέτρηση ή με `-r last` την τελευταία αποθηκευμένη θέση. Τα `termux-wifi-scaninfo` και `termux-telephony-cellinfo` δείχνουν αποθηκευμένα ονόματα Wi-Fi και μετρήσεις σήματος. Απαιτούν άδεια τοποθεσίας και επιβεβαίωση κάθε εντολής. Με `termux-nfc -r short` ή `-r full` διαβάζεις μία ετικέτα NDEF. Δεν υποστηρίζονται συνεχής παρακολούθηση και εγγραφή σε ετικέτες.
+- Δημιούργησε κλειδί με `termux-keystore generate example -a EC`. Δοκίμασε `printf hello | termux-keystore sign example SHA256withECDSA > hello.sig` και έλεγξε με `printf hello | termux-keystore verify example SHA256withECDSA hello.sig`. Επίλεξε αρχείο υπογραφής στον χώρο εργασίας και δεδομένα έως 4 MiB. Έλεγξε το αποτύπωμα πριν εγκρίνεις την υπογραφή. Το `termux-keystore list -d` δείχνει δημόσια στοιχεία. Το `termux-keystore delete example` ζητά επιβεβαίωση διαγραφής.
+- Ενεργοποίησε τις **Ειδοποιήσεις** από το **API**. Δοκίμασε `echo 'date >> dates.txt' > dates.sh` και `termux-job-scheduler -s dates.sh --job-id 8 --period-ms 900000 --network none`. Χωρίς περίοδο η εκτέλεση γίνεται μία φορά. Το `termux-job-scheduler --pending` δείχνει τις εργασίες και το `termux-job-scheduler --cancel --job-id 8` ακυρώνει την εργασία 8. Το Android επιλέγει την ώρα. Η ελάχιστη περίοδος είναι 15 λεπτά. Οι εργασίες λήγουν στην επανεκκίνηση. Αν αλλάξεις το σενάριο πρέπει να το προγραμματίσεις ξανά. Χρησιμοποίησε μόνο έμπιστες εξαρτήσεις. Οι εργασίες ξεκινούν στον αρχικό φάκελο με τις άδειες της εφαρμογής και χωρίς το διαδραστικό API. Αποθήκευσε τα αποτελέσματα σε αρχείο. Ισχύουν όρια 20 εργασιών, 4 KiB ανά σενάριο και 60 δευτερολέπτων για το Bash.
+- Η Python αναζητά τα πακέτα του Termux Main στο αντίστοιχο `site-packages`. Δοκίμασε `pkg install python-msgpack` και `python -c 'import msgpack'`.
+- Η έκδοση υποστηρίζει μέρος των επιλογών για 54 από τις 57 εντολές του Termux:API 0.60.1. Απουσιάζουν οι `termux-call-log`, `termux-sms-list` και `termux-sms-inbox`.
+
 ## Προαιρετική σύνδεση με υπάρχουσα εγκατάσταση Termux
 
 1. Εγκατάστησε το Termux και τα πρόσθετά του από την ίδια πηγή. Στο Termux εκτέλεσε `pkg install tmux` και `tmux -V`.
@@ -112,4 +128,4 @@ The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.
 - Το **Θέμα** και το μέγεθος κειμένου ισχύουν και στο VT. Η **Εικόνα** ισχύει στη γραμμή εντολών. Η **Python** δέχεται τοπικά πακέτα wheel γραμμένα σε Python.
 - Στις **Συντομεύσεις** θα βρεις τα σενάρια του ~/.shortcuts. Δοκίμασε `mkdir -p ~/.shortcuts` και `echo date > ~/.shortcuts/date.sh`. Το widget της εφαρμογής ανοίγει σενάρια ή Python. Το widget του launcher ανοίγει QR ή μετατροπές. Έλεγξε τον κώδικα πριν επιλέξεις **Προετοιμασία εντολής** και **Αποστολή**.
 - Η εντολή `dedsec-api` δείχνει τις διαθέσιμες λειτουργίες. Δοκίμασε `dedsec-api battery-status`, `termux-volume` και `dedsec-download report.txt`. Για πρόχειρο, εκφώνηση, ειδοποιήσεις και εξαγωγή απαιτείται επιβεβαίωση. Ενεργοποίησε τις ειδοποιήσεις από το **API**. Η δόνηση απαιτεί το αυτόνομο APK.
-- Για πακέτα εκτός του τοπικού καταλόγου και για τα επίσημα πρόσθετα χρησιμοποίησε το **Termux** από την ίδια πηγή εγκατάστασης. Το τοπικό κέλυφος υποστηρίζει μέρος των εντολών και επιλογών. Τα πακέτα παραμένουν στο Termux. Η προαιρετική σύνδεση **RUN_COMMAND** δίνει πρόσβαση σε αρχεία και προγράμματα Termux. Ενεργοποίησέ την μόνο για έμπιστες εφαρμογές. Με το **Διαδραστικά** η εντολή εκτελείται στο Termux. Η **Επιστροφή εξόδου** στο αυτόνομο APK εμφανίζει το αποτέλεσμα μίας εντολής χωρίς εισαγωγή. Αν λήξει η αναμονή, έλεγξε πρώτα το Termux. Η εντολή μπορεί να εκτελείται ακόμη.
+- Για ασύμβατα πακέτα ή επίσημα πρόσθετα μπορείς να χρησιμοποιήσεις το **Termux** από την ίδια πηγή εγκατάστασης. Το τοπικό κέλυφος υποστηρίζει μέρος των εντολών και επιλογών. Τα πακέτα παραμένουν στο Termux. Η προαιρετική σύνδεση **RUN_COMMAND** δίνει πρόσβαση σε αρχεία και προγράμματα Termux. Ενεργοποίησέ την μόνο για έμπιστες εφαρμογές. Με το **Διαδραστικά** η εντολή εκτελείται στο Termux. Η **Επιστροφή εξόδου** στο αυτόνομο APK εμφανίζει το αποτέλεσμα μίας εντολής χωρίς εισαγωγή. Αν λήξει η αναμονή, έλεγξε πρώτα το Termux. Η εντολή μπορεί να εκτελείται ακόμη.

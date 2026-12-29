@@ -22,6 +22,7 @@ final class ApiServer implements Closeable {
         "termux-notification-channel","termux-fingerprint","termux-infrared-frequencies","termux-infrared-transmit",
         "termux-api-start","termux-api-stop","termux-usb","termux-media-scan","termux-telephony-deviceinfo",
         "termux-audio-info","termux-brightness","termux-camera-info",
+        "termux-location","termux-wifi-scaninfo","termux-telephony-cellinfo","termux-nfc","termux-keystore","termux-job-scheduler",
         "termux-download","termux-media-player","termux-notification-list","termux-speech-to-text",
         "termux-torch","termux-wifi-connectioninfo","termux-telephony-call","termux-sms-send",
         "termux-saf-managedir","termux-saf-dirs","termux-saf-ls","termux-saf-stat","termux-saf-create",
@@ -145,6 +146,14 @@ final class ApiServer implements Closeable {
                 String reply;
                 try{
                     int pos=args.get(0).equals("dedsec-api")?1:0;
+                    if(!paused&&args.size()>=pos+2&&(args.get(pos).equals("termux-keystore")||
+                            (pos==1&&args.get(pos).equals("keystore")))){
+                        String action=args.get(pos+1);
+                        if(action.equals("sign")||action.equals("verify")){
+                            device.keys.stream(args.subList(pos+1,args.size()),in,out);
+                            continue;
+                        }
+                    }
                     if(!paused&&args.size()==pos+2){
                         String op=args.get(pos);
                         if(pos==1&&!op.startsWith("termux-"))op="termux-"+op;
@@ -181,7 +190,7 @@ final class ApiServer implements Closeable {
         switch(name){
             case "dedsec-pkg":return packages.run(args);
             case "dedsec-api":return help();
-            case "termux-info":return "DedSec Terminal "+(packages.bundled()?"0.11":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
+            case "termux-info":return "DedSec Terminal "+(packages.bundled()?"0.12":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
             case "termux-battery-status":{
                 Intent i=activity.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 if(i==null)throw new IOException();

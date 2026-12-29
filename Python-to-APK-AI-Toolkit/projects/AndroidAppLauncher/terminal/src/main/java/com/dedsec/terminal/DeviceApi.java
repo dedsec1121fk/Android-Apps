@@ -25,8 +25,10 @@ final class DeviceApi implements AutoCloseable {
     private MediaPlayer player;
     private String track,torch;
     final DocumentApi documents;
+    final NearbyApi nearby;
+    final KeyApi keys;
 
-    DeviceApi(TerminalActivity a){activity=a;documents=new DocumentApi(this,a);}
+    DeviceApi(TerminalActivity a){activity=a;documents=new DocumentApi(this,a);nearby=new NearbyApi(this,a);keys=new KeyApi(this);}
     String t(String en,String el){return activity.t(en,el);}
     static void require(boolean valid){if(!valid)throw new IllegalArgumentException();}
     <T>T foreground(Callable<T> action)throws Exception{
@@ -84,7 +86,7 @@ final class DeviceApi implements AutoCloseable {
         Thread.sleep(240);
     }
     boolean permission(int code,int[] results){
-        if(code!=781)return false;
+        if(code!=781)return nearby.permission(code);
         if(cameraPermission!=null)cameraPermission.complete(results.length>0&&results[0]==0);
         return true;
     }
@@ -95,13 +97,13 @@ final class DeviceApi implements AutoCloseable {
             torch=null;
         }
     }
-    void paused(){turnOff();}
+    void paused(){turnOff();nearby.stop();}
     private void stopPlayer(){
         if(player!=null){player.release();player=null;track=null;}
     }
     @Override public void close(){
         closed=true;
-        turnOff();stopPlayer();
+        turnOff();stopPlayer();nearby.close();
         if(selection!=null)selection.cancel(false);
         if(cameraPermission!=null)cameraPermission.cancel(false);
     }
@@ -312,7 +314,7 @@ final class DeviceApi implements AutoCloseable {
             .setVisibility(Notification.VISIBILITY_PRIVATE).setOnlyAlertOnce(once).build());
         return "";
     }
-    private File workspaceFile(String path,boolean output)throws Exception{
+    File workspaceFile(String path,boolean output)throws Exception{
         File home=new File(activity.getFilesDir(),"dedsec-os/workspace").getCanonicalFile();
         File named=new File(path);
         if(!named.isAbsolute())named=new File(home,path);
@@ -432,6 +434,10 @@ final class DeviceApi implements AutoCloseable {
         if(name.startsWith("termux-saf-")||name.equals("dedsec-saf-revoke"))return documents.run(name,args);
         switch(name){
             case "termux-notification":case "termux-notification-channel":case "termux-notification-remove":return notification(name,args);
+            case "termux-location":case "termux-wifi-scaninfo":case "termux-telephony-cellinfo":case "termux-nfc":
+                return nearby.run(name,args);
+            case "termux-keystore":return keys.run(args);
+            case "termux-job-scheduler":return TerminalJob.run(activity,this,args);
             case "termux-fingerprint":return authorize(args);
             case "termux-infrared-frequencies":case "termux-infrared-transmit":return infrared(name,args);
             case "termux-usb":{

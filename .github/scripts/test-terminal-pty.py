@@ -110,3 +110,29 @@ with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
    assert client.wait(timeout=4)==0
    assert client.stdout.read()==(binary if mode=='read' else b'')
 print("PASS SAF binary transport preserves NUL bytes and final newlines")
+
+with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
+ name='dedsec.'+str(uuid.uuid4())
+ server.bind('\0'+name)
+ server.listen(1)
+ server.settimeout(4)
+ for cmd in (['termux-keystore','sign','demo','SHA256withECDSA'],
+             ['dedsec-api','keystore','verify','demo','SHA256withECDSA','sample.sig'],
+             ['termux-job-scheduler','-s','task.sh','--job-id','8']):
+  job=cmd[0]=='termux-job-scheduler'
+  payload=b'' if job else bytes(range(256))*8
+  response=b'ok\n' if job else b'\0binary\n\0'
+  with subprocess.Popen(['./pty-test',*cmd],env={'DEDSEC_SOCKET':name},stdin=subprocess.PIPE,stdout=subprocess.PIPE) as client:
+   client.stdin.write(payload)
+   client.stdin.close()
+   with server.accept()[0] as connection:
+    with connection.makefile('rb') as stream:
+     expected=list(cmd)
+     if job:expected[2]=os.path.abspath(expected[2])
+     if 'verify' in cmd:expected[-1]=os.path.abspath(expected[-1])
+     assert [stream.read(getint()).decode() for _ in range(getint())]==expected
+     if not job:assert stream.read()==payload
+     connection.sendall(b'\x00'+response)
+   assert client.wait(timeout=4)==0
+   assert client.stdout.read()==response
+print("PASS Keystore binary I/O and caller-relative script and signature paths")
