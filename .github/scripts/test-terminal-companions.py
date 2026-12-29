@@ -133,9 +133,17 @@ def packages():
             if re.search(pattern,output.rsplit("$ "+cmd+"\n",1)[-1],re.M):
                 print("PASS",cmd,flush=True)
                 return
+            if "Fatal Python error" in output or "pkg · " in output.rsplit("$ "+cmd+"\n",1)[-1]:
+                break
             time.sleep(.8)
-        raise AssertionError((cmd,output[-2200:]))
+        if "Python path configuration" in output:
+            command("ls -l $PREFIX/lib/python*/encodings/__init__.py $PREFIX/lib/python*.zip")
+            time.sleep(1)
+            print("Interpreter files", "\n".join(n.get("text","") for n in screen() if n.get("package")==pkg)[-1100:],flush=True)
+        raise AssertionError((cmd,output[-4400:]))
     check("echo $BASH_VERSION",r"^5\.\d+")
+    check("python -c 'import encodings,ssl,sqlite3;print(6*7)'",r"^42$")
+    check("pkg show python",r"^python 3\..*\[installed\]")
     check("pkg update",r"^Termux Main · x86_64 · [0-9]+ packages · signature verified",22)
     check("pkg install -y hello && hello",r"^Hello, world!$",22)
     shell("am force-stop "+pkg)
@@ -143,8 +151,6 @@ def packages():
     check("hello --version",r"^hello .* [0-9]")
     check("pkg remove hello && test ! -f $DEDSEC_REPOSITORY/current/bin/hello && echo gone",r"^gone$")
     print("PASS signed live package update, install, execution, restart and removal",flush=True)
-    check("pkg show python",r"^python 3\..*\[installed\]")
-    check("python -c 'import ssl,sqlite3;print(6*7)'",r"^42$")
     check("pip --version",r"^pip [0-9.]+ from ")
     check("git init -q sample && git -C sample rev-parse --is-inside-work-tree",r"^true$")
     check("tmux -V",r"^tmux [0-9]")
@@ -167,10 +173,25 @@ def packages():
     field()
     check("test ! -e cancelled.txt && echo cancelled",r"^cancelled$")
     print("PASS Android choice dialog, picker cancellation and private path check",flush=True)
+    check("termux-audio-info | jq .AUDIOTRACK_SAMPLE_RATE",r"^[1-9][0-9]{3,5}$")
+    check("termux-saf-dirs",r"^\[\]$")
+    check("termux-saf-ls content://invalid || echo refused",r"^refused$")
+    check("termux-media-player info",r"^No track currently playing$")
+    check("termux-brightness auto && echo displayok",r"^displayok$")
+    check("termux-camera-info | jq -r type",r"^array$")
+    check("termux-wifi-connectioninfo | jq .supplicant_state",r'^"(COMPLETED|DISCONNECTED)"$')
+    check("termux-volume music 999 || echo invalid",r"^invalid$")
+    command("termux-volume music 1 || echo declined")
+    click("Cancel")
+    find(lambda v:"\ndeclined" in v.get("text",""))
+    print("PASS audio, display, camera and Wi-Fi queries, SAF boundaries and cancelled device action",flush=True)
     scroll_to("Packages")
     click("Packages")
     find(lambda v:v.get("text")=="Offline packages")
-    print("PASS independent APK package catalog, shell and Android API",flush=True)
+    click("Termux Main")
+    click("Install")
+    assert field().get("text","").strip()=="pkg install"
+    print("PASS independent APK package catalog, command review, shell and Android API",flush=True)
 
 if standalone:
     run_check("packages",packages)

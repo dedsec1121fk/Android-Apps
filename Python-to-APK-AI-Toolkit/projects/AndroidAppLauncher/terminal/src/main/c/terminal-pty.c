@@ -57,14 +57,16 @@ int main(int argc, char **argv) {
         const char *prefix=getenv("PREFIX");
         if(!prefix || argc<1 || argc>8192)return 2;
         char python[4096],script[4096];
-        int n=snprintf(python,sizeof(python),"%s/libexec/dedsec/python",prefix);
+        int n=snprintf(python,sizeof(python),"%s/bin/python",prefix);
         int m=snprintf(script,sizeof(script),"%s/share/dedsec/repository.py",prefix);
         if(n<0 || (size_t)n>=sizeof(python) || m<0 || (size_t)m>=sizeof(script))return 2;
         char **args=calloc((size_t)argc+4,sizeof(*args));
         if(!args)return 1;
+        // Use the same signed interpreter and library paths as interactive Python.
+        unsetenv("LD_PRELOAD");
         unsetenv("PYTHONPATH");unsetenv("PYTHONINSPECT");unsetenv("PYTHONSTARTUP");
         if(setenv("PYTHONHOME",prefix,1)<0)return 1;
-        args[0]=python;args[1]=(char *)"-P";args[2]=(char *)"-sS";args[3]=script;
+        args[0]=python;args[1]=(char *)"-s";args[2]=(char *)"-S";args[3]=script;
         for(int i=1;i<argc;i++)args[i+3]=argv[i];
         execv(python,args);
         perror("pkg");free(args);return 1;
@@ -108,6 +110,8 @@ int main(int argc, char **argv) {
 #ifdef __ANDROID__
         const char *bash=getenv("DEDSEC_BASH"), *rc=getenv("ENV");
         if(bash && rc){
+            const char *runtime=getenv("DEDSEC_SHELL_RUNTIME");
+            if(runtime && setenv("LD_PRELOAD",runtime,1)<0)_exit(125);
             if(live)execl(bash,"bash","--noprofile","--rcfile",rc,"-i",(char *)NULL);
             else execl(bash,"bash","--noprofile","--rcfile",rc,"--noediting","-i",(char *)NULL);
             perror("bash");

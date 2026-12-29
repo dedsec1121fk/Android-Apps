@@ -90,3 +90,23 @@ with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
  for payload in [b'a\0b',b'x'*8193]:
   assert subprocess.run(['./pty-test','termux-share'],input=payload,env={'DEDSEC_SOCKET':name},capture_output=True,timeout=4).returncode==2
 print("PASS full-duplex PTY paste, piped API text and size limits")
+
+with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
+ name='dedsec.'+str(uuid.uuid4())
+ server.bind('\0'+name)
+ server.listen(1)
+ server.settimeout(4)
+ binary=bytes(range(256))*8
+ for mode in ('write','read'):
+  cmd=['termux-saf-'+mode,'content://example/tree/test/document/item']
+  with subprocess.Popen(['./pty-test',*cmd],env={'DEDSEC_SOCKET':name},stdin=subprocess.PIPE,stdout=subprocess.PIPE) as client:
+   if mode=='write':client.stdin.write(binary)
+   client.stdin.close()
+   with server.accept()[0] as connection:
+    with connection.makefile('rb') as stream:
+     assert [stream.read(getint()).decode() for _ in range(getint())]==cmd
+     if mode=='write':assert stream.read()==binary
+     connection.sendall(b'\x00'+(binary if mode=='read' else b''))
+   assert client.wait(timeout=4)==0
+   assert client.stdout.read()==(binary if mode=='read' else b'')
+print("PASS SAF binary transport preserves NUL bytes and final newlines")

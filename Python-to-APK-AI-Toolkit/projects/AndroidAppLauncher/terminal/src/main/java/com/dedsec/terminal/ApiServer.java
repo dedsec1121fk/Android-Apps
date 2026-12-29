@@ -18,8 +18,16 @@ final class ApiServer implements Closeable {
     private static final String[] COMMANDS={"termux-battery-status","termux-info","termux-vibrate",
         "termux-toast","termux-clipboard-get","termux-clipboard-set","termux-volume",
         "termux-notification","termux-notification-remove","termux-dialog","termux-tts-speak",
+        "termux-camera-photo","termux-contact-list","termux-wallpaper","termux-wifi-enable","termux-microphone-record",
+        "termux-notification-channel","termux-fingerprint","termux-infrared-frequencies","termux-infrared-transmit",
+        "termux-api-start","termux-audio-info","termux-brightness","termux-camera-info",
+        "termux-download","termux-media-player","termux-notification-list","termux-speech-to-text",
+        "termux-torch","termux-wifi-connectioninfo","termux-telephony-call","termux-sms-send",
+        "termux-saf-managedir","termux-saf-dirs","termux-saf-ls","termux-saf-stat","termux-saf-create",
+        "termux-saf-mkdir","termux-saf-read","termux-saf-write","termux-saf-rm","dedsec-saf-revoke",
         "termux-share","termux-storage-get","termux-open-url","termux-open","termux-sensor","termux-tts-engines","dedsec-api","dedsec-storage","dedsec-hash","dedsec-download"};
     final PackageCatalog packages;
+    final DeviceApi device;
     private final String socket="dedsec."+UUID.randomUUID();
     private final TerminalActivity activity;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -82,6 +90,7 @@ final class ApiServer implements Closeable {
     }
     ApiServer(TerminalActivity a) {
         activity=a;
+        device=new DeviceApi(a);
         packages=new PackageCatalog(a,COMMANDS);
         try{
             server=new LocalServerSocket(socket);
@@ -132,7 +141,18 @@ final class ApiServer implements Closeable {
                 }
                 int status=0;
                 String reply;
-                try{reply=run(args);}
+                try{
+                    int pos=args.get(0).equals("dedsec-api")?1:0;
+                    if(args.size()==pos+2){
+                        String op=args.get(pos);
+                        if(pos==1&&!op.startsWith("termux-"))op="termux-"+op;
+                        if(op.equals("termux-saf-read")||op.equals("termux-saf-write")){
+                            device.documents.stream(op.endsWith("write"),args.get(pos+1),in,out);
+                            continue;
+                        }
+                    }
+                    reply=run(args);
+                }
                 catch(PackageCatalog.Problem e){status=1;reply=e.getMessage();}
                 catch(Exception e){status=1;reply=e instanceof IllegalArgumentException?"Invalid command or arguments":"Unavailable, cancelled or denied";}
                 out.write(status);out.write((reply+"\n").getBytes(StandardCharsets.UTF_8));out.flush();
@@ -190,7 +210,7 @@ final class ApiServer implements Closeable {
                 .put("total_bytes",activity.getFilesDir().getTotalSpace()).toString();
             case "termux-sensor":{
                 if(args.size()!=1||!(args.get(0).equals("-l")||args.get(0).equals("--list")))
-                    throw new IllegalArgumentException();
+                    return device.run(name,args);
                 android.hardware.SensorManager sensors=activity.getSystemService(android.hardware.SensorManager.class);
                 JSONArray names=new JSONArray();
                 for(android.hardware.Sensor sensor:sensors.getSensorList(android.hardware.Sensor.TYPE_ALL))
@@ -208,12 +228,12 @@ final class ApiServer implements Closeable {
                 return engines.toString();
             }
             case "termux-volume":{
+                if(!args.isEmpty())return device.run(name,args);
                 AudioManager audio=activity.getSystemService(AudioManager.class);
                 JSONArray result=new JSONArray();
                 String[] types={"call","system","ring","music","alarm","notification"};
                 for(int i=0;i<types.length;i++)result.put(new JSONObject().put("stream",types[i])
                     .put("volume",audio.getStreamVolume(i)).put("max_volume",audio.getStreamMaxVolume(i)));
-                if(!args.isEmpty())throw new IllegalArgumentException();
                 return result.toString();
             }
             case "dedsec-download":
@@ -240,12 +260,6 @@ final class ApiServer implements Closeable {
                     throw new IllegalArgumentException();
                 return ask("termux-open-url",text);
             }
-            case "termux-notification":
-                if(args.size()==4&&args.get(0).equals("--title")&&args.get(2).equals("--content"))
-                    text=args.get(1)+"\n"+args.get(3);
-                else if(args.size()==2&&args.get(0).equals("--content"))text=args.get(1);
-                else if(args.size()!=1&&text.startsWith("-"))throw new IllegalArgumentException();
-                return ask(name,text);
             case "termux-toast":
                 if(args.size()==2&&args.get(0).equals("-s"))text=args.get(1);
                 return ask(name,text);
@@ -254,11 +268,10 @@ final class ApiServer implements Closeable {
                 return ask(name,"");
             case "termux-dialog":return new ShellDialog(activity).run(args);
             case "termux-clipboard-set":
-            case "termux-notification-remove":
             case "termux-tts-speak":
                 if(text.length()>(name.equals("termux-tts-speak")?4000:8192))throw new IllegalArgumentException();
                 return ask(name,text);
-            default:throw new IllegalArgumentException();
+            default:return device.run(name,args);
         }
     }
     private String ask(String name,String text)throws Exception{
@@ -276,9 +289,6 @@ final class ApiServer implements Closeable {
                     if(vib==null||!vib.hasVibrator())throw new IllegalStateException();
                     vib.vibrate(VibrationEffect.createOneShot(Integer.parseInt(text),VibrationEffect.DEFAULT_AMPLITUDE));
                     result.complete("");return;
-                }
-                if(name.equals("termux-notification-remove")){
-                    activity.getSystemService(NotificationManager.class).cancel("terminal-api".hashCode());result.complete("");return;
                 }
                 AlertDialog.Builder b=new AlertDialog.Builder(activity).setTitle("DedSec API · "+name);
                 b.setMessage(name.equals("termux-clipboard-get")?activity.t("Share clipboard text with this shell?","Να δοθεί το κείμενο του προχείρου στο κέλυφος;"):text)
@@ -305,9 +315,6 @@ final class ApiServer implements Closeable {
                                         if(s.length()>16384)throw new IOException();
                                         result.complete(s);return;
                                     case "termux-clipboard-set":cb.setPrimaryClip(ClipData.newPlainText("DedSec",text));break;
-                                    case "termux-notification":
-                                        if(!activity.getSystemService(NotificationManager.class).areNotificationsEnabled())throw new IOException();
-                                        TerminalTools.notifyUser(activity,"terminal-api","DedSec Terminal",text);break;
                                     case "termux-tts-speak":activity.speak(text,result);return;
                                 }
                                 result.complete("");
@@ -323,6 +330,7 @@ final class ApiServer implements Closeable {
     }
     @Override public void close(){
         closed=true;
+        device.close();
         if(picker!=null)picker.cancel(false);
         try{if(server!=null)server.close();}catch(IOException ignored){}
         LocalSocket current=active;

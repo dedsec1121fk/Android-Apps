@@ -21,7 +21,7 @@ final class PackageCatalog {
     private final Set<String> disabled=new HashSet<>();
     private File prefix;
     private volatile boolean ready;
-    private static final Set<String> required=new HashSet<>(Arrays.asList("bash","dash","coreutils","termux-api"));
+    private static final Set<String> required=new HashSet<>(Arrays.asList("bash","dash","coreutils","termux-api","python"));
     static final class Problem extends Exception {
         Problem(String message){super(message);}
     }
@@ -148,6 +148,7 @@ final class PackageCatalog {
         if(!bundled())return;
         if(!ready){prepare();ready=true;}
         String root=prefix.toString();
+        if(!new File(root,"bin/python").isFile())commands("python",true);
         String repo=new File(activity.getFilesDir(),"repository").toString();
         String active=repo+"/current";
         env.put("DEDSEC_REPOSITORY",repo);
@@ -155,7 +156,7 @@ final class PackageCatalog {
         env.put("TERMUX_APP__LEGACY_DATA_DIR",activity.getDataDir().toString());
         env.put("TERMUX__PREFIX",root);
         // Official Termux compatibility library, scoped to the shell process tree only.
-        env.put("LD_PRELOAD",root+"/lib/libtermux-exec.so");
+        env.put("DEDSEC_SHELL_RUNTIME",root+"/lib/libtermux-exec.so");
         String ca=root+"/etc/tls/cert.pem";
         env.put("PREFIX",root);
         env.put("TERMUX_APP__PACKAGE_NAME",activity.getPackageName());
@@ -272,7 +273,18 @@ final class PackageCatalog {
         synchronized(this){for(int i=0;i<rows.length;i++)rows[i]=status(names.get(i));}
         new AlertDialog.Builder(activity).setTitle(t("Offline packages","Τοπικά πακέτα"))
             .setItems(rows,(d,i)->detail(names.get(i)))
-            .setNeutralButton(t("Help","Βοήθεια"),(d,w)->activity.report(usage()))
+            .setNeutralButton("Termux Main",(d,w)->online())
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void online(){
+        String[] commands={"pkg update","pkg search ","pkg install ","pkg show ","pkg list-installed","pkg upgrade","pkg remove "};
+        String[] choices={t("Update package list","Ενημέρωση καταλόγου"),t("Search","Αναζήτηση"),
+            t("Install","Εγκατάσταση"),t("Details","Πληροφορίες"),t("Installed packages","Εγκατεστημένα πακέτα"),
+            t("Upgrade downloaded packages","Αναβάθμιση ληφθέντων πακέτων"),t("Remove","Αφαίρεση")};
+        new AlertDialog.Builder(activity).setTitle("Termux Main").setItems(choices,(d,i)->activity.preparePackageCommand(commands[i]))
+            .setNeutralButton(t("Help","Βοήθεια"),(d,w)->activity.report(usage()+"\n"+
+                t("Complete the command and press Send. Downloaded tools appear in $DEDSEC_REPOSITORY/current/bin.",
+                  "Συμπλήρωσε την εντολή και πάτησε Αποστολή. Νέα εργαλεία στο $DEDSEC_REPOSITORY/current/bin.")))
             .setNegativeButton(android.R.string.cancel,null).show();
     }
     private void detail(String name){

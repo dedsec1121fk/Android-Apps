@@ -337,11 +337,21 @@ public final class TerminalActivity extends Activity {
         super.onConfigurationChanged(c);
         if(floating!=null)floating.constrain();
     }
+    void preparePackageCommand(String command){
+        if(closed)return;
+        if(!input.getText().toString().isEmpty()){
+            new AlertDialog.Builder(this).setTitle(t("Replace the current line?","Αντικατάσταση της γραμμής;"))
+                .setMessage(command).setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(android.R.string.ok,(d,w)->{input.setText("");preparePackageCommand(command);}).show();
+            return;
+        }
+        input.setText(command);input.setSelection(command.length());input.requestFocus();
+    }
     private void apiMenu(){
         deviceReport();
         new AlertDialog.Builder(this).setTitle("DedSec API")
             .setMessage(t("Run a command in the shell. Examples\n","Εκτέλεσε εντολή στο κέλυφος. Παραδείγματα\n")+
-                "dedsec-api battery-status\ntermux-sensor -l\ntermux-dialog -l\ntermux-storage-get input.txt\nprintf hello | termux-share\n"+(canVibrate()?"termux-vibrate -d 200\n":"")+"dedsec-download report.txt\n\n"+api.help())
+                "dedsec-api battery-status\ntermux-sensor -l\ntermux-dialog -l\ntermux-saf-managedir\ntermux-audio-info\ntermux-storage-get input.txt\nprintf hello | termux-share\n"+(canVibrate()?"termux-vibrate -d 200\n":"")+"dedsec-download report.txt\n\n"+api.help())
             .setPositiveButton(android.R.string.ok,null)
             .setNeutralButton(t("Notifications","Ειδοποιήσεις"),(d,w)->{
                 if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
@@ -482,11 +492,12 @@ public final class TerminalActivity extends Activity {
         theme=Math.max(0,Math.min(themes.length-1,prefs.getInt("theme",0)));themeColors();
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText((api.packages.bundled()?"DedSec Terminal 0.11 · Bash · pkg list-all\n":"DedSec Terminal 0.9\n")+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText((api.packages.bundled()?"DedSec Terminal 0.11 · Bash · pkg update\n":"DedSec Terminal 0.9\n")+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         startSession();
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
+        if(api!=null&&api.device.permission(code,results))return;
         if(code!=719||closed)return;
         if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)saveShellFile();
         else append(t("Storage permission denied. File kept private.\n","Χωρίς άδεια αποθήκευσης. Το αρχείο παραμένει ιδιωτικό.\n"));
@@ -626,6 +637,7 @@ public final class TerminalActivity extends Activity {
         registerReceiver(batteryEvents,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     }
     @Override protected void onStop(){
+        if(api!=null)api.device.paused();
         started=false;updateTermuxVisibility();unregisterReceiver(batteryEvents);
         super.onStop();
     }
@@ -659,7 +671,7 @@ public final class TerminalActivity extends Activity {
                 updateBattery(state);
                 builder.environment().put("DEDSEC_BATTERY",state.getAbsolutePath());
                 api.configure(builder);
-                String init=api.aliases()+"set +o emacs 2>/dev/null || :\n"
+                String init="unset LD_PRELOAD\n"+api.aliases()+"set +o emacs 2>/dev/null || :\n"
                     +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal "+(api.packages.bundled()?"0.11":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
                     +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { \"$DEDSEC_API\" termux-battery-status 2>/dev/null || /system/bin/cat \"$DEDSEC_BATTERY\"; }\n"
                     +"alias dedsec-storage=dedsec_storage\ndedsec_storage() { /system/bin/df -k \"$HOME\"; }\n"
@@ -763,6 +775,7 @@ public final class TerminalActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(api!=null&&api.device.picked(request,result,data))return;
         if(api!=null&&api.picked(request,result==RESULT_OK&&data!=null?data.getData():null))return;
         if(request==72&&result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme()))review(data.getData());
         if(request==71&&result==RESULT_OK&&data!=null&&data.getData()!=null){

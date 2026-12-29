@@ -166,7 +166,17 @@ def build(abi, selected, debs, snapshot):
         for path in required:
             if path not in z.namelist() and path[4:] not in {k for p in catalog.values() for k in p["commands"]}:
                 raise ValueError("Missing "+path)
-        files["libexec/dedsec/python"]=catalog["python"]["commands"]["python"]
+        pyver=re.match(r"(\d+\.\d+)",catalog["python"]["version"])[1]
+        stdlib="lib/python"+pyver+"/"
+        if stdlib+"encodings/__init__.py" not in z.namelist():
+            raise ValueError("Missing Python encodings")
+        # Keep the startup codecs in the standard Python zip path as well, before site setup.
+        codecs=io.BytesIO()
+        with zipfile.ZipFile(codecs,"w",zipfile.ZIP_STORED) as storage:
+            for path in z.namelist():
+                if path.startswith(stdlib+"encodings/") and path.endswith(".py"):
+                    storage.writestr(path[len(stdlib):],z.read(path))
+        z.writestr("lib/python"+pyver.replace(".","")+".zip",codecs.getvalue())
         if not {"libexec/dedsec/gpgv","lib/libtermux-exec.so"} <= files.keys():
             raise ValueError("Incomplete package runtime")
         z.writestr("share/dedsec/arch", ARCHES[abi])

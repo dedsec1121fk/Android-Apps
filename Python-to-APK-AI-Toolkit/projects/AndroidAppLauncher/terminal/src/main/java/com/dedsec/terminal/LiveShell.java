@@ -169,7 +169,7 @@ final class LiveShell implements AutoCloseable {
             File home=new File(activity.getFilesDir(),"dedsec-os/workspace");
             if(!home.isDirectory()&&!home.mkdirs()&&!home.isDirectory())throw new IOException();
             rc=File.createTempFile("live-",".rc",activity.getCacheDir());
-            String script="PS1='[$PWD] $ '\nset -o emacs\n"+activity.api.aliases()
+            String script="unset LD_PRELOAD\nPS1='[$PWD] $ '\nset -o emacs\n"+activity.api.aliases()
                 +"alias termux-battery-status='\"$DEDSEC_API\" termux-battery-status'\n"
                 +"alias termux-info='\"$DEDSEC_API\" termux-info'\n"
                 +"alias dedsec-hash='/system/bin/toybox sha256sum'\n"
