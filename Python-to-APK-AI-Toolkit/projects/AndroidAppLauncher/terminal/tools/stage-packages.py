@@ -36,7 +36,7 @@ def check(data, digest):
     return data
 
 def fetch(path):
-    if not re.fullmatch(r"[a-zA-Z0-9_./+~%-]+", path) or ".." in path:
+    if not re.fullmatch(r"[a-zA-Z0-9_./:+~%-]+", path) or ".." in path:
         raise ValueError(path)
     return subprocess.check_output(["curl", "--proto", "=https", "-fsSL", "--retry", "4",
                                     "--connect-timeout", "18", "--max-time", "120", BASE + path])
