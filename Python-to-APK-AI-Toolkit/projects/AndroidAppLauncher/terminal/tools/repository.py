@@ -142,7 +142,8 @@ def unpack(deb, out, linkroot, maximum):
                     raise Problem("Unsupported archive member · "+path)
     for path,src in hard.items():
         require((out/src).is_file(),"Missing hard link target")
-        os.link(out/src,out/path)
+        shutil.copyfile(out/src,out/path)
+        (out/path).chmod((out/src).stat().st_mode & 0o700)
     for path,dest in links.items():
         os.symlink(dest,out/path)
     require(count>0,"Empty package")
@@ -326,7 +327,10 @@ class Repo:
                         dst.parent.mkdir(exist_ok=True,parents=True)
                         if path.is_symlink():
                             links[dst]=symlink_target(str(rel),os.readlink(path))
-                        else:os.link(path,dst)
+                        else:
+                            # Android Python omits os.link. Publish an internal reference to
+                            # the verified package object without copying every installed file.
+                            os.symlink(path,dst)
             for dst,value in links.items():os.symlink(value,dst)
             (tree/".installed.json").write_text(json.dumps(state,sort_keys=True))
             generation="set-"+os.urandom(8).hex()

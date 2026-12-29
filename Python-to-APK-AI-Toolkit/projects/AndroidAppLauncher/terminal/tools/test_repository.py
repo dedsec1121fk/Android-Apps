@@ -57,7 +57,9 @@ class RepositoryTests(unittest.TestCase):
         archive(deb,link="example")
         record={"SHA256":client.sha(deb),"Version":"1","Filename":"pool/example.deb","Size":str(deb.stat().st_size)}
         with patch.object(client,"fetch",lambda _,dst,limit:dst.write_bytes(deb.read_bytes())):
-            self.repo.install(["demo"],{"demo":record})
+            with patch.object(os,"link",side_effect=AssertionError("Android has no os.link"),create=True):
+                self.repo.install(["demo"],{"demo":record})
+            self.assertTrue((self.repo.live/"bin/example").is_symlink())
             self.assertEqual((self.repo.live/"bin/alias").read_bytes(),b"content")
             self.assertEqual(client.Repo().current,self.repo.current)
             old=os.readlink(self.repo.live)

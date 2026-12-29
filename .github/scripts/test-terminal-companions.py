@@ -98,7 +98,6 @@ def shortcuts():
     click("Prepare command")
     assert "review-" in field().get("text","")
     print("PASS shortcut review stops before execution",flush=True)
-run_check("shortcuts",shortcuts)
 
 def overlay():
     shell("appops set "+pkg+" SYSTEM_ALERT_WINDOW allow")
@@ -120,7 +119,6 @@ def overlay():
     finally:
         shell("am force-stop "+pkg)
         shell("appops set "+pkg+" SYSTEM_ALERT_WINDOW default")
-run_check("overlay",overlay)
 
 def packages():
     assert not shell("pm list packages com.termux")
@@ -135,6 +133,8 @@ def packages():
                 return
             if "Fatal Python error" in output or "pkg · " in output.rsplit("$ "+cmd+"\n",1)[-1]:
                 break
+            if re.search(r"Permission denied|command not found|CANNOT LINK EXECUTABLE",output.split("$ "+cmd+"\n")[-1]):
+                break
             time.sleep(.8)
         if "Python path configuration" in output:
             command("ls -l $PREFIX/lib/python*/encodings/__init__.py $PREFIX/lib/python*.zip")
@@ -144,6 +144,16 @@ def packages():
     check("echo $BASH_VERSION",r"^5\.\d+")
     check("python -c 'import encodings,ssl,sqlite3;print(6*7)'",r"^42$")
     check("pkg show python",r"^python 3\..*\[installed\]")
+    try:
+        verify_download(check)
+    except Exception:
+        traceback.print_exc()
+        failures.append("online packages")
+        shell("am force-stop "+pkg)
+        start()
+    verify_catalog(check)
+
+def verify_download(check):
     check("pkg update",r"^Termux Main · x86_64 · [0-9]+ packages · signature verified",22)
     check("pkg install -y hello && hello",r"^Hello, world!$",22)
     shell("am force-stop "+pkg)
@@ -151,6 +161,7 @@ def packages():
     check("hello --version",r"^hello .* [0-9]")
     check("pkg remove hello && test ! -f $DEDSEC_REPOSITORY/current/bin/hello && echo gone",r"^gone$")
     print("PASS signed live package update, install, execution, restart and removal",flush=True)
+def verify_catalog(check):
     check("pip --version",r"^pip [0-9.]+ from ")
     check("git init -q sample && git -C sample rev-parse --is-inside-work-tree",r"^true$")
     check("tmux -V",r"^tmux [0-9]")
@@ -197,6 +208,9 @@ def packages():
 
 if standalone:
     run_check("packages",packages)
+run_check("shortcuts",shortcuts)
+run_check("overlay",overlay)
+if standalone:
     assert not shell("pm list packages com.termux")
     assert not failures,failures
     raise SystemExit(0)
