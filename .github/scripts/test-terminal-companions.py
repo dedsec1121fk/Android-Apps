@@ -13,8 +13,13 @@ assert shell("getprop ro.kernel.qemu")=="1"
 assert shell("getprop ro.build.version.sdk")=="33"
 assert not shell("pm list packages com.termux")
 assert not shell("pm list packages "+pkg)
-standalone=Path("DedSec-Terminal-0.12.apk").is_file()
-fixtures=["DedSec-Terminal-0.12"] if standalone else ["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling","DedSec-Terminal-0.9"]
+# The current APK is the same in both modes. External fixtures distinguish the
+# signed release integration test from the independent package manager test.
+plugins=["Termux","TermuxAPI","TermuxFloat","TermuxWidget","TermuxStyling"]
+present=[name for name in plugins if Path(name+".apk").is_file()]
+assert present in ([],plugins), "Incomplete Termux fixture set"
+standalone=not present
+fixtures=present+["DedSec-Terminal-0.12"]
 for apk in fixtures:
     assert "Success" in adb("install","--no-streaming",apk+".apk",timeout=120)
 
