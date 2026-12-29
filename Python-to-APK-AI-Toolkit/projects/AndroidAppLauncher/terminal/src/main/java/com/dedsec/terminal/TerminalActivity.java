@@ -312,17 +312,6 @@ public final class TerminalActivity extends Activity {
     boolean canVibrate(){return checkSelfPermission("android.permission.VIBRATE")==android.content.pm.PackageManager.PERMISSION_GRANTED;}
     private void floatMenu(){
         if(floating.shown()){floating.restore(true);return;}
-        if(!"com.dedsec.terminal".equals(getPackageName())){
-            new AlertDialog.Builder(this).setTitle("DedSec Float")
-                .setMessage(t("Compact keeps input here. Use standalone Terminal for an interactive window over other apps.",
-                    "Η σμίκρυνση διατηρεί την εισαγωγή εδώ. Για διαδραστικό παράθυρο πάνω από άλλες εφαρμογές άνοιξε το αυτόνομο Terminal."))
-                .setPositiveButton(t("Compact","Σμίκρυνση"),(d,w)->resize())
-                .setNeutralButton("PiP",(d,w)->floatOutput())
-                .setNegativeButton("Terminal",(d,w)->{
-                    Intent open=getPackageManager().getLaunchIntentForPackage("com.dedsec.terminal");
-                    if(open==null)unavailable();else startActivity(open);
-                }).show();return;
-        }
         new AlertDialog.Builder(this).setTitle("DedSec Float")
             .setMessage(t("Drag the title to move and the corner to resize. Allow display over other apps, then tap Float again. Picture-in-picture is view only.",
                 "Σύρε τον τίτλο για μετακίνηση και τη γωνία για μέγεθος. Δώσε άδεια επικάλυψης και πάτησε πάλι Παράθυρο. Η εικόνα μέσα σε εικόνα είναι μόνο για προβολή."))

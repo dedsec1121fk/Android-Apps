@@ -11,8 +11,8 @@ android {
         applicationId "com.dedsec.applauncher"
         minSdk 26
         targetSdk 36
-        versionCode 167
-        versionName "3.3.147"
+        versionCode 168
+        versionName "3.3.148"
         ndk {
             // Build universal by default; TEST distribution builds small phone-specific APKs.
             def targetAbis = (project.findProperty("dedsecAbis") ?: "armeabi-v7a,arm64-v8a,x86,x86_64")
@@ -47,6 +47,7 @@ android {
         }
         jniLibs {
             useLegacyPackaging = true
+            keepDebugSymbols += ["**/libdst_*.so"]
         }
     }
     signingConfigs {
@@ -210,3 +211,22 @@ apply from: "../reader-assets.gradle"
 apply from: "../savior-assets.gradle"
 
 apply from: "../terminal-native.gradle"
+
+// A phone APK must contain only its own package index and native files.
+// Sync drops stale ABI files when the same workspace builds the next variant.
+def terminalFiles = layout.buildDirectory.dir("generated/terminal-packages")
+def packageAbis = android.defaultConfig.ndk.abiFilters.toList().sort()
+def stageLauncherTerminal = tasks.register("stageLauncherTerminal", Sync) {
+    dependsOn(":terminal:stageTerminalPackages")
+    inputs.property("abis", packageAbis)
+    from(rootProject.file("terminal/build/packages")) {
+        include "assets/packages/common.zip"
+        packageAbis.each { abi ->
+            include "assets/packages/${abi}.json", "assets/packages/${abi}.zip", "jni/${abi}/**"
+        }
+    }
+    into terminalFiles
+}
+android.sourceSets.main.assets.srcDir(terminalFiles.map { it.dir("assets") })
+android.sourceSets.main.jniLibs.srcDir(terminalFiles.map { it.dir("jni") })
+tasks.named("preBuild").configure { dependsOn(stageLauncherTerminal) }

@@ -54,7 +54,7 @@ jobs:
           cd Python-to-APK-AI-Toolkit/projects/AndroidAppLauncher
           sed -i '/^rootProject.name/,$d' settings.gradle
           echo 'include(":terminal")' >> settings.gradle
-          gradle --no-daemon -PterminalPreview=true :terminal:assembleDebug
+          gradle --no-daemon :terminal:assembleDebug
           cp terminal/build/outputs/apk/debug/terminal-debug.apk "$GITHUB_WORKSPACE/DedSec-Terminal-0.12.apk"
       - name: Sign standalone preview with the existing test identity
         if: inputs.build_run == 'preview'

@@ -1155,6 +1155,27 @@ def check_other_modules():
             if any(PKG+"/" in line and ".HomeActivity" not in line for line in (resumed+"\n"+focus).splitlines()):break
             time.sleep(.5)
         else:raise AssertionError((key,resumed,focus))
+        if key=="com.dedsec.terminal":
+            # Use the visible command line in the actual launcher process before
+            # installing the separate Terminal APK. No shell commands via Intent.
+            def ready_terminal(nodes):
+                if not any(n.get("package")==PKG and "DedSec Terminal 0.12" in n.get("text","") for n in nodes):
+                    return None
+                return next((n for n in nodes if n.get("package")==PKG and
+                             n.get("class")=="android.widget.EditText" and n.get("enabled")=="true"),None)
+            field=wait_nodes(ready_terminal,"Integrated Terminal package startup failed",timeout=60)
+            for attempt in range(3):
+                x,y=visible_center(field)
+                shell(f"input tap {x} {y}")
+                time.sleep(.6)
+                shell("input keyevent 123 "+"67 "*20+"; input text git%s--version")
+                field=wait_nodes(ready_terminal,"Integrated command field missing")
+                if field.get("text","").strip()=="git --version":break
+            else:raise AssertionError("Terminal input mismatch")
+            shell("input keyevent KEYCODE_ENTER")
+            wait_nodes(lambda nodes:any(n.get("package")==PKG and "git version " in n.get("text","")
+                                       for n in nodes),"Bundled Git did not run")
+            print("[PASS] Launcher Terminal 0.12 started and ran bundled Git",flush=True)
         if key=="com.dedsec.linuxenvironment":
             # Require the actual guest reservation from this workspace process,
             # not a previous VM log or an activity that only shows a warning.

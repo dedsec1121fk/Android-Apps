@@ -11,16 +11,12 @@ android {
         applicationId "com.dedsec.terminal"
         minSdk 26
         targetSdk 36
-        // The shared launcher release is pinned to 0.7 until its catalog advances.
-        def terminalPreview = project.findProperty("terminalPreview") == "true"
-        versionCode (terminalPreview ? 12 : 7)
-        versionName (terminalPreview ? "0.12" : "0.7")
+        versionCode 12
+        versionName "0.12"
     }
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ["**/libdst_*.so"] } }
-    if (project.findProperty("terminalPreview") == "true") {
-        sourceSets.main.jniLibs.srcDir("build/packages/jni")
-        sourceSets.main.assets.srcDir("build/packages/assets")
-    }
+    sourceSets.main.jniLibs.srcDir("build/packages/jni")
+    sourceSets.main.assets.srcDir("build/packages/assets")
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
@@ -43,11 +39,10 @@ chaquopy {
 
 apply from: "../terminal-native.gradle"
 
-if (project.findProperty("terminalPreview") == "true") {
-    tasks.register("stageTerminalPackages", Exec) {
-        inputs.files("tools/repository.py", "tools/stage-packages.py", "tools/termux-autobuilds.gpg.b64")
-        outputs.dir("build/packages")
-        commandLine "python3", "tools/stage-packages.py"
-    }
-    tasks.named("preBuild").configure { dependsOn("stageTerminalPackages") }
+// Both APKs use one verified repository snapshot per build.
+tasks.register("stageTerminalPackages", Exec) {
+    inputs.files("tools/repository.py", "tools/stage-packages.py", "tools/termux-autobuilds.gpg.b64")
+    outputs.dir("build/packages")
+    commandLine "python3", "tools/stage-packages.py"
 }
+tasks.named("preBuild").configure { dependsOn("stageTerminalPackages") }

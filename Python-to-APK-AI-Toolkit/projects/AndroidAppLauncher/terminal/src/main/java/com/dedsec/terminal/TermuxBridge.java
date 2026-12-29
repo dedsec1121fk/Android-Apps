@@ -63,9 +63,6 @@ final class TermuxBridge {
         if(!installed(PKG)||activity.checkSelfPermission(PERMISSION)!=PackageManager.PERMISSION_GRANTED){
             setup();return;
         }
-        if(!"com.dedsec.terminal".equals(activity.getPackageName())){
-            review("tmux -L dedsec new-session -A -s terminal");return;
-        }
         LinearLayout form=new LinearLayout(activity);
         form.setOrientation(LinearLayout.VERTICAL);
         int inset=(int)(22*activity.getResources().getDisplayMetrics().density);
@@ -129,14 +126,13 @@ final class TermuxBridge {
         command.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         command.setText(initial);command.setSelection(initial.length());
         command.setHint("pkg list-installed");
-        boolean standalone="com.dedsec.terminal".equals(activity.getPackageName());
         AlertDialog.Builder prompt=new AlertDialog.Builder(activity).setTitle(t("Run inside Termux","Εκτέλεση στο Termux"))
-            .setMessage(!standalone?t("The command opens in Termux and uses its files and permissions.","Η εντολή ανοίγει στο Termux και χρησιμοποιεί τα αρχεία και τις άδειές του."):t("Uses Termux permissions and files. Choose Interactive for installs and prompts. Capture runs once without input and sends output back here.",
+            .setMessage(t("Uses Termux permissions and files. Choose Interactive for installs and prompts. Capture runs once without input and sends output back here.",
                 "Χρήση αρχείων και αδειών Termux. Για εγκαταστάσεις επίλεξε Διαδραστικά. Η Επιστροφή εξόδου εκτελεί μία φορά χωρίς εισαγωγή."))
             .setView(command).setNegativeButton(android.R.string.cancel,null)
 
             .setPositiveButton(t("Interactive","Διαδραστικά"),(d,w)->confirm(command.getText().toString(),false));
-        if(standalone)prompt.setNeutralButton(t("Capture","Επιστροφή εξόδου"),(d,w)->confirm(command.getText().toString(),true));
+        prompt.setNeutralButton(t("Capture","Επιστροφή εξόδου"),(d,w)->confirm(command.getText().toString(),true));
         prompt.show();
     }
     private void confirm(String text,boolean capture){
