@@ -14,6 +14,7 @@ import subprocess
 import tarfile
 import tempfile
 import zipfile
+import time
 
 BASE = "https://packages.termux.dev/apt/termux-main/"
 ARCHES = {"x86_64": "x86_64", "arm64-v8a": "aarch64", "armeabi-v7a": "arm", "x86": "i686"}
@@ -37,27 +38,30 @@ def check(data, digest):
         raise ValueError("SHA-256 mismatch for " + digest)
     return data
 
-def fetch(path):
+def fetch(path, refresh=0):
     if not re.fullmatch(r"[a-zA-Z0-9_./:+~%-]+", path) or ".." in path:
         raise ValueError(path)
+    if refresh:
+        path += "?snapshot=" + str(int(refresh))
     return subprocess.check_output(["curl", "--proto", "=https", "-fsSL", "--retry", "4",
                                     "--connect-timeout", "18", "--max-time", "120", BASE + path])
 
-def release(temp):
+def release(temp, refresh=0):
     key = temp / "termux.gpg"
     key.write_bytes(check(base64.b64decode(Path(__file__).with_name("termux-autobuilds.gpg.b64").read_bytes()), KEY_HASH))
     signed = temp / "InRelease"
-    signed.write_bytes(fetch("dists/stable/InRelease"))
+    signed.write_bytes(fetch("dists/stable/InRelease",refresh))
     verified = temp / "Release"
+    verified.unlink(missing_ok=True)
     subprocess.run(["gpgv", "--keyring", str(key.resolve()), "--output", str(verified), str(signed)], check=True)
     contents = verified.read_text()
     if "Origin: termux-main stable\n" not in contents:
         raise ValueError("Unexpected repository")
     return {f:h for h,f in re.findall(r"^ ([0-9a-f]{64})\s+\d+\s+(\S+)$", contents, re.M)}
 
-def packages(arch, hashes):
+def packages(arch, hashes, refresh=0):
     path = "main/binary-" + arch + "/Packages.gz"
-    contents = gzip.decompress(check(fetch("dists/stable/" + path), hashes[path])).decode()
+    contents = gzip.decompress(check(fetch("dists/stable/" + path, refresh), hashes[path])).decode()
     index = {}
     for stanza in contents.strip().split("\n\n"):
         row = dict(l.split(": ", 1) for l in stanza.splitlines() if ": " in l and not l.startswith(" "))
@@ -213,15 +217,31 @@ def share_data():
         (assets/(abi+".tmp")).replace(assets/(abi+".zip"))
     print("Shared",len(kept),"identical data files across Android architectures",flush=True)
 
+def verified_indexes(temp):
+    # A mirror may rotate between requests. Discard the whole set on
+    # mismatch and verify a fresh signed Release before selecting any debs.
+    for attempt in range(4):
+        refresh = time.time_ns() if attempt else 0
+        hashes = release(temp, refresh)
+        try:
+            with concurrent.futures.ThreadPoolExecutor(len(ARCHES)) as pool:
+                return dict(zip(ARCHES, pool.map(
+                    lambda arch: packages(arch, hashes, refresh), ARCHES.values())))
+        except ValueError as exc:
+            if not str(exc).startswith("SHA-256 mismatch") or attempt == 3:
+                raise
+            print("Index mismatch. Retrying the complete signed snapshot.", flush=True)
+            time.sleep(5 * (attempt + 1))
+
 def main():
     if OUT.exists():
         shutil.rmtree(OUT)
     with tempfile.TemporaryDirectory() as work:
         temp = Path(work)
-        hashes = release(temp)
+        indexes = verified_indexes(temp)
         snapshot=int(email.utils.parsedate_to_datetime(re.search("^Date: (.+)$",(temp/"Release").read_text(),re.M)[1]).timestamp())
         for abi,arch in ARCHES.items():
-            selected = packages(arch, hashes)
+            selected = indexes[abi]
             with concurrent.futures.ThreadPoolExecutor(5) as pool:
                 debs = dict(zip(selected,pool.map(lambda row:get_deb(row,temp), selected.values())))
             build(abi, selected, debs, snapshot)
