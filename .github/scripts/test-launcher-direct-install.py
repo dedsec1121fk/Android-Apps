@@ -90,6 +90,9 @@ def install_from_files(mode):
                 break
             if "packageinstaller" not in pkg:
                 continue
+            if text=="continue" and selected and any("unknown apps" in y.get("text","").lower() for y in items):
+                tap(x)
+                break
             if text in ("install", "update") and x.get("class")=="android.widget.Button":
                 assert selected, "Must originate in Files"
                 tap(x)
