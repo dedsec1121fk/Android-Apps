@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 PKG = "com.dedsec.applauncher"
 APK = Path("phone/DedSec-Launcher-3.3.151-ARM.apk")
-DEST = "/sdcard/Download/Launcher151.apk"
+DEST = "/storage/emulated/0/Download/Launcher151.apk"
 
 
 def adb(*args, check=True):
@@ -60,8 +60,8 @@ def fingerprint(info):
 
 def install_from_files(mode):
     shell("am force-stop "+files)
-    print(shell("am start -W -a android.intent.action.VIEW_DOWNLOADS"), flush=True)
-    until = time.monotonic() + 90
+    print(shell("am start -W -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload -t vnd.android.document/directory"),flush=True)
+    until = time.monotonic() + 110
     selected = 0
     shell("logcat -c")
     confirmed = False
@@ -77,26 +77,16 @@ def install_from_files(mode):
             pkg = x.get("package","")
             if x.get("enabled") != "true":
                 continue
-            if pkg == files and text in ("launcher151.apk","launcher151") and selected < 6:
-                item=next((a for a in items if a.get("resource-id","").endswith(":id/item_root")),x)
-                print("Select", selected, item.attrib, x.attrib, flush=True)
-                l,t,r,b=map(int,re.findall(r"-?\d+",item.get("bounds")))
-                X,Y=(l+r)//2,(t+b)//2
-                if selected==0:
-                    shell(f"input touchscreen swipe {X} {Y} {X} {Y} 100")
-                elif selected==1:
-                    shell(f"input mouse tap {X} {Y}; input mouse tap {X} {Y}")
-                elif selected==2:
-                    shell("input keyevent KEYCODE_TAB KEYCODE_MOVE_END KEYCODE_DPAD_CENTER")
-                elif selected==3:
-                    shell("am start -W -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload -t vnd.android.document/directory")
-                elif selected==4:
+            if pkg == files and text in ("launcher151.apk","launcher151") and selected < 2:
+                if selected == 0:
                     tap(x)
+                elif selected == 1:
+                    shell("input keyevent KEYCODE_TAB KEYCODE_MOVE_END KEYCODE_DPAD_CENTER")
                 else:
-                    shell(f"input touchscreen swipe {X} {Y} {X} {Y} 100")
+                    continue
                 selected += 1
-                time.sleep(3)
-                print(shell("logcat -d | grep -Ei 'ActivityTaskManager: START|DocumentsUI|PackageInstaller|launcher151|Permission Denial' | grep -vE 'Dumper|AccessibilityNode' | tail -10"))
+                time.sleep(8)
+                print(shell("logcat -d | grep -Ei 'ActivityTaskManager: START|Installer|Permission Denial|exception|denied' | grep -vE 'Dumper|AccessibilityNode|Instant App|ephemeral|RuntimeInit|launcher3' | tail -16"),flush=True)
                 break
             if "packageinstaller" not in pkg:
                 continue
@@ -164,5 +154,5 @@ try:
     print("PASS update preserved Android app identity and original install time",flush=True)
 except Exception:
     print(shell("dumpsys window | grep mCurrentFocus"))
-    print(shell("logcat -d | grep -Ei 'INSTALL_FAILED|FATAL EXCEPTION|PackageInstallerSession|PackageManager:|Permission Denial|AndroidRuntime: .*Exception' | tail -50"))
+    print(shell("logcat -d | grep -Ei 'INSTALL_FAILED|FATAL EXCEPTION|PackageInstaller|Permission Denial|AndroidRuntime: .*Exception' | tail -50"))
     raise
