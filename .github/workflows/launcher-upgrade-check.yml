@@ -1,0 +1,74 @@
+name: Verify Launcher update through Android's installer
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'dedsec1121fk/Android-Apps'
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            QA/LauncherUpgrade
+            .github/scripts
+      - name: Compile the offline update helper
+        run: |
+          set -eu
+          cd QA/LauncherUpgrade
+          t="$ANDROID_HOME/build-tools/36.0.0"
+          jar="$ANDROID_HOME/platforms/android-36/android.jar"
+          if ! test -x "$t/d8" || ! test -f "$jar"; then
+            "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "platforms;android-36" "build-tools;36.0.0"
+          fi
+          mkdir classes
+          javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar" -d classes *.java
+          "$t/d8" --min-api 26 --lib "$jar" --output . classes/com/dedsec/launcherupgrade/*.class
+          "$t/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o base.apk
+          zip -q base.apk classes.dex
+          "$t/zipalign" -f 4 base.apk aligned.apk
+      - name: Sign and validate the helper
+        env:
+          TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
+        run: |
+          python3 .github/scripts/sign-explorer.py QA/LauncherUpgrade/aligned.apk Launcher-Update-1.0.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging Launcher-Update-1.0.apk | head -10
+          sha256sum Launcher-Update-1.0.apk > Launcher-Update-1.0.sha256
+      - name: Check both official packages and an older preview
+        run: |
+          set -euo pipefail
+          base=https://github.com/dedsec1121fk/DedSec-Project/releases/download
+          curl -fsSL --retry 3 "$base/apps-v3.3.139-test-51683074561/DedSec-Launcher-3.3.139-ARM64.apk" -o old.apk
+          for arch in ARM64 ARMv7; do
+            curl -fsSL --retry 3 "$base/apps-v3.3.149-test-52614835104/DedSec-Launcher-3.3.149-$arch.apk" -o "$arch.apk"
+          done
+          sha256sum -c <<'HASH'
+          e6075c65b8ab817e4ff9c146651ffa3d4a5fca07a6e639d9ccea9daf3ec5df01  old.apk
+          5a10688d2bfbe43e048abc53723672f8437bac25eceb22604dc50d0238db1f8c  ARM64.apk
+          b96190fbff085a88572b879b3724da9855bed87e703be6305150527c109c578b  ARMv7.apk
+          HASH
+          for file in old.apk ARM64.apk ARMv7.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$file" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          done
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Update the installed preview using the file picker and confirmation screen
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 10G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: python3 QA/LauncherUpgrade/test.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Launcher-Update-1.0
+          path: Launcher-Update-1.0.*
+          retention-days: 7
+          if-no-files-found: error
