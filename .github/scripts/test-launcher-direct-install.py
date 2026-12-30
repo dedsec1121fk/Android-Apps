@@ -61,8 +61,9 @@ def fingerprint(info):
 def install_from_files(mode):
     shell("am force-stop "+files)
     print(shell("am start -W -a android.intent.action.VIEW_DOWNLOADS"), flush=True)
-    until = time.monotonic() + 125
+    until = time.monotonic() + 90
     selected = 0
+    shell("logcat -c")
     confirmed = False
     last = []
     while time.monotonic() < until:
@@ -76,10 +77,26 @@ def install_from_files(mode):
             pkg = x.get("package","")
             if x.get("enabled") != "true":
                 continue
-            if pkg == files and text in ("launcher151.apk","launcher151") and selected < 3:
-                tap(x)
+            if pkg == files and text in ("launcher151.apk","launcher151") and selected < 6:
+                item=next((a for a in items if a.get("resource-id","").endswith(":id/item_root")),x)
+                print("Select", selected, item.attrib, x.attrib, flush=True)
+                l,t,r,b=map(int,re.findall(r"-?\d+",item.get("bounds")))
+                X,Y=(l+r)//2,(t+b)//2
+                if selected==0:
+                    shell(f"input touchscreen swipe {X} {Y} {X} {Y} 100")
+                elif selected==1:
+                    shell(f"input mouse tap {X} {Y}; input mouse tap {X} {Y}")
+                elif selected==2:
+                    shell("input keyevent KEYCODE_TAB KEYCODE_MOVE_END KEYCODE_DPAD_CENTER")
+                elif selected==3:
+                    shell("am start -W -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload -t vnd.android.document/directory")
+                elif selected==4:
+                    tap(x)
+                else:
+                    shell(f"input touchscreen swipe {X} {Y} {X} {Y} 100")
                 selected += 1
-                time.sleep(2)
+                time.sleep(3)
+                print(shell("logcat -d | grep -Ei 'ActivityTaskManager: START|DocumentsUI|PackageInstaller|launcher151|Permission Denial' | grep -vE 'Dumper|AccessibilityNode' | tail -10"))
                 break
             if "packageinstaller" not in pkg:
                 continue

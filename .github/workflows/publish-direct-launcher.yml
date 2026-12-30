@@ -1,0 +1,78 @@
+name: Publish directly installable Launcher after Android Files verification
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        type: string
+        required: true
+      install_run:
+        type: string
+        required: true
+      draft_id:
+        type: string
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'dedsec1121fk/Android-Apps'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RUN: ${{ inputs.build_run }}
+      TEST: ${{ inputs.install_run }}
+      DRAFT: ${{ inputs.draft_id }}
+      APK: DedSec-Launcher-3.3.151-ARM.apk
+    steps:
+      - name: Require successful build, installation and upgrade checks from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ && "$TEST" =~ ^[0-9]+$ && "$DRAFT" =~ ^[0-9]+$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          tag="launcher-v3.3.151-arm-$RUN"
+          for id in "$RUN" "$TEST"; do
+            flow=native-bilingual-android.yml
+            if [[ "$id" == "$TEST" ]]; then flow=launcher-direct-install.yml; fi
+            gh api "$repo/actions/runs/$id" > "$id.json"
+            jq -e --arg path ".github/workflows/$flow" '.head_branch=="main" and .head_repository.full_name==.repository.full_name and .path==$path and .event=="workflow_dispatch" and .conclusion=="success"' "$id.json"
+          done
+          gh api "$repo/actions/runs/$RUN/jobs" | jq -e '[.jobs[].steps[]|select(.conclusion=="success")|.name] as $done | (["Enforce successful full HOME validation","Enforce exact signed ARM64 install evidence","Validate signed phone APK for direct installation"] - $done) == []'
+          gh api "$repo/actions/runs/$TEST/jobs" | jq -e 'any(.jobs[].steps[]; .name=="Open the APK from Downloads and confirm both Android installation dialogs" and .conclusion=="success")'
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$(jq -r .head_sha "$RUN.json")"
+          gh api "$repo/releases/$DRAFT" | jq -e --arg tag "$tag" '.draft and .prerelease and .tag_name==$tag'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          name: Launcher-3.3.151-Phone
+          path: phone
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.install_run }}
+          name: verified-installer
+          path: evidence
+      - name: Match tested bytes, upload to draft and compare full downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd phone
+          repo="repos/$GITHUB_REPOSITORY"
+          sha256sum "$APK" > actual.txt
+          cmp actual.txt SHA256SUMS.txt
+          cmp actual.txt ../evidence/verified.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          gh api "$repo/releases/$DRAFT/assets" > existing.json
+          for file in "$APK" SHA256SUMS.txt; do
+            if ! jq -e --arg name "$file" 'any(.[]; .name==$name)' existing.json; then
+              gh api -X POST -H 'Content-Type: application/octet-stream' --input "$file" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$DRAFT/assets?name=$file" --jq .name
+            fi
+            asset="$(gh api "$repo/releases/$DRAFT/assets" | jq -er --arg name "$file" --arg digest "sha256:$(sha256sum "$file" | cut -d' ' -f1)" '.[] | select(.name==$name and .state=="uploaded" and .digest==$digest) | .id')"
+            gh api "$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > readback
+            cmp "$file" readback
+          done
+          gh api "$repo/releases/$DRAFT/assets" | jq -e 'length==2'
