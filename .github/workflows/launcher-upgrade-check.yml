@@ -1,7 +1,7 @@
 name: Verify Launcher update through Android's installer
 on: workflow_dispatch
 permissions:
-  contents: read
+  contents: write
 jobs:
   verify:
     if: github.ref == 'refs/heads/main' && github.repository == 'dedsec1121fk/Android-Apps'
@@ -24,7 +24,7 @@ jobs:
             "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "platforms;android-36" "build-tools;36.0.0"
           fi
           mkdir classes
-          javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar" -d classes *.java
+          javac -encoding UTF-8 --release 8 -classpath "$jar" -d classes *.java
           "$t/d8" --min-api 26 --lib "$jar" --output . classes/com/dedsec/launcherupgrade/*.class
           "$t/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o base.apk
           zip -q base.apk classes.dex
@@ -72,3 +72,16 @@ jobs:
           path: Launcher-Update-1.0.*
           retention-days: 7
           if-no-files-found: error
+
+      - name: Publish the tested update helper as a separate preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="launcher-upgrade-1.0-$GITHUB_RUN_ID"
+          sha256sum -c Launcher-Update-1.0.sha256
+          gh release create "$tag" Launcher-Update-1.0.apk Launcher-Update-1.0.sha256 --target "$GITHUB_SHA" --prerelease --latest=false --title 'Launcher Update 1.0 · 3.3.149' --notes 'Select the original 3.3.149 APK in Downloads. The helper verifies it offline and asks Android to update the existing preview. Keep the existing Launcher installed.
+
+          Επίλεξε το αρχικό APK 3.3.149 στις Λήψεις. Ο έλεγχος γίνεται εκτός σύνδεσης και το Android ζητά έγκριση ενημέρωσης. Κράτησε τον Launcher εγκατεστημένο.'
+          gh release download "$tag" -p Launcher-Update-1.0.apk -D verified
+          cmp Launcher-Update-1.0.apk verified/Launcher-Update-1.0.apk
