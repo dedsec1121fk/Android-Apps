@@ -1,6 +1,10 @@
 package com.dedsec.applauncher;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.pm.PackageInstaller;
+import java.io.OutputStream;
+import java.util.concurrent.atomic.AtomicBoolean;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Context;
@@ -102,8 +106,9 @@ final class LauncherUpdateManager {
         String prefix=greek?"Τελευταίος έλεγχος: ":"Last checked: ";
         String result;
         if(ready(c)){
+            String issue=p.getString("install_error","");
             result=(greek?"Έτοιμη για εγκατάσταση: ":"Downloaded, ready to install: ")
-                +p.getString("ready_name","");
+                +p.getString("ready_name","")+(issue.isEmpty()?"":"\n"+issue);
         }else if("downloading".equals(status)){
             result=greek?"Η ενημέρωση κατεβαίνει στο παρασκήνιο.":"Update downloading in background.";
         }else if("checking".equals(status)){
@@ -357,7 +362,7 @@ final class LauncherUpdateManager {
                 throw new SecurityException("Downloaded APK version is not newer");
             if(!certificateHash(proposed).equals(certificateHash(current)))
                 throw new SecurityException("Different APK signing key; a stable production signing certificate is required");
-            p.edit().putBoolean("ready",true)
+            p.edit().remove("install_error").putBoolean("ready",true)
                 .putString("ready_file",p.getString("pending_file",""))
                 .putString("ready_name",p.getString("pending_name",""))
                 .putInt("ready_version",p.getInt("pending_version",0))
@@ -401,6 +406,53 @@ final class LauncherUpdateManager {
             .remove("ready_changes_en").remove("ready_changes_el").putString("state","not_checked").apply();
         changed(c);
     }
+    private static final AtomicBoolean staging=new AtomicBoolean();
+
+    // Hash exactly what Android receives. A provider URI may be revoked if HOME
+    // is recreated while the system is still reading a large update.
+    private static void stage(Context c) throws Exception {
+        SharedPreferences p=prefs(c);
+        File apk=file(c,p.getString("ready_file",""));
+        long bytes=p.getLong("ready_size",-1);
+        String expected=p.getString("ready_sha","");
+        if(apk==null || !apk.isFile() || apk.length()!=bytes || bytes<MIN_BYTES || bytes>MAX_BYTES)
+            throw new SecurityException(isGreek(c)?"Ελλιπές APK":"Incomplete update APK");
+        PackageInstaller installer=c.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(c.getPackageName());
+        params.setSize(bytes);
+        if(Build.VERSION.SDK_INT>=31)
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+        int id=installer.createSession(params);
+        boolean committed=false;
+        try(PackageInstaller.Session session=installer.openSession(id)){
+            MessageDigest digest=MessageDigest.getInstance("SHA-256");
+            try(InputStream in=new FileInputStream(apk); OutputStream out=session.openWrite("base.apk",0,bytes)){
+                byte[] buf=new byte[512*1024];
+                int n;
+                long total=0;
+                while((n=in.read(buf))!=-1) {
+                    total+=n;
+                    if(total>bytes)break;
+                    digest.update(buf,0,n);
+                    out.write(buf,0,n);
+                }
+                if(total!=bytes || !hex(digest.digest()).equalsIgnoreCase(expected)
+                        || !expected.equals(p.getString("ready_sha","")) || !ready(c))
+                    throw new SecurityException(isGreek(c)?"Αποτυχία ελέγχου APK":"Update integrity check failed");
+                session.fsync(out);
+            }
+            Intent result=new Intent(c,LauncherInstallResult.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            int flags=PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0);
+            PendingIntent callback=PendingIntent.getActivity(c,id,result,flags);
+            p.edit().remove("install_error").apply();
+            session.commit(callback.getIntentSender());
+            committed=true;
+        }finally{
+            if(!committed)try{installer.abandonSession(id);}catch(RuntimeException ignored){}
+        }
+    }
+
     static void install(Activity activity) {
         if(!ready(activity)){
             Toast.makeText(activity,R.string.update_missing,Toast.LENGTH_LONG).show();return;
@@ -419,34 +471,18 @@ final class LauncherUpdateManager {
             .setTitle(activity.getString(R.string.update_install_title,title))
             .setMessage(R.string.update_install_confirm)
             .setPositiveButton(R.string.update_install,(d,w)->{
+                if(!staging.compareAndSet(false,true))return;
+                Context c=activity.getApplicationContext();
+                Toast.makeText(c,isGreek(c)?"Έλεγχος και προετοιμασία APK…":"Verifying and preparing update…",Toast.LENGTH_LONG).show();
                 new Thread(()->{
-                    // Recheck downloaded file contents immediately before granting it to the installer.
-                    SharedPreferences p=prefs(activity);
-                    File apk=file(activity,p.getString("ready_file",""));
-                    try {
-                        if(apk==null || !apk.isFile()
-                            || apk.length()!=p.getLong("ready_size",-1))
-                            throw new SecurityException("APK no longer matches downloaded update");
-                        MessageDigest md=MessageDigest.getInstance("SHA-256");
-                        try(InputStream in=new FileInputStream(apk)){
-                            byte[] buf=new byte[1024*1024];
-                            int n;while((n=in.read(buf))!=-1)md.update(buf,0,n);
-                        }
-                        if(!hex(md.digest()).equalsIgnoreCase(p.getString("ready_sha","")))
-                            throw new SecurityException("APK integrity failed before installation");
-                        activity.runOnUiThread(()->{
-                            Intent i=new Intent(Intent.ACTION_VIEW);
-                            i.setDataAndType(OfflineApkProvider.uriForUpdate(apk.getName()),
-                                "application/vnd.android.package-archive");
-                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            try{activity.startActivity(i);}
-                            catch(Exception e){Toast.makeText(activity,e.toString(),Toast.LENGTH_LONG).show();}
-                        });
-                    }catch(Exception e){
-                        activity.runOnUiThread(()->Toast.makeText(activity,
-                            e.getMessage(),Toast.LENGTH_LONG).show());
-                    }
-                },"dedsec-update-install-check").start();
+                    try { stage(c); }
+                    catch(Exception e){
+                        String message=e.toString();
+                        prefs(c).edit().putString("install_error",message).apply();
+                        changed(c);
+                        activity.runOnUiThread(()->Toast.makeText(c,message,Toast.LENGTH_LONG).show());
+                    }finally{staging.set(false);}
+                },"dedsec-stage-update").start();
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
 }
