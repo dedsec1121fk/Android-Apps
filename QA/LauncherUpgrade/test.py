@@ -5,7 +5,7 @@ def adb(*args):
 def shell(*args):
     return adb('shell',*args)
 def screen():
-    result=shell('uiautomator dump /sdcard/update.xml >/dev/null && cat /sdcard/update.xml || true')
+    result=shell('uiautomator dump /data/local/tmp/launcher-screen.xml >/dev/null && cat /data/local/tmp/launcher-screen.xml || true')
     if not result.startswith('<?xml'):return []
     return [(n.get('text') or n.get('content-desc') or n.get('resource-id'),n.get('bounds')) for n in ET.fromstring(result).iter('node')]
 def tap(pattern,wait=45):
@@ -20,7 +20,8 @@ def tap(pattern,wait=45):
                 time.sleep(1)
                 return
         time.sleep(1)
-    raise RuntimeError((pattern,items))
+    print(shell("logcat -d -t 350 -s AndroidRuntime PackageInstaller PackageInstallerSession PackageManager ActivityTaskManager | tail -35"))
+    raise RuntimeError((pattern,[n for n,_ in items if n and ':id/' not in n]))
 
 app='com.dedsec.applauncher'
 helper='com.dedsec.launcherupgrade'
@@ -40,6 +41,9 @@ if not any(n and 'launcher149' in n.lower() for n,_ in screen()):
     tap('Show roots|Open navigation drawer|Show navigation drawer')
     tap('Downloads')
 tap('Launcher149.*')
+time.sleep(2)
+if any(n and n.startswith('Launcher149') for n,_ in screen()):
+    tap('Launcher149.*')
 tap('Install|Update',110)
 for _ in range(60):
     if 'versionName=3.3.149' in shell('dumpsys package '+app):break
