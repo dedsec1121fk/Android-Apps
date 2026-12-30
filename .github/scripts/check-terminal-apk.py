@@ -6,7 +6,7 @@ import zipfile
 
 all_abis = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
 apk, target = sys.argv[1:]
-expected = all_abis if target == "all" else {target}
+expected = all_abis if target == "all" else set(target.split(","))
 assert expected <= all_abis
 with zipfile.ZipFile(apk) as archive:
     paths = set(archive.namelist())
