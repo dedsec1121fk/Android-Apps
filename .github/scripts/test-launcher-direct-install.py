@@ -138,7 +138,14 @@ assert files in ("com.google.android.documentsui","com.android.documentsui"), fi
 # Allow only the system Files app as the source on this disposable emulator.
 # Both Android confirmation prompts must still be handled by the test.
 print(shell("appops set "+files+" REQUEST_INSTALL_PACKAGES allow"))
-print(adb("push",str(APK),DEST))
+for attempt in range(5):
+    adb("wait-for-device")
+    print(shell("df -h /data /sdcard; mkdir -p /sdcard/Download"))
+    out=adb("push",str(APK),DEST,check=False)
+    print(out,flush=True)
+    if shell("stat -c %s "+DEST)==str(APK.stat().st_size):break
+    time.sleep(6)
+else: raise RuntimeError("Failed to transfer the exact signed APK into Downloads")
 assert shell("sha256sum "+DEST).split()[0] == hashlib.sha256(APK.read_bytes()).hexdigest()
 shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://"+DEST)
 try:
