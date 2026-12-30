@@ -1,0 +1,74 @@
+name: Direct Launcher APK install and upgrade from Downloads
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        type: string
+        required: true
+      api:
+        type: choice
+        options: ['30', '35', '36']
+        default: '30'
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main' && github.repository == 'dedsec1121fk/Android-Apps'
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Confirm signed phone build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/actions/runs/$RUN" | jq -e '.head_branch=="main" and .head_repository.full_name==.repository.full_name and .path==".github/workflows/native-bilingual-android.yml" and .event=="workflow_dispatch"'
+          gh api "$repo/actions/runs/$RUN/jobs" | jq -e 'any(.jobs[].steps[]; .name=="Validate signed phone APK for direct installation" and .conclusion=="success")'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          name: Launcher-3.3.151-Phone
+          path: phone
+      - name: Verify the exact APK, the prior release and the signing identity
+        run: |
+          set -euo pipefail
+          (cd phone && sha256sum -c SHA256SUMS.txt)
+          curl -fsSL --retry 3 https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.150-test-52772346651/DedSec-Launcher-3.3.150-ARM64.apk -o old.apk
+          echo '12fe01c61b3fceaf243369829831b76582361b0b199040672e8c7b1544f6ff2f  old.apk' | sha256sum -c -
+          for apk in old.apk phone/DedSec-Launcher-3.3.151-ARM.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          done
+          cat phone/SHA256SUMS.txt
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Open the APK from Downloads and confirm both Android installation dialogs
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ inputs.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 10G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
+          script: python3 .github/scripts/test-launcher-direct-install.py
+      - name: Retain the tested package identity for publication
+        run: |
+          (cd phone && sha256sum -c SHA256SUMS.txt)
+          cp phone/SHA256SUMS.txt verified.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-installer
+          path: verified.txt
+          retention-days: 7
