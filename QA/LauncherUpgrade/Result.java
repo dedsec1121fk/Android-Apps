@@ -16,7 +16,7 @@ public class Result extends Activity {
         }
         TextView text=new TextView(this);
         text.setPadding(48,80,48,48);text.setTextSize(19);text.setTextIsSelectable(true);
-        text.setText(code==PackageInstaller.STATUS_SUCCESS?Upgrade.t("Launcher updated to 3.3.149","Ενημέρωση Launcher σε 3.3.149"):
+        text.setText(code==PackageInstaller.STATUS_SUCCESS?Upgrade.t("Launcher updated to 3.3.150","Ενημέρωση Launcher σε 3.3.150"):
             Upgrade.t("Android installation result ","Αποτέλεσμα εγκατάστασης Android ")+code+"\n\n"+i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
         setContentView(text);
     }

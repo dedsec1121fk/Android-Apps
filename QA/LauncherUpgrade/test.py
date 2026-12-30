@@ -27,9 +27,9 @@ app='com.dedsec.applauncher'
 helper='com.dedsec.launcherupgrade'
 assert shell('getprop ro.kernel.qemu')=='1'
 assert 'arm64-v8a' in shell('getprop ro.product.cpu.abilist')
-for apk in ('old.apk','Launcher-Update-1.0.apk'):
+for apk in ('old.apk','Launcher-Update-1.1.apk'):
     print(adb('install','--no-streaming',apk))
-assert 'versionName=3.3.139' in shell('dumpsys package '+app)
+assert 'versionName=3.3.149' in shell('dumpsys package '+app)
 shell('run-as '+app+' sh -c "mkdir -p files && echo retained > files/update-sentinel"')
 shell('appops set '+helper+' REQUEST_INSTALL_PACKAGES allow')
 shell('am start -W -n '+helper+'/.Upgrade')
@@ -37,8 +37,8 @@ tap('Download from GitHub')
 tap('Download')
 tap('Install|Update',240)
 for _ in range(60):
-    if 'versionName=3.3.149' in shell('dumpsys package '+app):break
+    if 'versionName=3.3.150' in shell('dumpsys package '+app):break
     time.sleep(1)
 else: raise RuntimeError(screen())
 assert shell('run-as '+app+' cat files/update-sentinel')=='retained'
-print('PASS 3.3.139 to 3.3.149 with app data retained')
+print('PASS 3.3.149 to 3.3.150 with app data retained')

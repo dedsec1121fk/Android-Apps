@@ -33,21 +33,21 @@ jobs:
         env:
           TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
         run: |
-          python3 .github/scripts/sign-explorer.py QA/LauncherUpgrade/aligned.apk Launcher-Update-1.0.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging Launcher-Update-1.0.apk | head -10
-          sha256sum Launcher-Update-1.0.apk > Launcher-Update-1.0.sha256
+          python3 .github/scripts/sign-explorer.py QA/LauncherUpgrade/aligned.apk Launcher-Update-1.1.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging Launcher-Update-1.1.apk | head -10
+          sha256sum Launcher-Update-1.1.apk > Launcher-Update-1.1.sha256
       - name: Check both official packages and an older preview
         run: |
           set -euo pipefail
           base=https://github.com/dedsec1121fk/DedSec-Project/releases/download
-          curl -fsSL --retry 3 "$base/apps-v3.3.139-test-51683074561/DedSec-Launcher-3.3.139-ARM64.apk" -o old.apk
+          curl -fsSL --retry 3 "$base/apps-v3.3.149-test-52614835104/DedSec-Launcher-3.3.149-ARM64.apk" -o old.apk
           for arch in ARM64 ARMv7; do
-            curl -fsSL --retry 3 "$base/apps-v3.3.149-test-52614835104/DedSec-Launcher-3.3.149-$arch.apk" -o "$arch.apk"
+            curl -fsSL --retry 3 "https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.150-test-52772346651/DedSec-Launcher-3.3.150-$arch.apk" -o "$arch.apk"
           done
           sha256sum -c <<'HASH'
-          e6075c65b8ab817e4ff9c146651ffa3d4a5fca07a6e639d9ccea9daf3ec5df01  old.apk
-          5a10688d2bfbe43e048abc53723672f8437bac25eceb22604dc50d0238db1f8c  ARM64.apk
-          b96190fbff085a88572b879b3724da9855bed87e703be6305150527c109c578b  ARMv7.apk
+          5a10688d2bfbe43e048abc53723672f8437bac25eceb22604dc50d0238db1f8c  old.apk
+          12fe01c61b3fceaf243369829831b76582361b0b199040672e8c7b1544f6ff2f  ARM64.apk
+          5fdd1eda580ac535546dcb441649e2351608d3ced27af4796f4e71d5cc71126c  ARMv7.apk
           HASH
           for file in old.apk ARM64.apk ARMv7.apk; do
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$file" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
@@ -68,8 +68,8 @@ jobs:
           script: python3 QA/LauncherUpgrade/test.py
       - uses: actions/upload-artifact@v4
         with:
-          name: Launcher-Update-1.0
-          path: Launcher-Update-1.0.*
+          name: Launcher-Update-1.1
+          path: Launcher-Update-1.1.*
           retention-days: 7
           if-no-files-found: error
 
@@ -78,10 +78,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          tag="launcher-upgrade-1.0-$GITHUB_RUN_ID"
-          sha256sum -c Launcher-Update-1.0.sha256
-          gh release create "$tag" Launcher-Update-1.0.apk Launcher-Update-1.0.sha256 --target "$GITHUB_SHA" --prerelease --latest=false --title 'Launcher Update 1.0 · 3.3.149' --notes 'Choose Download from GitHub for 3.3.149. The helper verifies the file locally and asks Android to update the existing preview. Keep the existing Launcher installed.
+          tag="launcher-upgrade-1.1-$GITHUB_RUN_ID"
+          sha256sum -c Launcher-Update-1.1.sha256
+          gh release create "$tag" Launcher-Update-1.1.apk Launcher-Update-1.1.sha256 --target "$GITHUB_SHA" --prerelease --latest=false --title 'Launcher Update 1.1 · 3.3.150' --notes 'Choose Download from GitHub for 3.3.150. The helper verifies the file locally and asks Android to update the existing preview. Keep the existing Launcher installed.
 
-          Επίλεξε Λήψη από GitHub για την 3.3.149. Ο έλεγχος γίνεται στη συσκευή και το Android ζητά έγκριση ενημέρωσης. Κράτησε τον Launcher εγκατεστημένο.'
-          gh release download "$tag" -p Launcher-Update-1.0.apk -D verified
-          cmp Launcher-Update-1.0.apk verified/Launcher-Update-1.0.apk
+          Επίλεξε Λήψη από GitHub για την 3.3.150. Ο έλεγχος γίνεται στη συσκευή και το Android ζητά έγκριση ενημέρωσης. Κράτησε τον Launcher εγκατεστημένο.'
+          gh release download "$tag" -p Launcher-Update-1.1.apk -D verified
+          cmp Launcher-Update-1.1.apk verified/Launcher-Update-1.1.apk
