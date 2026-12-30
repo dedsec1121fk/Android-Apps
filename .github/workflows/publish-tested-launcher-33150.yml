@@ -1,0 +1,129 @@
+name: Publish tested Launcher 3.3.150 artifacts
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'dedsec1121fk/Android-Apps'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      RUN: '52772346651'
+      SOURCE: 838831a0e8ef5e24af26605364a822866b5f7395
+      TAG: dedsec-launcher-v3.3.150-test-52772346651
+    steps:
+      - name: Verify the tag and both emulator gates from the original build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          gh api "$repo/actions/runs/$RUN" | jq -e --arg sha "$SOURCE" '
+            .head_sha==$sha and .head_branch=="main" and .head_repository.full_name==.repository.full_name and
+            .path==".github/workflows/native-bilingual-android.yml" and .event=="workflow_dispatch" and
+            .status=="completed" and .conclusion=="failure" and .run_attempt==1'
+          gh api "$repo/actions/runs/$RUN/jobs?per_page=100" | jq -e '
+            .jobs[] | select(.id==163340069108 and .name=="debug-apks") | .steps as $s |
+            ([$s[] | select(.conclusion=="failure") | .name]==["Publish verified private ARM64 TEST release"]) and
+            ([28,29,30,33,35,36,37,40,43] - [$s[] | select(.conclusion=="success") | .number] == []) and
+            any($s[]; .name=="Enforce successful full HOME validation" and .conclusion=="success") and
+            any($s[]; .name=="Enforce exact signed ARM64 install evidence" and .conclusion=="success")'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.github/scripts/check-terminal-apk.py
+      - name: Fetch the original signed archives and check pinned SHA-256 digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          fetch_asset() {
+            local id="$1" digest="$2"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg sha "$SOURCE" --arg digest "sha256:$digest" --argjson run "$RUN" '
+              .workflow_run.id==$run and .workflow_run.head_sha==$sha and .digest==$digest and .expired==false'
+            curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
+              -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$id.zip"
+            echo "$digest  $id.zip" | sha256sum -c -
+          }
+          fetch_asset 18254380852 4c209d2d7c5c8ccdcd3dfc682720dd3b49f8414819d90e0e0e16c927e6ec5c78
+          fetch_asset 18253043483 e2ec6df186c8c4b3b642411bb1e99d1643d752545c00881a30edc44b887352e2
+          mkdir payload
+          unzip -p 18254380852.zip AndroidAppLauncher-arm64-v8a-debug.apk > payload/DedSec-Launcher-3.3.150-ARM64.apk
+          unzip -q 18253043483.zip '*.apk' standalone-SHA256SUMS.txt -d payload
+      - name: Recheck the installed ARM64 hash, signatures, versions and all Terminal packages
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/payload"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if ! test -x "$tools/apksigner"; then "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "build-tools;36.0.0"; fi
+          arm=DedSec-Launcher-3.3.150-ARM64.apk
+          echo "12fe01c61b3fceaf243369829831b76582361b0b199040672e8c7b1544f6ff2f  $arm" > launcher-arm64-SHA256SUMS.txt
+          sha256sum -c launcher-arm64-SHA256SUMS.txt
+          sha256sum -c standalone-SHA256SUMS.txt
+          expected=(Android-Savior-0.5.apk Anti-Virus-0.2.apk DedSec-Launcher-3.3.150-ARMv7.apk DedSec-Scripts-Reader-1.3.apk DedSec-Terminal-0.13.apk File-Explorer-1.29.apk)
+          diff -u <(printf '%s\n' "${expected[@]}" | sort) <(awk '{print $2}' standalone-SHA256SUMS.txt | sort)
+          diff -u <(printf '%s\n' "$arm" "${expected[@]}" | sort) <(printf '%s\n' *.apk | sort)
+          for apk in *.apk; do
+            "$tools/apksigner" verify --print-certs "$apk" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+            meta="$("$tools/aapt" dump badging "$apk" | sed -n '1p')"
+            echo "$meta"
+            case "$apk" in
+              DedSec-Launcher-*)
+                grep -F "name='com.dedsec.applauncher' versionCode='170' versionName='3.3.150'" <<< "$meta"
+                abi=armeabi-v7a
+                if [[ "$apk" == "$arm" ]]; then abi=arm64-v8a; fi
+                python3 "$GITHUB_WORKSPACE/.github/scripts/check-terminal-apk.py" "$apk" "$abi" ;;
+              DedSec-Terminal-*)
+                grep -F "name='com.dedsec.terminal' versionCode='13' versionName='0.13'" <<< "$meta"
+                python3 "$GITHUB_WORKSPACE/.github/scripts/check-terminal-apk.py" "$apk" all ;;
+              *)
+                v="${apk%.apk}"; grep -F "versionName='${v##*-}'" <<< "$meta" ;;
+            esac
+          done
+          zip -9 "${arm%.apk}.zip" "$arm"
+          unzip -p "${arm%.apk}.zip" "$arm" | cmp - "$arm"
+          sha256sum *.apk *.txt *.zip > ../release.sha256
+          test "$(wc -l < ../release.sha256)" = 10
+      - name: Publish only byte-matched assets and verify every download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/payload"
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          cat > ../notes.md <<'NOTES'
+          Launcher 3.3.150 stages verified updates directly with Android and shows installer errors in Settings. Signed preview for ARM64 and ARMv7. The ARM64 APK passed fresh installation and upgrade from 3.3.149 on an Android 11 emulator.
+
+          Ο Launcher 3.3.150 επαληθεύει τις ενημερώσεις κατά την εγγραφή τους στο Android και εμφανίζει τα σφάλματα στις Ρυθμίσεις. Υπογεγραμμένη δοκιμαστική έκδοση για ARM64 και ARMv7. Το ARM64 πέρασε καθαρή εγκατάσταση και ενημέρωση από την 3.3.149 σε εξομοιωτή Android 11.
+          NOTES
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$SOURCE" --verify-tag --draft --prerelease --latest=false --title 'DedSec Launcher 3.3.150 · Terminal 0.13' --notes-file ../notes.md
+          fi
+          id="$(gh api "$repo/releases?per_page=100" | jq -er --arg tag "$TAG" '[.[] | select(.tag_name==$tag and .prerelease==true)] | if length==1 then .[0].id else error("Unexpected release") end')"
+          gh api "$repo/releases/$id" > ../state.json
+          for file in *.apk *.txt *.zip; do
+            if ! jq -e --arg f "$file" 'any(.assets[]; .name==$f)' ../state.json >/dev/null; then
+              jq -e '.draft==true' ../state.json
+              gh release upload "$TAG" -R "$GITHUB_REPOSITORY" "$file"
+            fi
+          done
+          gh api "$repo/releases/$id/assets" > ../assets.json
+          jq -e 'length==10' ../assets.json
+          while read -r sha name; do
+            jq -e --arg f "$name" --arg sha "sha256:$sha" --argjson size "$(stat -c %s "$name")" 'any(.[]; .name==$f and .state=="uploaded" and .digest==$sha and .size==$size)' ../assets.json
+          done < ../release.sha256
+          if jq -e '.draft' ../state.json >/dev/null; then
+            gh api --method PATCH "$repo/releases/$id" -F draft=false -F prerelease=true -f make_latest=false --jq .html_url
+          fi
+          test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" --pattern '*' --dir ../readback
+          cd ../readback
+          sha256sum -c ../release.sha256
+          for apk in *.apk; do "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"; done
+          echo "Verified all 10 assets against the original signed packages."
