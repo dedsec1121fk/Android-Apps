@@ -97,20 +97,13 @@ jobs:
           cd "$RUNNER_TEMP/payload"
           repo="repos/$GITHUB_REPOSITORY"
           test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
-          cat > ../notes.md <<'NOTES'
-          Launcher 3.3.150 stages verified updates directly with Android and shows installer errors in Settings. Signed preview for ARM64 and ARMv7. The ARM64 APK passed fresh installation and upgrade from 3.3.149 on an Android 11 emulator.
-
-          Ο Launcher 3.3.150 επαληθεύει τις ενημερώσεις κατά την εγγραφή τους στο Android και εμφανίζει τα σφάλματα στις Ρυθμίσεις. Υπογεγραμμένη δοκιμαστική έκδοση για ARM64 και ARMv7. Το ARM64 πέρασε καθαρή εγκατάσταση και ενημέρωση από την 3.3.149 σε εξομοιωτή Android 11.
-          NOTES
-          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$SOURCE" --verify-tag --draft --prerelease --latest=false --title 'DedSec Launcher 3.3.150 · Terminal 0.13' --notes-file ../notes.md
-          fi
-          id="$(gh api "$repo/releases?per_page=100" | jq -er --arg tag "$TAG" '[.[] | select(.tag_name==$tag and .prerelease==true)] | if length==1 then .[0].id else error("Unexpected release") end')"
+          id=504137281
+          gh api "$repo/releases/$id" | jq -e --arg tag "$TAG" '.tag_name==$tag and .draft and .prerelease'
           gh api "$repo/releases/$id" > ../state.json
           for file in *.apk *.txt *.zip; do
             if ! jq -e --arg f "$file" 'any(.assets[]; .name==$f)' ../state.json >/dev/null; then
               jq -e '.draft==true' ../state.json
-              gh release upload "$TAG" -R "$GITHUB_REPOSITORY" "$file"
+              gh api --method POST -H "Content-Type: application/octet-stream" --input "$file" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$file" --jq .name
             fi
           done
           gh api "$repo/releases/$id/assets" > ../assets.json
@@ -118,11 +111,11 @@ jobs:
           while read -r sha name; do
             jq -e --arg f "$name" --arg sha "sha256:$sha" --argjson size "$(stat -c %s "$name")" 'any(.[]; .name==$f and .state=="uploaded" and .digest==$sha and .size==$size)' ../assets.json
           done < ../release.sha256
-          if jq -e '.draft' ../state.json >/dev/null; then
-            gh api --method PATCH "$repo/releases/$id" -F draft=false -F prerelease=true -f make_latest=false --jq .html_url
-          fi
-          test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" --pattern '*' --dir ../readback
+          mkdir ../readback
+          while read -r sha name; do
+            asset="$(jq -er --arg file "$name" '.[] | select(.name==$file) | .id' ../assets.json)"
+            gh api "$repo/releases/assets/$asset" -H "Accept: application/octet-stream" > "../readback/$name"
+          done < ../release.sha256
           cd ../readback
           sha256sum -c ../release.sha256
           for apk in *.apk; do "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"; done
