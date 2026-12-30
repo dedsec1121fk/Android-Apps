@@ -55,6 +55,9 @@ public class Upgrade extends Activity {
                     startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));
                 }else{
                     Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    pick.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                        android.provider.DocumentsContract.buildDocumentUri(
+                            "com.android.externalstorage.documents","primary:Download"));
                     startActivityForResult(pick,20);
                 }
             }catch(Exception e){status.setText(e.toString());}

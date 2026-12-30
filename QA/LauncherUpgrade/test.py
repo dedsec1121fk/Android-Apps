@@ -14,13 +14,13 @@ def tap(pattern,wait=45):
         items=screen()
         for name,bounds in items:
             if name and re.fullmatch(pattern,name,re.I):
-                print('Tap',name,flush=True)
+                print("Tap",name,bounds,flush=True)
                 x,y,r,b=map(int,re.findall(r'\d+',bounds))
                 shell('input','tap',str((x+r)//2),str((y+b)//2))
                 time.sleep(1)
                 return
         time.sleep(1)
-    print(shell("logcat -d -t 350 -s AndroidRuntime PackageInstaller PackageInstallerSession PackageManager ActivityTaskManager | tail -35"))
+    print(shell("logcat -d | grep -Ei 'documentsui|exception|launcherupgrade|packageinstaller|denied' | tail -35"))
     raise RuntimeError((pattern,[n for n,_ in items if n and ':id/' not in n]))
 
 app='com.dedsec.applauncher'
@@ -34,6 +34,7 @@ shell('run-as '+app+' sh -c "mkdir -p files && echo retained > files/update-sent
 path='/sdcard/Download/Launcher149.apk'
 print(adb('push','ARM64.apk',path))
 shell('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://'+path)
+shell('logcat -c')
 shell('appops set '+helper+' REQUEST_INSTALL_PACKAGES allow')
 shell('am start -W -n '+helper+'/.Upgrade')
 tap('Choose APK')
@@ -43,8 +44,10 @@ if not any(n and 'launcher149' in n.lower() for n,_ in screen()):
 tap('Launcher149.*')
 time.sleep(2)
 if any(n and n.startswith('Launcher149') for n,_ in screen()):
+    print(shell("logcat -d | grep -iE 'documentsui|exception|denied|launcherupgrade|grant' | tail -35"))
     tap('Launcher149.*')
-tap('Install|Update',110)
+    shell("input keyevent KEYCODE_ENTER")
+tap('Install|Update',65)
 for _ in range(60):
     if 'versionName=3.3.149' in shell('dumpsys package '+app):break
     time.sleep(1)
