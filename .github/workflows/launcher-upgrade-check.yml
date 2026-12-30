@@ -14,7 +14,7 @@ jobs:
           sparse-checkout: |
             QA/LauncherUpgrade
             .github/scripts
-      - name: Compile the offline update helper
+      - name: Compile the update helper
         run: |
           set -eu
           cd QA/LauncherUpgrade
@@ -55,7 +55,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Update the installed preview using the file picker and confirmation screen
+      - name: Update the installed preview using GitHub and the Android confirmation screen
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 30
@@ -80,8 +80,8 @@ jobs:
           set -eu
           tag="launcher-upgrade-1.0-$GITHUB_RUN_ID"
           sha256sum -c Launcher-Update-1.0.sha256
-          gh release create "$tag" Launcher-Update-1.0.apk Launcher-Update-1.0.sha256 --target "$GITHUB_SHA" --prerelease --latest=false --title 'Launcher Update 1.0 · 3.3.149' --notes 'Select the original 3.3.149 APK in Downloads. The helper verifies it offline and asks Android to update the existing preview. Keep the existing Launcher installed.
+          gh release create "$tag" Launcher-Update-1.0.apk Launcher-Update-1.0.sha256 --target "$GITHUB_SHA" --prerelease --latest=false --title 'Launcher Update 1.0 · 3.3.149' --notes 'Choose Download from GitHub for 3.3.149. The helper verifies the file locally and asks Android to update the existing preview. Keep the existing Launcher installed.
 
-          Επίλεξε το αρχικό APK 3.3.149 στις Λήψεις. Ο έλεγχος γίνεται εκτός σύνδεσης και το Android ζητά έγκριση ενημέρωσης. Κράτησε τον Launcher εγκατεστημένο.'
+          Επίλεξε Λήψη από GitHub για την 3.3.149. Ο έλεγχος γίνεται στη συσκευή και το Android ζητά έγκριση ενημέρωσης. Κράτησε τον Launcher εγκατεστημένο.'
           gh release download "$tag" -p Launcher-Update-1.0.apk -D verified
           cmp Launcher-Update-1.0.apk verified/Launcher-Update-1.0.apk

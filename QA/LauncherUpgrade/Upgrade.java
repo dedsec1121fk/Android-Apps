@@ -18,7 +18,7 @@ public class Upgrade extends Activity {
     static final boolean GR=Locale.getDefault().getLanguage().equals("el");
     static String t(String en,String el){return GR?el:en;}
     TextView info, status;
-    Button choose;
+    Button choose,download;
     boolean busy,arm64;
     String variant;
     long required;
@@ -47,6 +47,13 @@ public class Upgrade extends Activity {
         info=new TextView(this);info.setTextSize(17);info.setPadding(0,40,0,40);box.addView(info);
         choose=new Button(this);
         box.addView(choose);
+        download=new Button(this);
+        download.setText(t("Download from GitHub","Λήψη από GitHub"));
+        box.addView(download);
+        download.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("DedSec Launcher 3.3.149 · "+variant)
+            .setMessage(t("Download and verify the signed update from GitHub? Use Wi-Fi if possible.","Λήψη και έλεγχος της υπογεγραμμένης ενημέρωσης από GitHub; Προτίμησε Wi-Fi.")+" ("+(required/1000000+1)+" MB)")
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Download","Λήψη"),(d,w)->start(null)).show());
         status=new TextView(this);status.setTextSize(16);status.setTextIsSelectable(true);
         status.setPadding(0,30,0,30);box.addView(status);
         choose.setOnClickListener(v->{
@@ -67,6 +74,7 @@ public class Upgrade extends Activity {
         super.onResume();
         if(busy)return;
         choose.setEnabled(false);
+        download.setVisibility(android.view.View.GONE);
         try{
             PackageManager pm=getPackageManager();
             PackageInfo p=pm.getPackageInfo(PKG,Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES);
@@ -83,25 +91,54 @@ public class Upgrade extends Activity {
             if(certs.length!=1||!CERT.equals(cert))throw new IOException(t("Different signing key. Keep your data. Ask for the original signer.","Άλλη υπογραφή. Κράτησε τα δεδομένα σου. Χρειάζεται το αρχικό κλειδί.")+"\nSHA-256 "+cert);
             if(code>=169)throw new IOException(t("This version or a newer build is already installed.","Έχεις ήδη αυτή ή νεότερη έκδοση."));
             info.append(t("Select the downloaded file","Επίλεξε το αρχείο από τις Λήψεις")+"\nDedSec-Launcher-3.3.149-"+variant+".apk\n\n"+
-                t("Checks the file offline. Android will ask you to approve the update. You can remove this helper afterwards.","Έλεγχος εκτός σύνδεσης. Το Android θα ζητήσει έγκριση ενημέρωσης. Μετά μπορείς να αφαιρέσεις το βοηθητικό πρόγραμμα."));
+                t("Checks the file on this phone. Android will ask you to approve the update. You can remove this helper afterwards.","Έλεγχος στη συσκευή. Το Android θα ζητήσει έγκριση ενημέρωσης. Μετά μπορείς να αφαιρέσεις το βοηθητικό πρόγραμμα."));
             choose.setText(pm.canRequestPackageInstalls()?t("Choose APK","Επιλογή APK"):t("Allow installs in Settings","Άδεια εγκατάστασης στις Ρυθμίσεις"));
             choose.setEnabled(true);
+            if(pm.canRequestPackageInstalls())download.setVisibility(android.view.View.VISIBLE);
         }catch(PackageManager.NameNotFoundException e){info.setText(t("Launcher is not installed in this profile.","Ο Launcher δεν είναι εγκατεστημένος σε αυτό το προφίλ."));}
         catch(Exception e){info.append(e.getMessage());}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request!=20||result!=RESULT_OK||data==null||data.getData()==null||busy)return;
+        start(data.getData());
+    }
+    void start(Uri uri){
+        if(busy)return;
         busy=true;
         choose.setEnabled(false);
-        new Thread(()->stage(data.getData())).start();
+        download.setEnabled(false);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        progress(t("Preparing update…","Προετοιμασία ενημέρωσης…"));
+        new Thread(()->stage(uri)).start();
+    }
+    InputStream source(Uri uri)throws IOException{
+        if(uri!=null)return getContentResolver().openInputStream(uri);
+        java.net.URL url=new java.net.URL("https://github.com/dedsec1121fk/DedSec-Project/releases/download/apps-v3.3.149-test-52614835104/DedSec-Launcher-3.3.149-"+variant+".apk");
+        for(int hop=0;hop<4;hop++){
+            if(!"https".equals(url.getProtocol()) || !("github.com".equals(url.getHost()) ||
+                    "release-assets.githubusercontent.com".equals(url.getHost()) ||
+                    "objects.githubusercontent.com".equals(url.getHost())))throw new IOException("Unexpected redirect");
+            javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)url.openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(60000);
+            c.setRequestProperty("Accept-Encoding","identity");
+            int code=c.getResponseCode();
+            if(code==200)return new BufferedInputStream(c.getInputStream(),256*1024);
+            String location=c.getHeaderField("Location");
+            c.disconnect();
+            if(code<300||code>=400||location==null)throw new IOException("GitHub HTTP "+code);
+            url=new java.net.URL(url,location);
+        }
+        throw new IOException("Too many redirects");
     }
     void progress(String s){runOnUiThread(()->status.setText(s));}
     void stage(Uri uri){
         PackageInstaller installer=getPackageManager().getPackageInstaller();
         int id=-1;
         boolean sent=false;
-        try(InputStream input=getContentResolver().openInputStream(uri)){
+        try(InputStream input=source(uri)){
             if(input==null)throw new IOException("Cannot read APK");
             PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             params.setAppPackageName(PKG);
@@ -135,7 +172,9 @@ public class Upgrade extends Activity {
         }catch(Exception e){progress(e.toString());}
         finally{
             if(!sent&&id>=0)try{installer.abandonSession(id);}catch(Exception ignored){}
-            runOnUiThread(()->{busy=false;if(!isFinishing())choose.setEnabled(true);});
+            runOnUiThread(()->{busy=false;
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if(!isFinishing()){choose.setEnabled(true);download.setEnabled(true);}});
         }
     }
 }

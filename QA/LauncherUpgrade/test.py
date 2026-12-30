@@ -5,7 +5,7 @@ def adb(*args):
 def shell(*args):
     return adb('shell',*args)
 def screen():
-    result=shell('uiautomator dump /data/local/tmp/launcher-screen.xml >/dev/null && cat /data/local/tmp/launcher-screen.xml || true')
+    result=shell('uiautomator dump /data/local/tmp/launcher-screen.xml >/dev/null 2>&1 && cat /data/local/tmp/launcher-screen.xml || true')
     if not result.startswith('<?xml'):return []
     return [(n.get('text') or n.get('content-desc') or n.get('resource-id'),n.get('bounds')) for n in ET.fromstring(result).iter('node')]
 def tap(pattern,wait=45):
@@ -31,23 +31,11 @@ for apk in ('old.apk','Launcher-Update-1.0.apk'):
     print(adb('install','--no-streaming',apk))
 assert 'versionName=3.3.139' in shell('dumpsys package '+app)
 shell('run-as '+app+' sh -c "mkdir -p files && echo retained > files/update-sentinel"')
-path='/sdcard/Download/Launcher149.apk'
-print(adb('push','ARM64.apk',path))
-shell('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://'+path)
-shell('logcat -c')
 shell('appops set '+helper+' REQUEST_INSTALL_PACKAGES allow')
 shell('am start -W -n '+helper+'/.Upgrade')
-tap('Choose APK')
-if not any(n and 'launcher149' in n.lower() for n,_ in screen()):
-    tap('Show roots|Open navigation drawer|Show navigation drawer')
-    tap('Downloads')
-tap('Launcher149.*')
-time.sleep(2)
-if any(n and n.startswith('Launcher149') for n,_ in screen()):
-    print(shell("logcat -d | grep -iE 'documentsui|exception|denied|launcherupgrade|grant' | tail -35"))
-    tap('Launcher149.*')
-    shell("input keyevent KEYCODE_ENTER")
-tap('Install|Update',65)
+tap('Download from GitHub')
+tap('Download')
+tap('Install|Update',240)
 for _ in range(60):
     if 'versionName=3.3.149' in shell('dumpsys package '+app):break
     time.sleep(1)
