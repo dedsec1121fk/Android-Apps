@@ -7,7 +7,7 @@ on:
         required: true
       api:
         type: choice
-        options: ['30', '35', '36']
+        options: ['30', '35', '36', '30-32bit']
         default: '30'
         required: true
 permissions:
@@ -43,8 +43,14 @@ jobs:
         run: |
           set -euo pipefail
           (cd phone && sha256sum -c SHA256SUMS.txt)
-          curl -fsSL --retry 3 https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.150-test-52772346651/DedSec-Launcher-3.3.150-ARM64.apk -o old.apk
-          echo '12fe01c61b3fceaf243369829831b76582361b0b199040672e8c7b1544f6ff2f  old.apk' | sha256sum -c -
+          arch=ARM64
+          digest=12fe01c61b3fceaf243369829831b76582361b0b199040672e8c7b1544f6ff2f
+          if [[ "${{ inputs.api }}" == "30-32bit" ]]; then
+            arch=ARMv7
+            digest=5fdd1eda580ac535546dcb441649e2351608d3ced27af4796f4e71d5cc71126c
+          fi
+          curl -fsSL --retry 3 "https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.150-test-52772346651/DedSec-Launcher-3.3.150-$arch.apk" -o old.apk
+          echo "$digest  old.apk" | sha256sum -c -
           for apk in old.apk phone/DedSec-Launcher-3.3.151-ARM.apk; do
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
           done
@@ -61,9 +67,9 @@ jobs:
       - name: Open the APK from Downloads and confirm both Android installation dialogs
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: ${{ inputs.api }}
+          api-level: ${{ inputs.api == '30-32bit' && '30' || inputs.api }}
           target: google_apis
-          arch: x86_64
+          arch: ${{ inputs.api == '30-32bit' && 'x86' || 'x86_64' }}
           profile: pixel_2
           disk-size: 10G
           disable-animations: true
