@@ -65,6 +65,7 @@ def install_from_files(mode):
     selected = 0
     shell("logcat -c")
     confirmed = False
+    dismissed = False
     last = []
     while time.monotonic() < until:
         items = nodes()
@@ -101,9 +102,10 @@ def install_from_files(mode):
             if text in ("app not installed.", "app not installed") or "invalid" in text:
                 raise RuntimeError(view)
             if text=="done" and confirmed:
+                dismissed = True
                 tap(x)
                 break
-        if confirmed and "versionName=3.3.151" in metadata():
+        if dismissed and "versionName=3.3.151" in metadata():
             break
         time.sleep(1)
     info = metadata()
@@ -111,7 +113,8 @@ def install_from_files(mode):
     assert "versionCode=171 " in info
     assert "primaryCpuAbi="+abi in info, [s for s in info.splitlines() if "primaryCpuAbi" in s]
     print(mode, "installed", fingerprint(info), flush=True)
-    activity = shell("am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n "+PKG+"/.HomeActivity")
+    time.sleep(3)
+    activity = shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "+PKG+"/.HomeActivity")
     print(activity, flush=True)
     assert "Status: ok" in activity
     time.sleep(5)
@@ -157,5 +160,7 @@ try:
     print("PASS update preserved Android app identity and original install time",flush=True)
 except Exception:
     print(shell("dumpsys window | grep mCurrentFocus"))
+    print(shell("logcat -b crash -d | tail -65"))
+    print(shell("logcat -d | grep -Ei 'com.dedsec.applauncher|am_crash|am_kill|activitymanager.*Killing|failed to load|ndk_translation|libhoudini' | grep -vE 'Dumper|AccessibilityNode' | tail -50"))
     print(shell("logcat -d | grep -Ei 'INSTALL_FAILED|FATAL EXCEPTION|PackageInstaller|Permission Denial|AndroidRuntime: .*Exception' | tail -50"))
     raise
