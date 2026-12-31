@@ -15,7 +15,7 @@ def shell(command):
 def hierarchy():
     # A null root during a window transition may leave no XML even when
     # uiautomator returned zero. Discard old data and only retry the read.
-    path="/sdcard/terminal-check.xml"
+    path="/data/local/tmp/terminal-check.xml"
     for attempt in range(4):
         try:
             xml=shell(f"rm -f {path}; uiautomator dump {path} >/dev/null && cat {path}")

@@ -6,7 +6,7 @@ window.addEventListener('message', function bind(e) {
   const screen = document.getElementById('screen');
   const term = new Terminal({
     scrollback: 5000, fontSize: 14, fontFamily: 'monospace',
-    cursorBlink: true, cursorStyle: "block", scrollOnUserInput: true, allowProposedApi: false, allowTransparency: false,
+    cursorBlink: false, cursorStyle: "block", scrollOnUserInput: true, allowProposedApi: false, allowTransparency: false,
     theme: {background:'#000000', foreground:'#f2f2f2',cursor:'#d9b3ff',selectionBackground:'#604587'},
     linkHandler: {activate: function() {}}
   });
