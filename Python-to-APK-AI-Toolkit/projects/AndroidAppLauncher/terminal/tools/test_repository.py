@@ -39,6 +39,21 @@ class RepositoryTests(unittest.TestCase):
         (share/"arch").write_text("x86_64")
         self.repo=client.Repo()
 
+    def test_command_shortcuts(self):
+        with patch.object(self.repo,"local") as local:
+            self.repo.main(["se","--offline","bat"])
+            local.assert_called_once_with(["search","bat"])
+            self.repo.main(["list","--installed","git"])
+            local.assert_called_with(["list-installed","git"])
+        with patch.object(self.repo,"rows",return_value={"demo":{"Version":"1","Depends":"nano"}}),patch("builtins.print") as out:
+            self.repo.main(["depends","demo"])
+            out.assert_called_with("demo","·","nano")
+            self.repo.main(["policy","demo"])
+            out.assert_called_with("  Repository:","1")
+        with patch.object(self.repo,"update",return_value={}),patch.object(self.repo,"install") as install:
+            self.repo.main(["up","-y"])
+            install.assert_called_once()
+
     def test_graph(self):
         rows={"tool":{"Version":"2","Depends":"dep (>= 1.2) | other"},"dep":{"Version":"1.10","Depends":"tool"}}
         self.assertEqual(set(client.solve(["tool"],rows,{},{})),{"dep","tool"})

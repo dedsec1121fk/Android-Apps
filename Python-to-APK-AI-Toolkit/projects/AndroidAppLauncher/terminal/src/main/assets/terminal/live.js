@@ -5,14 +5,23 @@ window.addEventListener('message', function bind(e) {
   const channel = e.ports[0];
   const screen = document.getElementById('screen');
   const term = new Terminal({
-    scrollback: 1500, fontSize: 14, fontFamily: 'monospace',
-    cursorBlink: false, allowProposedApi: false, allowTransparency: false,
-    theme: {background:'#171022', foreground:'#f3eaff',cursor:'#d9b3ff',selectionBackground:'#604587'},
+    scrollback: 5000, fontSize: 14, fontFamily: 'monospace',
+    cursorBlink: true, cursorStyle: "block", scrollOnUserInput: true, allowProposedApi: false, allowTransparency: false,
+    theme: {background:'#000000', foreground:'#f2f2f2',cursor:'#d9b3ff',selectionBackground:'#604587'},
     linkHandler: {activate: function() {}}
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(screen);
+  const input = term.textarea;
+  if (input) {
+    input.setAttribute("autocapitalize", "off");
+    input.setAttribute("autocomplete", "off");
+    input.setAttribute("autocorrect", "off");
+    input.spellcheck = false;
+    input.setAttribute("enterkeyhint", "enter");
+  }
+  screen.addEventListener("click", () => term.focus());
   // Never service clipboard control sequences from program output.
   term.parser.registerOscHandler(52, () => true);
   term.onData(data => channel.postMessage('D'+data));
@@ -71,6 +80,7 @@ window.addEventListener('message', function bind(e) {
       const data=new Uint8Array(bytes.length);
       for(let i=0;i<bytes.length;i++) data[i]=bytes.charCodeAt(i);
       term.write(data,()=>channel.postMessage('A'));
+    } else if(op==='K') {resize();term.focus();
     } else if(op==='F') {
       term.options.fontSize=Number(body); resize(); term.focus();
     } else if(op==='P') term.paste(body);

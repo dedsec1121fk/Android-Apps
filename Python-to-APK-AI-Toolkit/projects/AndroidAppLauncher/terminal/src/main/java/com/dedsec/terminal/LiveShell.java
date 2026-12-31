@@ -63,7 +63,7 @@ final class LiveShell implements AutoCloseable {
         termux=slot==0?null:new TermuxSession(slot);
         activity=a;this.id=id;
         view=web(a);
-        view.setBackgroundColor(Color.rgb(23,16,34));
+        view.setBackgroundColor(Color.BLACK);
         WebSettings settings=view.getSettings();
         settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
         settings.setBlockNetworkLoads(true);
@@ -103,7 +103,7 @@ final class LiveShell implements AutoCloseable {
     }
     private void receive(String data){
         if(data.equals("OK")&&!ready){
-            ready=true;activity.styleLive(this);
+            ready=true;activity.styleLive(this);activity.showKeyboard(this);
             new Thread(this::run,"terminal-vt-"+id).start();
         }else if(data.equals("A"))slots.release();
         else if(data.startsWith("R")&&data.matches("R[0-9]{1,4},[0-9]{1,4}")){
@@ -111,7 +111,7 @@ final class LiveShell implements AutoCloseable {
             cols=Math.min(512,Math.max(2,Integer.parseInt(parts[0])));
             rows=Math.min(512,Math.max(2,Integer.parseInt(parts[1])));
             resize();
-        }else if(data.startsWith("D"))send(data.substring(1));
+        }else if(data.startsWith("D"))activity.keyboardInput(this,data.substring(1));
         else if(data.equals("MISS"))activity.noMatch(this);
         else if(data.startsWith("S")&&data.length()>1&&data.length()<=16385)
             activity.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
@@ -175,7 +175,11 @@ final class LiveShell implements AutoCloseable {
                 +"alias dedsec-hash='/system/bin/toybox sha256sum'\n"
                 +"alias dedsec-storage='/system/bin/df -k'\n"
                 +"if [ -n \"$BASH_VERSION\" ]; then shopt -s checkwinsize checkhash; fi\n";
-            try(FileOutputStream file=new FileOutputStream(rc)){file.write(script.getBytes(StandardCharsets.UTF_8));}
+            try(FileOutputStream file=new FileOutputStream(rc);InputStream defaults=activity.getAssets().open("terminal/interactive.rc")){
+                file.write(script.getBytes(StandardCharsets.UTF_8));
+                byte[] chunk=new byte[4096];
+                for(int n;(n=defaults.read(chunk))!=-1;)file.write(chunk,0,n);
+            }
             ProcessBuilder pb=new ProcessBuilder(new File(activity.getApplicationInfo().nativeLibraryDir,"libdedsecpty.so").toString())
                 .directory(home).redirectErrorStream(true);
             pb.environment().put("TERM","xterm-256color");
@@ -188,6 +192,10 @@ final class LiveShell implements AutoCloseable {
             process=pb.start();child=process;
             pump(process.getInputStream(),process.getOutputStream());
         }catch(Exception failure){
+            if(!isTermux()&&!closed){
+                String why=activity.t("Could not start Bash","Αδυναμία εκκίνησης Bash");
+                ui.post(()->{if(!closed)post("W"+Base64.encodeToString((why+" · "+failure.getClass().getSimpleName()+"\r\n").getBytes(StandardCharsets.UTF_8),Base64.NO_WRAP));});
+            }
             if(isTermux()&&!closed){
                 String cause=termux.issue()+" · "+failure.getClass().getSimpleName();
                 ui.post(()->{if(!closed)activity.termuxUnavailable(this,cause);});

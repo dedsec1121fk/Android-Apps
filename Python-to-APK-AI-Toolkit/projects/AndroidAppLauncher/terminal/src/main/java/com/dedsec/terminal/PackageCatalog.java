@@ -194,7 +194,7 @@ final class PackageCatalog {
         String ca=root+"/etc/tls/cert.pem";
         env.put("PREFIX",root);
         env.put("TERMUX_APP__PACKAGE_NAME",activity.getPackageName());
-        env.put("TERMUX_APP__APP_VERSION_NAME","0.13");
+        env.put("TERMUX_APP__APP_VERSION_NAME","0.14");
         env.put("SHELL",root+"/bin/bash");
         env.put("DEDSEC_BASH",root+"/bin/bash");
         env.put("PATH",root+"/bin:"+active+"/bin:"+pythonUser+"/bin:"+env.get("PATH"));

@@ -1,0 +1,46 @@
+# User settings in ~/.bashrc take precedence. This runs only for interactive Bash.
+if [ -n "$BASH_VERSION" ]; then
+    shopt -s checkwinsize checkhash histappend
+    HISTCONTROL=ignoreboth
+    HISTSIZE=3000
+    HISTFILESIZE=6000
+    PROMPT_COMMAND='history -a'
+    PS1='\[\e[1;32m\]\w\[\e[0m\] \$ '
+    PS2='> '
+    export LANG=C.UTF-8
+    export VISUAL="${EDITOR:-nano}"
+    export LESS=-R
+    bind 'set enable-bracketed-paste on'
+    bind 'set completion-ignore-case on'
+    bind 'set show-all-if-ambiguous on'
+    bind '"\e[A": history-search-backward'
+    bind '"\e[B": history-search-forward'
+    alias ls='ls --color=auto'
+    alias ll='ls -alF'
+    alias la='ls -A'
+    alias grep='grep --color=auto'
+    _dedsec_packages() {
+        local list
+        if (( COMP_CWORD == 1 )); then
+            list="update upgrade install reinstall uninstall remove search list-installed list-all list-upgradable show files check clean"
+        else
+            list="$(cat "$PREFIX/share/dedsec/package-names" 2>/dev/null)"
+            if [[ -f "$DEDSEC_REPOSITORY/package-names" ]]; then
+                list+=" $(cat "$DEDSEC_REPOSITORY/package-names")"
+            fi
+        fi
+        local word
+        COMPREPLY=()
+        for word in $list; do
+            [[ "$word" == "${COMP_WORDS[COMP_CWORD]}"* ]] && COMPREPLY+=("$word")
+        done
+    }
+    complete -F _dedsec_packages pkg apt apt-get apt-cache
+    if [[ ! -e "$HOME/.hushlogin" ]]; then
+        printf '\033[1;35mDedSec Terminal\033[0m  %s\n' "$TERMUX_APP__APP_VERSION_NAME"
+        printf '%s\n\n' 'pkg search <name>   ·   pkg install <name>'
+    fi
+    if [[ -f "$HOME/.bashrc" && -r "$HOME/.bashrc" ]]; then
+        . "$HOME/.bashrc"
+    fi
+fi

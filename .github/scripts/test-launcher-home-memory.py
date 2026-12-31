@@ -1158,8 +1158,17 @@ def check_other_modules():
         if key=="com.dedsec.terminal":
             # Use the visible command line in the actual launcher process before
             # installing the separate Terminal APK. No shell commands via Intent.
+            def terminal_button(label):
+                node=wait_nodes(lambda nodes:next((n for n in nodes if n.get("package")==PKG and
+                    label in (n.get("text"),n.get("content-desc"))),None),"Missing Terminal "+label,timeout=60)
+                x,y=visible_center(node)
+                shell(f"input tap {x} {y}")
+            wait_nodes(lambda nodes: any(n.get("package")==PKG and "VT 1 · PTY" in n.get("content-desc","")
+                                         for n in nodes),"Integrated interactive Bash startup failed",timeout=75)
+            terminal_button("Sessions")
+            terminal_button("Classic console")
             def ready_terminal(nodes):
-                if not any(n.get("package")==PKG and "DedSec Terminal 0.13" in n.get("text","") for n in nodes):
+                if not any(n.get("package")==PKG and "DedSec Terminal 0.14" in n.get("text","") for n in nodes):
                     return None
                 return next((n for n in nodes if n.get("package")==PKG and
                              n.get("class")=="android.widget.EditText" and n.get("enabled")=="true"),None)
@@ -1175,7 +1184,7 @@ def check_other_modules():
             shell("input keyevent KEYCODE_ENTER")
             wait_nodes(lambda nodes:any(n.get("package")==PKG and "git version " in n.get("text","")
                                        for n in nodes),"Bundled Git did not run")
-            print("[PASS] Launcher Terminal 0.13 started and ran bundled Git",flush=True)
+            print("[PASS] Launcher Terminal 0.14 started and ran bundled Git",flush=True)
         if key=="com.dedsec.linuxenvironment":
             # Require the actual guest reservation from this workspace process,
             # not a previous VM log or an activity that only shows a warning.

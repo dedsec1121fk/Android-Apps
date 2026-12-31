@@ -19,7 +19,7 @@ with zipfile.ZipFile(apk) as archive:
     for abi in sorted(expected):
         index = json.loads(archive.read(prefix + abi + ".json"))
         packages = index["packages"]
-        assert len(packages) == 42 and {"bash", "git", "python", "python-pip", "tmux"} <= packages.keys()
+        assert len(packages) == 46 and {"micro", "which", "procps", "bat", "bash", "git", "python", "python-pip", "tmux"} <= packages.keys()
         binaries = set(index["files"].values()) | {"libdedsecpty.so", "libdst_bash.so"}
         for row in packages.values():
             binaries.update(row["commands"].values())

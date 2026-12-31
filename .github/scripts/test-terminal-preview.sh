@@ -66,6 +66,32 @@ def submit(line):
         print("Input mismatch before Send",repr(field.get("text")),flush=True)
     raise AssertionError("Keyboard injection failed for "+line)
 
+def live_button(name, attempts=14):
+    for attempt in range(attempts):
+        xml=hierarchy()
+        for node in ET.fromstring(xml).iter("node"):
+            if node.get("package")== "com.dedsec.terminal" and name in (node.get("text"),node.get("content-desc")):
+                tap(node)
+                return
+        time.sleep(.5)
+    raise AssertionError((name,xml[:1600]))
+
+for attempt in range(35):
+    screen=hierarchy()
+    if "VT 1 · PTY" in screen and "CTRL" in screen and "PGUP" in screen:break
+    time.sleep(.6)
+else: raise AssertionError(("Default interactive terminal did not start",screen[:2000]))
+time.sleep(2)
+# Send real Android keystrokes to the default WebView, with no command editor.
+shell("input text touch%sliveproof; input keyevent KEYCODE_ENTER")
+time.sleep(1)
+live_button("Sessions")
+live_button("Classic console")
+submit("ls liveproof")
+_,proof=window()
+assert re.search(r"(?m)^liveproof$",proof),proof[-1000:]
+submit("rm liveproof")
+print("PASS direct keyboard input reached the interactive shell",flush=True)
 for line in ["X=dedsectest","echo $X","readlink /proc/self/fd/0","termux-battery-status"]:
     submit(line)
 _,output=window()
@@ -88,6 +114,11 @@ def button(name):
     raise AssertionError("Missing "+name)
 
 pkg="com.dedsec.terminal"
+submit("pkg --version")
+assert "DedSec pkg 0.14" in window()[1]
+for tool in ("which","bat","micro","ps"):
+    submit("command -v "+tool)
+    assert "/bin/"+tool in window()[1]
 submit("dedsec-api battery-status")
 _,api_output=window()
 assert '"temperature":' in api_output and '"plugged":' in api_output,api_output[-1200:]
@@ -103,9 +134,10 @@ assert '"stream":"music"' in api_output and '"max_volume":' in api_output,api_ou
 print("PASS DedSec API native command transport and Android services",flush=True)
 if int(shell("getprop ro.build.version.sdk").strip())==33:
     button("VT")
+    live_button("VT 1 · PTY")
     for _ in range(10):
         snapshot=hierarchy()
-        if 'VT 1 · PTY' in snapshot or ('android.webkit.WebView' in snapshot and 'Sessions' in snapshot):
+        if 'VT 1 · PTY' in snapshot and 'Sessions' in snapshot:
             break
         time.sleep(.6)
     else:
@@ -114,23 +146,23 @@ if int(shell("getprop ro.build.version.sdk").strip())==33:
     assert 'android.webkit.WebView' in snapshot,snapshot[:1800]
     # Use the visible native controls to open the tab chooser. Terminal output
     # itself is allowed to update while the user is switching sessions.
-    session_button=next(n for n in ET.fromstring(snapshot).iter("node") if n.get("text")=="Sessions")
-    tap(session_button)
+    live_button("Sessions")
     button("+ New session")
     time.sleep(3)
-    tap(session_button)
+    live_button("Sessions")
     snapshot=hierarchy()
     assert "VT 1 · PTY" in snapshot and "VT 2 · PTY" in snapshot,snapshot[:2300]
     button("VT 1 · PTY")
-    button("Sessions")
+    live_button("Sessions")
     button("Rename")
     time.sleep(.6)
     shell("input text Work")
     button("OK")
-    button("Sessions")
+    live_button("Sessions")
     assert "VT 1 · PTY · Work" in hierarchy()
     shell("input keyevent 4")
-    button("Back")
+    live_button("Sessions")
+    live_button("Classic console")
     _,original=window()
     assert "dedsectest" in original
     print("PASS offline VT screen, two live sessions, switch and preserved transcript",flush=True)

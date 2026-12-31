@@ -327,7 +327,7 @@ class Repo:
         self.aliases["termux-api"]="termux-api"
         # An exact package name takes precedence over another package's command.
         self.aliases.update({n:n for n in self.catalog})
-        self.base["termux-api"]={"Version":os.getenv("TERMUX_APP__APP_VERSION_NAME","0.13")}
+        self.base["termux-api"]={"Version":os.getenv("TERMUX_APP__APP_VERSION_NAME","0.14")}
         self.base["termux-tools"]={"Version":"0"}
         self.index=self.root/"index.gz"
         self.objects=self.root/"packages"
@@ -373,6 +373,8 @@ class Repo:
             os.replace(signed,self.root/"InRelease")
             os.replace(tmp/"date",self.root/"date")
             os.replace(tmpindex,self.index)
+            (tmp/"package-names").write_text("\n".join(sorted(n for n in rows if NAME.fullmatch(n)))+"\n")
+            os.replace(tmp/"package-names",self.root/"package-names")
             print("Termux Main ·",self.arch,"·",len(rows),"packages · signature verified",flush=True)
             return rows
 
@@ -510,10 +512,17 @@ class Repo:
         preview=any(a in ("-s","--simulate","--dry-run") for a in args)
         args=[a for a in args if a not in ("--yes","-y","-q","--no-install-recommends","-s","--simulate","--dry-run")]
         op=args.pop(0) if args else "help"
+        op={"up":"upgrade","upg":"upgrade","full-upgrade":"upgrade","dist-upgrade":"upgrade",
+            "inst":"install","un":"uninstall","se":"search","sh":"show","lis":"list-installed",
+            "fi":"files","rei":"reinstall","autoclean":"clean"}.get(op,op)
+        if op in ("--version","-v","version"):
+            print("DedSec pkg",os.environ.get("TERMUX_APP__APP_VERSION_NAME","0.14"),"·",self.arch)
+            return
         if preview:require(op in ("install","reinstall","in","i","upgrade","remove","rm","uninstall"),"Unsupported preview operation")
         if op in ("help","-h","--help"):
             print("pkg update | search WORD | show NAME | install NAME... | reinstall NAME... | remove NAME...")
             print("pkg upgrade | list-upgradable | list-installed | list-all | files NAME | check | clean")
+            print("pkg search --offline WORD | apt list --installed | apt-cache policy NAME | pkg depends NAME")
             print("Preview package changes with --dry-run. Termux Main + APK · signed packages only · maintainer scripts are not run")
             return
         if op=="update":self.update();return
@@ -527,10 +536,16 @@ class Repo:
         if op=="list-upgradable" or op=="list" and "--upgradable" in args:
             self.upgradable(self.rows());return
         if op=="list-installed" or op=="list" and "--installed" in args:
-            self.local(["list-installed"])
-            for name,item in sorted(self.current.items()):print(name,item["Version"],"[installed]")
+            filters=[a for a in args if a!="--installed"]
+            self.local(["list-installed"]+filters)
+            for name,item in sorted(self.current.items()):
+                if all(word.lower() in name.lower() for word in filters):
+                    print(name,item["Version"],"[installed]")
             return
         if op in ("search","list","list-all"):
+            if "--offline" in args:
+                self.local(["search"]+[word for word in args if word!="--offline"])
+                return
             query=" ".join(args).lower()
             for name,row in sorted(self.rows().items()):
                 if query in (name+" "+row.get("Description","")).lower():
@@ -541,6 +556,21 @@ class Repo:
         local=[n for n in names if n in self.catalog or n=="termux-api"]
         online=[n for n in names if n not in self.base]
         deps=[n for n in names if n not in local+online]
+        if op in ("policy","depends"):
+            rows=self.rows()
+            for name in names:
+                if name not in rows and name not in self.base and name not in self.current:
+                    raise Problem("Package not found · "+name)
+                row=rows.get(name,{})
+                if op=="depends":
+                    print(name, "·", row.get("Depends") or "—")
+                else:
+                    installed=self.current.get(name,{})
+                    print(name)
+                    if name in self.base:print("  Bundled:",self.base[name]["Version"])
+                    else:print("  Installed:",installed.get("Version","(none)"))
+                    print("  Repository:",row.get("Version","(none)"))
+            return
         if op in ("show","info","files"):
             if local:self.local([op]+local)
             for n in deps:print(n,self.base[n]["Version"],"[bundled runtime]")
