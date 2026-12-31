@@ -17,12 +17,16 @@ public class Upgrade extends Activity {
     static final String CERT="8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d";
     static final boolean GR=Locale.getDefault().getLanguage().equals("el");
     static String t(String en,String el){return GR?el:en;}
-    TextView info, status;
-    Button choose,download;
+    static final String FULL="f71868beb6b0cea43ddf2c2efeed97b67a8e2516e791a773549f53ba3d29cf22";
+    static final long BYTES=684311779L;
+    static Upgrade foreground;
+    TextView info,status;
+    Button choose,download,allow,install;
+    SharedPreferences records;
     boolean busy,arm64;
-    String variant;
-    long required;
+    Uri picked;
     String hash;
+    long required;
 
     static String hex(byte[] data){
         StringBuilder s=new StringBuilder();
@@ -30,79 +34,142 @@ public class Upgrade extends Activity {
         return s.toString();
     }
 
+    Button button(LinearLayout box,String title){
+        Button b=new Button(this);b.setText(title);b.setAllCaps(false);box.addView(b);return b;
+    }
+    TextView label(LinearLayout box,int size){
+        TextView v=new TextView(this);v.setTextSize(size);v.setTextColor(0xfff0ecff);v.setPadding(0,20,0,20);
+        box.addView(v);return v;
+    }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        records=getSharedPreferences("result",0);
         ScrollView scroll=new ScrollView(this);
         LinearLayout box=new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(48,80,48,48);
-        box.setBackgroundColor(Color.rgb(24,18,36));
+        box.setPadding(42,94,42,110);
+        scroll.setBackgroundColor(Color.rgb(21,17,30));
         scroll.addView(box);
         setContentView(scroll);
-        TextView title=new TextView(this);
-        title.setText("DedSec Launcher  •  3.3.150");
-        title.setTextSize(23);
-        title.setTextColor(0xffcfacff);
-        box.addView(title);
-        info=new TextView(this);info.setTextSize(17);info.setPadding(0,40,0,40);box.addView(info);
-        choose=new Button(this);
-        box.addView(choose);
-        download=new Button(this);
-        download.setText(t("Download from GitHub","Λήψη από GitHub"));
-        box.addView(download);
-        download.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("DedSec Launcher 3.3.150 · "+variant)
-            .setMessage(t("Download and verify the signed update from GitHub? Use Wi-Fi if possible.","Λήψη και έλεγχος της υπογεγραμμένης ενημέρωσης από GitHub; Προτίμησε Wi-Fi.")+" ("+(required/1000000+1)+" MB)")
-            .setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton(t("Download","Λήψη"),(d,w)->start()).show());
-        status=new TextView(this);status.setTextSize(16);status.setTextIsSelectable(true);
-        status.setPadding(0,30,0,30);box.addView(status);
+        TextView title=label(box,22);
+        title.setText("DedSec Launcher  3.3.153");title.setTextColor(0xffcfacff);
+        info=label(box,16);
+        choose=button(box,t("Choose downloaded APK","Επιλογή APK από τις Λήψεις"));
+        download=button(box,t("Download from GitHub","Λήψη από GitHub"));
+        allow=button(box,t("Allow installs in Settings","Άδεια εγκατάστασης στις Ρυθμίσεις"));
+        install=button(box,t("Continue to Android installer","Συνέχεια στην εγκατάσταση Android"));
+        status=label(box,16);status.setTextIsSelectable(true);
         choose.setOnClickListener(v->{
-            try {
-                if(!getPackageManager().canRequestPackageInstalls()){
-                    startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));
-                }
-            }catch(Exception e){status.setText(e.toString());}
+            try{
+                Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                picker.putExtra("android.provider.extra.INITIAL_URI",Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"));
+                startActivityForResult(picker,24);
+            }catch(RuntimeException e){failure(e.toString());}
         });
+        allow.setOnClickListener(v->{
+            try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}
+            catch(RuntimeException e){failure(e.toString());}
+        });
+        download.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("DedSec Launcher 3.3.153")
+            .setMessage(t("Download 684 MB from GitHub and check the file before Android asks for approval?",
+                "Λήψη 684 MB από GitHub και έλεγχος του αρχείου πριν από την επιβεβαίωση του Android;"))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Download","Λήψη"),(d,w)->{
+                picked=null;hash=FULL;required=BYTES;start(false);
+            }).show());
+        install.setOnClickListener(v->start(false));
     }
-    @Override public void onResume(){
-        super.onResume();
+    @Override public void onStart(){super.onStart();foreground=this;}
+    @Override public void onStop(){if(foreground==this)foreground=null;super.onStop();}
+    @Override public void onResume(){super.onResume();render();}
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=24||result!=RESULT_OK||data==null||data.getData()==null)return;
+        if(!"content".equals(data.getData().getScheme()))return;
+        picked=data.getData();hash=null;start(true);
+    }
+    void render(){
         if(busy)return;
-        choose.setVisibility(android.view.View.GONE);
-        download.setVisibility(android.view.View.GONE);
+        for(Button b:new Button[]{choose,allow,download,install})b.setVisibility(android.view.View.GONE);
+        PackageManager pm=getPackageManager();
+        List<String> abis=Arrays.asList(Build.SUPPORTED_ABIS);
+        arm64=abis.contains("arm64-v8a");
+        info.setText(Build.MODEL+" · Android "+Build.VERSION.RELEASE+" · "+(arm64?"ARM64":"ARMv7")+
+            " · "+android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)+" B\n");
+        status.setText(records.getString("last",""));
+        if(!arm64&&!abis.contains("armeabi-v7a")){info.append(abis.toString());return;}
         try{
-            PackageManager pm=getPackageManager();
             PackageInfo p=pm.getPackageInfo(PKG,Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES);
             Signature[] certs=Build.VERSION.SDK_INT>=28?p.signingInfo.getApkContentsSigners():p.signatures;
             String cert=hex(MessageDigest.getInstance("SHA-256").digest(certs[0].toByteArray()));
             long code=Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;
-            List<String> abis=Arrays.asList(Build.SUPPORTED_ABIS);
-            arm64=abis.contains("arm64-v8a");
-            variant=arm64?"ARM64":"ARMv7";
-            required=arm64?603932559L:597498219L;
-            hash=arm64?"12fe01c61b3fceaf243369829831b76582361b0b199040672e8c7b1544f6ff2f":"5fdd1eda580ac535546dcb441649e2351608d3ced27af4796f4e71d5cc71126c";
-            info.setText(Build.MODEL+"  ·  Android "+Build.VERSION.RELEASE+"\n"+t("Installed","Εγκατεστημένη")+" "+p.versionName+" ("+code+")\n\n");
-            if(!arm64&&!abis.contains("armeabi-v7a"))throw new IOException(abis.toString());
-            if(certs.length!=1||!CERT.equals(cert))throw new IOException(t("Different signing key. Keep your data. Ask for the original signer.","Άλλη υπογραφή. Κράτησε τα δεδομένα σου. Χρειάζεται το αρχικό κλειδί.")+"\nSHA-256 "+cert);
-            if(code>=170)throw new IOException(t("This version or a newer build is already installed.","Έχεις ήδη αυτή ή νεότερη έκδοση."));
-            info.append(t("Update file","Αρχείο ενημέρωσης")+"\nDedSec-Launcher-3.3.150-"+variant+".apk\n\n"+
-                t("Checks the file on this phone. Android will ask you to approve the update. You can remove this helper afterwards.","Έλεγχος στη συσκευή. Το Android θα ζητήσει έγκριση ενημέρωσης. Μετά μπορείς να αφαιρέσεις το βοηθητικό πρόγραμμα."));
-            choose.setText(t("Allow installs in Settings","Άδεια εγκατάστασης στις Ρυθμίσεις"));
-            choose.setVisibility(pm.canRequestPackageInstalls()?android.view.View.GONE:android.view.View.VISIBLE);
-            if(pm.canRequestPackageInstalls())download.setVisibility(android.view.View.VISIBLE);
-        }catch(PackageManager.NameNotFoundException e){info.setText(t("Launcher is not installed in this profile.","Ο Launcher δεν είναι εγκατεστημένος σε αυτό το προφίλ."));}
-        catch(Exception e){info.append(e.getMessage());}
+            info.append(t("Installed ","Εγκατεστημένη ")+p.versionName+" ("+code+")\n");
+            if(certs.length!=1||!CERT.equals(cert)){
+                info.append(t("Signing key mismatch. Keep your data. Use the original signing key.","Διαφορετική υπογραφή. Κράτησε τα δεδομένα σου. Χρειάζεται το αρχικό κλειδί.")+"\nSHA-256 "+cert);return;
+            }
+            if(code>=173){info.append(t("Already up to date","Ήδη ενημερωμένο"));return;}
+            info.append(t("Signing certificate matches.","Η υπογραφή ταιριάζει."));
+        }catch(PackageManager.NameNotFoundException e){
+            info.append(t("New installation","Νέα εγκατάσταση"));
+        }catch(Exception e){info.append(e.toString());return;}
+        info.append(t("\nCheck a 3.3.153 file on this phone first. No upload.","\nΈλεγξε πρώτα το αρχείο 3.3.153 στη συσκευή. Δεν μεταφορτώνεται."));
+        choose.setVisibility(android.view.View.VISIBLE);
+        if(pm.canRequestPackageInstalls()){
+            download.setVisibility(android.view.View.VISIBLE);
+            if(picked!=null&&hash!=null)install.setVisibility(android.view.View.VISIBLE);
+        }else allow.setVisibility(android.view.View.VISIBLE);
     }
-    void start(){
+    void failure(String text){
+        records.edit().putString("last",text).apply();
+        runOnUiThread(()->status.setText(text));
+    }
+    void start(boolean verifyOnly){
         if(busy)return;
         busy=true;
-        choose.setEnabled(false);
-        download.setEnabled(false);
+        records.edit().remove("last").apply();
+        for(Button b:new Button[]{choose,allow,download,install})b.setEnabled(false);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        progress(t("Preparing update…","Προετοιμασία ενημέρωσης…"));
-        new Thread(()->stage()).start();
+        progress(t("Checking…","Έλεγχος…"));
+        new Thread(()->{
+            try{
+                if(verifyOnly)checkFile();
+                else stage();
+            }catch(Exception e){failure(e.toString());}
+            finally{runOnUiThread(()->{
+                busy=false;
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                for(Button b:new Button[]{choose,allow,download,install})b.setEnabled(true);
+                if(!isFinishing())render();
+            });}
+        },"check-apk").start();
+    }
+    void checkFile()throws Exception{
+        MessageDigest md=MessageDigest.getInstance("SHA-256");
+        long count=0,last=-1;
+        try(InputStream in=source()){
+            if(in==null)throw new IOException("Cannot read APK");
+            byte[] buf=new byte[512*1024];
+            for(int n;(n=in.read(buf))!=-1;){
+                count+=n;if(count>BYTES)break;
+                md.update(buf,0,n);
+                if(count/10000000!=last){last=count/10000000;progress(t("Checking ","Έλεγχος ")+count/1000000+" MB");}
+            }
+        }
+        String actual=hex(md.digest());
+        if(count==BYTES&&actual.equals(FULL)){required=BYTES;hash=FULL;}
+        else if(count==Arm64.SIZE&&actual.equals(Arm64.SHA)&&arm64){required=Arm64.SIZE;hash=actual;}
+        else{
+            hash=null;
+            failure(t("File mismatch. No install attempted. Choose the correct 3.3.153 APK or download again.",
+                "Το αρχείο δεν ταιριάζει. Δεν έγινε εγκατάσταση. Επίλεξε το σωστό APK 3.3.153 ή κάνε νέα λήψη.")+
+                "\n"+count+(count>BYTES?"+":"")+" B · "+t("Expected ","Αναμένονται ")+BYTES+(arm64?" / "+Arm64.SIZE:"")+" B");return;
+        }
+        records.edit().putString("last",t("File verified · SHA-256 matches. Continue to install.","Επαληθεύτηκε το SHA-256. Συνέχισε για εγκατάσταση.")+"\n"+required+" B").apply();
     }
     InputStream source()throws IOException{
-        java.net.URL url=new java.net.URL("https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.150-test-52772346651/DedSec-Launcher-3.3.150-"+variant+".apk");
+        if(picked!=null)return getContentResolver().openInputStream(picked);
+        java.net.URL url=new java.net.URL("https://github.com/dedsec1121fk/Android-Apps/releases/download/launcher-v3.3.153-arm-53026564740/DedSec-Launcher-3.3.153-ARM.apk");
         for(int hop=0;hop<4;hop++){
             if(!"https".equals(url.getProtocol()) || !("github.com".equals(url.getHost()) ||
                     "release-assets.githubusercontent.com".equals(url.getHost()) ||
@@ -122,7 +189,7 @@ public class Upgrade extends Activity {
         throw new IOException("Too many redirects");
     }
     void progress(String s){runOnUiThread(()->status.setText(s));}
-    void stage(){
+    void stage()throws Exception{
         PackageInstaller installer=getPackageManager().getPackageInstaller();
         int id=-1;
         boolean sent=false;
@@ -147,22 +214,20 @@ public class Upgrade extends Activity {
                         if(percent!=last){progress(t("Verifying ","Έλεγχος ")+percent+"%"); last=percent;}
                     }
                     if(total!=required||!hash.equals(hex(digest.digest())))
-                        throw new IOException(t("Wrong or incomplete APK. Download again.","Λάθος ή ελλιπές APK. Κάνε νέα λήψη.")+" "+variant+" · "+total+" / "+required);
+                        throw new IOException(t("Wrong or incomplete APK. Download again.","Λάθος ή ελλιπές APK. Κάνε νέα λήψη.")+" · "+total+" / "+required);
                     session.fsync(out);
                 }
-                Intent result=new Intent(this,Result.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                Intent result=new Intent(this,Result.class).setAction(String.valueOf(id));
                 int flags=PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0);
-                PendingIntent callback=PendingIntent.getActivity(this,id,result,flags);
-                progress(t("Verified. Confirm the Android update.","Ο έλεγχος πέτυχε. Επιβεβαίωσε την ενημέρωση."));
+                PendingIntent callback=PendingIntent.getBroadcast(this,id,result,flags);
+                if(!records.edit().putInt("session",id).putString("last",
+                    t("Verified. Confirm in Android.","Επαληθεύτηκε. Επιβεβαίωσε στο Android.")).commit())
+                    throw new IOException("Session state");
                 session.commit(callback.getIntentSender());
                 sent=true;
             }
-        }catch(Exception e){progress(e.toString());}
-        finally{
+        }finally{
             if(!sent&&id>=0)try{installer.abandonSession(id);}catch(Exception ignored){}
-            runOnUiThread(()->{busy=false;
-                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                if(!isFinishing()){choose.setEnabled(true);download.setEnabled(true);}});
         }
     }
 }

@@ -8,8 +8,8 @@ import time
 import xml.etree.ElementTree as ET
 
 PKG = "com.dedsec.applauncher"
-APK = Path("phone/DedSec-Launcher-3.3.153-ARM.apk")
-DEST = "/storage/emulated/0/Download/Launcher152.apk"
+APK = Path(sys.argv[1]) if len(sys.argv)>1 else Path("phone/DedSec-Launcher-3.3.153-ARM.apk")
+DEST = "/storage/emulated/0/Download/Launcher153.apk"
 
 
 def adb(*args, check=True):
@@ -78,7 +78,7 @@ def install_from_files(mode):
             pkg = x.get("package","")
             if x.get("enabled") != "true":
                 continue
-            if pkg == files and text in ("launcher152.apk","launcher152") and selected < 2:
+            if pkg == files and text in ("launcher153.apk","launcher153") and selected < 2:
                 if selected == 0:
                     tap(x)
                 elif selected == 1:

@@ -1,12 +1,12 @@
 name: Verify Launcher update through Android's installer
 on: workflow_dispatch
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     if: github.ref == 'refs/heads/main' && github.repository == 'dedsec1121fk/Android-Apps'
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -14,6 +14,46 @@ jobs:
           sparse-checkout: |
             QA/LauncherUpgrade
             .github/scripts
+      - name: Verify the two released APKs and isolate the ARM64 payload
+        run: |
+          set -euo pipefail
+          t="$ANDROID_HOME/build-tools/36.0.0"
+          if ! test -x "$t/d8" || ! test -f "$ANDROID_HOME/platforms/android-36/android.jar"; then
+            "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)" "platforms;android-36" "build-tools;36.0.0"
+          fi
+          base=https://github.com/dedsec1121fk/Android-Apps/releases/download
+          curl -fsSL --retry 3 "$base/launcher-v3.3.152-arm-53002256675/DedSec-Launcher-3.3.152-ARM.apk" -o old.apk
+          curl -fsSL --retry 3 "$base/launcher-v3.3.153-arm-53026564740/DedSec-Launcher-3.3.153-ARM.apk" -o dual.apk
+          sha256sum -c <<'HASH'
+          3c1f1d8c96941a5e1930a78a40d602a753520202aae110db018fb51b335650db  old.apk
+          f71868beb6b0cea43ddf2c2efeed97b67a8e2516e791a773549f53ba3d29cf22  dual.apk
+          HASH
+          for file in old.apk dual.apk; do
+            "$t/apksigner" verify --print-certs "$file" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          done
+          python3 QA/LauncherUpgrade/arm64.py build
+          "$t/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
+      - name: Sign the ARM64 phone APK
+        env:
+          TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
+        run: python3 .github/scripts/sign-explorer.py aligned.apk DedSec-Launcher-3.3.153-ARM64.apk
+      - name: Confirm the signature, version, native package set and all retained content
+        run: |
+          set -euo pipefail
+          t="$ANDROID_HOME/build-tools/36.0.0"
+          phone=DedSec-Launcher-3.3.153-ARM64.apk
+          "$t/apksigner" verify --verbose --print-certs "$phone" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          "$t/zipalign" -c -P 16 4 "$phone"
+          "$t/aapt" dump badging "$phone" > phone.info
+          grep -F "name='com.dedsec.applauncher' versionCode='173' versionName='3.3.153'" phone.info
+          grep -Fx "native-code: 'arm64-v8a'" phone.info
+          if grep -E '^application-debuggable|^uses-split:' phone.info; then exit 1; fi
+          python3 .github/scripts/check-terminal-apk.py "$phone" arm64-v8a
+          python3 QA/LauncherUpgrade/arm64.py check "$phone"
+          bytes="$(stat -c %s "$phone")"
+          sha="$(sha256sum "$phone" | cut -d' ' -f1)"
+          echo "package com.dedsec.launcherupgrade; final class Arm64 {static final long SIZE=${bytes}L;static final String SHA=\"$sha\";}" > QA/LauncherUpgrade/Arm64.java
+          rm unsigned.apk aligned.apk
       - name: Compile the update helper
         run: |
           set -eu
@@ -33,55 +73,37 @@ jobs:
         env:
           TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
         run: |
-          python3 .github/scripts/sign-explorer.py QA/LauncherUpgrade/aligned.apk Launcher-Update-1.1.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging Launcher-Update-1.1.apk | head -10
-          sha256sum Launcher-Update-1.1.apk > Launcher-Update-1.1.sha256
-      - name: Check both official packages and an older preview
+          python3 .github/scripts/sign-explorer.py QA/LauncherUpgrade/aligned.apk Launcher-Update-1.2.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging Launcher-Update-1.2.apk | head -10
+          sha256sum DedSec-Launcher-3.3.153-ARM64.apk Launcher-Update-1.2.apk > SHA256SUMS.txt
+      - name: Enable the disposable Android emulator
         run: |
-          set -euo pipefail
-          base=https://github.com/dedsec1121fk/DedSec-Project/releases/download
-          curl -fsSL --retry 3 "$base/apps-v3.3.149-test-52614835104/DedSec-Launcher-3.3.149-ARM64.apk" -o old.apk
-          for arch in ARM64 ARMv7; do
-            curl -fsSL --retry 3 "https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.150-test-52772346651/DedSec-Launcher-3.3.150-$arch.apk" -o "$arch.apk"
-          done
-          sha256sum -c <<'HASH'
-          5a10688d2bfbe43e048abc53723672f8437bac25eceb22604dc50d0238db1f8c  old.apk
-          12fe01c61b3fceaf243369829831b76582361b0b199040672e8c7b1544f6ff2f  ARM64.apk
-          5fdd1eda580ac535546dcb441649e2351608d3ced27af4796f4e71d5cc71126c  ARMv7.apk
-          HASH
-          for file in old.apk ARM64.apk ARMv7.apk; do
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$file" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
-          done
+          set -eu
+          if (( $(df -Pk . | awk 'NR==2 {print $4}') < 14500000 )); then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk
+          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Update the installed preview using GitHub and the Android confirmation screen
+      - name: Test Android 16 fresh install, update and file verification
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 30
+          api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_2
           disk-size: 10G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-boot-anim -noaudio -memory 3072
-          script: python3 QA/LauncherUpgrade/test.py
+          script: |
+            python3 .github/scripts/test-launcher-direct-install.py DedSec-Launcher-3.3.153-ARM64.apk
+            python3 QA/LauncherUpgrade/test.py
       - uses: actions/upload-artifact@v4
         with:
-          name: Launcher-Update-1.1
-          path: Launcher-Update-1.1.*
+          name: Verified-Launcher-153
+          path: |
+            DedSec-Launcher-3.3.153-ARM64.apk
+            Launcher-Update-1.2.apk
+            SHA256SUMS.txt
           retention-days: 7
           if-no-files-found: error
-
-      - name: Publish the tested update helper as a separate preview
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          tag="launcher-upgrade-1.1-$GITHUB_RUN_ID"
-          sha256sum -c Launcher-Update-1.1.sha256
-          gh release create "$tag" Launcher-Update-1.1.apk Launcher-Update-1.1.sha256 --target "$GITHUB_SHA" --prerelease --latest=false --title 'Launcher Update 1.1 · 3.3.150' --notes 'Choose Download from GitHub for 3.3.150. The helper verifies the file locally and asks Android to update the existing preview. Keep the existing Launcher installed.
-
-          Επίλεξε Λήψη από GitHub για την 3.3.150. Ο έλεγχος γίνεται στη συσκευή και το Android ζητά έγκριση ενημέρωσης. Κράτησε τον Launcher εγκατεστημένο.'
-          gh release download "$tag" -p Launcher-Update-1.1.apk -D verified
-          cmp Launcher-Update-1.1.apk verified/Launcher-Update-1.1.apk
