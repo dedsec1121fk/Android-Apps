@@ -567,7 +567,7 @@ public final class TerminalActivity extends Activity {
         theme=Math.max(0,Math.min(themes.length-1,prefs.getInt("theme",4)));themeColors();
         String photo=prefs.getString("photo","");
         if(!photo.isEmpty())loadPicture(Uri.parse(photo));
-        output.setText((api.packages.bundled()?"DedSec Terminal 0.14 · Bash · pkg update\n":"DedSec Terminal 0.9\n")+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
+        output.setText((api.packages.bundled()?"DedSec Terminal 0.15 · Bash · pkg update\n":"DedSec Terminal 0.9\n")+t("Local Android shell · commands use this app’s permissions. Input is visible.","Τοπικό κέλυφος Android · ισχύουν τα δικαιώματα της εφαρμογής. Η εισαγωγή είναι ορατή.")+"\n");
         if(newLive(0)==null)selectLive(null);
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -751,7 +751,7 @@ public final class TerminalActivity extends Activity {
                 builder.environment().put("DEDSEC_BATTERY",state.getAbsolutePath());
                 api.configure(builder);
                 String init="unset LD_PRELOAD\n"+api.aliases()+"set +o emacs 2>/dev/null || :\n"
-                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal "+(api.packages.bundled()?"0.14":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
+                    +"PS1=''\nalias termux-info=termux_info\ntermux_info() { echo 'DedSec Terminal "+(api.packages.bundled()?"0.15":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"'; uname -m; }\n"
                     +"alias termux-battery-status=termux_battery_status\ntermux_battery_status() { \"$DEDSEC_API\" termux-battery-status 2>/dev/null || /system/bin/cat \"$DEDSEC_BATTERY\"; }\n"
                     +"alias dedsec-storage=dedsec_storage\ndedsec_storage() { /system/bin/df -k \"$HOME\"; }\n"
                     +"alias dedsec-hash=dedsec_hash\ndedsec_hash() { /system/bin/toybox sha256sum \"$@\"; }\n";

@@ -327,7 +327,7 @@ class Repo:
         self.aliases["termux-api"]="termux-api"
         # An exact package name takes precedence over another package's command.
         self.aliases.update({n:n for n in self.catalog})
-        self.base["termux-api"]={"Version":os.getenv("TERMUX_APP__APP_VERSION_NAME","0.14")}
+        self.base["termux-api"]={"Version":os.getenv("TERMUX_APP__APP_VERSION_NAME","0.15")}
         self.base["termux-tools"]={"Version":"0"}
         self.index=self.root/"index.gz"
         self.objects=self.root/"packages"
@@ -516,7 +516,7 @@ class Repo:
             "inst":"install","un":"uninstall","se":"search","sh":"show","lis":"list-installed",
             "fi":"files","rei":"reinstall","autoclean":"clean"}.get(op,op)
         if op in ("--version","-v","version"):
-            print("DedSec pkg",os.environ.get("TERMUX_APP__APP_VERSION_NAME","0.14"),"·",self.arch)
+            print("DedSec pkg",os.environ.get("TERMUX_APP__APP_VERSION_NAME","0.15"),"·",self.arch)
             return
         if preview:require(op in ("install","reinstall","in","i","upgrade","remove","rm","uninstall"),"Unsupported preview operation")
         if op in ("help","-h","--help"):

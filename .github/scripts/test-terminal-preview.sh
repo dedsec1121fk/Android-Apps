@@ -117,7 +117,25 @@ def button(name):
 
 pkg="com.dedsec.terminal"
 submit("pkg --version")
-assert "DedSec pkg 0.14" in window()[1]
+assert "DedSec pkg 0.15" in window()[1]
+def expect_output(command, pattern, seconds=60):
+    _,before=window()
+    submit(command)
+    until=time.monotonic()+seconds
+    while True:
+        _,out=window()
+        recent=out[len(before):] if out.startswith(before) else out.rsplit("$ "+command,1)[-1]
+        if re.search(pattern,recent,re.M):return
+        if time.monotonic()>until or re.search(r"^pkg · ",recent,re.M):
+            raise AssertionError((command,out[-1200:]))
+        time.sleep(1)
+
+# Require real repository metadata, verified .deb extraction and actual execution.
+expect_output("pkg update",r"signature verified",120)
+expect_output("pkg install hello",r"^hello .*\[installed\]",90)
+expect_output("hello",r"^Hello, world!")
+expect_output("pkg remove hello",r"^Removed hello")
+print("PASS signed online pkg update, install, run and removal",flush=True)
 for tool in ("which","bat","micro","ps"):
     submit("command -v "+tool)
     assert "/bin/"+tool in window()[1]

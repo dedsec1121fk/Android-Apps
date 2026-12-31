@@ -4,7 +4,13 @@ if [ -n "$BASH_VERSION" ]; then
     HISTCONTROL=ignoreboth
     HISTSIZE=3000
     HISTFILESIZE=6000
-    PROMPT_COMMAND='history -a'
+    # Local interactive shells only. Classic private input stays out of history.
+    if [[ -e "$HOME/.nohistory" ]]; then
+        unset HISTFILE
+    else
+        HISTFILE="$HOME/.bash_history"
+        PROMPT_COMMAND='history -a'
+    fi
     PS1='\[\e[1;32m\]\w\[\e[0m\] \$ '
     PS2='> '
     export LANG=C.UTF-8

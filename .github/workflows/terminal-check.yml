@@ -67,14 +67,14 @@ jobs:
           TEST_SIGNING_BUNDLE: ${{ secrets.DEDSEC_TEST_SIGNING_BUNDLE }}
         run: |
           set -eu
-          python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/standalones/DedSec-Terminal-debug.apk" DedSec-Terminal-0.14.apk
-          python3 .github/scripts/check-terminal-apk.py DedSec-Terminal-0.14.apk all
-          sha256sum DedSec-Terminal-0.14.apk > SHA256SUMS.txt
+          python3 .github/scripts/sign-explorer.py "$RUNNER_TEMP/standalones/DedSec-Terminal-debug.apk" DedSec-Terminal-0.15.apk
+          python3 .github/scripts/check-terminal-apk.py DedSec-Terminal-0.15.apk all
+          sha256sum DedSec-Terminal-0.15.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Terminal-0.14
+          name: Terminal-0.15
           path: |
-            DedSec-Terminal-0.14.apk
+            DedSec-Terminal-0.15.apk
             SHA256SUMS.txt
           retention-days: 7
           compression-level: 0
