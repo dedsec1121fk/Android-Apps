@@ -1,0 +1,65 @@
+name: Publish tested 3.3.153 phone compatibility preview
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        type: string
+        required: true
+      draft_id:
+        type: string
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'dedsec1121fk/Android-Apps'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUN: ${{ inputs.build_run }}
+      DRAFT: ${{ inputs.draft_id }}
+    steps:
+      - name: Require successful signing, installation and negative checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ && "$DRAFT" =~ ^[0-9]+$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          tag="launcher-v3.3.153-compat-$RUN"
+          gh api "$repo/actions/runs/$RUN" > run.json
+          jq -e '.head_branch=="main" and .head_repository.full_name==.repository.full_name and .path==".github/workflows/launcher-upgrade-check.yml" and .event=="workflow_dispatch" and .conclusion=="success"' run.json
+          gh api "$repo/actions/runs/$RUN/jobs" | jq -e 'any(.jobs[].steps[]; .name=="Test Android 16 fresh install, update and file verification" and .conclusion=="success")'
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$(jq -r .head_sha run.json)"
+          gh api "$repo/releases/$DRAFT" | jq -e --arg tag "$tag" '.draft and .prerelease and .tag_name==$tag'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run }}
+          name: Verified-Launcher-153
+          path: phone
+      - name: Verify the two APKs, upload to draft and compare full downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd phone
+          repo="repos/$GITHUB_REPOSITORY"
+          APK=DedSec-Launcher-3.3.153-ARM64.apk
+          helper=Launcher-Update-1.2.apk
+          sha256sum "$APK" "$helper" > actual.txt
+          cmp actual.txt SHA256SUMS.txt
+          for package in "$APK" "$helper"; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$package" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          done
+          gh api "$repo/releases/$DRAFT/assets" > existing.json
+          for file in "$APK" "$helper" SHA256SUMS.txt; do
+            if ! jq -e --arg name "$file" 'any(.[]; .name==$name)' existing.json; then
+              gh api -X POST -H 'Content-Type: application/octet-stream' --input "$file" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$DRAFT/assets?name=$file" --jq .name
+            fi
+            asset="$(gh api "$repo/releases/$DRAFT/assets" | jq -er --arg name "$file" --arg digest "sha256:$(sha256sum "$file" | cut -d' ' -f1)" '.[] | select(.name==$name and .state=="uploaded" and .digest==$digest) | .id')"
+            gh api "$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > readback
+            cmp "$file" readback
+          done
+          gh api "$repo/releases/$DRAFT/assets" | jq -e 'length==3'
