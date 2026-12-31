@@ -1277,8 +1277,18 @@ def main():
     records=[]
     idle=None
     SYSTEM_UI_FAILURE.unlink(missing_ok=True)
+    capture=None
+    evidence_path=RESULT.with_name("home-navigation.log")
+    def navigation_log(tag):
+        assert capture.poll() is None, "Lost emulator log stream"
+        return "\n".join(line for line in evidence_path.read_text(errors="replace").splitlines() if tag in line)
     try:
         wait_android_ready()
+        # Android's circular log can drop the first navigation cycles and the
+        # wallpaper event before the final assertion. Stream only our tags.
+        with evidence_path.open("wb") as stream:
+            capture=subprocess.Popen(["adb","logcat","-b","main","-T","1","-s",
+                                      "DedSecDrawer:I","DedSecLayout:I","DedSecWallpaper:I"],stdout=stream)
         print(adb("install","--no-streaming","-r",str(apk),timeout=240))
         fixture()
         wait_home()
@@ -1297,7 +1307,7 @@ def main():
             if cycle==0:
                 check_builtin_drawer_count()
             if cycle==0:
-                baseline=shell("logcat -d -s DedSecLayout:I").count("Catalog changed:")
+                baseline=navigation_log("DedSecLayout").count("Catalog changed:")
             records.append(sample(f"drawer-{cycle+1}"))
             shell("input keyevent KEYCODE_BACK")
             wait_home()
@@ -1307,16 +1317,16 @@ def main():
         cache=set(shell(f"run-as {PKG} ls cache").splitlines())
         assert 'keep-fixture.txt' in cache and not cache.intersection({'1-dedsec_website_snapshot.zip','1-dedsec_survival_snapshot.zip','tile-v1-icon-com.dedsec.absentfixture'}),"Cache cleanup missed stale entries or removed unrelated data"
         print("[PASS] Scoped launcher cache cleanup",flush=True)
-        layout_logs=shell("logcat -d -s DedSecLayout:I")
+        layout_logs=navigation_log("DedSecLayout")
         print("[Catalog refresh evidence]",layout_logs,flush=True)
         assert baseline is not None and layout_logs.count("Catalog changed:")==baseline,"Catalog refreshed without installed-app changes during navigation"
         print("[PASS] No catalog reload during unchanged HOME/drawer cycles",flush=True)
-        logs=shell("logcat -d -s DedSecDrawer:I")
+        logs=navigation_log("DedSecDrawer")
         print("[Drawer lifecycle evidence]",logs,flush=True)
         assert logs.count("Reused drawer views")>=2,"Drawer views rebuilt during ordinary navigation"
         check_dashboard_resize()
         # Actual wallpaper service success, not merely the launcher image.
-        wallpaper_log=shell("logcat -d -s DedSecWallpaper:I")
+        wallpaper_log=navigation_log("DedSecWallpaper")
         print("[System wallpaper evidence]",wallpaper_log,flush=True)
         assert re.search(r"Applied Android system wallpaper id=[1-9][0-9]*",wallpaper_log),"Android system wallpaper was not applied successfully"
         assert "HOME wallpaper surface=system" in wallpaper_log,"HOME is still drawing only local wallpaper"
@@ -1385,6 +1395,13 @@ def main():
         print(shell("logcat -b events -d -t 1500 | grep -E 'am_anr|am_crash' || true"),flush=True)
         raise
     finally:
+        if capture is not None:
+            capture.terminate()
+            try:capture.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                capture.kill()
+                capture.wait()
+            evidence_path.unlink(missing_ok=True)
         RESULT.write_text(json.dumps({"limit_bytes":LIMIT_BYTES,"samples":records,"idle_cpu":idle,
             "cold_start_trials":3,"metric":"PSS, default HOME process only", "device":"Android emulator, not physical phone"},indent=2))
         shell("rm -f /sdcard/dedsec-memory-window.xml")
