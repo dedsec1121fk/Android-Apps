@@ -8,8 +8,8 @@ import time
 import xml.etree.ElementTree as ET
 
 PKG = "com.dedsec.applauncher"
-APK = Path("phone/DedSec-Launcher-3.3.151-ARM.apk")
-DEST = "/storage/emulated/0/Download/Launcher151.apk"
+APK = Path("phone/DedSec-Launcher-3.3.152-ARM.apk")
+DEST = "/storage/emulated/0/Download/Launcher152.apk"
 
 
 def adb(*args, check=True):
@@ -78,7 +78,7 @@ def install_from_files(mode):
             pkg = x.get("package","")
             if x.get("enabled") != "true":
                 continue
-            if pkg == files and text in ("launcher151.apk","launcher151") and selected < 2:
+            if pkg == files and text in ("launcher152.apk","launcher152") and selected < 2:
                 if selected == 0:
                     tap(x)
                 elif selected == 1:
@@ -105,12 +105,12 @@ def install_from_files(mode):
                 dismissed = True
                 tap(x)
                 break
-        if dismissed and "versionName=3.3.151" in metadata():
+        if dismissed and "versionName=3.3.152" in metadata():
             break
         time.sleep(1)
     info = metadata()
-    assert selected and confirmed and "versionName=3.3.151" in info, (mode,last)
-    assert "versionCode=171 " in info
+    assert selected and confirmed and "versionName=3.3.152" in info, (mode,last)
+    assert "versionCode=172 " in info
     assert "primaryCpuAbi="+abi in info, [s for s in info.splitlines() if "primaryCpuAbi" in s]
     print(mode, "installed", fingerprint(info), flush=True)
     time.sleep(3)
@@ -151,11 +151,11 @@ try:
     assert "Success" in adb("uninstall",PKG)
     assert "Success" in adb("install","--no-streaming","old.apk")
     before=metadata()
-    assert "versionName=3.3.150" in before
+    assert "versionName=3.3.151" in before
     identity=fingerprint(before)
     print("Before upgrade",identity,flush=True)
     time.sleep(2)
-    install_from_files("upgrade from 3.3.150")
+    install_from_files("upgrade from 3.3.151")
     assert fingerprint(metadata())==identity
     print("PASS update preserved Android app identity and original install time",flush=True)
 except Exception:

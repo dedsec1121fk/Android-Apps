@@ -37,21 +37,16 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.build_run }}
-          name: Launcher-3.3.151-Phone
+          name: Launcher-3.3.152-Phone
           path: phone
       - name: Verify the exact APK, the prior release and the signing identity
         run: |
           set -euo pipefail
           (cd phone && sha256sum -c SHA256SUMS.txt)
-          arch=ARM64
-          digest=12fe01c61b3fceaf243369829831b76582361b0b199040672e8c7b1544f6ff2f
-          if [[ "${{ inputs.api }}" == "30-32bit" ]]; then
-            arch=ARMv7
-            digest=5fdd1eda580ac535546dcb441649e2351608d3ced27af4796f4e71d5cc71126c
-          fi
-          curl -fsSL --retry 3 "https://github.com/dedsec1121fk/Android-Apps/releases/download/dedsec-launcher-v3.3.150-test-52772346651/DedSec-Launcher-3.3.150-$arch.apk" -o old.apk
+          digest=49208daff381d1a4ff23eef7373730b9ccfa843b37bf4ee78a5a10fc3987969d
+          curl -fsSL --retry 3 "https://github.com/dedsec1121fk/Android-Apps/releases/download/launcher-v3.3.151-arm-52787556290/DedSec-Launcher-3.3.151-ARM.apk" -o old.apk
           echo "$digest  old.apk" | sha256sum -c -
-          for apk in old.apk phone/DedSec-Launcher-3.3.151-ARM.apk; do
+          for apk in old.apk phone/DedSec-Launcher-3.3.152-ARM.apk; do
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
           done
           cat phone/SHA256SUMS.txt
