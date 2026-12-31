@@ -131,8 +131,16 @@ def expect_output(command, pattern, seconds=60):
         time.sleep(1)
 
 # Require real repository metadata, verified .deb extraction and actual execution.
+expect_output("grep liveproof .bash_history",r"^touch liveproof$")
+expect_output("dpkg --print-architecture",r"^(x86_64|i686|aarch64|arm)$")
+expect_output("dpkg-query -s bash",r"^Status: install ok installed$")
+expect_output("termux-reload-settings",r"Terminal settings reloaded")
+expect_output("termux-setup-storage",r"~/storage/external-0")
+expect_output("7zz i | head -4",r"7-Zip")
+print("PASS Bash history, package queries, settings reload, storage and 7-Zip",flush=True)
 expect_output("pkg update",r"signature verified",120)
 expect_output("pkg install hello",r"^hello .*\[installed\]",90)
+expect_output("dpkg-query -s hello",r"^Status: install ok installed$")
 expect_output("hello",r"^Hello, world!")
 expect_output("pkg remove hello",r"^Removed hello")
 print("PASS signed online pkg update, install, run and removal",flush=True)

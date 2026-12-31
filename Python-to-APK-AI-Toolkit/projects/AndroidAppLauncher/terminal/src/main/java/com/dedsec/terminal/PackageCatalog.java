@@ -149,7 +149,7 @@ final class PackageCatalog {
             }
             File bin=new File(prefix,"bin");
             Files.createDirectories(bin.toPath());
-            for(String cmd:new String[]{"pkg","apt","apt-get","apt-cache"})link(new File(bin,cmd),"libdedsecpty.so");
+            for(String cmd:new String[]{"pkg","apt","apt-get","apt-cache","dpkg","dpkg-query"})link(new File(bin,cmd),"libdedsecpty.so");
             for(String cmd:apiCommands)link(new File(bin,cmd),"libdedsecpty.so");
             for(String tool:tools.keySet())if(!disabled.contains(tool))commands(tool,true);
             bind(parent,"usr",prefix.getName());
@@ -189,6 +189,13 @@ final class PackageCatalog {
         env.put("TERMUX_APP__DATA_DIR",activity.getDataDir().toString());
         env.put("TERMUX_APP__LEGACY_DATA_DIR",activity.getDataDir().toString());
         env.put("TERMUX__PREFIX",root);
+        if(env.get("HOME")!=null){
+            env.put("TERMUX__HOME",env.get("HOME"));
+            env.put("XDG_CONFIG_HOME",env.get("HOME")+"/.config");
+            env.put("XDG_CACHE_HOME",env.get("HOME")+"/.cache");
+            env.put("XDG_DATA_HOME",env.get("HOME")+"/.local/share");
+        }
+        env.put("TERMUX_VERSION","0.15");
         // Official Termux compatibility library, scoped to the shell process tree only.
         env.put("DEDSEC_SHELL_RUNTIME",root+"/lib/libtermux-exec.so");
         String ca=root+"/etc/tls/cert.pem";

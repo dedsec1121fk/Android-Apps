@@ -120,9 +120,8 @@ final class LiveShell implements AutoCloseable {
     void post(String data){
         if(port!=null&&!closed)port.postMessage(new WebMessage(data));
     }
-    void style(int size,int[] colors){
-        post(String.format(Locale.ROOT,"T{\"background\":\"#%06x\",\"foreground\":\"#%06x\",\"cursor\":\"#%06x\"}",
-            colors[0]&0xffffff,colors[1]&0xffffff,colors[1]&0xffffff));
+    void style(int size,String settings){
+        post("T"+settings);
         post("F"+size);
     }
     private void resize(){

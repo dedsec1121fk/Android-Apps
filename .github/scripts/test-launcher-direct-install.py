@@ -8,7 +8,7 @@ import time
 import xml.etree.ElementTree as ET
 
 PKG = "com.dedsec.applauncher"
-APK = Path("phone/DedSec-Launcher-3.3.152-ARM.apk")
+APK = Path("phone/DedSec-Launcher-3.3.153-ARM.apk")
 DEST = "/storage/emulated/0/Download/Launcher152.apk"
 
 
@@ -105,12 +105,12 @@ def install_from_files(mode):
                 dismissed = True
                 tap(x)
                 break
-        if dismissed and "versionName=3.3.152" in metadata():
+        if dismissed and "versionName=3.3.153" in metadata():
             break
         time.sleep(1)
     info = metadata()
-    assert selected and confirmed and "versionName=3.3.152" in info, (mode,last)
-    assert "versionCode=172 " in info
+    assert selected and confirmed and "versionName=3.3.153" in info, (mode,last)
+    assert "versionCode=173 " in info
     assert "primaryCpuAbi="+abi in info, [s for s in info.splitlines() if "primaryCpuAbi" in s]
     print(mode, "installed", fingerprint(info), flush=True)
     time.sleep(3)
@@ -151,11 +151,11 @@ try:
     assert "Success" in adb("uninstall",PKG)
     assert "Success" in adb("install","--no-streaming","old.apk")
     before=metadata()
-    assert "versionName=3.3.151" in before
+    assert "versionName=3.3.152" in before
     identity=fingerprint(before)
     print("Before upgrade",identity,flush=True)
     time.sleep(2)
-    install_from_files("upgrade from 3.3.151")
+    install_from_files("upgrade from 3.3.152")
     assert fingerprint(metadata())==identity
     print("PASS update preserved Android app identity and original install time",flush=True)
 except Exception:

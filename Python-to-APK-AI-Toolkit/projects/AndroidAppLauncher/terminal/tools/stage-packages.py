@@ -24,7 +24,8 @@ KEY_HASH = "21c385d5a30107453bd60582d64e2f6e5f5ce11e340ac05e57f943f9c0235420"
 # Explicitly select user-facing tools. Shared libraries come from the same signed snapshot.
 TOOLS = set("""bash coreutils curl dash diffutils dos2unix ed findutils gawk git grep gzip jq less
 lua54 make nano ncurses-utils patch python python-pip ripgrep sed sqlite tar tmux tree unzip xz-utils
-zip zstd bzip2 file htop busybox xxd bc pv ncdu wget fd fzf micro which procps bat""".split())
+zip zstd bzip2 file htop busybox xxd bc pv ncdu wget fd fzf micro which procps bat
+7zip aria2 xmlstarlet time dialog fastfetch mandoc""".split())
 # Additional packages contain only data or runtime libraries for this build.
 DATA = {"termux-licenses", "ca-certificates", "termux-exec", "gpgv"}
 ALIASES = {"awk":"gawk", "python3":"python", "python":"python", "lua":"lua5.4", "luac":"luac5.4",
@@ -142,7 +143,7 @@ def build(abi, selected, debs, snapshot):
                         if path.endswith("git-remote-http"):
                             files["libexec/git-core/git-remote-https"] = entry
                 elif (path.startswith(("share/LICENSES/", "share/doc/", "share/terminfo/", "etc/tls/",
-                                       "share/git-core/templates/", "share/nano/")) or path.endswith("magic.mgc")
+                                       "share/git-core/templates/", "share/nano/","share/man/")) or path.endswith("magic.mgc")
                       or re.match(r"lib/python[\d.]+/",path) and not path.endswith((".pyc",".a",".o"))):
                     z.writestr(path, data)
         for link,dest in library_links.items():

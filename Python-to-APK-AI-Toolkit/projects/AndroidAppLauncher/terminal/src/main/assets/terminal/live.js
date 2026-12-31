@@ -6,7 +6,7 @@ window.addEventListener('message', function bind(e) {
   const screen = document.getElementById('screen');
   const term = new Terminal({
     scrollback: 5000, fontSize: 14, fontFamily: 'monospace',
-    cursorBlink: false, cursorStyle: "block", scrollOnUserInput: true, allowProposedApi: false, allowTransparency: false,
+    cursorBlink: false, cursorStyle: "block", scrollOnUserInput: true, allowProposedApi: false, allowTransparency: true,
     theme: {background:'#000000', foreground:'#f2f2f2',cursor:'#d9b3ff',selectionBackground:'#604587'},
     linkHandler: {activate: function() {}}
   });
@@ -88,8 +88,11 @@ window.addEventListener('message', function bind(e) {
     else if(op==='<' || op==='>') find(body,op==='>'?1:-1);
     else if(op==='S') channel.postMessage('S'+term.getSelection().slice(0,16384));
     else if(op==='T') {
-      term.options.theme=JSON.parse(body);
-      document.body.style.background=screen.style.background=term.options.theme.background;
+      const settings=JSON.parse(body);
+      term.options.theme=settings.theme;
+      term.options.cursorStyle=settings.cursorStyle;
+      term.options.scrollback=settings.scrollback;
+      document.documentElement.style.background=document.body.style.background=screen.style.background=term.options.theme.background;
     }
   };
   resize(); term.focus(); channel.postMessage('OK');

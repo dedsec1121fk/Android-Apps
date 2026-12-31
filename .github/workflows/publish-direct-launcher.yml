@@ -23,7 +23,7 @@ jobs:
       RUN: ${{ inputs.build_run }}
       TEST: ${{ inputs.install_run }}
       DRAFT: ${{ inputs.draft_id }}
-      APK: DedSec-Launcher-3.3.152-ARM.apk
+      APK: DedSec-Launcher-3.3.153-ARM.apk
     steps:
       - name: Require successful build, installation and upgrade checks from main
         env:
@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           [[ "$RUN" =~ ^[0-9]+$ && "$TEST" =~ ^[0-9]+$ && "$DRAFT" =~ ^[0-9]+$ ]]
           repo="repos/$GITHUB_REPOSITORY"
-          tag="launcher-v3.3.152-arm-$RUN"
+          tag="launcher-v3.3.153-arm-$RUN"
           for id in "$RUN" "$TEST"; do
             flow=native-bilingual-android.yml
             if [[ "$id" == "$TEST" ]]; then flow=launcher-direct-install.yml; fi
@@ -47,7 +47,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.build_run }}
-          name: Launcher-3.3.152-Phone
+          name: Launcher-3.3.153-Phone
           path: phone
       - uses: actions/download-artifact@v4
         with:
@@ -72,11 +72,11 @@ jobs:
           cmp actual.txt SHA256SUMS.txt
           cmp actual.txt ../evidence/verified.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
-          terminal=DedSec-Terminal-0.14.apk
+          terminal=DedSec-Terminal-0.15.apk
           (cd ../companions && grep -F "  $terminal" standalone-SHA256SUMS.txt | sha256sum -c -)
           cp "../companions/$terminal" .
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$terminal" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$terminal" | grep -F "name='com.dedsec.terminal' versionCode='14' versionName='0.14'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$terminal" | grep -F "name='com.dedsec.terminal' versionCode='15' versionName='0.15'"
           sha256sum "$terminal" >> SHA256SUMS.txt
           gh api "$repo/releases/$DRAFT/assets" > existing.json
           for file in "$APK" "$terminal" SHA256SUMS.txt; do

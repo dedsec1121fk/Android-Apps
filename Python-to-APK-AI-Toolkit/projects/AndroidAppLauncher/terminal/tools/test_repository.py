@@ -54,6 +54,30 @@ class RepositoryTests(unittest.TestCase):
             self.repo.main(["up","-y"])
             install.assert_called_once()
 
+    def test_dpkg_queries(self):
+        import contextlib
+        out=io.StringIO()
+        self.repo.base["example"]={"Version":"1.0-2"}
+        with patch.dict(os.environ,{"DEDSEC_FRONTEND":"dpkg-query"}),contextlib.redirect_stdout(out):
+            self.repo.main(["-W","-f=${Package} ${Version} ${db:Status-Status}\\n","example"])
+            self.repo.main(["--print-architecture"])
+            self.repo.main(["--compare-versions","1.0-2","gt","1.0-1"])
+            with self.assertRaises(SystemExit):self.repo.main(["--compare-versions","1","ge","2"])
+            with self.assertRaises(client.Problem):self.repo.main(["-s","missing"])
+            with self.assertRaises(client.Problem):self.repo.main(["-i","test.deb"])
+        self.assertEqual(out.getvalue(),"example 1.0-2 installed\nx86_64\n")
+
+    def test_disabled_tools_are_not_installed(self):
+        self.repo.base["tool"]={"Version":"1"}
+        self.repo.catalog["tool"]={"commands":{"example":"bin"}}
+        with self.assertRaises(client.Problem):self.repo.dpkg(["-s","tool"])
+        file=self.repo.prefix/"bin/example"
+        file.parent.mkdir()
+        file.touch()
+        with patch("builtins.print") as output:
+            self.repo.dpkg(["-L","tool"])
+            output.assert_called_once_with(file)
+
     def test_graph(self):
         rows={"tool":{"Version":"2","Depends":"dep (>= 1.2) | other"},"dep":{"Version":"1.10","Depends":"tool"}}
         self.assertEqual(set(client.solve(["tool"],rows,{},{})),{"dep","tool"})

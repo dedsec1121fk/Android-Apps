@@ -1,10 +1,17 @@
-# DedSec Terminal 0.13
+# DedSec Terminal 0.15
 
 The launcher and standalone APK each have a private workspace. [Downloads and exports](DOWNLOADS.md)
 
-## Launcher 3.3.149 and standalone preview
+## Launcher 3.3.153 and standalone preview
 
-Open **Packages** to see the offline catalog. The APK contains 42 command packages including Bash, Python with pip, Git, tmux, jq, SQLite, nano, curl, wget, BusyBox, bc, xxd, pv, ncdu, fd and fzf. The command log, **VT** and **Float** share the same workspace and commands. No separate app, root access or RUN_COMMAND grant is needed. Use **VT** for interactive applications such as nano. Use `bash script.sh` or `python script.py` for local scripts.
+Swipe from the left or tap ☰. Pick **+ New session** for another Bash shell or **+ Termux session** to connect to an existing Termux installation. Long-press Ctrl to interrupt a command. Hold the keyboard key to review pasted text.
+
+- Interactive Bash appends commands to `~/.bash_history`. Start a command with a space to exclude it. Create `~/.nohistory` and start a new shell to disable history on disk. Existing history is preserved.
+- Set `background`, `foreground`, `cursor` or `color0` through `color15` in `~/.termux/colors.properties` using hex colors. In `~/.termux/termux.properties` set `terminal-cursor-style` to `block`, `bar` or `underline` and `terminal-transcript-rows` to 100–50000. Apply changes with `termux-reload-settings`.
+- `termux-setup-storage` adds links under `~/storage` for directories Android lets the app read. It leaves existing files intact. Android may still limit individual files. Use `dedsec-download FILE` for public exports.
+- Use `dpkg-query -W`, `dpkg -s bash`, `dpkg --print-architecture` and `dpkg --compare-versions` in scripts. These are read-only queries. For APK tools `dpkg -L` lists command links.
+
+Open **Packages** to see the offline catalog. The APK contains 53 command packages including Bash, Python with pip, Git, tmux, jq, SQLite, nano, curl, wget, BusyBox, bc, xxd, pv, ncdu, fd and fzf. The command log, **VT** and **Float** share the same workspace and commands. No separate app, root access or RUN_COMMAND grant is needed. Use **VT** for interactive applications such as nano. Use `bash script.sh` or `python script.py` for local scripts.
 
 ### Install from Termux Main
 
@@ -26,7 +33,7 @@ pkg remove hello
 - Use `pkg check` to verify dependencies, command links and the installed file inventory. For packages installed before 0.13 it can only check the recorded dependencies and links. Use `pkg reinstall hello` to download a verified replacement. The previous installation remains active if the replacement fails verification.
 - The shell finds pip commands in `$PYTHONUSERBASE/bin`. Its interpreter has a stable path under `$PREFIX/bin` across APK updates. A Python minor version change can still require reinstalling Python modules.
 
-The client verifies the signed Release, architecture index and SHA-256 of each download. It stages dependencies in private storage before switching the active tree. The shell searches `$DEDSEC_REPOSITORY/current/bin` after the built-in tools. Packages persist across sessions. Use `pkg files NAME`, `pkg show NAME`, `pkg upgrade` and `pkg clean` to inspect installed files, see metadata, refresh downloaded packages or remove abandoned package data. The 42 bundled groups update with the APK. Removing an optional bundled group disables its command links. The Python interpreter also runs the package manager and stays available. **Python** still opens a separate script console.
+The client verifies the signed Release, architecture index and SHA-256 of each download. It stages dependencies in private storage before switching the active tree. The shell searches `$DEDSEC_REPOSITORY/current/bin` after the built-in tools. Packages persist across sessions. Use `pkg files NAME`, `pkg show NAME`, `pkg upgrade` and `pkg clean` to inspect installed files, see metadata, refresh downloaded packages or remove abandoned package data. The 53 bundled groups update with the APK. Removing an optional bundled group disables its command links. The Python interpreter also runs the package manager and stays available. **Python** still opens a separate script console.
 
 The `apt` and `apt-get` commands accept the same operations as `pkg`. The client supports the signed Main repository only. It does not execute package maintainer scripts. Programs that rely on those scripts, absolute paths into the official app, different dependency versions, root, X11 or specific Android features may not run. The list returned by `pkg search` shows catalog entries, not a device compatibility guarantee. Install trusted software only. Packages run with Terminal's permissions and can access its files.
 
@@ -49,9 +56,9 @@ For the official Android API, install Termux:API from the same source as Termux.
 
 ## Local shell
 
-- **VT** opens an interactive Android shell with scrollback, cursor keys and automatic sizing. Use **+** for up to four live sessions. **Back** returns to the command log without closing the sessions. **Sessions** switches or ends one. Running programs stop when their activity or its process ends. A recent Android System WebView is needed for VT. The command log also works without it.
+- **VT** opens an interactive Android shell with scrollback, cursor keys and automatic sizing. Use **+** for up to four live sessions. Choose **Classic console** to return to the command log without closing the sessions. **Sessions** switches or ends one. Running programs stop when their activity or its process ends. A recent Android System WebView is needed for VT. The command log also works without it.
 - **Float** in both editions lets you move the current session above other apps. Grant overlay access, return and select **Float → Interactive** again. Drag the title to move it, the corner to resize it, or tap ↗ to return. Picture-in-picture is view only.
-- **Theme**, **Image** and the font buttons customize the command log. VT uses the selected colors and text size. **Python** runs the bundled interpreter and supports local pure-Python wheels.
+- **Theme**, **Image** and the font buttons customize the command log. VT uses the selected colors, image and text size. **Python** runs the bundled interpreter and supports local pure-Python wheels.
 - **Shortcuts** creates and lists the private directory ~/.shortcuts. For a first example run `mkdir -p ~/.shortcuts` and `echo date > ~/.shortcuts/date.sh`. The widget opens the script list or Python. The launcher widget links to QR and conversion through Home. Inspect each script and tap **Prepare command**, then **Send**. Only run trusted code that can use this app's data and permissions.
 
 Use **Sessions → Rename** to label a running shell. **Find** selects exact matches in scrollback, including wrapped lines. Ctrl+Shift+T opens a session, Ctrl+Shift+Page Up or Page Down switches, Ctrl+Shift+F finds text and Ctrl+Shift+W asks to close. **Restart** opens a fresh shell after exit. Back from the command log offers **Minimize** or **End all**. The Float minus button hides the window. Reopen Terminal to return. Dragging or resizing saves the geometry for that orientation. Android can still stop a background app.
@@ -86,11 +93,18 @@ The optional **Termux** menu appears when the separate app is installed. It can 
 
 The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 and addon-fit 0.10.0, with their MIT notices in assets/terminal. The renderer cannot load external pages. The Android channel is limited to this session's terminal data and display controls.
 
-# DedSec Terminal 0.13 στα ελληνικά
+# DedSec Terminal 0.15 στα ελληνικά
 
-## Launcher 3.3.149 και αυτόνομη δοκιμαστική έκδοση
+## Launcher 3.3.153 και αυτόνομη δοκιμαστική έκδοση
 
-Τα **Πακέτα** δείχνουν τον τοπικό κατάλογο. Το APK περιέχει 42 πακέτα, μεταξύ άλλων Bash, Python με pip, Git, tmux, jq, SQLite, nano, curl, wget, BusyBox, bc, xxd, pv, ncdu, fd και fzf. Η γραμμή εντολών, το **VT** και το **Παράθυρο** χρησιμοποιούν τα ίδια αρχεία και εργαλεία. Δεν απαιτείται άλλη εφαρμογή, root ή άδεια RUN_COMMAND. Για διαδραστικά εργαλεία όπως το nano άνοιξε το **VT**. Για τοπικά αρχεία δοκίμασε `bash script.sh` ή `python script.py`.
+Σύρε από την αριστερή άκρη ή πάτησε ☰. Άνοιξε **+ Νέα συνεδρία** για Bash ή **+ Συνεδρία Termux** για σύνδεση με εγκατεστημένο Termux. Κράτησε πατημένο το Ctrl για διακοπή εντολής ή το πλήκτρο πληκτρολογίου για επικόλληση με προεπισκόπηση.
+
+- Το Bash γράφει τις εντολές στο `~/.bash_history`. Βάλε κενό πριν από μια εντολή για να παραλειφθεί. Για απενεργοποίηση της αποθήκευσης δημιούργησε το `~/.nohistory` και άνοιξε νέα συνεδρία. Το παλιό ιστορικό διατηρείται.
+- Όρισε `background`, `foreground`, `cursor` και `color0` έως `color15` με δεκαεξαδικά χρώματα στο `~/.termux/colors.properties`. Στο `~/.termux/termux.properties` όρισε `terminal-cursor-style` σε `block`, `bar` ή `underline` και `terminal-transcript-rows` από 100 έως 50000. Εφάρμοσε τις αλλαγές με `termux-reload-settings`.
+- Το `termux-setup-storage` δημιουργεί συνδέσμους στο `~/storage` για τους προσβάσιμους φακέλους χωρίς αντικατάσταση αρχείων. Το Android μπορεί να περιορίζει την πρόσβαση. Για δημόσια εξαγωγή δώσε `dedsec-download ΑΡΧΕΙΟ`.
+- Τα `dpkg-query -W`, `dpkg -s bash`, `dpkg --print-architecture` και `dpkg --compare-versions` υποστηρίζουν μόνο ανάγνωση. Για τα ενσωματωμένα πακέτα η `dpkg -L` δείχνει συνδέσμους εντολών.
+
+Τα **Πακέτα** δείχνουν τον τοπικό κατάλογο. Το APK περιέχει 53 πακέτα, μεταξύ άλλων Bash, Python με pip, Git, tmux, jq, SQLite, nano, curl, wget, BusyBox, bc, xxd, pv, ncdu, fd και fzf. Η γραμμή εντολών, το **VT** και το **Παράθυρο** χρησιμοποιούν τα ίδια αρχεία και εργαλεία. Δεν απαιτείται άλλη εφαρμογή, root ή άδεια RUN_COMMAND. Για διαδραστικά εργαλεία όπως το nano άνοιξε το **VT**. Για τοπικά αρχεία δοκίμασε `bash script.sh` ή `python script.py`.
 
 ### Εγκατάσταση από το Termux Main
 
@@ -103,7 +117,7 @@ The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.
 - Με `pkg check` ελέγχεις τις εξαρτήσεις, τους συνδέσμους και τα αρχεία. Για πακέτα εγκατεστημένα πριν από την έκδοση 0.13 ελέγχονται μόνο οι καταγεγραμμένες εξαρτήσεις και οι σύνδεσμοι. Η εντολή `pkg reinstall hello` κατεβάζει νέο αντίγραφο. Αν αποτύχει η επαλήθευση, η προηγούμενη εγκατάσταση παραμένει ενεργή.
 - Το κέλυφος αναζητά τις εντολές του pip στο `$PYTHONUSERBASE/bin`. Η διαδρομή του διερμηνέα στο `$PREFIX/bin` παραμένει σταθερή μετά την ενημέρωση του APK. Αν αλλάξει η έκδοση Python, ίσως χρειαστεί επανεγκατάσταση βιβλιοθηκών.
 
-Ελέγχονται η υπογραφή του αποθετηρίου, ο κατάλογος για τον επεξεργαστή και το SHA-256 κάθε αρχείου. Οι εξαρτήσεις ετοιμάζονται πριν ενεργοποιηθούν τα νέα πακέτα. Ο κατάλογος `$DEDSEC_REPOSITORY/current/bin` ακολουθεί τα ενσωματωμένα εργαλεία στη διαδρομή αναζήτησης. Τα πακέτα παραμένουν μετά το κλείσιμο του Terminal. Χρησιμοποίησε `pkg list-installed`, `pkg files ΟΝΟΜΑ`, `pkg upgrade` και `pkg clean`. Τα 42 ενσωματωμένα πακέτα ενημερώνονται με νέο APK. Η αφαίρεση προαιρετικού ενσωματωμένου πακέτου απενεργοποιεί τις εντολές του. Η Python χρησιμοποιείται και από τον διαχειριστή πακέτων. Το κουμπί **Python** ανοίγει ξεχωριστή κονσόλα.
+Ελέγχονται η υπογραφή του αποθετηρίου, ο κατάλογος για τον επεξεργαστή και το SHA-256 κάθε αρχείου. Οι εξαρτήσεις ετοιμάζονται πριν ενεργοποιηθούν τα νέα πακέτα. Ο κατάλογος `$DEDSEC_REPOSITORY/current/bin` ακολουθεί τα ενσωματωμένα εργαλεία στη διαδρομή αναζήτησης. Τα πακέτα παραμένουν μετά το κλείσιμο του Terminal. Χρησιμοποίησε `pkg list-installed`, `pkg files ΟΝΟΜΑ`, `pkg upgrade` και `pkg clean`. Τα 53 ενσωματωμένα πακέτα ενημερώνονται με νέο APK. Η αφαίρεση προαιρετικού ενσωματωμένου πακέτου απενεργοποιεί τις εντολές του. Η Python χρησιμοποιείται και από τον διαχειριστή πακέτων. Το κουμπί **Python** ανοίγει ξεχωριστή κονσόλα.
 
 Τα `apt` και `apt-get` δέχονται τις ίδιες εντολές με το `pkg`. Υποστηρίζεται το υπογεγραμμένο αποθετήριο Main. Δεν εκτελούνται τα σενάρια εγκατάστασης των δημιουργών των πακέτων. Προγράμματα που απαιτούν τέτοια σενάρια, συγκεκριμένες διαδρομές του Termux, άλλες εκδόσεις εξαρτήσεων, root ή X11 ίσως δεν λειτουργήσουν. Εγκατάστησε μόνο έμπιστα προγράμματα. Έχουν πρόσβαση στα αρχεία και στα δικαιώματα του Terminal.
 
@@ -139,11 +153,11 @@ The offline renderer includes [xterm.js](https://github.com/xtermjs/xterm.js) 5.
 
 Η σύνδεση χρησιμοποιεί το RUN_COMMAND του Termux. Το DedSec εμφανίζει την τρέχουσα οθόνη και έως 60 προηγούμενες γραμμές. Η ανανέωση επιβραδύνεται σε αδράνεια και σταματά όταν η καρτέλα δεν είναι ορατή. Μπορεί να υπάρχει καθυστέρηση. Το Android μπορεί να σταματήσει οποιαδήποτε εφαρμογή.
 
-- Το **VT** ανοίγει διαδραστικό κέλυφος Android με χρώματα και αυτόματη προσαρμογή. Χρειάζεται πρόσφατο Android System WebView. Με το **+** ανοίγεις έως τέσσερις συνεδρίες. Το **Πίσω** επιστρέφει στη γραμμή εντολών. Από τις **Συνεδρίες** αλλάζεις ή κλείνεις συνεδρία. Αν τερματιστεί η εφαρμογή, σταματούν τα προγράμματα.
+- Το **VT** ανοίγει διαδραστικό κέλυφος Android με χρώματα και αυτόματη προσαρμογή. Χρειάζεται πρόσφατο Android System WebView. Με το **+** ανοίγεις έως τέσσερις συνεδρίες. Η **Κλασική κονσόλα** εμφανίζει τη γραμμή εντολών. Από τις **Συνεδρίες** αλλάζεις ή κλείνεις συνεδρία. Αν τερματιστεί η εφαρμογή, σταματούν τα προγράμματα.
 - Και στις δύο εκδόσεις επίλεξε **Παράθυρο → Διαδραστικά**. Δώσε άδεια επικάλυψης και επανάλαβε. Σύρε τον τίτλο για μετακίνηση και τη γωνία για μέγεθος. Με ↗ επιστρέφεις στην εφαρμογή. Το PiP είναι μόνο για προβολή.
 - Από τις **Συνεδρίες** μπορείς να μετονομάσεις το κέλυφος ή να βρεις ακριβές κείμενο στο ιστορικό εξόδου. Ctrl+Shift+T για νέα συνεδρία, Ctrl+Shift+Page Up ή Page Down για εναλλαγή, Ctrl+Shift+F για αναζήτηση και Ctrl+Shift+W για κλείσιμο με επιβεβαίωση. Η **Επανεκκίνηση** ανοίγει νέο κέλυφος μετά την έξοδο. Με το μείον κρύβεις το παράθυρο. Άνοιξε ξανά το Terminal για επιστροφή. Το παράθυρο θυμάται τη θέση και το μέγεθος. Το Android μπορεί να κλείσει εφαρμογές στο παρασκήνιο.
 - Δες τους αισθητήρες με `termux-sensor -l` και τις μηχανές ομιλίας με `termux-tts-engines`. Οι εντολές `termux-open-url https://ded-sec.space` και `printf hello | termux-share` ζητούν επιβεβαίωση. Για πρόχειρο, ειδοποίηση, εκφώνηση, σύντομο μήνυμα και κοινοποίηση μπορείς να δώσεις κείμενο μέσω διοχέτευσης έως 8192 byte UTF-8 (έως 4000 χαρακτήρες για εκφώνηση).
-- Το **Θέμα** και το μέγεθος κειμένου ισχύουν και στο VT. Η **Εικόνα** ισχύει στη γραμμή εντολών. Η **Python** δέχεται τοπικά πακέτα wheel γραμμένα σε Python.
+- Το **Θέμα** και το μέγεθος κειμένου ισχύουν και στο VT. Η **Εικόνα** ισχύει και στο VT. Η **Python** δέχεται τοπικά πακέτα wheel γραμμένα σε Python.
 - Στις **Συντομεύσεις** θα βρεις τα σενάρια του ~/.shortcuts. Δοκίμασε `mkdir -p ~/.shortcuts` και `echo date > ~/.shortcuts/date.sh`. Το widget της εφαρμογής ανοίγει σενάρια ή Python. Το widget του launcher ανοίγει QR ή μετατροπές. Έλεγξε τον κώδικα πριν επιλέξεις **Προετοιμασία εντολής** και **Αποστολή**.
 - Η εντολή `dedsec-api` δείχνει τις διαθέσιμες λειτουργίες. Δοκίμασε `dedsec-api battery-status`, `termux-volume` και `dedsec-download report.txt`. Για πρόχειρο, εκφώνηση, ειδοποιήσεις και εξαγωγή απαιτείται επιβεβαίωση. Ενεργοποίησε τις ειδοποιήσεις από το **API**.
 - Για ασύμβατα πακέτα ή επίσημα πρόσθετα μπορείς να χρησιμοποιήσεις το **Termux** από την ίδια πηγή εγκατάστασης. Το τοπικό κέλυφος υποστηρίζει μέρος των εντολών και επιλογών. Τα πακέτα παραμένουν στο Termux. Η προαιρετική σύνδεση **RUN_COMMAND** δίνει πρόσβαση σε αρχεία και προγράμματα Termux. Ενεργοποίησέ την μόνο για έμπιστες εφαρμογές. Με το **Διαδραστικά** η εντολή εκτελείται στο Termux. Η **Επιστροφή εξόδου** εμφανίζει το αποτέλεσμα μίας εντολής χωρίς εισαγωγή. Αν λήξει η αναμονή, έλεγξε πρώτα το Termux. Η εντολή μπορεί να εκτελείται ακόμη.

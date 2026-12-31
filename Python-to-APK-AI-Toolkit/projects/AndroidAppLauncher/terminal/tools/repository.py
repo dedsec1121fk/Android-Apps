@@ -490,7 +490,7 @@ class Repo:
             previous=state.get(name)
             if previous and version_order(previous["Version"],row["Version"])>0:
                 raise Problem("Refusing package downgrade · "+name)
-            state[name]={k:row.get(k,"") for k in RELATIONS}
+            state[name]={k:row.get(k,"") for k in RELATIONS+("Architecture","Description")}
             state[name].update(Version=row["Version"],SHA256=row["SHA256"],depends=deps)
         state=checked_state(state,self.base)
         if preview:
@@ -508,9 +508,82 @@ class Repo:
             if name in rows and version_order(rows[name]["Version"],row["Version"])>0:
                 print(name,row["Version"],"→",rows[name]["Version"])
 
+    def installed_rows(self):
+        for name,row in sorted({**self.base,**self.current}.items()):
+            # A disabled bundled group still has native files in the APK.
+            # Only its enabled command links count as installed.
+            if name in self.catalog:
+                commands=self.catalog[name]["commands"]
+                if not any((self.prefix/"bin"/cmd).is_file() for cmd in commands):continue
+            yield name,row
+
+    def dpkg(self,args):
+        import fnmatch
+        if args==["--print-architecture"]:
+            print(self.arch)
+            return
+        if args and args[0]=="--compare-versions":
+            require(len(args)==4,"Expected VERSION OP VERSION")
+            order=version_order(args[1],args[3])
+            ops={"lt":order<0,"le":order<=0,"eq":order==0,"ne":order!=0,"ge":order>=0,"gt":order>0}
+            require(args[2] in ops,"Unsupported comparison")
+            if not ops[args[2]]:raise SystemExit(1)
+            return
+        if not args or args[0] in ("--help","-h"):
+            print("DedSec · dpkg-query -W [-f=FORMAT] | -s NAME | -l [PATTERN] | -L NAME")
+            print("dpkg --print-architecture | --compare-versions A OP B · use pkg for changes")
+            return
+        mode=None
+        fmt=r"${binary:Package}\t${Version}\n"
+        names=[]
+        while args:
+            arg=args.pop(0)
+            if arg in ("-f","--showformat"):
+                require(args,"Missing format")
+                fmt=args.pop(0)
+            elif arg.startswith(("-f","--showformat=")):
+                fmt=arg[2:].removeprefix("=") if arg.startswith("-f") else arg.split("=",1)[1]
+            elif arg.startswith("-"):
+                op={"-s":"status","--status":"status","-l":"list","--list":"list",
+                    "-L":"files","--listfiles":"files","-W":"show","--show":"show"}.get(arg)
+                require(op and mode is None,"Read-only package queries only · see dpkg --help")
+                mode=op
+            else:names.append(arg)
+        require(mode and (names or mode in ("list","show")),"Expected a query and package name")
+        found=set()
+        fmt=fmt.replace(r"\n","\n").replace(r"\t","\t")
+        for name,row in self.installed_rows():
+            matches=[p for p in names if fnmatch.fnmatchcase(name,p)]
+            if names and not matches:continue
+            found.update(matches)
+            desc=self.catalog.get(name,{}).get("description",row.get("Description",""))
+            fields={"Package":name,"binary:Package":name,"Version":row["Version"],
+                "Architecture":row.get("Architecture") or self.arch,
+                "Status":"install ok installed","db:Status-Status":"installed",
+                "db:Status-Abbrev":"ii ","Description":desc,"Depends":row.get("Depends","")}
+            if mode=="show":
+                print(re.sub(r"\$\{([^{}]+)\}",lambda m:fields.get(m[1],""),fmt),end="")
+            elif mode=="list":
+                print("ii ",name,row["Version"],fields["Architecture"],desc)
+            elif mode=="status":
+                for field in ("Package","Status","Architecture","Version","Depends","Description"):
+                    if fields[field]:print(field+":",fields[field])
+                print()
+            elif name in self.current:
+                folder=self.objects/object_id(row)
+                for path in sorted(folder.rglob("*")):
+                    if not path.is_dir():print(self.live/path.relative_to(folder))
+            else:
+                commands=self.catalog.get(name,{}).get("commands",{})
+                require(commands,"No command inventory for bundled runtime · "+name)
+                for cmd in sorted(commands):print(self.prefix/"bin"/cmd)
+        require(set(names)<=found,"No matching installed package · "+" ".join(sorted(set(names)-found)))
+
     def main(self,args):
+        if os.getenv("DEDSEC_FRONTEND") in ("dpkg","dpkg-query"):
+            return self.dpkg(list(args))
         preview=any(a in ("-s","--simulate","--dry-run") for a in args)
-        args=[a for a in args if a not in ("--yes","-y","-q","--no-install-recommends","-s","--simulate","--dry-run")]
+        args=[a for a in args if a not in ("--yes","--assume-yes","-y","-q","-qq","-yq","-qy","--no-install-recommends","-s","--simulate","--dry-run")]
         op=args.pop(0) if args else "help"
         op={"up":"upgrade","upg":"upgrade","full-upgrade":"upgrade","dist-upgrade":"upgrade",
             "inst":"install","un":"uninstall","se":"search","sh":"show","lis":"list-installed",

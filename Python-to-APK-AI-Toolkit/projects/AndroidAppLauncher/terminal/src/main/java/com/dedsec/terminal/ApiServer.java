@@ -15,7 +15,7 @@ import java.nio.file.Files;
 
 /** Fixed, local Android operations only. The caller must share this application's UID. */
 final class ApiServer implements Closeable {
-    private static final String[] COMMANDS={"termux-battery-status","termux-info","termux-vibrate",
+    private static final String[] COMMANDS={"termux-setup-storage","termux-reload-settings","termux-battery-status","termux-info","termux-vibrate",
         "termux-toast","termux-clipboard-get","termux-clipboard-set","termux-volume",
         "termux-notification","termux-notification-remove","termux-dialog","termux-tts-speak",
         "termux-camera-photo","termux-contact-list","termux-wallpaper","termux-wifi-enable","termux-microphone-record",
@@ -171,6 +171,37 @@ final class ApiServer implements Closeable {
             finally{active=null;}
         }
     }
+    private String storageLinks()throws IOException{
+        File home=new File(activity.getFilesDir(),"dedsec-os/workspace");
+        File storage=new File(home,"storage");
+        if(!storage.getCanonicalFile().equals(storage.getAbsoluteFile())||Files.isSymbolicLink(storage.toPath()))
+            throw new IOException("Unexpected storage link");
+        Files.createDirectories(storage.toPath());
+        Map<String,File> targets=new LinkedHashMap<>();
+        targets.put("shared",Environment.getExternalStorageDirectory());
+        for(String type:new String[]{Environment.DIRECTORY_DOWNLOADS,Environment.DIRECTORY_DOCUMENTS,
+              Environment.DIRECTORY_PICTURES,Environment.DIRECTORY_DCIM,Environment.DIRECTORY_MOVIES,Environment.DIRECTORY_MUSIC}){
+            targets.put(type.equals(Environment.DIRECTORY_DOWNLOADS)?"downloads":type.toLowerCase(Locale.ROOT),
+                Environment.getExternalStoragePublicDirectory(type));
+        }
+        File[] appDirs=activity.getExternalFilesDirs(null);
+        for(int i=0;i<appDirs.length;i++)if(appDirs[i]!=null)targets.put("external-"+i,appDirs[i]);
+        List<String> linked=new ArrayList<>();
+        for(Map.Entry<String,File> entry:targets.entrySet()){
+            File dir=entry.getValue();
+            if(!dir.isDirectory()||!dir.canRead())continue;
+            File alias=new File(storage,entry.getKey());
+            if(!Files.exists(alias.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){
+                try{Files.createSymbolicLink(alias.toPath(),dir.toPath());}
+                catch(java.nio.file.FileAlreadyExistsException ignored){}
+            }
+            if(Files.isSymbolicLink(alias.toPath())&&dir.getCanonicalFile().equals(alias.getCanonicalFile()))
+                linked.add("~/storage/"+entry.getKey());
+        }
+        return String.join("\n",linked)+"\n"+activity.t(
+            "Android storage permissions still apply. Use dedsec-download FILE to export or termux-storage-get FILE to import.",
+            "Ισχύουν οι άδειες του Android. Εξαγωγή με dedsec-download ΑΡΧΕΙΟ ή εισαγωγή με termux-storage-get ΑΡΧΕΙΟ.");
+    }
     private String run(List<String> args)throws Exception{
         String name=args.remove(0);
         if(name.equals("dedsec-api")&&!args.isEmpty()){
@@ -190,6 +221,15 @@ final class ApiServer implements Closeable {
         switch(name){
             case "dedsec-pkg":return packages.run(args);
             case "dedsec-api":return help();
+            case "termux-setup-storage":
+                if(!args.isEmpty())throw new IllegalArgumentException();
+                return storageLinks();
+            case "termux-reload-settings":
+                if(!args.isEmpty())throw new IllegalArgumentException();
+                return device.foreground(()->{
+                    activity.reloadTerminalPreferences();
+                    return activity.t("Terminal settings reloaded","Οι ρυθμίσεις φορτώθηκαν");
+                });
             case "termux-info":return "DedSec Terminal "+(packages.bundled()?"0.15":"0.9")+" / Android API "+Build.VERSION.SDK_INT+"\n"+String.join(", ",Build.SUPPORTED_ABIS);
             case "termux-battery-status":{
                 Intent i=activity.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));

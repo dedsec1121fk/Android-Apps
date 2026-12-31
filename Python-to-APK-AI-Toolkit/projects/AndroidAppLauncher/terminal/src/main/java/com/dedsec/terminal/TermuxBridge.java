@@ -89,7 +89,7 @@ final class TermuxBridge {
             .setPositiveButton(t("Settings","Ρυθμίσεις"),(d,w)->setup())
             .setNegativeButton(android.R.string.cancel,null).show();
     }
-    private void companions(){
+    void companions(){
         String[] entries=new String[PACKAGES.length];
         PackageManager pm=activity.getPackageManager();
         for(int i=0;i<entries.length;i++){

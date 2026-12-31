@@ -53,7 +53,9 @@ int main(int argc, char **argv) {
         execv(path,args);
         perror("pip");free(args);return 1;
     }
-    if(!strcmp(name,"pkg") || !strcmp(name,"apt") || !strcmp(name,"apt-get") || !strcmp(name,"apt-cache")){
+    if(!strcmp(name,"pkg") || !strcmp(name,"apt") || !strcmp(name,"apt-get") || !strcmp(name,"apt-cache")
+        || !strcmp(name,"dpkg") || !strcmp(name,"dpkg-query")){
+        if(setenv("DEDSEC_FRONTEND",name,1)<0)return 1;
         const char *prefix=getenv("PREFIX");
         if(!prefix || argc<1 || argc>8192)return 2;
         char python[4096],script[4096];

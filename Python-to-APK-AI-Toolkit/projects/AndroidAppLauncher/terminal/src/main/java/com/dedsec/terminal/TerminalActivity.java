@@ -104,7 +104,8 @@ public final class TerminalActivity extends Activity {
     void termuxUnavailable(LiveShell target,String issue){
         if(!closed&&!isFinishing()&&sessions.contains(target)&&currentLive==target&&hasWindowFocus())termux.unavailable(issue);
     }
-    private void sendLiveLine(){
+    private void sendLiveLine(){sendLiveLine("");}
+    private void sendLiveLine(String initial){
         LiveShell target=currentLive;
         if(target==null)return;
         if(!target.connected()){vtNotRunning(target);return;}
@@ -112,6 +113,7 @@ public final class TerminalActivity extends Activity {
         line.setSingleLine(true);line.setSaveEnabled(false);
         line.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         line.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        line.setText(initial);line.setSelection(initial.length());
         line.setHint(target.isTermux()?"pkg list-installed":"pwd");
         new AlertDialog.Builder(this).setTitle(target.isTermux()?t("Send to Termux","Αποστολή στο Termux"):t("Send to local shell","Αποστολή στο τοπικό κέλυφος"))
             .setView(line).setNegativeButton(android.R.string.cancel,null)
@@ -137,7 +139,17 @@ public final class TerminalActivity extends Activity {
     void report(String text){if(!closed)append("\n"+text+"\n");}
     void busy(){Toast.makeText(this,t("Input busy or too large","Απασχολημένο ή μεγάλο κείμενο"),Toast.LENGTH_SHORT).show();}
     void unavailable(){Toast.makeText(this,t("Unavailable on this device","Μη διαθέσιμο σε αυτή τη συσκευή"),Toast.LENGTH_SHORT).show();}
-    void styleLive(LiveShell shell){shell.style(prefs.getInt("size",14),themes[theme]);}
+    private TerminalPreferences displayPrefs;
+    void reloadTerminalPreferences(){
+        displayPrefs=new TerminalPreferences(this);
+        for(LiveShell tab:sessions)styleLive(tab);
+    }
+    void styleLive(LiveShell shell){
+        if(displayPrefs==null)displayPrefs=new TerminalPreferences(this);
+        boolean photo=!prefs.getString("photo","").isEmpty();
+        shell.view.setBackgroundColor(photo?Color.TRANSPARENT:themes[theme][0]);
+        shell.style(prefs.getInt("size",14),displayPrefs.display(themes[theme],photo));
+    }
     void noMatch(LiveShell shell){
         if(shell==currentLive)Toast.makeText(this,t("No match","Δεν βρέθηκε"),Toast.LENGTH_SHORT).show();
     }
@@ -280,7 +292,7 @@ public final class TerminalActivity extends Activity {
             actions.add(()->{if(sessions.contains(s))selectLive(s);});
         }
         if(sessions.size()<4){labels.add(t("+ New session","+ Νέα συνεδρία"));actions.add(this::createLive);}
-        if(sessions.size()<4&&externalTermux()){labels.add(t("+ Termux session","+ Συνεδρία Termux"));actions.add(termux::live);}
+        if(sessions.size()<4){labels.add(t("+ Termux session","+ Συνεδρία Termux"));actions.add(termux::live);}
         LiveShell selected=currentLive;
         if(selected!=null){
             if(selected.ended()){
@@ -306,14 +318,35 @@ public final class TerminalActivity extends Activity {
             labels.add(t("Keyboard","Πληκτρολόγιο"));actions.add(()->showKeyboard(selected));
             labels.add(t("Paste","Επικόλληση"));actions.add(this::pasteLive);
             labels.add(t("Copy selection","Αντιγραφή επιλογής"));actions.add(()->selected.post("S"));
-            labels.add(t("Packages","Πακέτα"));actions.add(api.packages::show);
+            if(selected.isTermux()){
+                labels.add("Termux · pkg");actions.add(()->{
+                    String[] commands={"pkg update","pkg upgrade","pkg install ","pkg search ","pkg uninstall ","pkg list-installed","pkg install termux-api","termux-info"};
+                    new AlertDialog.Builder(this).setTitle("Termux · pkg").setItems(commands,(d,i)->{
+                        if(currentLive==selected)sendLiveLine(commands[i]);
+                    }).show();
+                });
+            }else{
+                labels.add(t("Packages","Πακέτα"));actions.add(api.packages::show);
+            }
+            labels.add(t("Termux and plugins","Termux και πρόσθετα"));actions.add(termux::show);
+            labels.add(t("Theme","Θέμα"));actions.add(this::pickTheme);
+            labels.add(t("Image","Εικόνα"));actions.add(this::pickImage);
+            if(!prefs.getString("photo","").isEmpty()){
+                labels.add(t("Reset image","Χωρίς εικόνα"));actions.add(()->setPicture(null));
+            }
+            labels.add(t("Leave Terminal","Έξοδος από το Terminal"));actions.add(this::confirmLeave);
+            labels.add(t("Reload settings","Επαναφόρτωση ρυθμίσεων"));actions.add(this::reloadTerminalPreferences);
             labels.add(t("Float","Παράθυρο"));actions.add(this::floatMenu);
             labels.add(t("Command editor","Επεξεργαστής εντολής"));actions.add(this::sendLiveLine);
             labels.add("F1–F12 · Insert · Delete");actions.add(this::functionKeys);
             labels.add(t("Clear scrollback","Καθαρισμός κύλισης"));actions.add(()->selected.post("C"));
-            labels.add(t("Save to Downloads","Αποθήκευση στις Λήψεις"));actions.add(this::saveShellFile);
+            if(!selected.isTermux()){
+                labels.add(t("Save to Downloads","Αποθήκευση στις Λήψεις"));actions.add(this::saveShellFile);
+            }
             labels.add(t("Shortcuts","Συντομεύσεις"));actions.add(this::shortcuts);
-            labels.add("API");actions.add(this::apiMenu);
+            if(selected.isTermux()){
+                labels.add("Termux:API");actions.add(termux::companions);
+            }else{labels.add("API");actions.add(this::apiMenu);}
         }
         android.app.Dialog drawer=new android.app.Dialog(this,android.R.style.Theme_Material_Dialog_NoActionBar);
         LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
@@ -385,14 +418,17 @@ public final class TerminalActivity extends Activity {
     @Override public void onBackPressed(){
         if(floating!=null&&floating.shown())floating.restore(true);
         else if(currentLive!=null)sessionsMenu();
-        else if(!sessions.isEmpty()||shell!=null)new AlertDialog.Builder(this)
+        else if(!sessions.isEmpty()||shell!=null)confirmLeave();
+        else super.onBackPressed();
+    }
+    private void confirmLeave(){
+        new AlertDialog.Builder(this)
             .setTitle(t("Leave Terminal?","Έξοδος από το Terminal;"))
             .setMessage(t("Minimize keeps sessions until Android stops the app. End all closes local shells and disconnects external tabs.",
                 "Η ελαχιστοποίηση διατηρεί τις συνεδρίες μέχρι να κλείσει η εφαρμογή. Ο τερματισμός κλείνει τα τοπικά κελύφη και αποσυνδέει τις εξωτερικές καρτέλες."))
             .setPositiveButton(t("Minimize","Ελαχιστοποίηση"),(d,w)->moveTaskToBack(true))
             .setNeutralButton(t("End all","Τερματισμός όλων"),(d,w)->finish())
             .setNegativeButton(android.R.string.cancel,null).show();
-        else super.onBackPressed();
     }
     boolean canVibrate(){return checkSelfPermission("android.permission.VIBRATE")==android.content.pm.PackageManager.PERMISSION_GRANTED;}
     private void floatMenu(){
@@ -536,10 +572,7 @@ public final class TerminalActivity extends Activity {
         action(row,"Ctrl+D",()->control("\004"),true);
         action(row,t("Keys","Πλήκτρα"),this::extraKeys);
         action(row,t("Hide / show input","Κρυφή / ορατή εισαγωγή"),this::togglePrivacy);
-        action(row,t("Theme","Θέμα"),()->new AlertDialog.Builder(this).setTitle(t("Terminal theme","Θέμα τερματικού"))
-            .setSingleChoiceItems(new String[]{t("Lavender","Λεβάντα"),t("Green on black","Πράσινο σε μαύρο"),t("Ocean","Ωκεανός"),t("Amber","Κεχριμπάρι"),t("White on black","Λευκό σε μαύρο")},theme,(d,i)->{
-                theme=i;prefs.edit().putInt("theme",i).apply();themeColors();d.dismiss();
-            }).show());
+        action(row,t("Theme","Θέμα"),this::pickTheme);
         action(row,t("Script","Σενάριο"),this::chooseScript);
         action(row,t("Save to Downloads","Αποθήκευση στις Λήψεις"),this::saveShellFile);
         action(row,t("History","Ιστορικό"),()->{
@@ -549,11 +582,7 @@ public final class TerminalActivity extends Activity {
         });
         action(row,t("Clear","Καθαρισμός"),()->{output.setText("");history.clear();});
         action(row,t("Restart","Επανεκκίνηση"),()->confirmRestart(false));
-        action(row,t("Image","Εικόνα"),()->{
-            try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),71);}
-            catch(ActivityNotFoundException e){Toast.makeText(this,t("No file picker","Δεν υπάρχει επιλογέας αρχείων"),Toast.LENGTH_SHORT).show();}
-        });
+        action(row,t("Image","Εικόνα"),this::pickImage);
         action(row,t("Reset image","Χωρίς εικόνα"),()->setPicture(null));
         action(row,"A−",()->scale(-1)); action(row,"A+",()->scale(1));
         action(row,t("Compact","Σμίκρυνση"),this::resize);
@@ -864,6 +893,17 @@ public final class TerminalActivity extends Activity {
             setPicture(uri);
         }
     }
+    private void pickImage(){
+            try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),71);}
+            catch(ActivityNotFoundException e){Toast.makeText(this,t("No file picker","Δεν υπάρχει επιλογέας αρχείων"),Toast.LENGTH_SHORT).show();}
+        }
+    private void pickTheme(){
+        new AlertDialog.Builder(this).setTitle(t("Terminal theme","Θέμα τερματικού"))
+            .setSingleChoiceItems(new String[]{t("Lavender","Λεβάντα"),t("Green on black","Πράσινο σε μαύρο"),t("Ocean","Ωκεανός"),t("Amber","Κεχριμπάρι"),t("White on black","Λευκό σε μαύρο")},theme,(d,i)->{
+                theme=i;prefs.edit().putInt("theme",i).apply();themeColors();d.dismiss();
+            }).show();
+    }
     private void setPicture(Uri uri){
         String old=prefs.getString("photo","");
         if(!old.isEmpty()&&!old.equals(String.valueOf(uri)))try{
@@ -871,6 +911,7 @@ public final class TerminalActivity extends Activity {
         }catch(SecurityException ignored){}
         prefs.edit().putString("photo",uri==null?"":uri.toString()).apply();
         pictureRevision++;
+        for(LiveShell tab:sessions)styleLive(tab);
         panel.setBackgroundColor(themes[theme][0]);
         if(uri!=null)loadPicture(uri);
     }
