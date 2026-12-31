@@ -80,7 +80,9 @@ for attempt in range(35):
     screen=hierarchy()
     if "VT 1 · PTY" in screen and "CTRL" in screen and "PGUP" in screen:break
     time.sleep(.6)
-else: raise AssertionError(("Default interactive terminal did not start",screen[:2000]))
+else:
+    print([(n.get("class"),n.get("text"),n.get("content-desc")) for n in ET.fromstring(screen).iter("node") if n.get("content-desc") or n.get("text")][:45],flush=True)
+    raise AssertionError("Default interactive terminal did not start")
 time.sleep(2)
 # Send real Android keystrokes to the default WebView, with no command editor.
 shell("input text touch%sliveproof; input keyevent KEYCODE_ENTER")

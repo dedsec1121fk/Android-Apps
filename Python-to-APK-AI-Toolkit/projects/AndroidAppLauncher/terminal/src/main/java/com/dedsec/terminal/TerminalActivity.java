@@ -73,7 +73,11 @@ public final class TerminalActivity extends Activity {
     private TerminalKeys liveBar;
     private boolean classicStarted;
     void refreshSessionTitle(LiveShell shell){
-        if(shell==currentLive&&shell!=null)setTitle(shell.view.getContentDescription());
+        if(shell==currentLive&&shell!=null){
+            setTitle(shell.view.getContentDescription());
+            liveBar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            liveBar.setContentDescription(shell.view.getContentDescription());
+        }
     }
     private boolean started;
     void updateTermuxVisibility(){
