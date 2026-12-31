@@ -171,12 +171,15 @@ final class ApiServer implements Closeable {
             finally{active=null;}
         }
     }
-    private String storageLinks()throws IOException{
-        File home=new File(activity.getFilesDir(),"dedsec-os/workspace");
-        File storage=new File(home,"storage");
-        if(!storage.getCanonicalFile().equals(storage.getAbsoluteFile())||Files.isSymbolicLink(storage.toPath()))
-            throw new IOException("Unexpected storage link");
-        Files.createDirectories(storage.toPath());
+    private String storageLinks()throws Exception{
+        // Android may alias /data/user/0 to /data/data. Trust the OS-provided
+        // files root, then reject links in each workspace component.
+        File storage=activity.getFilesDir().getCanonicalFile();
+        for(String component:new String[]{"dedsec-os","workspace","storage"}){
+            storage=new File(storage,component);
+            if(!storage.mkdir()&&!Files.isDirectory(storage.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                throw new PackageCatalog.Problem("Cannot create storage links · "+component);
+        }
         Map<String,File> targets=new LinkedHashMap<>();
         targets.put("shared",Environment.getExternalStorageDirectory());
         for(String type:new String[]{Environment.DIRECTORY_DOWNLOADS,Environment.DIRECTORY_DOCUMENTS,
@@ -191,12 +194,15 @@ final class ApiServer implements Closeable {
             File dir=entry.getValue();
             if(!dir.isDirectory()||!dir.canRead())continue;
             File alias=new File(storage,entry.getKey());
-            if(!Files.exists(alias.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){
-                try{Files.createSymbolicLink(alias.toPath(),dir.toPath());}
-                catch(java.nio.file.FileAlreadyExistsException ignored){}
+            try{
+                if(!Files.exists(alias.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    android.system.Os.symlink(dir.getAbsolutePath(),alias.getAbsolutePath());
+                if(Files.isSymbolicLink(alias.toPath())&&dir.getAbsolutePath().equals(android.system.Os.readlink(alias.getAbsolutePath()))
+                        &&alias.isDirectory())linked.add("~/storage/"+entry.getKey());
+            }catch(android.system.ErrnoException|SecurityException denied){
+                // Scoped storage may deny one public directory but permit others.
+                continue;
             }
-            if(Files.isSymbolicLink(alias.toPath())&&dir.getCanonicalFile().equals(alias.getCanonicalFile()))
-                linked.add("~/storage/"+entry.getKey());
         }
         return String.join("\n",linked)+"\n"+activity.t(
             "Android storage permissions still apply. Use dedsec-download FILE to export or termux-storage-get FILE to import.",

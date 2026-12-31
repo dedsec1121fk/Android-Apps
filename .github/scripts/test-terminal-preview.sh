@@ -126,7 +126,7 @@ def expect_output(command, pattern, seconds=60):
         _,out=window()
         recent=out[len(before):] if out.startswith(before) else out.rsplit("$ "+command,1)[-1]
         if re.search(pattern,recent,re.M):return
-        if time.monotonic()>until or re.search(r"^pkg · ",recent,re.M):
+        if time.monotonic()>until or re.search(r"^(pkg · |Unavailable, cancelled or denied|Cannot create storage links)",recent,re.M):
             raise AssertionError((command,out[-1200:]))
         time.sleep(1)
 
@@ -136,6 +136,8 @@ expect_output("dpkg --print-architecture",r"^(x86_64|i686|aarch64|arm)$")
 expect_output("dpkg-query -s bash",r"^Status: install ok installed$")
 expect_output("termux-reload-settings",r"Terminal settings reloaded")
 expect_output("termux-setup-storage",r"~/storage/external-0")
+expect_output("termux-setup-storage",r"~/storage/external-0")
+expect_output("ls -d storage/external-0/.",r"^storage/external-0/\.$")
 expect_output("7zz i | head -4",r"7-Zip")
 print("PASS Bash history, package queries, settings reload, storage and 7-Zip",flush=True)
 expect_output("pkg update",r"signature verified",120)
