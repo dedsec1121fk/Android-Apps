@@ -163,7 +163,7 @@ def build(abi, selected, debs, snapshot):
         empty = [name for name, row in catalog.items() if not row["commands"]]
         if empty:
             raise ValueError("No binary for "+str(empty))
-        system = set("libc.so libm.so libdl.so liblog.so libz.so libandroid.so libstdc++.so libOpenSLES.so".split())
+        system = set("libc.so libm.so libdl.so liblog.so libz.so libandroid.so libstdc++.so libOpenSLES.so libcamera2ndk.so libjnigraphics.so libmediandk.so".split())
         missing = sorted(l for l in needed-system if "lib/"+l not in files)
         if missing:
             raise ValueError("Missing libraries "+str(missing))
