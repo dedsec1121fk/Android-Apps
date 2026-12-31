@@ -52,6 +52,12 @@ before=metadata()
 assert "versionName=3.3.152" in before
 try:
     shell("appops set "+pkg+" REQUEST_INSTALL_PACKAGES allow")
+    shell("am start -W -n "+pkg+"/.HomeActivity")
+    pick("English")
+    time.sleep(2)
+    for _ in range(5):shell("input swipe 545 1560 545 295 120")
+    pick("Done / return to Launcher",1,timeout=100)
+    time.sleep(4)
     shell("am start -W -n "+pkg+"/.HomeActivity --ez fk_launcher_settings true")
     time.sleep(4)
     pick("Backup & updates",1)
