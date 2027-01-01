@@ -20,7 +20,7 @@ public final class Result extends BroadcastReceiver {
         }
         String text;
         if(code==PackageInstaller.STATUS_SUCCESS){
-            text=t("Installed DedSec Launcher 3.3.153","Εγκαταστάθηκε ο DedSec Launcher 3.3.153");
+            text=t("Installed DedSec Launcher 3.3.154","Εγκαταστάθηκε ο DedSec Launcher 3.3.154");
         }else if(code==PackageInstaller.STATUS_PENDING_USER_ACTION){
             text=t("Keep this window open and retry to see Android confirmation.","Κράτησε ανοιχτό το παράθυρο και δοκίμασε ξανά για επιβεβαίωση.");
         }else{

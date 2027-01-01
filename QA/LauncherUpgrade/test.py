@@ -41,7 +41,7 @@ def expect(phrase,timeout=90):
 
 # Discard only the test installation on the disposable emulator.
 assert 'Success' in adb('uninstall',app)
-for apk in ('old.apk','Launcher-Update-1.2.apk'):
+for apk in ('old.apk','Launcher-Update-1.3.apk'):
     assert 'Success' in adb('install','--no-streaming',apk)
 def identity():
     dump=shell('dumpsys package '+app)
@@ -50,7 +50,7 @@ def identity():
     return start,uid
 assert 'versionName=3.3.152' in shell('dumpsys package '+app)
 before=identity()
-shell('rm -f /sdcard/Download/Launcher153.apk')
+shell('rm -f /sdcard/Download/Launcher154.apk')
 shell('echo incomplete > /sdcard/Download/Incomplete.apk')
 shell('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Incomplete.apk')
 shell('am start -W -n '+helper+'/.Upgrade')
@@ -60,16 +60,16 @@ tap('Incomplete(.apk)?')
 expect("File mismatch")
 assert 'versionName=3.3.152' in shell('dumpsys package '+app)
 print('PASS short file rejected without installation permission',flush=True)
-adb('push','dual.apk','/sdcard/Download/Full153.apk')
-shell('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Full153.apk')
+adb('push','dual.apk','/sdcard/Download/Full154.apk')
+shell('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Full154.apk')
 shell('appops set '+helper+' REQUEST_INSTALL_PACKAGES allow')
 shell('am start -W -n '+helper+'/.Upgrade')
 tap('Choose downloaded APK')
-tap('Full153(.apk)?')
+tap('Full154(.apk)?')
 expect('File verified')
 tap('Continue to Android installer')
 tap('Update',110)
-expect('Installed DedSec Launcher 3.3.153',120)
-assert 'versionName=3.3.153' in shell('dumpsys package '+app)
+expect('Installed DedSec Launcher 3.3.154',120)
+assert 'versionName=3.3.154' in shell('dumpsys package '+app)
 assert identity()==before
 print('PASS existing dual ARM download verified and installed over 3.3.152 with original app identity',flush=True)

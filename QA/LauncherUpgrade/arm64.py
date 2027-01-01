@@ -1,10 +1,10 @@
-"""Build the single-ABI preview only from the verified 3.3.153 phone release."""
+"""Build the single-ABI preview only from the verified 3.3.154 phone release."""
 import hashlib, json, shutil, sys, zipfile
 from pathlib import Path
 
 source=Path("dual.apk")
 with source.open("rb") as f:
-    assert hashlib.file_digest(f,"sha256").hexdigest()=="f71868beb6b0cea43ddf2c2efeed97b67a8e2516e791a773549f53ba3d29cf22"
+    assert hashlib.file_digest(f,"sha256").hexdigest()=="e7d86158c89278502d550e797ff97016bc468442562302cb5a75ca27280696e0"
 metadata="assets/chaquopy/build.json"
 
 def skip(name):

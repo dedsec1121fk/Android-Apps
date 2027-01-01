@@ -17,8 +17,8 @@ public class Upgrade extends Activity {
     static final String CERT="8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d";
     static final boolean GR=Locale.getDefault().getLanguage().equals("el");
     static String t(String en,String el){return GR?el:en;}
-    static final String FULL="f71868beb6b0cea43ddf2c2efeed97b67a8e2516e791a773549f53ba3d29cf22";
-    static final long BYTES=684311779L;
+    static final String FULL="e7d86158c89278502d550e797ff97016bc468442562302cb5a75ca27280696e0";
+    static final long BYTES=Arm64.FULL_SIZE;
     static Upgrade foreground;
     TextView info,status;
     Button choose,download,allow,install;
@@ -52,7 +52,7 @@ public class Upgrade extends Activity {
         scroll.addView(box);
         setContentView(scroll);
         TextView title=label(box,22);
-        title.setText("DedSec Launcher  3.3.153");title.setTextColor(0xffcfacff);
+        title.setText("DedSec Launcher  3.3.154");title.setTextColor(0xffcfacff);
         info=label(box,16);
         choose=button(box,t("Choose downloaded APK","Επιλογή APK από τις Λήψεις"));
         download=button(box,t("Download from GitHub","Λήψη από GitHub"));
@@ -71,9 +71,9 @@ public class Upgrade extends Activity {
             try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}
             catch(RuntimeException e){failure(e.toString());}
         });
-        download.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("DedSec Launcher 3.3.153")
-            .setMessage(t("Download 684 MB from GitHub and check the file before Android asks for approval?",
-                "Λήψη 684 MB από GitHub και έλεγχος του αρχείου πριν από την επιβεβαίωση του Android;"))
+        download.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("DedSec Launcher 3.3.154")
+            .setMessage(t("Download "+((BYTES+999999)/1000000)+" MB from GitHub and check the file before Android asks for approval?",
+                "Λήψη "+((BYTES+999999)/1000000)+" MB από GitHub και έλεγχος του αρχείου πριν από την επιβεβαίωση του Android;"))
             .setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(t("Download","Λήψη"),(d,w)->{
                 picked=null;hash=FULL;required=BYTES;start(false);
@@ -108,12 +108,12 @@ public class Upgrade extends Activity {
             if(certs.length!=1||!CERT.equals(cert)){
                 info.append(t("Signing key mismatch. Keep your data. Use the original signing key.","Διαφορετική υπογραφή. Κράτησε τα δεδομένα σου. Χρειάζεται το αρχικό κλειδί.")+"\nSHA-256 "+cert);return;
             }
-            if(code>=173){info.append(t("Already up to date","Ήδη ενημερωμένο"));return;}
+            if(code>=174){info.append(t("Already up to date","Ήδη ενημερωμένο"));return;}
             info.append(t("Signing certificate matches.","Η υπογραφή ταιριάζει."));
         }catch(PackageManager.NameNotFoundException e){
             info.append(t("New installation","Νέα εγκατάσταση"));
         }catch(Exception e){info.append(e.toString());return;}
-        info.append(t("\nCheck a 3.3.153 file on this phone first. No upload.","\nΈλεγξε πρώτα το αρχείο 3.3.153 στη συσκευή. Δεν μεταφορτώνεται."));
+        info.append(t("\nCheck a 3.3.154 file on this phone first. No upload.","\nΈλεγξε πρώτα το αρχείο 3.3.154 στη συσκευή. Δεν μεταφορτώνεται."));
         choose.setVisibility(android.view.View.VISIBLE);
         if(pm.canRequestPackageInstalls()){
             download.setVisibility(android.view.View.VISIBLE);
@@ -161,15 +161,15 @@ public class Upgrade extends Activity {
         else if(count==Arm64.SIZE&&actual.equals(Arm64.SHA)&&arm64){required=Arm64.SIZE;hash=actual;}
         else{
             hash=null;
-            failure(t("File mismatch. No install attempted. Choose the correct 3.3.153 APK or download again.",
-                "Το αρχείο δεν ταιριάζει. Δεν έγινε εγκατάσταση. Επίλεξε το σωστό APK 3.3.153 ή κάνε νέα λήψη.")+
+            failure(t("File mismatch. No install attempted. Choose the correct 3.3.154 APK or download again.",
+                "Το αρχείο δεν ταιριάζει. Δεν έγινε εγκατάσταση. Επίλεξε το σωστό APK 3.3.154 ή κάνε νέα λήψη.")+
                 "\n"+count+(count>BYTES?"+":"")+" B · "+t("Expected ","Αναμένονται ")+BYTES+(arm64?" / "+Arm64.SIZE:"")+" B");return;
         }
         records.edit().putString("last",t("File verified · SHA-256 matches. Continue to install.","Επαληθεύτηκε το SHA-256. Συνέχισε για εγκατάσταση.")+"\n"+required+" B").apply();
     }
     InputStream source()throws IOException{
         if(picked!=null)return getContentResolver().openInputStream(picked);
-        java.net.URL url=new java.net.URL("https://github.com/dedsec1121fk/Android-Apps/releases/download/launcher-v3.3.153-arm-53026564740/DedSec-Launcher-3.3.153-ARM.apk");
+        java.net.URL url=new java.net.URL("https://github.com/dedsec1121fk/Android-Apps/releases/download/launcher-v3.3.154-arm-53131087301/DedSec-Launcher-3.3.154-ARM.apk");
         for(int hop=0;hop<4;hop++){
             if(!"https".equals(url.getProtocol()) || !("github.com".equals(url.getHost()) ||
                     "release-assets.githubusercontent.com".equals(url.getHost()) ||
