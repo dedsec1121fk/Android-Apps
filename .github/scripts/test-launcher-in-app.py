@@ -1,4 +1,4 @@
-"""Run the actual released Launcher's settings UI against the public preview feed."""
+"""Run the QA Launcher's settings UI against the public preview feed."""
 import re, subprocess, time
 import xml.etree.ElementTree as ET
 
@@ -47,9 +47,9 @@ def identity(details):
 
 assert shell("getprop ro.kernel.qemu")=="1"
 assert "arm64-v8a" in shell("getprop ro.product.cpu.abilist")
-assert "Success" in adb("install","--no-streaming","old.apk")
+assert "Success" in adb("install","--no-streaming","updater-qa.apk")
 before=metadata()
-assert "versionName=3.3.152" in before
+assert "versionName=3.3.152-qa" in before
 try:
     shell("appops set "+pkg+" REQUEST_INSTALL_PACKAGES allow")
     shell("am start -W -n "+pkg+"/.HomeActivity")
@@ -76,7 +76,7 @@ try:
         time.sleep(1)
     else:raise RuntimeError("Version did not change")
     assert identity(before)==identity(after)
-    print("PASS installed preview 3.3.152 updated to 3.3.153 via the public feed and Android confirmation with original identity")
+    print("PASS updater fixture 3.3.152-qa updated to 3.3.153 via the public feed and Android confirmation with original identity")
 except Exception:
-    print(shell("logcat -d | grep -Ei 'INSTALL_FAILED|DedSecUpdates|PackageInstaller|LauncherUpdate|Permission Denial|FATAL EXCEPTION' | tail -35"))
+    print(shell("logcat -d | grep -Ei 'INSTALL_FAILED|Background activity|LauncherInstallResult|DedSecUpdates|PackageInstaller|LauncherUpdate|Permission Denial|FATAL EXCEPTION' | tail -35"))
     raise

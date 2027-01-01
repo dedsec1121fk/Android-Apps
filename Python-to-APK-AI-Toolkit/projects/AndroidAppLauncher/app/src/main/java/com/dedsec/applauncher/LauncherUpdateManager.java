@@ -442,14 +442,18 @@ final class LauncherUpdateManager {
                     throw new SecurityException(isGreek(c)?"Αποτυχία ελέγχου APK":"Update integrity check failed");
                 session.fsync(out);
             }
-            Intent result=new Intent(c,LauncherInstallResult.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent result=new Intent(c,LauncherInstallResult.class).setAction(String.valueOf(id));
             int flags=PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0);
-            PendingIntent callback=PendingIntent.getActivity(c,id,result,flags);
-            p.edit().remove("install_error").apply();
+            PendingIntent callback=PendingIntent.getBroadcast(c,id,result,flags);
+            if(!p.edit().putInt("install_session",id).remove("install_error").commit())
+                throw new java.io.IOException("Installer session state");
             session.commit(callback.getIntentSender());
             committed=true;
         }finally{
-            if(!committed)try{installer.abandonSession(id);}catch(RuntimeException ignored){}
+            if(!committed){
+                if(p.getInt("install_session",-1)==id)p.edit().remove("install_session").apply();
+                try{installer.abandonSession(id);}catch(RuntimeException ignored){}
+            }
         }
     }
 

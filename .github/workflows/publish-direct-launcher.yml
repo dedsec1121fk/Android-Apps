@@ -23,7 +23,7 @@ jobs:
       RUN: ${{ inputs.build_run }}
       TEST: ${{ inputs.install_run }}
       DRAFT: ${{ inputs.draft_id }}
-      APK: DedSec-Launcher-3.3.153-ARM.apk
+      APK: DedSec-Launcher-3.3.154-ARM.apk
     steps:
       - name: Require successful build, installation and upgrade checks from main
         env:
@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           [[ "$RUN" =~ ^[0-9]+$ && "$TEST" =~ ^[0-9]+$ && "$DRAFT" =~ ^[0-9]+$ ]]
           repo="repos/$GITHUB_REPOSITORY"
-          tag="launcher-v3.3.153-arm-$RUN"
+          tag="launcher-v3.3.154-arm-$RUN"
           for id in "$RUN" "$TEST"; do
             flow=native-bilingual-android.yml
             if [[ "$id" == "$TEST" ]]; then flow=launcher-direct-install.yml; fi
@@ -47,7 +47,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.build_run }}
-          name: Launcher-3.3.153-Phone
+          name: Launcher-3.3.154-Phone
           path: phone
       - uses: actions/download-artifact@v4
         with:

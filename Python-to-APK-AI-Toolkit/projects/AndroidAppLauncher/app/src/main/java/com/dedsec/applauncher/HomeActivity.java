@@ -5887,9 +5887,11 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onStart(){
         super.onStart();
+        LauncherInstallResult.foreground(this);
         if(widgetHost!=null)try{widgetHost.startListening();}catch(RuntimeException unavailable){widgetsDeferred=true;}
     }
     @Override protected void onStop(){
+        LauncherInstallResult.background(this);
         if(widgetHost!=null)try{widgetHost.stopListening();}catch(RuntimeException unavailable){widgetsDeferred=true;}
         // A hidden attached dialog can steal focus after Recents.
         if(drawer!=null)drawer.parkWindow();

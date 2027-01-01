@@ -1,7 +1,13 @@
-name: Test the released Launcher in-app update on Android 16
-on: workflow_dispatch
+name: Test the new Launcher in-app update on Android 16
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        type: string
+        required: true
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     if: github.ref == 'refs/heads/main' && github.repository == 'dedsec1121fk/Android-Apps'
@@ -12,11 +18,26 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: Fetch the signed 3.3.152 phone release
+      - name: Check that the isolated QA build came from this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 "https://github.com/dedsec1121fk/Android-Apps/releases/download/launcher-v3.3.152-arm-53002256675/DedSec-Launcher-3.3.152-ARM.apk" -o old.apk
-          echo "3c1f1d8c96941a5e1930a78a40d602a753520202aae110db018fb51b335650db  old.apk" | sha256sum -c -
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '.head_branch=="main" and .head_repository.full_name==.repository.full_name and .path==".github/workflows/native-bilingual-android.yml" and .event=="workflow_dispatch"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: updater-qa-only
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: Check signing identity and test-only version
+        run: |
+          set -euo pipefail
+          t="$ANDROID_HOME/build-tools/36.0.0"
+          "$t/apksigner" verify --print-certs updater-qa.apk | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          "$t/aapt" dump badging updater-qa.apk > fixture.info
+          grep -F "name='com.dedsec.applauncher' versionCode='172' versionName='3.3.152-qa'" fixture.info
       - name: Enable the disposable Android emulator
         run: |
           set -eu

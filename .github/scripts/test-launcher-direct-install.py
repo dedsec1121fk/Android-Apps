@@ -8,7 +8,10 @@ import time
 import xml.etree.ElementTree as ET
 
 PKG = "com.dedsec.applauncher"
-APK = Path(sys.argv[1]) if len(sys.argv)>1 else Path("phone/DedSec-Launcher-3.3.153-ARM.apk")
+compat = len(sys.argv)>1
+APK = Path(sys.argv[1]) if compat else Path("phone/DedSec-Launcher-3.3.154-ARM.apk")
+VERSION = "3.3.153" if compat else "3.3.154"
+CODE = 173 if compat else 174
 DEST = "/storage/emulated/0/Download/Launcher153.apk"
 
 
@@ -105,12 +108,12 @@ def install_from_files(mode):
                 dismissed = True
                 tap(x)
                 break
-        if dismissed and "versionName=3.3.153" in metadata():
+        if dismissed and f"versionName={VERSION}" in metadata():
             break
         time.sleep(1)
     info = metadata()
-    assert selected and confirmed and "versionName=3.3.153" in info, (mode,last)
-    assert "versionCode=173 " in info
+    assert selected and confirmed and f"versionName={VERSION}" in info, (mode,last)
+    assert f"versionCode={CODE} " in info
     assert "primaryCpuAbi="+abi in info, [s for s in info.splitlines() if "primaryCpuAbi" in s]
     print(mode, "installed", fingerprint(info), flush=True)
     time.sleep(3)
