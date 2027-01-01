@@ -8,6 +8,15 @@ on:
       install_run:
         type: string
         required: true
+      compat_run:
+        type: string
+        required: true
+      updater_run:
+        type: string
+        required: true
+      install32_run:
+        type: string
+        required: true
       draft_id:
         type: string
         required: true
@@ -22,6 +31,9 @@ jobs:
     env:
       RUN: ${{ inputs.build_run }}
       TEST: ${{ inputs.install_run }}
+      COMPAT: ${{ inputs.compat_run }}
+      UPDATER: ${{ inputs.updater_run }}
+      TEST32: ${{ inputs.install32_run }}
       DRAFT: ${{ inputs.draft_id }}
       APK: DedSec-Launcher-3.3.154-ARM.apk
     steps:
@@ -33,14 +45,20 @@ jobs:
           [[ "$RUN" =~ ^[0-9]+$ && "$TEST" =~ ^[0-9]+$ && "$DRAFT" =~ ^[0-9]+$ ]]
           repo="repos/$GITHUB_REPOSITORY"
           tag="launcher-v3.3.154-arm-$RUN"
-          for id in "$RUN" "$TEST"; do
+          [[ "$TEST" != "$TEST32" ]]
+          for id in "$RUN" "$TEST" "$TEST32" "$COMPAT" "$UPDATER"; do
+            [[ "$id" =~ ^[0-9]+$ ]]
             flow=native-bilingual-android.yml
-            if [[ "$id" == "$TEST" ]]; then flow=launcher-direct-install.yml; fi
+            if [[ "$id" == "$TEST" || "$id" == "$TEST32" ]]; then flow=launcher-direct-install.yml; fi
+            if [[ "$id" == "$COMPAT" ]]; then flow=launcher-upgrade-check.yml; fi
+            if [[ "$id" == "$UPDATER" ]]; then flow=verify-launcher-in-app.yml; fi
             gh api "$repo/actions/runs/$id" > "$id.json"
             jq -e --arg path ".github/workflows/$flow" '.head_branch=="main" and .head_repository.full_name==.repository.full_name and .path==$path and .event=="workflow_dispatch" and .conclusion=="success"' "$id.json"
           done
           gh api "$repo/actions/runs/$RUN/jobs" | jq -e '[.jobs[].steps[]|select(.conclusion=="success")|.name] as $done | (["Enforce successful full HOME validation","Enforce exact signed ARM64 install evidence","Validate signed phone APK for direct installation"] - $done) == []'
           gh api "$repo/actions/runs/$TEST/jobs" | jq -e 'any(.jobs[].steps[]; .name=="Open the APK from Downloads and confirm both Android installation dialogs" and .conclusion=="success")'
+          gh api "$repo/actions/runs/$COMPAT/jobs" | jq -e 'any(.jobs[].steps[]; .name=="Test Android 16 fresh install, update and file verification" and .conclusion=="success")'
+          gh api "$repo/actions/runs/$UPDATER/jobs" | jq -e 'any(.jobs[].steps[]; .name=="Approve the download and installation through Launcher settings" and .conclusion=="success")'
           test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$(jq -r .head_sha "$RUN.json")"
           gh api "$repo/releases/$DRAFT" | jq -e --arg tag "$tag" '.draft and .prerelease and .tag_name==$tag'
       - uses: actions/download-artifact@v4
@@ -61,6 +79,18 @@ jobs:
           run-id: ${{ inputs.build_run }}
           name: signed-standalones
           path: companions
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.install32_run }}
+          name: verified-installer
+          path: evidence32
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.compat_run }}
+          name: Verified-Launcher-154
+          path: compatibility
       - name: Match tested bytes, upload to draft and compare full downloads
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,15 +101,28 @@ jobs:
           sha256sum "$APK" > actual.txt
           cmp actual.txt SHA256SUMS.txt
           cmp actual.txt ../evidence/verified.txt
+          cmp actual.txt ../evidence32/verified.txt
+          echo "e7d86158c89278502d550e797ff97016bc468442562302cb5a75ca27280696e0  $APK" | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
           terminal=DedSec-Terminal-0.15.apk
           (cd ../companions && grep -F "  $terminal" standalone-SHA256SUMS.txt | sha256sum -c -)
           cp "../companions/$terminal" .
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$terminal" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$terminal" | grep -F "name='com.dedsec.terminal' versionCode='15' versionName='0.15'"
-          sha256sum "$terminal" >> SHA256SUMS.txt
+          arm=DedSec-Launcher-3.3.154-ARM64.apk
+          helper=Launcher-Update-1.3.apk
+          for item in "$arm" "$helper"; do
+            (cd ../compatibility && grep -F "  $item" SHA256SUMS.txt | sha256sum -c -)
+            cp "../compatibility/$item" .
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$item" | grep -F 'Signer #1 certificate SHA-256 digest: 8468565a2fbeabcf83725e3db0a71784c2fd0171dcf7705daef8a8a39177980d'
+          done
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$helper" | grep -F "name='com.dedsec.launcherupgrade' versionCode='4' versionName='1.3'"
+          archive="${arm%.apk}.zip"
+          zip -9 -X -q "$archive" "$arm"
+          unzip -p "$archive" "$arm" | cmp "$arm" -
+          sha256sum "$terminal" "$arm" "$helper" "$archive" >> SHA256SUMS.txt
           gh api "$repo/releases/$DRAFT/assets" > existing.json
-          for file in "$APK" "$terminal" SHA256SUMS.txt; do
+          for file in "$APK" "$terminal" "$arm" "$helper" "$archive" SHA256SUMS.txt; do
             if ! jq -e --arg name "$file" 'any(.[]; .name==$name)' existing.json; then
               gh api -X POST -H 'Content-Type: application/octet-stream' --input "$file" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$DRAFT/assets?name=$file" --jq .name
             fi
@@ -87,4 +130,4 @@ jobs:
             gh api "$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > readback
             cmp "$file" readback
           done
-          gh api "$repo/releases/$DRAFT/assets" | jq -e 'length==3'
+          gh api "$repo/releases/$DRAFT/assets" | jq -e 'length==6'

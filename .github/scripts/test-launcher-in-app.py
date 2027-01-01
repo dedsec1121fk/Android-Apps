@@ -1,5 +1,5 @@
 """Run the QA Launcher's settings UI against the public preview feed."""
-import re, subprocess, time
+import re, subprocess, time, urllib.request, json
 import xml.etree.ElementTree as ET
 
 pkg="com.dedsec.applauncher"
@@ -45,6 +45,12 @@ def metadata():
 def identity(details):
     return re.search("firstInstallTime=([^\\r\\n]+)",details)[1].strip(),re.search(r"(?:userId|appId)=(\d+)",details)[1]
 
+with urllib.request.urlopen("https://raw.githubusercontent.com/dedsec1121fk/DedSec-Project/main/launcher-updates/preview.json", timeout=30) as resp:
+    feed=json.load(resp)
+assert feed["available"] and feed["packageName"]==pkg and feed["channel"]=="preview"
+version=feed["versionName"]
+code=feed["versionCode"]
+assert re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+",version) and isinstance(code,int) and code>172
 assert shell("getprop ro.kernel.qemu")=="1"
 assert "arm64-v8a" in shell("getprop ro.product.cpu.abilist")
 assert "Success" in adb("install","--no-streaming","updater-qa.apk")
@@ -66,17 +72,17 @@ try:
     pick("Review pending downloads",-1)
     pick("DedSec Launcher")
     pick("Download")
-    pick("Downloaded, ready to install: 3.3.153",timeout=330,observe=True)
+    pick(f"Downloaded, ready to install: {version}",timeout=330,observe=True)
     pick("Install downloaded update",1)
     pick("Install update")
     pick("Update",timeout=120,android=True)
     for _ in range(65):
         after=metadata()
-        if "versionName=3.3.153" in after and "versionCode=173 " in after:break
+        if f"versionName={version}" in after and f"versionCode={code} " in after:break
         time.sleep(1)
     else:raise RuntimeError("Version did not change")
     assert identity(before)==identity(after)
-    print("PASS updater fixture 3.3.152-qa updated to 3.3.153 via the public feed and Android confirmation with original identity")
+    print(f"PASS updater fixture 3.3.152-qa updated to {version} via the public feed and Android confirmation with original identity")
 except Exception:
     print(shell("logcat -d | grep -Ei 'INSTALL_FAILED|Background activity|LauncherInstallResult|DedSecUpdates|PackageInstaller|LauncherUpdate|Permission Denial|FATAL EXCEPTION' | tail -35"))
     raise
